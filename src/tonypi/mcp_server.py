@@ -28,7 +28,9 @@ from tonypi.core.client import BodyClient
 from tonypi.core.paths import run_dir
 from tonypi.home import tools as home_tools
 from tonypi.mind import pictures
+from tonypi.lab.moves import ends, read_file
 from tonypi.mind import tools as mind_tools
+from tonypi.motion.library import REPO_DATA_DIR
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.video_context import FrameHistory
 
@@ -52,8 +54,8 @@ mcp = MCPServer(
     instructions=(
         "Tony's everyday interface uses a curated motion library. Use status for available names, move for bounded "
         "steps, turn for degrees or to face somebody, go to come to somebody or go back, posture, get_up, gesture or "
-        "run_skill for library composites. Moves the library lacks (one arm up, "
-        "a new gesture) are designed as Motion Lab moves: lab_try simulates a joint-space move in MuJoCo from the "
+        "run_skill for library composites. Moves the library lacks (a pose "
+        "somebody describes, a new gesture) are designed as Motion Lab moves: lab_try simulates a joint-space move in MuJoCo from the "
         "measured pose and runs it on the body only if the simulation gate passes; lab_save keeps it; lab_run runs "
         "a saved one (simulated again first). Never send joint angles any other way. "
         "tonyd owns guarded fall recovery; stop never waits for a model. "
@@ -146,13 +148,20 @@ def get_up(wait: StrictBool = True) -> dict:
     return _execute("get_up", 1, wait)
 
 
-Gesture = Literal["wave", "bow", "arms_up", "flap_wings", "kick_left", "kick_right", "punch_left", "punch_right", "dance",
-                  "twist", "kung_fu"]
+def _gestures() -> list[str]:
+    """Whatever he says with his arms or shows for fun, on his feet: everyday moves by their tags."""
+    moves = {path.stem: read_file(path).get("move") or {} for path in sorted((REPO_DATA_DIR / "moves").glob("*.json"))}
+    return ["wave", *(name for name, move in moves.items()
+                      if {"arms", "greet", "fun"} & set(move.get("tags") or []) and ends(move) == "standing")]
+
+
+Gesture = Literal[*_gestures()]
 
 
 @_tool()
 def gesture(name: Gesture, wait: StrictBool = True) -> dict:
-    """Run a named library gesture. run_skill does every other move that status lists."""
+    """Say something with his hands or show something, 3 to 5 s: the names say what. In most of them all of him takes part.
+    run_skill does every other move that status lists."""
     if name not in get_args(Gesture):
         raise ToolError("unknown gesture; use " + ", ".join(get_args(Gesture)))
     return _execute(name, 1, wait)

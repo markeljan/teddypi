@@ -26,6 +26,7 @@ from tonypi.lab.moves import standing
 from tonypi.tonyd import server
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.tonyd.leash import At, Leash, Step, older, risen
+from tonypi.tonyd.movebook import MoveBook
 from tonypi.tonyd.senses import Senses
 from tonypi.tonyd.studio import Studio, StudioError
 
@@ -389,6 +390,16 @@ def test_he_knows_less_and_less_where_he_is(tmp_path):
     assert leash.public()["walked"] == 0 and leash.public()["left_cm"] == 28
     with pytest.raises(ValueError, match="too far"):
         leash.check(step, 5)
+
+
+def test_quick_steps_make_him_less_sure_the_further_they_go(tmp_path):
+    leash = Leash(tmp_path / "tether.json", tmp_path / "leash.json")
+    quick = MoveBook(NS(user_dir=tmp_path), dict).step("walk_fast")
+    leash.check(quick, 4)
+    with pytest.raises(ValueError, match="45 cm from where my cables"):  # they reach that far, but he may be 10 cm off
+        leash.check(quick, 5)
+    leash.moved(quick, 4, 4 * quick.seconds + quick.sways_s, True, 0.0)
+    assert leash.public()["away_cm"] == 36 and leash.public()["walked"] == 7
 
 
 def test_a_fall_takes_him_the_way_he_faced_half_way_round(tmp_path):

@@ -40,8 +40,8 @@ def everyday(tmp_path):
     names = {"walk_forward": ["start", "step", "end"]}
     motion = lambda n: Motion(n, [Frame(20, {1: 500})])  # noqa: E731
     ends = {"lie_down": "lying", "push_ups": "lying", "kneel": "kneeling"}
-    robot.book = SimpleNamespace(resolve=lambda name, count=1: [motion(n) for n in names.get(name, [name] * count)],
-                                 ends=lambda name: ends.get(name, "standing"),
+    segments = lambda name, count=1, aside=False: [motion(n) for n in names.get(name, [name] * count)]  # noqa: E731
+    robot.book = SimpleNamespace(resolve=segments, ends=lambda name: ends.get(name, "standing"),
                                  is_way_down=lambda name: name in ("lie_down", "kneel"),
                                  is_aside=lambda name: name == "wave", degrees=lambda raw: robot.senses.joints,
                                  step=lambda name: Step(0.05) if name == "walk_forward" else None,
@@ -620,7 +620,7 @@ def library(tony, monkeypatch):
     """Three small segments for a walk, and get-ups that put the puppet back on its feet."""
     moves = {"walk_forward": [move("start", 510), move("step", 520, 530, ms=700), move("end", 540)], "wave": [move("wave", 700, 500)],
              "get_up_front": [move("get_up_front", 610)], "get_up_back": [move("get_up_back", 620)]}
-    monkeypatch.setattr(tony.body.book, "resolve", lambda name, count=1: moves[name])
+    monkeypatch.setattr(tony.body.book, "resolve", lambda name, count=1, aside=False: moves[name])
     monkeypatch.setattr(tony.body, "check_eeprom", lambda max_age_s=0: None)
     tony.lib = moves
     return tony

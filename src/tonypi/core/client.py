@@ -38,7 +38,7 @@ EYE_AGE_S = {"head": 2.0}  # other eyes come over the network, seconds late
 MOVES_S = 30.0  # the list of moves is asked again after this long, or when a move was saved
 DESK_CM = 35.0  # so far "plenty" of free floor goes at least, as the desk camera's look counts it (home/judge.py)
 LOOKS = {"ahead": (0, 0), "up": (None, 20), "down": (None, -30), "left": (30, None), "right": (-30, None)}
-WAYS = {"walk_forward": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
+WAYS = {"walk_forward": "forward", "walk_fast": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
 SEEN_S = 300  # a look from the desk is good for a walk so long, and for a turn six times as long
 POWER = ((12_200, "full"), (11_500, "good"), (11_100, "getting low"), (10_900, "low"), (1, "too low to move"))
 

@@ -25,7 +25,7 @@ from tonypi.core.files import keep, kept
 log = logging.getLogger("tonypi.tonyd")
 DEFAULT = {"on": True, "max_steps": 10}
 STEP_M = 0.05  # a step forward: `max_steps` of them are the reach
-DOUBT_M = 0.01  # how much less he knows where he is after a step, or one count of a turn
+DOUBT_M = 0.01  # how much less he knows where he is after 5 cm of steps, or one count of a turn
 RISES = {"get_up_back": -0.04, "get_up_front": 0.23,  # how far ahead he stands afterwards (64 to 160 simulated worlds) ...
          "get_up_kneeling": 0.02, "get_up_sitting": -0.11}  # ... of where he stood before he went down
 FELL = {"get_up_back": -0.18, "get_up_front": 0.18}  # ... of where he fell over (240 shoves from every side)
@@ -50,6 +50,12 @@ class Step(NamedTuple):
     @property
     def turns(self) -> bool:
         return abs(self.turn_deg) > 5
+
+    @property
+    def doubts(self) -> float:
+        """For so many usual steps it counts, where he gets less sure of his place: a count of the quick walk goes twice as
+        far, and is twice as uncertain."""
+        return max(1.0, math.hypot(self.forward_m, self.left_m) / STEP_M)
 
     @property
     def goes(self) -> bool:  # turning and stepping on the spot carry him off a little too, and he does that often
@@ -158,7 +164,7 @@ class Leash:
             return
         x, y = self._after(step, count)
         far = math.hypot(x, y)
-        doubt = DOUBT_M * (self.walked + count)
+        doubt = DOUBT_M * (self.walked + count * step.doubts)
         if step.walks and far > math.hypot(self.x, self.y) and far + doubt > self.reach:
             raise ValueError(f"after {self.walked:.0f} steps I'm not sure enough any more where I am. Somebody has to lift me "
                              "and set me down where I may walk" if doubt > far else
@@ -183,7 +189,7 @@ class Leash:
         share = 1.0 if done else min(1.0, max(0.0, seconds - step.sways_s / 2) / (step.seconds * count))
         if step.goes:
             self.x, self.y = self.at.then(way)[:2] if way else self._after(step, count * share, turn_deg / 2)
-            self.walked += count * share
+            self.walked += count * share * step.doubts
         for ahead, turned in rose:
             self.x, self.y = self._after(Step(ahead), 1, turned)
             self.walked += RISE_STEPS

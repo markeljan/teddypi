@@ -9,8 +9,9 @@ it watches where he leans while it runs) or `Later`, one of these that is made f
 comes: after a get-up he is somewhere else than when he was asked.
 
 `ready` is the stand with bent knees in which every checked move begins and ends (data/moves/stand.json). `stand` is how he
-stands around: the same, unless somebody has shown him a stance (stance.py). In that a gesture of the arms leaves his legs
-alone, and for everything else he gets ready first.
+stands around: the same, unless somebody has shown him a stance (stance.py). A gesture that flows begins there with all of
+him and ends there; one of the arms, and what he does by the way, leaves his legs alone; for everything else he gets ready
+first.
 
 What was read is kept until its file changes, so a command does not wait for the disk.
 """
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import math
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -39,6 +41,7 @@ READY = "ready"
 SOON_MS, THERE_MS = 100, 40  # that close to the stand, and to his stance, is in it
 LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a few degrees
 PACE, GENTLY = 16, 25  # ms per degree into the stand and into his stance; the arms are twice as fast
+LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
 
 
 @dataclass
@@ -61,6 +64,11 @@ class Later:
 def near(a: dict[int, float], b: dict[int, float]) -> bool:
     """The legs are in the same pose, wherever the arms are."""
     return max(abs(a[i] - b[i]) for i in a if i not in ARMS) <= LEGS_DEG
+
+
+def smooth(x: float) -> float:
+    """From 0 to 1, slowly at both ends."""
+    return 0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, x)))
 
 
 def stamp(*paths: Path) -> tuple:
@@ -136,26 +144,42 @@ class MoveBook:
         cal = self._calibration()
         return {JOINTS[i].name: None if raw.get(i) is None else cal.to_deg(i, raw[i]) for i in JOINTS}
 
-    def _compile(self, row: dict) -> Motion:
+    def _compile(self, row: dict, aside: bool = False) -> Motion:
         """Servo frames, of a get-up those before his feet carry him. A move begins where it was checked: standing. So
-        he takes that pose first, if he is not in it."""
+        he takes that pose first, if he is not in it, or on the way in his first movements (`_out_and_back`)."""
         from tonypi.lab.moves import standing, steering
 
         name, now = row["move"]["name"], self._now()
         here = self._from_here(row["move"], now)
-        which, legs = self._moved_by(name)
-        first = [] if here else self._to_stand(which).frames
+        which, legs = self._moved_by(name, aside)
         c, frames = self._frames(row["move"], now if here else standing())
+        if not here and which == IDS and self._flows(name) and self.in_stance():
+            return Motion(name, self._out_and_back(c["frames_deg"], now))
+        first = [] if here else self._to_stand(which).frames
         return Motion(name, [Frame(f.ms, {i: p for i, p in f.pos.items() if i in which} | legs)
                              for f in first + frames[:steering(c)[0]]])
 
-    def _moved_by(self, name: str) -> tuple[tuple[int, ...], dict[int, int]]:
+    def _out_and_back(self, frames: list[dict], now: dict[int, float]) -> list[Frame]:
+        """A gesture of all of him out of his stance: whatever he stands away from the stand fades out as it begins, and
+        towards its end he comes back into the stance. In between it is as it was checked."""
+        from tonypi.lab.moves import standing
+
+        stand, stance, t, out = standing(), self._stance(), 0, []
+        end = sum(f["ms"] for f in frames)
+        for f in frames:
+            t += f["ms"]
+            still, again = 1 - smooth(t / LEAVES_MS), 1 - smooth((end - t) / COMES_MS)
+            out.append(Frame(f["ms"], self._counts({i: deg + still * (now[i] - stand[i]) + again * (stance[i] - stand[i])
+                                                    for i, deg in f["pose"].items()})))
+        return out
+
+    def _moved_by(self, name: str, aside: bool) -> tuple[tuple[int, ...], dict[int, int]]:
         """The joints a move is played with, and what the others hold meanwhile. All of them, but a gesture of the arms
-        leaves his legs as they are in his stance, where they hold it, and on his knees, where they carry nothing. So
-        does "stand" there, which ends one early."""
+        leaves his legs as they are on his knees, where they carry nothing, and in his stance, where they hold it. So
+        does "stand" on his knees, which ends one early."""
         if self._kneels():
             return (ARMS, {}) if name == "stand" or self.is_aside(name) else (IDS, {})
-        if self.is_aside(name) and self.in_stance():
+        if self.legs_rest(name, aside):
             return ARMS, {i: p for i, p in self._counts(self._stance()).items() if i not in ARMS}
         return IDS, {}
 
@@ -244,6 +268,12 @@ class MoveBook:
     def in_stance(self) -> bool:
         return self._stands_like(self._stance())
 
+    def legs_rest(self, name: str, aside: bool = False) -> bool:
+        """In his stance his legs hold it while he does this: by the way, or a gesture in which they have nothing to say."""
+        if parts := self._parts(name):
+            return all(self.legs_rest(part, aside) for part in parts)
+        return self.is_aside(name) and (aside or not self._flows(name)) and self.in_stance()
+
     def in_stand(self) -> bool:
         """Ready for any move, with bent knees."""
         from tonypi.lab.moves import standing
@@ -309,8 +339,8 @@ class MoveBook:
 
     # ---- what the body asks -----------------------------------------------------------------------------------------
 
-    def resolve(self, name: str, count: int = 1) -> list[Motion | Later]:
-        """The segments to play. ValueError says why a move is not available."""
+    def resolve(self, name: str, count: int = 1, aside: bool = False) -> list[Motion | Later]:
+        """The segments to play. aside: by the way. ValueError says why a move is not available."""
         if type(count) is not int or not 1 <= count <= MAX_COUNT:
             raise ValueError("count must be an integer from 1 to 5")
         if (path := self._own(name)) is None:
@@ -320,9 +350,9 @@ class MoveBook:
         if name == "stand" and self.stance.raw:  # on his knees only his arms come down
             row = read_move(path)
             return [Later(name, lambda: self._compile(row) if self._kneels() else self._to_stance(), 1000)]
-        return self._segments(path, count)
+        return self._segments(path, count, aside)
 
-    def _segments(self, path: Path, count: int) -> list[Motion | Later]:
+    def _segments(self, path: Path, count: int, aside: bool) -> list[Motion | Later]:
         row = read_move(path)
         if "gait" in row:
             ms = round(1000 * (step.sways_s + count * step.seconds)) if (step := self.step(path.stem)) else 0
@@ -333,19 +363,20 @@ class MoveBook:
             if m.get("balance"):  # a get-up begins with its frames on the floor, everything else standing
                 first = (m["name"], lambda: self._compile(row)) if m.get("balance_from") else ("stand", self._to_stand)
                 return [Later(*first), Later(m["name"], lambda: self._balanced(m), ms)] * count
-            return [Later(m["name"], lambda: self._compile(row), ms)] * count
+            return [Later(m["name"], lambda: self._compile(row, aside), ms)] * count
         out = []
         for part in row["sequence"]:  # the digest of the sequence covers its parts
-            out += self._segments(path.with_name(part.lstrip("*") + ".json"), 1) * (count if part.startswith("*") else 1)
+            once = self._segments(path.with_name(part.lstrip("*") + ".json"), 1, aside)
+            out += once * (count if part.startswith("*") else 1)
         return out
 
     def takes_ms(self, name: str) -> int:
-        """How long a move takes from where he is now, standing up first included."""
+        """How long a move takes by the way from where he is now, standing up first included."""
         if name == "stand" and self.stance.raw and not self._kneels():
             return self._to_stance().duration_ms
         ms, move = sum(m.duration_ms for m in self.resolve(name)), self._row(name).get("move")
         if move is not None and not self._from_here(move, self._now()):
-            ms += self._to_stand(self._moved_by(name)[0]).duration_ms
+            ms += self._to_stand(self._moved_by(name, aside=True)[0]).duration_ms
         return ms
 
     def ends(self, name: str) -> str:
@@ -368,11 +399,19 @@ class MoveBook:
 
     def is_aside(self, name: str) -> bool:
         """A gesture that tonyd may play by the way while he talks (`Tonyd.aside`): the ones made for it, and the everyday
-        ones of the arms alone. On his knees he does these without getting up."""
-        if parts := self._row(name).get("sequence"):  # "wave" is "wave_right"
-            return all(self.is_aside(part.lstrip("*")) for part in parts)
+        ones that his arms can do alone. On his knees he does these without getting up."""
+        if parts := self._parts(name):
+            return all(map(self.is_aside, parts))
         tags = self._tags(name)
         return "talk" in tags or "arms" in tags and "legs" not in tags
+
+    def _parts(self, name: str) -> list[str]:
+        """The moves that one is made of: "wave" is "wave_right". Empty for all others."""
+        return [part.lstrip("*") for part in self._row(name).get("sequence", ())]
+
+    def _flows(self, name: str) -> bool:
+        """All of him takes part in this gesture, from the stand and back into it."""
+        return bool((self._row(name).get("move") or {}).get("flow")) and self.ends(name) == "standing"
 
     def step(self, name: str) -> Step | None:
         """How far one count of a walk or a turn takes him, and how long, as measured when it was checked."""

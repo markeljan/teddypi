@@ -369,9 +369,9 @@ and `dance_disco` (58) hold in fewer, because a servo is at its limit there for 
 mm before his body, and when he claps 5 mm before the other hand: with every joint of the arm 3 degrees off it brushes him
 at most. On its way to the hip it goes out around the thigh, on its way to the face it comes from the front.
 
-**In the stance somebody gave him and on his knees** he plays them with his arms alone, and without what the body adds
-(docs/CORE.md). Neither throws him over: no fall in 897 tries in a stance with nearly straight legs that somebody had
-given him, and none in 2208 on his knees.
+**In the stance somebody gave him** he does them with all of him, too, when he is asked for one: he glides out of the stance
+as it begins and back into it towards its end (docs/CORE.md has the falls). While he talks, and on his knees, his arms do
+them alone, without what the body adds: no fall in 2208 tries on his knees.
 
 **With people:** `high_five` holds the right hand up for two and a quarter seconds, `fist_bump` the fist out for two, and
 `shake_hands` the hand for one and a half before he shakes the one that took it. Somebody will touch that hand, so it was

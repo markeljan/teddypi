@@ -749,7 +749,7 @@ class Tonyd:
     def _leaves(self, job: Job) -> None:
         """He begins to move. After a gesture by the way, out of standing limp, the pose before it still counts."""
         s, book, limp = self.body.senses, self.body.book, not self.body.motor.goals
-        job.in_stance = bool(book.stance.raw) and (job.skill == "stand" or book.is_aside(job.skill) and book.in_stance())
+        job.in_stance = bool(book.stance.raw) and (job.skill == "stand" or book.legs_rest(job.skill, job.aside))
         if not job.aside:
             self.shown.begins(None)
         elif limp and None not in s.raw.values():

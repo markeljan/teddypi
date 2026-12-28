@@ -47,8 +47,8 @@ tony.come(); tony.go_back()                   # "come here" and "go back to your
 tony.keep_stance(); tony.forget_stance()      # "stand like this", with him as somebody has put him; and back again
 ```
 
-A gesture by the way is one that was made for it (tag `talk`; `asides()` lists them) or an everyday one of the arms
-alone (tag `arms` without `legs`). It is played only when his body has nothing else to do and he stands or kneels free:
+A gesture by the way is one that was made for it (tag `talk`; `asides()` lists them) or an everyday one that his arms can
+do alone (tag `arms` without `legs`). It is played only when his body has nothing else to do and he stands or kneels free:
 not told to stop, not held, not sitting or lying, no warm servo, nobody holding the robot lock, no other gesture
 running. It is no job: no events, not `busy`, and whatever he is asked for takes over from it at once. `aside("stand")`
 ends one early. `voice/hands.py` uses them.
@@ -64,9 +64,18 @@ them, nothing. The feed carries `kneeling` and `sitting` as flags, and `context(
 **How he stands around** (`tonyd/stance.py`). Every checked move begins and ends with bent knees, because from there he can
 walk, squat and catch himself: that pose is called `ready`. Who puts him on his feet as they like it and says "stand like
 this" (`keep_stance()`) gives him a *stance*: the 16 servo counts he stands there with, limp, in `stance.json`. From then
-on `stand` means the stance. He goes into it by the way (no job, no event) when he is done and before his motors let go;
-gestures of the arms leave his legs in it, and whatever needs his feet gets him `ready` first. A program that needs bent
-knees asks for `act("ready")`, with `hold_s` to keep them bent until its next move; `state()["in_stance"]` says where he is.
+on `stand` means the stance. He goes into it by the way (no job, no event) when he is done and before his motors let go. Out
+of it
+
+- a gesture that flows (docs/MOTION_LAB.md) and that somebody asks him for begins at once, with all of him. What the stance
+  is away from the stand fades out in its first 0.7 s and comes back in its last second (`MoveBook._out_and_back`); in
+  between it is the move that was checked. 49 gestures on 24 random floors: 3 falls in 1127 on 23 of them, as many as out of
+  the stand. On the last one, very soft and slippery, he fell in 33 of 49, and out of the stand in 11;
+- the other gestures of the arms, and whatever he does by the way, leave his legs in it (1 fall in 1176);
+- for everything else he gets `ready` first.
+
+A program that needs bent knees asks for `act("ready")`, with `hold_s` to keep them bent until its next move;
+`state()["in_stance"]` says where he is.
 Who first works out what he does next, as the lab does with every self-made move, asks tonyd to `stay {seconds}`: he gets
 ready if he is not, and waits like that. Otherwise his motors let go after 1.5 s and he goes back into his stance, while on
 his own computer one try in the simulator takes longer.
@@ -138,16 +147,20 @@ In 24 simulated worlds, with his joints and his balance 2 degrees off, that was 
 | | his usual step | his legs |
 |---|---|---|
 | five steps forward | 5.7 cm, at worst 16 | 2.9 cm, at worst 6 |
+| five counts of the quick walk, 45 cm (64 worlds) | 13.3, at worst 42 | 4.9, at worst 14 |
 | five steps backward | 5.2, at worst 12 | 2.6, at worst 6 |
 | five steps to a side | 4.3, at worst 12 | 2.9, at worst 8 |
 | four turns | 5.9, at worst 17 | 6.1, at worst 16 |
 
-A foot that slides they do not notice, and so it goes wrong in the end, most of all when he turns.
+A foot that slides they do not notice, and so it goes wrong in the end, most of all when he turns. So every step makes him
+less sure (`walked`), a count of the quick walk as much as two.
 
 His cables end in the middle of a move, too. A turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated
-worlds, by 14 to 17 in one of ten, and by 40 in the worst. So while he walks and turns his place counts on, and where it is further out than his cables are good for he
-puts his feet together and stops: "My cables don't reach any further, so I stopped" (the job has failed, `params.guard` is
-`cables`). Near their end he has 10 cm more, or he could not turn round there to go home. Of the way his feet slide his legs
+worlds, by 14 to 17 in one of ten, and by 40 in the worst. So while he walks and turns his place counts on, and where it is
+further out than his cables are good for he puts his feet together and stops: "My cables don't reach any further, so I
+stopped" (the job has failed, `params.guard` is `cables`). Near their end he has 10 cm more, or he could not turn round there
+to go home. In 20 simulated worlds he stood at most 3 cm beyond the line after `walk_forward` and 6 after `walk_fast`, and
+never fell over it; on one slippery floor his feet slid 13 cm beyond it in the quick walk. Of the way his feet slide his legs
 tell 60 to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him
 nowhere.
 

@@ -15,9 +15,10 @@ from tonypi.core import bus
 from tonypi.core.client import BodyClient, BodyError
 from tonypi.core.paths import robot_lock, run_dir
 from tonypi.lab.calibration import Calibration
-from tonypi.lab.moves import standing
+from tonypi.lab.moves import read_file, standing
+from tonypi.motion.library import REPO_DATA_DIR, Frame
 from tonypi.tonyd import server, touch
-from tonypi.tonyd.movebook import ARMS
+from tonypi.tonyd.movebook import ARMS, COMES_MS, LEAVES_MS
 from tonypi.tonyd.stance import MEANT_S, Pose, Shown, Stance
 
 LEGS = (1, 2, 3, 4, 5, 9, 10, 11, 12, 13)
@@ -88,22 +89,58 @@ def test_he_waits_as_he_is_for_a_move_that_somebody_tries_in_the_simulator(shown
     until(lambda: shown.at(SHOWN) and shown.torque() == 0, 4)
 
 
-def test_in_his_stance_a_gesture_moves_his_arms_alone_and_for_the_rest_he_bends_his_knees_first(shown):
+def test_in_his_stance_some_gestures_move_his_arms_alone_and_for_the_rest_he_bends_his_knees_first(shown):
+    legs = lambda: {sid: {goal for s, goal, _ in shown.moves(began) if s == sid} for sid in LEGS}  # noqa: E731
     shown.puppet.pos.update(SHOWN)
     until(lambda: shown.c.state()["in_stance"])
     began = time.monotonic()
-    assert shown.act("wave")["state"] == "done"
-    by = {sid: {goal for s, goal, _ in shown.moves(began) if s == sid} for sid in LEGS}
-    assert by == {sid: {SHOWN[sid]} for sid in LEGS} and len(shown.told(began, ARMS)) == 6
+    assert shown.act("left_arm_up")["state"] == "done"  # his legs have nothing to say in it
+    assert legs() == {sid: {SHOWN[sid]} for sid in LEGS} and len(shown.told(began, ARMS)) == 6
     until(lambda: shown.at(SHOWN) and shown.torque() == 0)
-    time.sleep(shown.c.call("aside", move="talk_beat_both")["ms"] / 1000)
-    assert shown.at(SHOWN, LEGS)
+    began = time.monotonic()
+    for by_the_way in ("talk_beat_both", "wave_small"):
+        time.sleep(shown.c.call("aside", move=by_the_way)["ms"] / 1000)
+        until(lambda: shown.at(SHOWN) and shown.torque() == 0)
+    assert legs() == {sid: {SHOWN[sid]} for sid in LEGS} and len(shown.told(began, ARMS)) == 6
     began = time.monotonic()
     shown.c.call("act", move="turn_left")
     knees = lambda: [goal for sid, goal, _ in shown.moves(began) if sid == 3]  # noqa: E731
     until(lambda: abs(shown.puppet.pos[3] - READY[3]) < 12)
     assert abs(knees()[0] - SHOWN[3]) < abs(knees()[0] - READY[3])  # gently, not in one go
     shown.c.stop()
+
+
+def test_out_of_his_stance_he_waves_with_all_of_him_and_ends_in_it(shown):
+    shown.puppet.pos.update(SHOWN)
+    until(lambda: shown.c.state()["in_stance"])
+    began, takes = time.monotonic(), shown.body.book.resolve("wave")[0].duration_ms
+    job = shown.act("wave")
+    assert job["state"] == "done" and job["seconds"] < takes / 1000 + 0.3 and shown.at(SHOWN)  # at once, and that is all
+    knee = [goal for sid, goal, _ in shown.moves(began) if sid == 3]
+    assert abs(knee[0] - SHOWN[3]) < 20 and max(abs(b - a) for a, b in zip(knee, knee[1:])) < 40 and max(knee) > READY[3] - 10
+    until(lambda: shown.torque() == 0)
+    assert shown.at(SHOWN)
+
+
+def test_a_gesture_out_of_his_stance_is_the_checked_one_as_soon_as_he_is_in_it(shown):
+    book = shown.body.book
+    flowing = [p.stem for p in sorted((REPO_DATA_DIR / "moves").glob("*.json")) if (read_file(p).get("move") or {}).get("flow")]
+    played = {}
+    for pose in (READY, SHOWN):
+        shown.puppet.pos.update(pose)
+        until(lambda: shown.body.senses.positions(max_age=0) == {**shown.puppet.pos})
+        played[pose[3]] = {name: book.resolve(name)[0].make().frames for name in flowing}
+    assert len(flowing) > 40  # and nowhere has a joint to be quicker than 270 degrees a second
+    for name in flowing:
+        checked, frames = (played[pose[3]][name] for pose in (READY, SHOWN))
+        ends = list(itertools.accumulate(f.ms for f in checked))
+        assert [f.ms for f in frames] == [f.ms for f in checked], name
+        for at, f, g in zip(ends, checked, frames):
+            if LEAVES_MS <= at <= ends[-1] - COMES_MS:
+                assert all(abs(f.pos[i] - g.pos[i]) <= 1 for i in f.pos), (name, at)
+        assert all(abs(frames[-1].pos[i] - SHOWN[i]) <= 1 for i in SHOWN), name
+        for f, g in zip([Frame(1, SHOWN), *frames], frames):
+            assert max(abs(g.pos[i] - f.pos[i]) for i in g.pos) * server.DEG_PER_COUNT < 0.27 * max(g.ms, 60), name
 
 
 @pytest.mark.parametrize("why", ["stop", "held", "somebody works with him", "his own frames", "asleep", "nobody showed him"])
@@ -259,7 +296,7 @@ def test_with_a_body_and_weight_he_stands_in_it_and_everything_else_goes_on_from
         for move in ("wave", "bow", "turn_left"):
             job = c.call("act", move=move, wait=True, timeout=30)["job"]
             assert job["state"] == "done" and not job["params"]["recoveries"], job
-            assert c.state(fresh=True)["in_stance"] == (move == "wave")
+            assert c.state(fresh=True)["in_stance"] == (move != "turn_left")  # the other two flow, there and back
             until(lambda: not c.state(fresh=True)["torque_on"] and not c.state()["busy"], 8)
             assert c.state()["in_stance"] and c.state()["tilt_deg"] < 10
         with bus.subscribe("sim.truth") as truth:
