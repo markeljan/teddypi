@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tonypi.motion.body_model import TWIST_BOARD
+from tonypi.motion.body_model import GIVES, TWIST_BOARD
 
 from .joints import JOINTS
 
@@ -36,9 +36,9 @@ ASKS, OFF = math.radians(0.5), math.radians(4)  # a servo told to go so far has 
 AT_ONCE_S = 0.06  # a servo's force needs so long to build up
 LYING = {"face_down": (0, 1, 0), "on_back": (0, -1, 0), "on_side": (1, 0, 0)}  # which way is up, torso frame
 SPRINGY = 0.55  # MuJoCo's impedance of a soft floor: low, so that it is a spring, and constant, or it lets go when raised
-SPRING = 870.0  # mm/s^2: with this stiffness times 1 / Variant.soft he sinks in by Variant.soft (tests/test_physics.py)
+SPRING = 1475.0  # mm/s^2: with this stiffness times 1 / Variant.soft he sinks in by Variant.soft (tests/test_physics.py)
 MIDDLE = 4  # so much stiffer are the first two pads of a sole, beside its middle, than the four at its corners
-TWIST = 0.25  # N m/rad times mm: a foot twists in the pile, and the softer the carpet, the further (`Variant.soft`)
+TWIST = 0.48  # N m/rad times mm: a foot twists in the pile, and the softer the carpet, the further (`Variant.soft`)
 BOARD_MM = 0.02  # a floor that gives way less than this is a board: springs that stiff blow up in steps of 4 ms
 LIMP_FRICTION = 0.5  # N m a servo resists with torque off. Estimate: enough to stand limp in `stand`, which Tony does
 
@@ -51,11 +51,12 @@ class Variant:
     mass: float = 1.0
     strength: float = 1.0  # servo torque limit (battery voltage, heat)
     stiffness: float = 1.0  # servo position gain
-    soft: float = 0.0  # how deep the soles sink into the floor when he stands, mm. Tony's carpet: 0.35 to 0.6
+    soft: float = 0.0  # how deep the soles sink into the floor when he stands, mm. Tony's carpet: 0.2 to 0.6
     damping: float = 1.0  # of a soft floor: 1 = it only gives way, less = it swings back, as a carpet does
     slope: tuple[float, float] = (0.0, 0.0)  # floor slope in degrees, to the left and backward
     offsets: tuple[float, ...] = (0.0,) * 16  # true joint angle minus what we think it is, degrees (servo id order)
     ahead: float = 0.0  # mm that all of his weight together sits further in front than the model's
+    frame: float = 1.0  # how firm what bends beside his servos is (body_model.GIVES)
 
 
 def lean(spec):
@@ -157,6 +158,7 @@ class Physics:
         self.floor = name(mj.mjtObj.mjOBJ_GEOM, "floor")
         self.pads = np.array([[name(mj.mjtObj.mjOBJ_GEOM, f"{s}_sole_pad{n}") for n in range(6)] for s in "lr"])
         self.twists = np.array([name(mj.mjtObj.mjOBJ_JOINT, f"{s}_twist") for s in "lr"])
+        self.gives = np.array([name(mj.mjtObj.mjOBJ_JOINT, f"{s}_{part}_gives") for part in GIVES for s in "lr"], int)
         foot = {name(mj.mjtObj.mjOBJ_BODY, f"{s}_{part}") for s in "lr" for part in ("ankle_pitch", "ankle_roll", "pile")}
         self.foot_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in foot}
         self.sole_half = m.site_size[name(mj.mjtObj.mjOBJ_SITE, "l_ankle_roll_site")].copy()
@@ -194,6 +196,8 @@ class Physics:
             m.actuator_biasprm[self.act, 2] *= math.sqrt(v.stiffness)
         if v.strength != 1:
             m.actuator_forcerange[self.act] *= v.strength
+        if v.frame != 1:
+            m.jnt_stiffness[self.gives] *= v.frame
         if v.mass != 1 or v.ahead:
             m.body_ipos[self.torso, 1] -= v.ahead / 1000 * m.body_mass.sum() / m.body_mass[self.torso]  # he faces -y
             m.body_mass[:] *= v.mass

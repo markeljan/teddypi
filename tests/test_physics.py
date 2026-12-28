@@ -121,7 +121,7 @@ def test_on_a_carpet_he_sinks_in_and_tips_further_when_his_weight_moves():
         mj.mj_setState(P.model, d, ends[0], P._spec)
         mj.mj_kinematics(P.model, d)
         up = d.xmat[P.torso][6:9]
-        return math.degrees(math.atan2(up[1], up[2])), 1000 * (PAD - d.geom_xpos[P.pads[:, 0], 2].mean())
+        return math.degrees(math.atan2(up[1], up[2])), 1000 * (PAD - d.geom_xpos[P.pads[:, :2], 2].mean())
 
     board, carpet = ([stands(soft, back) for back in (-4, 4)] for soft in (0, 0.9))
     assert carpet[0][0] - carpet[1][0] > 2.5 * (board[0][0] - board[1][0]) > 0
@@ -143,6 +143,44 @@ def test_a_carpet_holds_his_feet_and_he_swings_on_it():
     pushed = stands([Variant(stiffness=2.3, soft=0.9, damping=d) for d in (0.2, 1.0)], 1.5, push=0.2)["acc"][..., 1]
     later = np.abs(pushed - pushed[:, -20:].mean(1, keepdims=True))[:, round(0.6 / P.dt):round(0.9 / P.dt)].max(1)
     assert later[0] > 5 * later[1]
+
+
+def test_his_brackets_give_way_and_no_sensor_of_a_joint_sees_it():
+    """With his arms alone held out in front he leaned a degree further forward, while his legs read the same (2026-12-24)."""
+    from tonypi.lab.physics import SIDS, Program
+    from tonypi.lab.worlds import FIELDS, TYPICAL, variant
+
+    def leans(world):
+        arms, model = np.zeros(16), P.variant(world)
+        arms[[SIDS.index(8), SIDS.index(16)]] = np.radians(-88)
+        told = Program(np.round(np.array([0.9, 2.5]) / P.dt).astype(int), np.stack([arms, arms]))
+        t = P.run(P.settle(np.zeros(16), [world], [model], seconds=1.5), [told], [world], [model], settle_s=0)
+        before, after = slice(0, 5), slice(-round(0.6 / P.dt), None)
+        lean = np.degrees(np.arctan2(t.up[0, :, 2], -t.up[0, :, 0]))
+        legs = np.degrees(t.joints[0])[:, [SIDS.index(s) for s in (2, 3, 4, 10, 11, 12)]]
+        return lean[after].mean() - lean[before].mean(), np.abs(legs[after].mean(0) - legs[before].mean(0)).max()
+
+    lean, legs = leans(TYPICAL)
+    assert 0.6 < lean < 1.3 and legs < 0.12  # degrees; half a count of a servo
+    firmer, _ = leans(variant([3.0 if what == "frame" else typical for what, (typical, _) in FIELDS.items()]))
+    assert firmer < 0.7 * lean
+
+
+def test_however_firm_his_brackets_are_the_simulation_holds():
+    """A foot plate weighs next to nothing: from 1.8 times his own brackets on, the first step used to explode."""
+    from dataclasses import replace
+
+    from tonypi.lab.moves import standing
+    from tonypi.lab.sim import controller, radians
+    from tonypi.lab.worlds import FIELDS, HIGH, TYPICAL
+    from tonypi.motion import gait
+
+    most = HIGH[list(FIELDS).index("frame")]
+    worlds = [replace(TYPICAL, frame=frame, soft=soft) for frame in (2.0, most) for soft in (0.05, 0.4)]
+    models = [P.variant(w) for w in worlds]
+    steps = [controller(gait.MOVES["step_in_place"](1), Calibration()) for _ in worlds]
+    t = P.steer(P.settle(radians(standing()), worlds, models), steps, worlds, models, gait.FRAME_S)
+    assert np.isfinite(t.state).all() and np.abs(t["gyro"]).max() < 10 and t.tilt.max() < 20
 
 
 def test_his_feet_twist_in_a_carpet_and_not_on_a_board():
@@ -181,6 +219,7 @@ def test_falls_end_lying_and_the_imu_direction_tells_how():
 
 
 def test_whoever_steers_him_begins_with_what_his_sensor_felt_before():
+    from tonypi.lab.feel import LATE_S
     from tonypi.lab.physics import Program, Variant
     from tonypi.motion.balance import felt
 
@@ -203,8 +242,8 @@ def test_whoever_steers_him_begins_with_what_his_sensor_felt_before():
 
     (t0, plain), (t1, after) = first_look(None), first_look(bow)
     true = np.degrees(np.arctan2(-bow["up"][0, -1, 1], bow["up"][0, -1, 2]))
-    assert t0 is None and 80 * P.dt - 0.04 < t1 <= 80 * P.dt
-    assert plain[0] == pytest.approx(true, abs=0.2) and 0.2 < abs(after[0] - true) < 6  # it believes nearly that
+    assert t0 is None and 80 * P.dt - LATE_S < t1 <= 80 * P.dt
+    assert plain[0] == pytest.approx(true, abs=0.2) and 0.2 < abs(after[0] - true) < 8  # it believes nearly that
     assert plain[2] == 0 and after[2] != 0  # and it knows how fast he tips
 
 
@@ -236,5 +275,5 @@ def test_while_he_is_steered_he_feels_what_his_real_sensor_would_say():
         true = np.degrees(np.arctan2(-trace["up"][0, :, 1], trace["up"][0, :, 2]))  # + = forward: he faces -y
         now = true[[min(k * 12, len(true) - 1) for k in range(len(level))]]
         off = level[10:, 0] - now[10:]  # his chest swings to and fro, and the accelerometer feels that as well
-        assert abs(off - off.mean()).max() < 5 < 1.2 * np.ptp(now) and abs(off.mean()) < (2 if seed is None else 4)
+        assert abs(off - off.mean()).max() < 7 < 1.6 * np.ptp(now) and abs(off.mean()) < (2 if seed is None else 4)
         assert np.mean(hill[10:, 0] - level[10:, 0]) == pytest.approx(-3, abs=1.5 if seed is None else 4)

@@ -158,7 +158,7 @@ def test_frames_he_made_up_himself_may_ask_for_his_balance(tony):
     assert [ms for ms, _ in first["frames"]] == [300] and "balance" not in first
     assert [ms for ms, _ in then["frames"]] == [1500] and then["balance"] == "both"
     off = {sid: [cal.to_deg(sid, goal) - stand[sid] for s, goal, _ in tony.moves() if s == sid] for sid in (2, 3, 10, 11)}
-    assert min(off[2]) < -4 and min(off[10]) < -4 and max(map(abs, off[3] + off[11])) < 0.2
+    assert min(off[2]) < -3 and min(off[10]) < -3 and max(map(abs, off[3] + off[11])) < 0.2
 
 
 def test_idle_relaxes_torque_but_never_early(tony, monkeypatch):

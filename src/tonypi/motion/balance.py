@@ -4,12 +4,11 @@
 carries him takes off what he leans away from the pose. A move file asks for it with `"balance": "left"`, "right" or
 "both".
 
-On one leg on his carpet nothing else holds him: it gives way like a spring, and he swings on it. In the simulator he
-ends on the floor in 42 to 45 of 192 worlds without this, and in one with it. On both feet he needs it when he has just
-got up: he used to reach his feet and tip back over, in one of ten falls.
-It answers how fast he tips more than how far. From the sensor to the ankle takes a tenth of a second, so a strong
-answer to the angle comes when he is on his way back already: that threw him over twice on 24 December 2026
-(docs/MOVES.md).
+He needs it on both feet, when he has just got up and in whatever bends him far, and most of all when his weight or the
+floor is not where the move thinks. **It has to be gentle.** From the sensor to the ankle takes a tenth of a second, so a
+strong answer comes when he is on his way back already. That threw him over twice on 24 December 2026: in the simulator
+the numbers of that day throw him in 26 of 48 tries on one leg, these ones in none, and his own stiff ankles in none
+either (docs/MOVES.md). Twice as strong as now his ankles tremble, and his feet creep and turn on the carpet.
 
 Which way: one degree more of either ankle joint takes one degree off his lean, forward and to the left, on both legs.
 That is so in the model (tests/test_motion_balance.py) and in the recordings of those two falls.
@@ -22,10 +21,8 @@ from __future__ import annotations
 import bisect
 import math
 
-PER_DEG, PER_DPS, PER_DEG_S = 0.4, 0.2, 0.6  # degrees of ankle per degree off, per degree/s, and per degree and second
-# On both feet he needs only so much of the first two. His sensor knows how fast he tips forward only in steps of 15.6
-# degrees/s, so with all of it his ankles jerk by 3 degrees at a time: in the disco dance that made his feet slip round.
-BOTH = 0.5
+PER_DEG, PER_DPS, PER_DEG_S = 0.2, 0.08, 0.4  # degrees of ankle per degree off, per degree/s, and per degree and second
+BOTH = 0.5  # on both feet so much of the first two: there are two ankles that answer
 MOST, FASTEST = 8.0, 200.0  # degrees, and degrees/s, that the ankle goes away from the pose
 NEAR, FAR = 20.0, 40.0  # degrees off: up to the first the ankle does what it can, from the second on nothing: he falls
 EASE_S = 0.4  # it begins and ends gently; before and after the move he stands on both feet

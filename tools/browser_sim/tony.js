@@ -167,6 +167,7 @@ export class Walk {
     this.ending = this.done = this.arrived = false;
     this.tries = this.g.TURN_TRIES; this.rest = 0;
     this.closest = null;  // degrees still to turn when he last got on, and when that was
+    this.further = 1;  // so many times as far do his feet slide
     this.roll = this.pitch = this.droll = this.dpitch = 0;
     this.offLevel = this.offSide = 0;  // degrees the ankles have to make up for, mm the body
     this.settling = this.g.SETTLE_S; this.still = this.lean = this.leanSide = 0;
@@ -223,10 +224,19 @@ export class Walk {
     if (this.rest > 0) { this.rest -= dt; return this.pose(); }
     this.course();
     const g = this.gait, rate = 2 * dt / g.period;  // full speed after half a step
+    if (this.onTheSpot && this.phase > this.first + 1 && !this.ending) {  // further while a cycle turns him too little
+      const { ENOUGH, FURTHER, FURTHER_S } = this.g, got = (this.now[2] >= 0 ? 1 : -1) * (this.turned - this.faced[0]);
+      const grows = FURTHER_S * dt * (got < ENOUGH * Math.abs(this.now[2]) * g.period ? 1 : -1);
+      this.further = Math.min(FURTHER, Math.max(1, this.further + grows));
+    }
     if (this.seconds !== null && this.phase - this.first >= this.seconds / g.period) this.ending = true;
     if (this.ending && this.last === Infinity)  // one more step to put the feet side by side
       this.last = this.steps ? Math.max(this.first, Math.ceil(2 * this.phase + 0.8) / 2) : this.first;
-    const want = this.steps && !this.ending ? [this.want[0] - g.creep, this.want[1], this.want[2]] : [0, 0, 0];
+    let speed = 1;
+    if (this.heading !== null && !this.onTheSpot) {  // he walks slower while he steers
+      speed -= this.g.STRAIGHT_SLOWS * Math.min(1, Math.abs(this.want[2]) / this.g.STRAIGHT_DPS);
+    }
+    const want = this.steps && !this.ending ? [speed * this.want[0] - g.creep, speed * this.want[1], this.want[2]] : [0, 0, 0];
     this.now = this.now.map((n, i) => n + clip(want[i] - n, this.limits[i] * rate));
     if (!this.ending) this.spin += clip(this.spins() - this.spin, rate);
     this.phase += dt / g.period;
@@ -289,17 +299,20 @@ export class Walk {
     const forward = this.now[0], turn = clip(this.now[2], g.max_turn);
     const ahead = forward * travel / (forward > 0 ? g.slip : g.back_slip), sideways = this.now[1] * travel / g.side_slip;
     const out = s.out + k * (g.turn_wide * Math.abs(turn) / g.max_turn + g.side_wide * Math.abs(this.now[1]) / g.max_side);
-    const slide = turn * g.period / 2 * RAD * out / g.turn_slip;
-    const arm = g.arms * k * Math.sin(2 * Math.PI * p) * (this.want[0] >= 0 ? 1 : -1), pose = { ...STAND_ARMS };
+    const slide = this.further * turn * g.period / 2 * RAD * out / g.turn_slip;
+    const pose = { ...STAND_ARMS };
+    let swung = p > 0.25 && p < 0.75 ? 1 : -1;  // the arms: 1 the left one ahead .. -1 the right one, against the legs
     for (const [side, name, shift] of [[1, "left", 0], [-1, "right", 0.5]]) {
       const q = (((p + shift + stand / 2 - 0.25) % 1) + 1) % 1;  // 0..stand on the floor, then in the air
       let at, up = 0, press = 0, spin;
       if (q < stand) {
         at = 0.5 - q / stand; press = Math.sin(Math.PI * q / stand);
-        spin = Math.min(0, q / both - 1) + Math.max(0, 1 - (stand - q) / both);  // slides only while both feet stand
+        // slides only while both feet stand
+        spin = Math.min(0, q / both / g.turn_by - 1) + Math.min(1, Math.max(0, 1 - (stand - q) / both) / g.turn_by);
       } else {
         const a = (q - stand) / g.swing;
         at = smooth(a) - 0.5; up = this.steps ? g.lift * Math.sin(Math.PI * a) : 0; spin = 1 - 2 * smooth(a);
+        swung = side * spin;
       }
       const j = this.leg(side, s.ahead + at * ahead + side * spin * slide, out + side * (at * sideways - body),
         s.height + k * (g.push * press - up));
@@ -309,7 +322,8 @@ export class Walk {
       pose[`${name}_ankle_pitch`] = j.ankle_pitch + clip(fix * g.ankle_share + k * this.offLevel, this.g.ANKLE_MAX);
       pose[`${name}_ankle_roll`] = j.ankle_roll + side * k * g.ankle_out * press;
     }
-    pose.left_shoulder_pitch += arm; pose.right_shoulder_pitch -= arm;
+    const arm = k * g.arms * swung * (this.want[0] >= 0 ? 1 : -1);
+    pose.left_shoulder_pitch -= arm; pose.right_shoulder_pitch += arm;
     pose.left_shoulder_roll += k * g.arms_out; pose.right_shoulder_roll -= k * g.arms_out;
     return pose;
   }
@@ -366,11 +380,12 @@ export class Tony {
 
   // The world he lives in: friction, mass, strength, stiffness as shares of the model's; soft: how deep his soles sink into
   // the carpet when he stands, in millimetres, and so far his feet twist in it, too; damping: 1 = it only gives way, less = it swings back; ahead: how much further
-  // in front his weight is, too; slope in degrees; gravity as a share of the earth's; offsets: how far his joints really are
-  // from what he thinks, in degrees; crooked, zero: what is wrong with his balance sensor (Feel).
+  // in front his weight is, too; frame: how firm what bends beside his servos is; slope in degrees; gravity as a share of the
+  // earth's; offsets: how far his joints really are from what he thinks, in degrees; crooked, zero: what is wrong with his
+  // balance sensor (Feel).
   world(changes) {
-    const v = this.v = { friction: 1, mass: 1, strength: 1, stiffness: 1, soft: 0, damping: 1, ahead: 0, slope: [0, 0], gravity: 1, crooked: [0, 0],
-      zero: [0, 0, 0], ...this.v, ...changes };
+    const v = this.v = { friction: 1, mass: 1, strength: 1, stiffness: 1, soft: 0, damping: 1, ahead: 0, frame: 1, slope: [0, 0], gravity: 1,
+      crooked: [0, 0], zero: [0, 0, 0], ...this.v, ...changes };
     const m = this.model, u = this.usual, robot = this.body.balls[0].body, { springy, give, twist, board } = this.body.carpet;
     this.offsets = (v.offsets || new Array(16).fill(0)).map((x) => x * RAD);
     for (let i = 0; i < u.geom_friction.length; i += 3) m.geom_friction[i] = u.geom_friction[i] * v.friction;
@@ -380,6 +395,7 @@ export class Tony {
       m.geom_solref[2 * pad] = v.soft > board ? give[side][i] * Math.sqrt(v.soft) / v.damping : u.geom_solref[2 * pad];
       m.geom_solref[2 * pad + 1] = v.soft > board ? v.damping : u.geom_solref[2 * pad + 1];
     }));
+    for (const j of this.body.gives) m.jnt_stiffness[j] = u.jnt_stiffness[j] * v.frame;
     for (const j of this.body.twists) m.jnt_stiffness[j] = Math.min(u.jnt_stiffness[j], v.soft > board ? twist / v.soft : Infinity);
     const t = this.body.torso, weight = u.body_mass.slice(0, robot).reduce((a, b) => a + b);
     const front = u.body_ipos[3 * t + 1] - v.ahead / 1000 * weight / u.body_mass[t];  // he faces -y

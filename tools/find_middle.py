@@ -9,11 +9,12 @@ Something heavy in front, a cable that pulls, a joint that is a little off: each
 his soles, in every move he makes. In the simulator his moves do not mind a centimetre. With one and a half every third
 turn ends on the floor. That is, away from where the simulator's body has his weight (motion/body_model.py, `FRONT_MM`).
 
-A carpet gives way under his soles. While his weight is near the middle they tip by 0.2 degrees for every degree that he
-leans, and near an edge by 0.6. So he stops at a few angles, and the simulator says with which weight, on which carpet,
-the same body, going through the same poses, would tip like that. A floor that slopes or a balance sensor that is off
-adds the same to every stop, so neither can fool him. He goes further only while he would still stand in every world
-that fits what he felt so far, and ends as soon as the answer is good enough.
+Whoever leans on a carpet leans further than his joints say, because the pile gives way, and so do the brackets at his
+hips. While his weight is near the middle that is so much for every degree, and near an edge of his soles more and more.
+So he stops at a few angles, and the simulator says with which weight, on which carpet, the same body, going through the
+same poses, would tip like that. A floor that slopes or a balance sensor that is off adds the same to every stop, and
+brackets that are softer than we think add the same for every degree, so none of them can fool him. He goes further only
+while he would still stand in every world that fits what he felt so far, and ends as soon as the answer is good enough.
 
 The correction turns his ankles and his hips against each other: his torso stays upright, so everything that balances by
 the sensor goes on as before. It is stored as the zeros of these four joints in the Motion Lab's calibration
@@ -27,6 +28,7 @@ import copy
 import json
 import sys
 import time
+from dataclasses import replace
 
 import numpy as np
 from measure_body import LOOK_S, lean, pauses
@@ -36,15 +38,17 @@ from try_moves import Over, ready
 from tonypi.core.client import BodyError, LabClient
 from tonypi.lab.calibration import DEFAULT_ZERO, Calibration
 from tonypi.lab.moves import standing
-from tonypi.lab.physics import SIDS, Physics, Program, Variant
+from tonypi.lab.physics import SIDS, Physics, Program
 from tonypi.lab.sim import model_path
+from tonypi.lab.worlds import FIELDS, TYPICAL
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.tonyd.studio import USER_DIR
 
 ROCKS = (2, 3.5, 5, 6.5, 8)  # degrees at both ankles, back and then forward
 MS_PER_DEG, STOP_MS, TILT_DEG = 200, 1700, 12  # the lab says no when he would lean further than this
-AHEAD_MM, SOFT_MM = np.arange(-21, 22, 3.0), (0.1, 0.25, 0.4, 0.55, 0.7, 0.9, 1.1)  # what may be: weight, carpet
-AHEAD, SOFT, ALWAYS_DEG = (0, 8), (0.5, 0.25), 1.4  # before he felt anything: typical, spread; floor and sensor
+AHEAD_MM, SOFT_MM = np.arange(-21, 22, 3.0), (0.1, 0.2, 0.3, 0.4, 0.55, 0.7, 0.9)  # what may be: weight, carpet
+AHEAD, SOFT, ALWAYS_DEG = (0, 8), FIELDS["soft"], 1.4  # before he felt anything: typical, spread; floor and sensor
+BENDS = 0.1  # degrees for every degree he leans: so much more or less than the model's his brackets may give way
 FELT_DEG = 0.2  # so well are the sensor and six joints known at a stop
 LEANS_DEG, RISK = 9.0, 0.03  # a step is safe when he leans less than this in all but so few of the worlds that fit
 UNLIKELY = 1e-4  # worlds with a smaller share are not looked at again
@@ -92,7 +96,7 @@ def tips(physics: Physics, poses_deg: np.ndarray, asked: np.ndarray,
         base.body_ipos[torso][1] -= ahead / 1000 * m.body_mass.sum() / m.body_mass[torso]  # he faces -y
         mj.mj_setConst(base, mj.MjData(base))
         for soft in np.array(soft_mm)[wanted]:
-            worlds.append(Variant(stiffness=10.0, soft=float(soft)))
+            worlds.append(replace(TYPICAL, stiffness=10.0, soft=float(soft)))  # his joints are where he read them
             models.append(physics.variant(worlds[-1], base))
     went = np.abs(np.diff(poses_deg[:, SIDS.index(2)], prepend=poses_deg[0, SIDS.index(2)]))
     ms = np.stack([np.maximum(400, went * MS_PER_DEG), np.full(len(went), STOP_MS)], 1).ravel()
@@ -112,15 +116,18 @@ def before() -> np.ndarray:
     return (((AHEAD_MM - AHEAD[0]) / AHEAD[1]) ** 2)[:, None] + ((np.array(SOFT_MM) - SOFT[0]) / SOFT[1]) ** 2
 
 
-def find(felt_deg: np.ndarray, tips_deg: np.ndarray) -> tuple[dict, np.ndarray]:
-    """The weight and the carpet that explain best how his soles tipped at each stop, with something unknown added to
-    all of them alike. And how likely every world is."""
+def find(felt_deg: np.ndarray, tips_deg: np.ndarray, bent_deg: np.ndarray) -> tuple[dict, np.ndarray]:
+    """The weight and the carpet that explain best how far he tipped at each stop, where his joints leaned him so far
+    (`bent_deg`). Something unknown is added to all stops alike, and something to every degree. And how likely every
+    world is."""
     off = np.nan_to_num(tips_deg, nan=99.0) - felt_deg
-    always = np.median(off, -1, keepdims=True)
-    miss = np.minimum(np.abs(off - always), 10)
+    bent, always = bent_deg - bent_deg.mean(), np.median(off, -1, keepdims=True)
+    more = ((off - always) @ bent / (bent @ bent + (FELT_DEG / BENDS) ** 2))[..., None]
+    miss = np.minimum(np.abs(off - always - more * bent), 10)
     best = np.unravel_index((miss ** 2).sum(-1).argmin(), miss.shape[:2])
     unexplained = float(np.sqrt((miss[best] ** 2).mean()))
-    chi = ((miss / max(FELT_DEG, unexplained)) ** 2).sum(-1) + (always[..., 0] / ALWAYS_DEG) ** 2 + before()
+    chi = ((miss / max(FELT_DEG, unexplained)) ** 2).sum(-1) + before()
+    chi += (always[..., 0] / ALWAYS_DEG) ** 2 + (more[..., 0] / BENDS) ** 2
     likely = np.exp((chi.min() - chi) / 2)
     likely /= likely.sum()
     ahead, soft = likely.sum(1) @ AHEAD_MM, likely.sum(0) @ np.array(SOFT_MM)
@@ -181,7 +188,8 @@ def main() -> int:
             seen += new
             poses = np.array([s["is"] for s in new])
             tipped = np.concatenate([tipped, tips(physics, poses, likely > UNLIKELY * likely.sum())], -1)
-            found, likely = find(np.array([lean(s["up"])["forward"] - bend(s["is"]) for s in seen]), tipped)
+            bent = np.array([bend(s["is"]) for s in seen])
+            found, likely = find(np.array([lean(s["up"])["forward"] for s in seen]) - bent, tipped, bent)
             out |= found
             print(f"{' and '.join(f'{d:+}' for d in way)} degrees: {found}", flush=True)
             if found["give_or_take_mm"] <= GOOD_MM:

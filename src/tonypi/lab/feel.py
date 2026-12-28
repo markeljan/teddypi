@@ -15,7 +15,7 @@ from tonypi.hal.proto import GYRO_STEP
 from tonypi.tonyd.senses import GYRO_BIAS0, Senses
 
 IMU_S = 1 / 102
-LATE_S = 0.036  # half a sample, the filter, and the 27 ms after which his servos begin with what they are told
+LATE_S = 0.05  # old by so much: his sensor takes about half of it, and his servos the rest before they begin
 CROOKED_DEG = 1.0  # how the board sits, or what its accelerometer adds, forward and sideways
 ZERO_DPS = (0.2, GYRO_STEP[1] / 2, 0.2)  # how far off the gyro's zero points may be from what he thinks they are
 BOARD = np.array([[0, 0, -1], [-1, 0, 0], [0, 1, 0]], float)  # torso (left, back, up) to IMU axes (down, right, back)

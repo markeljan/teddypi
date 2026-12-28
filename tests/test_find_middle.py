@@ -28,8 +28,9 @@ def test_he_finds_a_weight_that_nobody_told_him_about():
     everywhere = np.ones((len(find_middle.AHEAD_MM), len(find_middle.SOFT_MM)), bool)
     table = find_middle.tips(physics, poses, everywhere)
     for ahead, about in ((16, (9, 21)), (0, (-7, 7))):
-        felt = find_middle.tips(physics, poses, np.ones((1, 1), bool), (ahead,), (0.9,))[0, 0] + rng.normal(0, 0.1, 4)
-        found, likely = find_middle.find(felt - 1.7, table)  # his sensor is off, or the floor slopes
+        felt = find_middle.tips(physics, poses, np.ones((1, 1), bool), (ahead,), (0.6,))[0, 0] + rng.normal(0, 0.1, 4)
+        bent = find_middle.bend(poses)
+        found, likely = find_middle.find(felt - 1.7 + 0.05 * bent, table, bent)  # sensor off, brackets softer
         assert about[0] < found["ahead_mm"] < about[1], found
         assert found["unexplained_deg"] < 0.3
     assert find_middle.safe(physics, likely, STAND, -2)

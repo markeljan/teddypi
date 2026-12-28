@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from tonypi.motion import body_model, gait
+from tonypi.tonyd.legs import PARTS, ankle
 
 FILES = {p: json.loads(p.read_text()) for p in sorted((Path(__file__).parents[1] / "data" / "moves").glob("*.json"))}
 STANDING = [p for p, m in FILES.items() if "keyframes" in m and not m.get("limits", {}).get("objective")]
@@ -136,6 +137,22 @@ def test_he_shifts_his_weight_before_he_lifts_a_foot():
     assert 0.6 < lifts * gait.FRAME_S < 1.6
     over_right = foot[:lifts + 1] - foot[0]  # with both feet flat the ankles tell where his body is
     assert over_right.max() > 3 and over_right[-1] < -5  # first over the right foot, then all the way over the left one
+
+
+def ahead(pose):
+    """mm that his left foot is ahead of the right one"""
+    left, right = (ankle(side, *(math.radians(pose[f"{name}_{part}"]) for part in PARTS))[0]
+                   for name, side in (("left", 1), ("right", -1)))
+    return left - right
+
+
+@pytest.mark.parametrize("speed", [50, -37])
+def test_his_arms_swing_against_his_legs(speed):
+    walk = gait.Walk(forward=speed)
+    poses = [walk.step(None, gait.FRAME_S) for _ in range(120)][50:]
+    feet = [ahead(p) for p in poses]
+    arms = [p["right_shoulder_pitch"] - p["left_shoulder_pitch"] for p in poses]  # + = the left arm is ahead
+    assert min(np.ptp(feet), np.ptp(arms)) > 40 and np.corrcoef(feet, arms)[0, 1] < -0.8
 
 
 def test_every_pose_is_inside_the_joint_ranges():
@@ -275,6 +292,39 @@ def test_a_turn_that_does_not_get_on_ends_soon():
     assert swings.done and swings.time < gait.STUCK_S + 5
     slow = turn(gait.Walk(heading=60), lambda t: 3 * t)  # a slow carpet: he gets on, so he goes on
     assert slow.done and slow.turned == pytest.approx(60, abs=gait.TURN_AGAIN)
+
+
+def test_he_turns_before_his_weight_moves_over():
+    """A foot that carries weight only twists in the pile, and springs back as soon as the other one comes up. So his feet
+    slide past each other when one has just come down, and are done with it when that one has to carry him."""
+    walk = gait.Walk(turn=10)
+    for _ in range(80):
+        walk.step(None, gait.FRAME_S)
+    g = walk.gait
+    both, lands = 0.5 - g.swing, 0.25 - (1 - g.swing) / 2  # the phase in which the left foot comes down
+
+    def apart(share):
+        """The same after this share of the time on both feet"""
+        walk.phase = 9 + lands + share * both
+        return ahead(walk.pose())
+
+    assert g.turn_by < 0.6 and apart(0.01) < apart(g.turn_by) - 10  # to the left: this foot goes forward
+    assert apart(g.turn_by) == pytest.approx(apart(0.99), abs=0.5)
+
+
+def test_his_feet_slide_further_while_he_does_not_get_on():
+    grips = turn(gait.Walk(heading=90), lambda t: 0.0, seconds=gait.STUCK_S)
+    assert grips.further == gait.FURTHER
+    slides = turn(gait.Walk(heading=90), lambda t: 2 * gait.ENOUGH * gait.SPIN.max_turn * t, seconds=3)
+    assert slides.further == 1.0 and slides.steps
+
+
+def test_he_walks_slower_while_he_steers():
+    straight, off = gait.Walk(forward=50, seconds=9), gait.Walk(forward=50, seconds=9)
+    turn(straight, lambda t: 0.0, seconds=5)
+    turn(off, lambda t: -40.0 * min(1.0, t), seconds=5)
+    assert straight.now[0] == pytest.approx(50 - gait.WALK.creep) and off.now[2] == pytest.approx(gait.STRAIGHT_DPS)
+    assert off.now[0] == pytest.approx(50 * (1 - gait.STRAIGHT_SLOWS) - gait.WALK.creep)
 
 
 def test_a_new_heading_gives_him_new_time():

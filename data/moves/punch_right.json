@@ -49,7 +49,7 @@
   },
   {
    "ease": "linear",
-   "ms": 350,
+   "ms": 410,
    "pose": {
     "left_shoulder_pitch": -70.0,
     "left_shoulder_roll": 38.0,
@@ -112,11 +112,11 @@
   "fun"
  ],
  "verified": {
-  "digest": "7d99a14ef59acea77a66",
+  "digest": "5bfbff700e4d9d71fcf6",
   "worlds": 64,
   "passed": 63,
-  "tilt_deg": 11.9,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "tilt_deg": 12.5,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

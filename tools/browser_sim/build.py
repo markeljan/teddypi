@@ -117,7 +117,8 @@ def body_facts(physics: Physics, model) -> dict:
                   for i in range(BALLS)],
         "ball_radius": BALL_R, "sensors": sensors, "nq": physics.model.nq, "sole_half": physics.sole_half[:2].tolist(),
         "pads": [ids(mj.mjtObj.mjOBJ_GEOM, [physics.model.geom(int(g)).name for g in foot]) for foot in physics.pads],
-        "twists": ids(mj.mjtObj.mjOBJ_JOINT, [physics.model.joint(int(j)).name for j in physics.twists]), "carpet": carpet(physics),
+        **{what: ids(mj.mjtObj.mjOBJ_JOINT, [physics.model.joint(int(j)).name for j in js])
+           for what, js in (("twists", physics.twists), ("gives", physics.gives))}, "carpet": carpet(physics),
         "limp_friction": LIMP_FRICTION, "starts": starts(physics),
     }
 
@@ -305,8 +306,9 @@ def originals() -> list[dict]:
 def walking() -> dict:
     """The numbers of motion/gait.py, for the page's copy of `Walk`."""
     keep = ("HIP_OUT", "HIP_LINK", "THIGH", "SHANK", "FOOT_LINK", "SOLE_OUT", "SOLE_BACK", "SOLE_DOWN", "HEADING_GAIN",
-            "STRAIGHT_GAIN", "STRAIGHT_DPS", "HEADING_OK", "LEVEL_MAX", "SIDE_MAX", "SIDE_S", "ANKLE_MAX", "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES",
-            "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "FRAME_S")
+            "STRAIGHT_GAIN", "STRAIGHT_DPS", "STRAIGHT_SLOWS", "HEADING_OK", "LEVEL_MAX", "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
+            "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "ENOUGH", "FURTHER",
+            "FURTHER_S", "FRAME_S")
     return {k: getattr(gait, k) for k in keep} | {k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "STAND")} | {
         "STAND_ARMS": gait.STAND_ARMS}
 

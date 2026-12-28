@@ -41,7 +41,7 @@ plus what did not fit Tony. On 23 December 2026 all of it was compared with reco
 (four get-ups from the back, one that failed with an arm that hung, one from the front, and leaning sideways until he
 fell), with eleven pictures the iPhone took of him then, and with his first moves on his carpet. On 24 December came the
 first 60 recordings of everything he feels, 100 times a second: turns, side steps, gestures, a dance, two falls from one
-leg, two in walking and seven times getting up. Points 6 and 7 come from them.
+leg, two in walking and seven times getting up. Points 6 to 8 come from them.
 
 1. **Joint zeros** (`lab/calibration.py`), by far the largest error: the table measured on a TonyPi Pro was 22 degrees
    off at Tony's hips, 15 at the knees and 11 at the shoulders. Every pose in degrees came out bent by that. The new
@@ -56,17 +56,25 @@ leg, two in walking and seven times getting up. Points 6 and 7 come from them.
    A sole touches the floor with six pads, one at each corner and two beside its middle, which carry two thirds of him.
 5. **Hands and weight.** Fixed hands instead of two 57 g gripper servos, 11 mm shorter; the battery in the middle, and
    his whole weight 15 mm further in front (next section but one).
-6. **Servos** hold with 28 N·m/rad, not with the model's 12, those of the ankles with 0.7 and 0.55 of that (or it is the
-   foot plates that bend), and all of them rub inside: told the same angle he stands 2 to 3 degrees apart, depending on
-   the side he comes from. They begin 27 ms after they were told. Before that was known, the real one leaned 2 to 4 times
-   as far in his steps as the simulated one.
-7. **The floor.** Tony stands on a carpet, not on a board. He sinks in by half a millimetre, swings on it, slides on it
-   more easily than on a board, and his feet twist in it. More about that below.
+6. **Servos** hold with 32 N·m/rad, not with the model's 12, and they rub inside, with 0.4 N·m. His joints say so: each
+   is where it was told to be 0.05 s before, 0.8 degrees short of that on the side it comes from, at any speed. At rest it
+   stays short for good, his arms by a degree, his knees by 1.2 when they lift him and not at all when they let him down.
+7. **Brackets and foot plates bend where no sensor sees it.** When only his arms move, his legs read the same, and still
+   he leans further: 0.12 degrees forward for every millimetre that his weight moves forward (59 stops in the recordings
+   of 24 December), to the side a tenth of that. He swings on it, forward and back in 0.27 to 0.35 s, sideways in 0.14 to
+   0.23. A stiff body on a soft carpet does none of that: it leaned a fifth as far and swung in 0.24 and 0.12 s. So beside
+   some of his servos sits a hinge that nobody moves and nobody reads (`GIVES` in `motion/body_model.py`): 9 N·m/rad where
+   a leg swings forward at the hip, 22 where it goes out to the side, 25 where the foot rolls. Which ones bend came out of
+   his two tries on one leg. The joints of the simulated one were led where the real ones had been, and his torso had to
+   lean as the real one did, moment by moment. With these three it is 1.3 to 1.8 degrees off forward and 0.9 to the side;
+   with hips alone 1.3 to 2.4 to the side, with nothing that bends 1.2 to 2.6.
+8. **The floor.** Tony stands on a carpet, not on a board. He sinks in by 0.4 mm, slides on it more easily than on a
+   board, and his feet twist in it. More about that below.
 
 With this the recordings of October came out as they were: Hiwonder's get-ups worked in 18 of 24 (back) and 24 of 24
 worlds (front) on a board, the failed one failed in 24 of 24, and leaning sideways he tipped over where he did. On the
-carpet the one from the back is harder for the simulated Tony than for the real one (10 of 24 worlds, he 16 times of 17),
-so with get-ups the simulator errs on the careful side.
+carpet the one from the back is still a little harder for the simulated Tony than for the real one (69 of 96 worlds, he
+16 times of 17), so with get-ups the simulator errs on the careful side.
 
 His accelerometer showed him 3 degrees further forward than the pictures. Its z axis reads 0.05 g too high; tonyd takes
 that off and measures it again whenever he has lain still on his back and on his face.
@@ -79,21 +87,19 @@ Two traps for anyone who writes a test with it:
   the simulator do not send a target again that did not change (tonyd does when the joint should be there and is more
   than 10 degrees away: then a frame was lost).
 
-"Random worlds" below are copies of Tony (`lab/worlds.py`) with other servo stiffness (28 ± 5 N·m/rad), strength (0.9 ±
-0.07 of what they can do), weight (± 4 %, and its place ± 5 mm forward or back), friction (0.6 ± 0.25 times the
-model's), carpet (he sinks in 0.5 ± 0.25 mm), floor slope (± 1.5 degrees both ways), every joint off by ± 1.2 degrees
-and both ankles by another ± 1.5. The number after ± is one standard deviation. A move that steers by the balance sensor
-gets one with the faults of the real one (`lab/feel.py`, which is tonyd's own `senses.py`): the pitch gyro in steps of
-15.6 degrees/s, zero points that are a little off, a board that sits a degree crooked, and an answer that reaches the
-servos 36 ms after what it answers.
+"Random worlds" below are copies of Tony (`lab/worlds.py`) with other servo stiffness (32 ± 6 N·m/rad), strength (0.95 ±
+0.07 of what they can do), brackets (± 25 %), weight (± 4 %, and its place ± 5 mm forward or back), friction (0.5 ± 0.2
+times the model's), carpet (he sinks in 0.4 ± 0.2 mm), floor slope (± 1.5 degrees both ways), every joint off by ± 1.2
+degrees and both ankles by another ± 1.5. The number after ± is one standard deviation. A move that steers by the balance
+sensor gets one with the faults of the real one (`lab/feel.py`, which is tonyd's own `senses.py`): the pitch gyro in steps
+of 15.6 degrees/s, zero points that are a little off, a board that sits a degree crooked, and an answer that reaches the
+servos 50 ms after what it answers.
 
 ## On a carpet
 
-In the first moves on the real carpet he tipped 0.09 degrees for every millimetre that his weight moved forward or back,
-several times more than on a board, and leaned 3 degrees at the end instead of 1. The simulated carpet does the same:
-with his weight in the middle of the soles he is fine, 25 mm further the pads on that side sink in, he tips with them,
-and that moves his weight further. The limit is about a third of a sole, not its edge. On one leg there is no such place
-at all.
+Whatever gives way under him or in him moves his weight when he leans, and that tips him further. He is fine with his
+weight in the middle of the soles. 25 mm further the pads on that side sink in, and the limit is about a third of a sole,
+not its edge. On one leg there is no such place at all.
 
 **After a big move he swings on**, 3.1 to 3.6 times a second by his accelerometer, each half of a swing 0.66 to 0.8 of
 the one before, so within a second it is over. (For a day we took him to swing nearly four times a second for much
@@ -102,16 +108,19 @@ longer. That was the pitch gyro, which knows only steps of 15.6 degrees/s.)
 **His feet twist in the pile.** The soles hold on to it, it gives way, and as soon as one foot comes up, the other one
 springs back. In his four real turns of 24 December every step turned him 17 degrees forth and 7 back, and with the first
 steps of a walk it was 15 degrees to the right within half a second. In the simulator the pads of a sole hang on a body
-of their own, and between it and the foot is a spring: 0.25 N·m/rad divided by the depth in mm (`TWIST` in
+of their own, and between it and the foot is a spring: 0.48 N·m/rad divided by the depth in mm (`TWIST` in
 `lab/physics.py`), and a little friction.
 
-**Which carpet it is** was found by holding all recordings of 24 December against 350 simulated ones at once: the turns,
-standing on one leg, the beginning of the walk, five times getting up, and how he swings after a big move. Before, each
-of them had been held against a carpet of its own, 0.4 mm for quick swings and 1.0 for leaning slowly, and it took
-springs of two kinds. One evenly soft carpet of 0.4 to 0.5 mm explains all of them better, if it is also slippery: while
-he gets up from his back, his soles slide with a friction of 0.35 to 0.5. A carpet that gets harder the further he sinks
-in would explain Hiwonder's get-up from the back, but not the turns. One thing still does not come out: on one leg the
-real Tony rocked by up to 5 degrees, the simulated one by one or two.
+**Which carpet it is, and how his servos rub,** was found by playing the recordings of 24 December again in the simulator,
+all of them at once: turns, side steps, gestures, standing on one leg, the beginning of the walk, five times getting up,
+how he swings after a big move, and how far every joint is from where it was told to be. Several hundred sets of numbers
+were tried. One evenly soft carpet explains everything best, a fairly hard and slippery one: he sinks in by a fifth of a
+millimetre, and his soles slide with half the friction of the model's. Until 27 December it was twice as deep here, because the
+servos rubbed too little. With the new numbers the simulated Tony is a third closer to the recordings, and what did not
+come out before does now: with the balancing of 24 December he rocks on one leg as far as the real one did and falls,
+Hiwonder's get-up from the back works in 7 of 10 worlds (on him 16 times of 17, in here it was 4 of 10), and his turns
+get on as slowly as his real ones. What still differs: with a hand on his hip (`pose_hip`) the simulated one turns to and
+fro three times as much as the real one.
 
 So the moves do three things:
 

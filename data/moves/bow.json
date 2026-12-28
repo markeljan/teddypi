@@ -40,11 +40,11 @@
   "max_tilt_deg": 40
  },
  "verified": {
-  "digest": "7580aa15b8781c1abd87",
+  "digest": "4e2cac0e6ffdb6235aaa",
   "worlds": 64,
   "passed": 64,
-  "tilt_deg": 34.1,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "tilt_deg": 33.0,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

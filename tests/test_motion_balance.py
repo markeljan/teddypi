@@ -169,20 +169,26 @@ def test_a_get_up_balances_from_the_moment_his_feet_carry_him(name):
 
 
 @needs_model
-def test_in_the_simulator_the_crane_stands_on_a_carpet_only_with_it():
+@pytest.mark.parametrize("leg", ["left", "right"])
+def test_a_strong_answer_throws_him_as_it_did_on_the_real_carpet(monkeypatch, leg):
+    """With the numbers of 24 December 2026 he rocked further and further on one leg and fell, twice in two tries. What he
+    feels is a tenth of a second old when his ankle has answered it."""
     from tonypi.lab import check, gate, sim
     from tonypi.lab.calibration import Calibration
 
-    world = sim.World(threads=2)
-    move, cal = moves.read_file(FOLDER / "pose_crane.json")["move"], Calibration()
-    worlds = [w for w in check.sample(48, 5) if w.soft > 0.6]
+    world, worlds = sim.World(threads=2), check.sample(24, 5)
+    file = moves.read_file(FOLDER / f"one_leg_{leg}.json")["move"]
+    move, plain = (moves.compile_move(m, Calibration(), moves.standing())
+                   for m in (file, {k: v for k, v in file.items() if k != "balance"}))
     fell = lambda trace: int((trace.tilt.max(1) > 40).sum())  # noqa: E731
-    crane, plain = (moves.compile_move(m, cal, moves.standing()) for m in (move, {k: v for k, v in move.items() if k != "balance"}))
-    with_it, without = (world.run([c] * len(worlds), worlds, seed=5) for c in (crane, plain))
-    assert len(worlds) >= 8 and fell(with_it) <= 1 < len(worlds) / 3 < fell(without)
-    assert sum(gate.passes(crane, row) for row in world.judged(with_it)) >= 0.85 * len(worlds)
+    now = world.run([move] * len(worlds), worlds, seed=5)
+    assert fell(now) <= 1 and sum(gate.passes(move, row) for row in world.judged(now)) >= 0.85 * len(worlds)
+    for name, value in {"PER_DEG": 0.7, "PER_DPS": 0.12, "PER_DEG_S": 1.0, "FASTEST": 60.0}.items():
+        assert hasattr(balance, name)
+        monkeypatch.setattr(balance, name, value)
+    assert fell(world.run([move] * len(worlds), worlds, seed=5)) > len(worlds) / 3
     with pytest.raises(ValueError, match="apart"):
-        world.run([crane, plain])
+        world.run([move, plain])
 
 
 @needs_model

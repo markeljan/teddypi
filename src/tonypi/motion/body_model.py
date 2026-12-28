@@ -19,12 +19,11 @@ lab/calibration.py; that was the largest error of all.
    from the shank, where it pushed a tilted foot off the floor. `SOLE` is the plate as measured on photos of Tony. It
    touches the floor with a pad at each corner and two beside its middle. A plate alone touches with its corners only,
    and on a soft floor MuJoCo loses the raised ones; a carpet carries the whole of it (`Variant.soft` in
-   lab/physics.py). With one pad in the middle a foot tipped 1.6 times too easily to the side. When he stands on one leg
-   the real foot tips 0.12 degrees forward and 0.11 sideways for every mm that the pressure under it moves. A foot that
-   carries him stays where it is (`STAYS`): MuJoCo makes friction as soft as the floor, so on a carpet he crept a
-   millimetre a second while he only stood. But it twists in the pile and springs back when the other foot comes up. In
-   his turns of 2026-12-24 the real one went 17 degrees forth and 7 back with every step, and at the beginning of his
-   walk 15 degrees to the side. So the pads hang on a body of their own, with a spring between it and the foot.
+   lab/physics.py). A foot that carries him stays where it is (`STAYS`): MuJoCo makes friction as soft as the floor, so
+   on a carpet he crept a millimetre a second while he only stood. But it twists in the pile and springs back when the
+   other foot comes up. In his turns of 2026-12-24 the real one went 17 degrees forth and 7 back with every step, and at
+   the beginning of his walk 15 degrees to the side. So the pads hang on a body of their own, with a spring between it
+   and the foot.
 4. Hands. Tony has fixed hands, no servos 17 and 18, and they end 11 mm earlier.
 5. Weight. The battery sits in the middle; in the pinned model it is 15 mm to the left. And his whole weight is
    `FRONT_MM` further in front than in the CAD. That is not the weight of a part but what he does: on his carpet he
@@ -32,11 +31,16 @@ lab/calibration.py; that was the largest error of all.
    (2026-12-23). In here he does the same with 15 to 25 mm and not with less than 10. Hiwonder's own moves say it more
    exactly. They were made on a real robot, and with 15 mm they hold in 96 of 100 tries, with none in 79, with 27 in 80.
 6. Servos. All sixteen are the same. In the pinned model those that roll the ankles and the hips hold five times as
-   firmly as the others, because that kept the feet apart in its own walk; Tony's do not. And his servos rub inside:
-   told the same angle he stands 2 to 3 degrees apart, depending on the side he comes from (`RUBS`). The ankles give way
-   more than the rest (`ANKLES`), or it is the foot plates that bend. Before, he leaned 2 to 4 times as far in his steps
-   as in here. Found by playing his recordings of 2026-12-24 again, all of them at once with the carpet that goes with
-   them: turns, tries on one leg, the walk in which he fell, and getting up (docs/MOVES.md).
+   firmly as the others, because that kept the feet apart in its own walk; Tony's do not. And his servos rub inside
+   (`RUBS`): in his recordings of 2026-12-24 a joint is where it was told to be 0.05 s before and 0.8 degrees short of
+   that, on the side it comes from, at any speed. At rest it stays short for good, his arms by a degree, his knees by
+   1.2 when they lift him and not at all when they let him down.
+7. What bends beside his servos: brackets, horns, foot plates (`GIVES`). No sensor of a joint sees it. When only his arms
+   move his weight forward he leans 0.12 degrees further for every mm, five times as far as a stiff body would, and he
+   swings on it. Which joints it is and how firm came out of his two tries on one leg: with these numbers a simulated
+   Tony whose joints go where the real ones went leans as he did, to within a degree to the side and two forward.
+   Points 6 and 7 were found by playing all recordings of 2026-12-24 again, with the carpet that goes with them
+   (docs/MOVES.md).
 """
 
 from __future__ import annotations
@@ -68,10 +72,10 @@ TWIST_DAMPED, TWIST_RUBS = 0.11, 0.012  # N m s/rad, N m
 STAYS = 100.0  # MuJoCo's impratio: so much firmer is friction than the floor is soft
 SIDE = 0.6  # the two pads beside the middle of a sole sit so far out, as a share of half its width
 OUTLINE_FRICTION = (0.7, 0.005, 0.0001)  # painted aluminium and plastic, less grip than the rubber soles
-RUBS = 0.15  # N m inside a servo: at rest it is 0.3 to 0.4, on the move 0.1
+RUBS = 0.4  # N m inside a servo. Nothing else slows it down but the speed limit of its motor
 HOLDS = 12.0  # N m/rad, before a world makes all of them firmer (lab/worlds.py)
-ANKLES = {"ankle_pitch": 0.7, "ankle_roll": 0.55}  # so much of it do the ankles
-DAMPED = 0.33  # MuJoCo's dampratio, on top of what the speed limit of the motors does
+GIVES = {"hip_pitch": 9.0, "hip_roll": 22.0, "ankle_roll": 25.0}  # N m/rad on each side, beside that servo
+GIVES_DAMPED = 0.02  # N m s/rad
 
 
 def range_deg(joint: str) -> tuple[float, float] | None:
@@ -125,11 +129,22 @@ def _servos(spec) -> None:
         side, _, part = actuator.name.partition("_")
         if side not in ("l", "r") or part not in RANGE_DEG:
             continue
-        holds = HOLDS * ANKLES.get(part, 1.0)
-        actuator.gainprm[0], actuator.biasprm[1], actuator.biasprm[2] = holds, -holds, DAMPED
+        actuator.gainprm[0], actuator.biasprm[1], actuator.biasprm[2] = HOLDS, -HOLDS, 0.0
         joint = spec.joint(actuator.name)
         joint.frictionloss = RUBS
         joint.solimp_friction[:2] = 0.999  # by default a loaded joint creeps through its friction
+
+
+def _frame(spec) -> None:
+    """What bends beside his servos: next to the joint of the servo a hinge about the same axis, that nobody moves and
+    nobody reads."""
+    for part, firm in GIVES.items():
+        for side in "lr":
+            servo = spec.joint(f"{side}_{part}")
+            hinge = servo.parent.add_joint()
+            hinge.name, hinge.axis, hinge.pos = f"{side}_{part}_gives", servo.axis, servo.pos
+            hinge.stiffness, hinge.damping = [firm, 0, 0], [GIVES_DAMPED, 0, 0]
+            hinge.armature, hinge.limited = 4e-4, 0  # a foot plate alone is so light that it would blow up at 4 ms
 
 
 def load_spec(path: Path | str):
@@ -156,10 +171,11 @@ def load_spec(path: Path | str):
             servo.mass = 1e-4
         _foot(spec, side, sign)
         _hand(spec, side)
-    twists = [i for i, joint in enumerate(spec.joints) if joint.name.endswith("_twist")]
-    for key in spec.keys:  # the model's own poses, now with these two joints
+    _frame(spec)
+    new = [i for i, joint in enumerate(spec.joints) if joint.name.endswith(("_twist", "_gives"))]
+    for key in spec.keys:  # the model's own poses, now with these joints
         pose = list(key.qpos)
-        for i in twists:
+        for i in new:
             pose.insert(i + 6, 0.0)  # the first joint, his way through the world, has seven numbers
         key.qpos = pose
     for geom in list(spec.geoms):

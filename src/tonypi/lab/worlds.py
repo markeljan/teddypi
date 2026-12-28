@@ -16,14 +16,15 @@ from .physics import SIDS, Variant
 
 # What stays the same from move to move: (typical, spread) before he learned anything from his own moves. How stiffly
 # his servos hold (stiffness 1 = 12 N m/rad), how the carpet gives way, swings and grips: his recordings of 2026-12-24, the
-# turns, the tries on one leg, the beginning of a walk and five get-ups, and Hiwonder's get-ups, all of them at once.
-FIELDS = {"friction": (0.6, 0.25), "mass": (1.02, 0.04), "strength": (0.9, 0.07), "stiffness": (2.3, 0.45),
+# gestures, the turns, the tries on one leg, the beginning of a walk and how he got up, all of them at once.
+FIELDS = {"friction": (0.5, 0.2), "mass": (1.02, 0.04), "strength": (0.95, 0.07), "stiffness": (2.65, 0.5),
           "lean": (0.0, 1.5), "roll": (0.0, 1.0),  # degrees both ankles are off, forward and sideways
-          "soft": (0.5, 0.25),  # mm he sinks in: 0 is a board. Quick swings are like on 0.4, standing on one leg on 0.6
+          "soft": (0.39, 0.19),  # mm he sinks in: 0 is a board
           "ahead": (0.0, 5.0),  # mm his weight is further in front than the model's: the battery, cables, his head
-          "damping": (0.2, 0.08)}  # of the floor: each half of a swing is 0.66 to 0.8 of the one before
-LOW = np.array([0.35, 0.9, 0.7, 1.0, -5, -4, 0.0, -25, 0.05])
-HIGH = np.array([1.6, 1.2, 1.1, 4.4, 5, 4, 1.4, 25, 1.0])
+          "damping": (0.3, 0.1),  # of the floor: each half of a swing is 0.66 to 0.8 of the one before
+          "frame": (1.0, 0.25)}  # how firm what bends beside his servos is, body_model.GIVES = 1
+LOW = np.array([0.35, 0.9, 0.7, 1.0, -5, -4, 0.0, -25, 0.05, 0.5])
+HIGH = np.array([1.6, 1.2, 1.1, 4.4, 5, 4, 1.6, 25, 1.0, 3.0])
 KEEPS = 0.98  # from move to move a property keeps so much of its distance from the typical one: floors change, batteries
 # run down, and what his moves do not show slowly becomes a guess again
 # What he would say about it once he knows better, in the unit he says it in: (unit, there is more of it, there is less)
@@ -55,14 +56,14 @@ def _guess() -> list:
 
 def variant(row, rng=None) -> Variant:
     """One world. With rng also what changes from moment to moment: the slope and the error of each joint."""
-    friction, mass, strength, stiffness, lean, roll, soft, ahead, damping = (float(v) for v in row)
+    friction, mass, strength, stiffness, lean, roll, soft, ahead, damping, frame = (float(v) for v in row)
     off = dict.fromkeys(SIDS, 0.0) if rng is None else dict(zip(SIDS, rng.normal(0, JOINT_ERROR_DEG, 16)))
     for sid in (2, 10):
         off[sid] += lean
     for sid in (1, 9):
         off[sid] += roll
     slope = (0.0, 0.0) if rng is None else tuple(rng.normal(0, SLOPE_DEG, 2))
-    return Variant(friction, mass, strength, stiffness, soft, damping, slope, tuple(off[s] for s in SIDS), ahead)
+    return Variant(friction, mass, strength, stiffness, soft, damping, slope, tuple(off[s] for s in SIDS), ahead, frame)
 
 
 def sample(n: int, seed: int = 0) -> list[Variant]:

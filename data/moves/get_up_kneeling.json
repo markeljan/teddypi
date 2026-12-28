@@ -114,10 +114,10 @@
   }
  ],
  "verified": {
-  "digest": "4ade04c9d11ccbe499e8",
+  "digest": "882c1667b72cc5f3bb8d",
   "worlds": 64,
-  "passed": 64,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "passed": 63,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

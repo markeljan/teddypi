@@ -171,11 +171,11 @@
   "fun"
  ],
  "verified": {
-  "digest": "4abd2c7d2322faae7c6b",
+  "digest": "658cb2e1929ef46a1cbd",
   "worlds": 64,
-  "passed": 61,
-  "tilt_deg": 22.2,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "passed": 64,
+  "tilt_deg": 22.9,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

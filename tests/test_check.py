@@ -71,7 +71,7 @@ def test_a_move_is_not_to_blame_for_how_he_stood_before_it(world, tmp_path):
     other, at their limit for up to a second. An arm that moves meanwhile has nothing to do with that."""
     write(tmp_path / "stand.json", {}, return_to_start=False)
     arm = write(tmp_path / "arm.json", {"left_shoulder_pitch": -60})
-    apart = write(tmp_path / "apart.json", {"left_hip_roll": -12, "right_hip_roll": 12})  # this one works against the floor
+    apart = write(tmp_path / "apart.json", {"left_hip_roll": -18, "right_hip_roll": 18})  # this one works against the floor
     got = check(world, [arm, apart], n=64)
     assert "servo torque headroom" not in got["arm"]["why_not"] and got["arm"]["passed"] >= 60
     assert got["apart"]["why_not"]["servo torque headroom"] > 5
@@ -130,7 +130,7 @@ def test_lying_down_is_not_falling_down(world, tmp_path):
 def test_on_a_carpet_he_gets_up_with_ankles_that_are_off(world, monkeypatch):
     """By 3 degrees, or his weight 7 mm too far back: once that alone tipped him over again as soon as he was up."""
     soft = [replace(w, ahead=0.0, offsets=tuple(o + 3 * (s in (2, 10)) for s, o in zip(SIDS, w.offsets)))
-            for w in sample(200, 3) if w.soft > 0.8][:24]
+            for w in sample(200, 3) if w.soft > 0.25][:24]
     monkeypatch.setattr("tonypi.lab.check.sample", lambda n, seed: soft)
     paths = [REPO_DATA_DIR / "moves" / f"{name}.json" for name in ("get_up_back", "get_up_front")]
     tries = get_ups(world, paths, Calibration(), n=24)["get_up_back"]["up_after_tries"]
@@ -147,7 +147,7 @@ def test_a_turn_the_wrong_way_does_not_count():
 
 
 def test_belief_moves_towards_the_world_he_is_in(tmp_path, monkeypatch):
-    belief, true = Belief(tmp_path / "worlds.json"), 1.05  # a floor that grips
+    belief, true = Belief(tmp_path / "worlds.json"), 0.8  # a floor that grips
     guess = belief.summary()["friction"]
     for _ in range(12):
         idx, worlds = belief.suspects(48)
@@ -160,7 +160,7 @@ def test_belief_moves_towards_the_world_he_is_in(tmp_path, monkeypatch):
     ahead = lambda **kw: Belief(tmp_path / "worlds.json", **kw).summary()["ahead"]["believes"]  # noqa: E731
     assert ahead(centre=4.0) == pytest.approx(ahead() - 4, abs=0.2)  # the model has been put right: he is as he was
     likely = [w.friction for w in belief.worlds(40, seed=1)]
-    assert np.mean(likely) > 0.85 and min(likely) < 0.8  # some worlds still come from the first guess
+    assert np.mean(likely) > 0.65 and min(likely) < 0.5  # some worlds still come from the first guess
     assert belief.worlds(40, seed=1) == belief.worlds(40, seed=1) and sample(4, 2) == sample(4, 2)
     monkeypatch.setitem(FIELDS, "soft", (0.9, 0.2))  # somebody has corrected the simulator, and with it the first guess
     anew = Belief(tmp_path / "worlds.json")
@@ -169,9 +169,9 @@ def test_belief_moves_towards_the_world_he_is_in(tmp_path, monkeypatch):
 
 @needs_model
 def test_what_he_has_learned_says_which_moves_to_be_careful_with(world, tmp_path):
-    """Somebody has tied something to his chest: he can still wave mostly, but with both arms up he falls every other time."""
+    """Somebody has tied something to his chest: he can still wave mostly, but with both arms up he falls every third time."""
     belief = Belief(tmp_path / "worlds.json", centre=world.physics.centre_mm)
-    belief.rows[:, list(FIELDS).index("ahead")] = 18
+    belief.rows[:, list(FIELDS).index("ahead")] = 27
     belief.save()
     wave, arms_up = (REPO_DATA_DIR / "moves" / f"{name}.json" for name in ("wave", "arms_up"))
     before = arms_up.read_bytes()

@@ -433,7 +433,7 @@ def test_frames_that_nobody_checked_fall_over_in_the_simulator_and_nowhere_else(
     fine = lab.simulate_frames(lift, render=True)
     assert fine["start"] == "measured body pose" and not fine["fell"] and fine["contacts"] == []
     assert fine["max_tilt_deg"] < 5 and base64.b64decode(fine["frame_b64"]).startswith(b"\xff\xd8")
-    lean = [{"ms": 300, "pos": {"5": 700, "13": 700}}]
+    lean = [{"ms": 300, "pos": {"2": 700, "10": 300}}]  # both ankles by 48 degrees
     over = lab.simulate_frames(lean, start="home")
     assert over["fell"] and over["max_tilt_deg"] > 60 and over["contacts"] and over["frame_b64"] is None
     assert lab.simulate_frames(lift, start="on_back")["fell"]  # he lay there before and still does
@@ -985,7 +985,7 @@ def test_everyday_mcp_lab_tools(tmp_path, world):
         with pytest.raises(ToolError, match="outside its calibrated range"):
             server.lab_save({"name": "bad", "keyframes": [{"ms": 3000, "pose": {"left_shoulder_pitch": -172}}]})
         assert "crouch" in server.lab_dream()["about"]
-        assert server.simulate_motion([{"ms": 300, "pos": {"5": 700, "13": 700}}], start="home")["fell"]
+        assert server.simulate_motion([{"ms": 300, "pos": {"2": 700, "10": 300}}], start="home")["fell"]
         with pytest.raises(ToolError, match="unknown start pose 'prone'"):
             server.simulate_motion([{"ms": 300, "pos": {"5": 700}}], start="prone")
         robot.state_["stop_latched"] = True

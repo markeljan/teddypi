@@ -30,13 +30,13 @@ from tonypi.lab.physics import SIDS, Physics, Variant
 from tonypi.lab.robot import robot_lock
 from tonypi.lab.sim import model_path
 from tonypi.lab.worlds import TYPICAL
-from tonypi.motion.body_model import RUBS
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.tonyd.studio import USER_DIR
 
 LIMP_S = 10.0  # watched this long with the motors off
 PAUSE_S, LOOK_S = 1.4, 1.3  # told the same pose for this long = a pause; its end counts, one slow sway of his body
 BENDING = ("ankle_pitch", "knee", "hip_pitch")
+LOADED = 0.3  # N m: with less than this on a joint in every pause, only its rubbing shows
 
 
 def act(tonyd: TonydClient, move: str, folder: Path) -> np.recarray:
@@ -114,7 +114,7 @@ def stiffness(stops: list[dict], torques: list[np.ndarray], part: str) -> dict |
     rows = [(t[c], p["came"][c], np.radians(p["told"][c] - p["is"][c]))
             for p, t in zip(stops, torques) for c in columns if p["came"][c]]
     a = np.array(rows)
-    if len(rows) < 4 or np.abs(a[:, 0]).max() < 2 * RUBS:
+    if len(rows) < 4 or np.abs(a[:, 0]).max() < LOADED:
         return None
     (per_load, per_side), *_ = np.linalg.lstsq(a[:, :2], a[:, 2], rcond=None)
     off = a[:, 2] - a[:, :2] @ (per_load, per_side)

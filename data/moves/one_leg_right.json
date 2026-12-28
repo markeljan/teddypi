@@ -159,11 +159,11 @@
   }
  ],
  "verified": {
-  "digest": "e58284080bc8d494e24d",
+  "digest": "d5cde61bb6792661c0c9",
   "worlds": 64,
-  "passed": 61,
-  "tilt_deg": 11.9,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "passed": 62,
+  "tilt_deg": 12.5,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

@@ -455,11 +455,11 @@
   "fun"
  ],
  "verified": {
-  "digest": "ed5573df12022fa459ea",
+  "digest": "29d983c768cd5a6735d6",
   "worlds": 64,
-  "passed": 64,
-  "tilt_deg": 11.9,
-  "t": "2026-12-25",
-  "simulator": "a40d6ff121"
+  "passed": 63,
+  "tilt_deg": 12.9,
+  "t": "2026-12-28",
+  "simulator": "b5abf978f6"
  }
 }

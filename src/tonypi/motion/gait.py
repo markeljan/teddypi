@@ -91,6 +91,7 @@ class Gait:
     back_slip: float = 1.0
     side_slip: float = 1.0
     turn_slip: float = 0.5
+    turn_by: float = 1.0  # his feet slide in the first part of the time that both stand; this share of it
     creep: float = 0.0  # mm/s he drifts forward when stepping on the spot; taken off
 
     def tuned(self, **changes) -> Gait:
@@ -105,26 +106,27 @@ class Gait:
         return Gait(**{f.name: blend(f.name) for f in fields(self)})
 
 
-# Tuned in the simulated worlds of lab/worlds.py, on carpets in which his feet sink and twist, with the balance sensor
-# he really has (docs/MOVES.md). There the ankles do the balancing, and most of it against how fast he tips (pitch_d).
-# More than this held him even better, but not if his servos answered 25 ms later than we think.
-# When he falls, he nearly always falls on his back in the first steps, on the real carpet too, where his cables pull at
-# his back. So he sways twice before he lifts a foot (rock), keeps his weight further forward over his feet (ahead) and
-# is quick to correct how he leans (level_rate). In worlds twice as uncertain as ours that halves his falls.
-# Forward, back, sideways and curves ...
-WALK = Gait(period=0.97, height=198.5, out=50.0, ahead=15.7, lean=0.6, lean_speed=2.2, sway=20.2, sway_lead=0.023,
-            rock=1.25, dwell=1.73, lift=13.0, swing=0.255, push=1.0, hip_out=1.55, ankle_out=-0.15, arms=12.0,
-            turn_wide=3.0, roll_p=0.03, roll_d=0.011, pitch_p=0.026, pitch_d=0.04, ankle_share=2.4, upright=0.5,
-            max_turn=8.0, slip=0.86, back_slip=0.84, side_slip=0.84, turn_slip=0.2, creep=0.0, side_wide=8.0, level=0.7,
-            level_share=1.0, level_rate=0.6, level_at=0.9, side_level=3.0)
-# ... and turning on the spot. A carpet takes back a part of every step: his feet only twist in the pile, and as soon as
-# one of them comes up, the other springs back and turns him the wrong way. What they slide beyond that stays. So he
-# takes quick steps and lets his feet slide far. With slow steps that only twisted his feet he hardly got on.
-SPIN = Gait(period=0.72, height=187.3, out=50.6, ahead=16.5, lean=1.3, lean_speed=5.3, sway=18.8, sway_lead=0.073,
-            rock=1.26, dwell=1.54, lift=12.5, swing=0.27, push=1.2, hip_out=0.35, ankle_out=-0.25, arms=12.0,
-            turn_wide=8.6, roll_p=0.053, roll_d=0.032, pitch_p=0.0, pitch_d=0.033, ankle_share=2.7, upright=0.5,
-            max_turn=11.0, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.24, creep=3.0, side_wide=3.0,
-            level=0.7, level_share=1.0, level_rate=0.43, level_at=0.67, side_level=3.15)
+# Found by trying some hundred sets of numbers in simulated worlds twice as uncertain as those of lab/worlds.py, with
+# the balance sensor he really has (docs/MOVES.md). In such worlds he falls in 2 of 100 walks and in 3 of 100 turns.
+# The ankles do the balancing, and all of it against how fast he tips (pitch_d).
+# When he falls, he nearly always falls on his back in the first steps, on the real carpet too, where his cables pull
+# at his back. So he sways before he lifts a foot (rock) and keeps his weight well forward over his feet (ahead).
+# Forward, back, sideways and curves: slow steps, and the leg that carries him rolls outward (hip_out, ankle_out). So
+# he stands on his whole sole. On its inner edge he pivoted with every step, always to the same side ...
+WALK = Gait(period=1.2, height=188.6, out=49.5, ahead=12.1, lean=0.8, lean_speed=1.3, sway=27.7, sway_lead=0.018,
+            rock=0.75, dwell=1.2, lift=14.3, swing=0.29, push=2.4, hip_out=2.5, ankle_out=-0.95, arms=18.0,
+            turn_wide=6.5, roll_p=0.11, roll_d=0.005, pitch_p=0.0, pitch_d=0.018, ankle_share=2.8, upright=0.5,
+            max_turn=8.0, slip=0.86, back_slip=0.84, side_slip=0.84, turn_slip=0.2, turn_by=0.45, creep=0.0,
+            side_wide=14.0, level=0.7, level_share=1.0, level_rate=0.37, level_at=1.05, side_level=3.1)
+# ... and turning on the spot. A foot that carries him cannot slide on a carpet: it twists in the pile, and as soon as
+# the other one comes up, it springs back and turns him the wrong way. So his feet slide past each other right after
+# one of them has come down, before his weight moves over to it (turn_by). Then the foot that twists is the one that
+# comes up next.
+SPIN = Gait(period=0.73, height=181.0, out=48.5, ahead=12.7, lean=1.0, lean_speed=5.3, sway=18.3, sway_lead=0.033,
+            rock=1.26, dwell=1.25, lift=13.5, swing=0.29, push=1.9, hip_out=1.15, ankle_out=-0.57, arms=6.5,
+            turn_wide=7.6, roll_p=0.064, roll_d=0.031, pitch_p=0.0, pitch_d=0.011, ankle_share=3.5, upright=0.5,
+            max_turn=12.0, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.35, creep=2.7,
+            side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.56, level_at=0.61, side_level=2.9)
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
 # because his joints give way forward under load: like this the moves that begin here forgive 14 mm to either side. The
 # stand before was made for the weight in the CAD (body_model.FRONT_MM), with the hips 2.5 cm further forward: from
@@ -133,12 +135,16 @@ STAND = Gait(height=213.0, ahead=12.5, out=50.0, lean=0.0)
 
 STAND_ARMS = {"left_shoulder_pitch": 4.0, "right_shoulder_pitch": 4.0, "left_shoulder_roll": 10.0,
               "right_shoulder_roll": -10.0, "left_elbow": -8.0, "right_elbow": 8.0}
-HEADING_GAIN = 2.4  # degrees/s per degree off course, on the spot: slow steps would only twist his feet in the pile
+HEADING_GAIN = 5.0  # degrees/s per degree off course, on the spot: slow steps would only twist his feet in the pile
 # While he walks he only holds his direction. His feet twist in the carpet and turn him 10 degrees to and fro with every
 # step, so the mean of a whole cycle counts. When he answered every twist at once, his feet slid apart in the middle of
 # walking, and that threw him (2026-12-24, 4:20 pm).
-STRAIGHT_GAIN, STRAIGHT_DPS = 1.2, 6.0
+STRAIGHT_GAIN, STRAIGHT_DPS = 0.6, 6.5
+STRAIGHT_SLOWS = 0.73  # and he walks this share slower while he steers as much as he may: at full speed it does nothing
 HEADING_OK = 4.0  # end a turn on the spot this close: the last step still turns him
+# While a left and a right step turn him less than this share of what they should, his feet slide further, up to so many
+# times as far, and so much more every second. A carpet that grips well needs that; on others it would only throw him.
+ENOUGH, FURTHER, FURTHER_S = 0.75, 2.0, 1.0
 STUCK_DEG, STUCK_S = 8.0, 4.0  # or when he has not come this much closer in this time: a slippery floor, a weak battery
 LEVEL_MAX, SIDE_MAX, SIDE_S, ANKLE_MAX = 7.0, 12.0, 2.0, 36.0  # degrees, mm, seconds, degrees
 STILL_DPS, STILL_S, SETTLE_S = 12.0, 0.15, 0.8  # he feels how he leans once he stood still this long; at most 0.8 s
@@ -174,6 +180,7 @@ class Walk:
         self.ending = self.done = self._arrived = False
         self._tries, self._rest = TURN_TRIES, 0.0
         self._closest: tuple[float, float] | None = None  # degrees still to turn when he last got on, and when that was
+        self.further = 1.0  # so many times as far do his feet slide
         self.roll = self.pitch = self.droll = self.dpitch = 0.0
         self.off_level = self.off_side = 0.0  # degrees the ankles have to make up for, mm the body
         self._settling, self._still, self._lean, self._side = SETTLE_S, 0.0, 0.0, 0.0
@@ -264,11 +271,20 @@ class Walk:
             return self.pose()
         self._course()
         g, rate = self.gait, 2 * dt / self.gait.period  # full speed after half a step
+        if self._on_the_spot() and self.phase > self.first + 1 and not self.ending:
+            got = math.copysign(1.0, self.now[2]) * (self.turned - self._faced[0])
+            grows = FURTHER_S * dt * (1 if got < ENOUGH * abs(self.now[2]) * g.period else -1)
+            self.further = min(FURTHER, max(1.0, self.further + grows))
         if self.seconds is not None and self.phase - self.first >= self.seconds / g.period:
             self.ending = True
         if self.ending and self.last == math.inf:  # one more step to put the feet side by side
             self.last = max(self.first, math.ceil(2 * self.phase + 0.8) / 2) if self.steps else self.first
-        want = (self.want[0] - g.creep, *self.want[1:]) if self.steps and not self.ending else (0.0, 0.0, 0.0)
+        speed = 1.0
+        if self.heading is not None and not self._on_the_spot():
+            speed -= STRAIGHT_SLOWS * min(1.0, abs(self.want[2]) / STRAIGHT_DPS)
+        want = (0.0, 0.0, 0.0)
+        if self.steps and not self.ending:
+            want = speed * self.want[0] - g.creep, speed * self.want[1], self.want[2]
         self.now = [n + _clip(w - n, m * rate) for n, w, m in zip(self.now, want, self._limits())]
         if not self.ending:
             self.spin += _clip(self._spins() - self.spin, rate)
@@ -338,18 +354,19 @@ class Walk:
         ahead_mm = forward * travel / (g.slip if forward > 0 else g.back_slip)
         side_mm = self.now[1] * travel / g.side_slip
         out_mm += k * (g.turn_wide * abs(turn) / g.max_turn + g.side_wide * abs(self.now[1]) / g.max_side)
-        slide = math.radians(turn * g.period / 2) * out_mm / g.turn_slip
-        arm = g.arms * k * math.sin(2 * math.pi * p) * (1 if self.want[0] >= 0 else -1)
-        pose = dict(STAND_ARMS)
+        slide = self.further * math.radians(turn * g.period / 2) * out_mm / g.turn_slip
+        pose, swung = dict(STAND_ARMS), 1.0 if 0.25 < p < 0.75 else -1.0  # the arms swing against the legs
         for side, name, shift in ((1, "left", 0.0), (-1, "right", 0.5)):
             q = (p + shift + stand / 2 - 0.25) % 1.0  # 0..stand on the floor, then in the air; left mid stance at 1/4
             if q < stand:
                 s, up_mm, press = 0.5 - q / stand, 0.0, math.sin(math.pi * q / stand)
-                spin = min(0.0, q / both - 1) + max(0.0, 1 - (stand - q) / both)  # slides only while both feet stand
+                # slides only while both feet stand
+                spin = min(0.0, q / both / g.turn_by - 1) + min(1.0, max(0.0, 1 - (stand - q) / both) / g.turn_by)
             else:
                 a = (q - stand) / g.swing
                 s, up_mm, press = _smooth(a) - 0.5, g.lift * math.sin(math.pi * a) * self.steps, 0.0
                 spin = 1 - 2 * _smooth(a)
+                swung = side * (1 - 2 * _smooth(a))
             joints = leg(side, ahead + s * ahead_mm + side * spin * slide, out_mm + side * (s * side_mm - body),
                          height + k * (g.push * press - up_mm))
             joints["hip_roll"] -= side * k * g.hip_out * press
@@ -357,14 +374,15 @@ class Walk:
             joints["hip_pitch"] += fix - lean
             joints["ankle_pitch"] += _clip(fix * g.ankle_share + k * self.off_level, ANKLE_MAX)
             pose |= {f"{name}_{j}": v for j, v in joints.items()}
-        pose["left_shoulder_pitch"] += arm
-        pose["right_shoulder_pitch"] -= arm
+        arm = k * g.arms * swung * (1 if self.want[0] >= 0 else -1)
+        pose["left_shoulder_pitch"] -= arm
+        pose["right_shoulder_pitch"] += arm
         pose["left_shoulder_roll"] += k * g.arms_out
         pose["right_shoulder_roll"] -= k * g.arms_out
         return pose
 
 
-# The everyday walks. One count is a left and a right step, as in the original moves: about 5 cm, or 14 degrees.
+# The everyday walks. One count is a left and a right step, as in the original moves, about 5 cm, or 15 degrees.
 MOVES = {
     "walk_forward": lambda count: Walk(forward=50, seconds=count * WALK.period),
     "walk_backward": lambda count: Walk(forward=-37, seconds=count * WALK.period),
