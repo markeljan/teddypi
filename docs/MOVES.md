@@ -212,8 +212,10 @@ the foot he stands on, and in `pose_hip` on his back. So since 25 December his w
 **With both feet on the floor** (`"balance": "both"`) each ankle answers two thirds as strongly to how far and how fast
 he leans, because there are two. It began with the end of a get-up and with `dance_disco`. Since 25 December `dance`,
 `stretch`, `sway`, `twist`, `squat`, `crouch`, `bow` and `pose_fly` have it too, the moves on both feet that threw him
-most often in the uncertain worlds, nearly always on his back: 253 falls in 1536 tries there, now 204. The other
-gestures would gain as well, those of the arms alone nothing. They get it once these eight have held on his real carpet.
+most often in the uncertain worlds, nearly always on his back: 253 falls in 1536 tries there, now 204. The others do not
+need it: thirteen more (nine poses, `air_guitar`, `kung_fu`, reaching down) fell once in 1248 tries in his usual worlds
+without it and never with it, 94 and 82 times in worlds twice as uncertain, and he rocks less without. Those of the arms
+alone gain nothing at all.
 
 A stop freezes him in the middle of it like in any other move, and the twin beside him balances the same way, so that it
 still knows how the move will end.
@@ -226,12 +228,14 @@ still knows how the move will end.
 - He sways over one foot, then the other. How fast he tips forward or back goes to his hips, and three to four times as
   much of it to his ankles. Without an IMU he still walks, on a firm floor.
 - Before the first step he stands still for a moment (0.15 s, 0.8 s at most) and feels how far he leans: a sloping
-  floor, joint zeros that are off, servos that give way. The ankles take that off. Without this he fell in up to 4 of
-  10 worlds, nearly always backwards. He goes on measuring it while he walks, against the lean that is normal for the
-  gait (`level_at`): once he has turned round, a sloping floor tips him the other way.
+  floor, joint zeros that are off, servos that give way. The ankles take that off. Without this he fell in up to 4 of 10
+  worlds, nearly always backwards. He goes on measuring it while he walks, against the lean that is normal for the gait
+  (`level_at`): once he has turned round, a sloping floor tips him the other way.
 - **Then he sways over to one side and back before the first foot comes up** (`rock`). When he falls, he nearly always
   falls on his back within the first two steps, in the simulator and on the real carpet, where his cables pull at his
-  back as well. So he also keeps his weight further forward over his feet than he did on 24 December.
+  back as well. So he also keeps his weight further forward over his feet than he did on 24 December. A pull that is
+  like having his weight 8 mm further back throws him no more often than none (9 of 1086 walks and turns, and 10 of
+  1146); one like 14 mm is too much (46 of 1044).
 - **The whole sole carries him.** On 24 December he was to walk four steps forward and fell, twice: the foot that should
   have been in the air was told to come up by 8 mm and came up by 1, he turned on it by 16 degrees, and the steering
   answered by sliding both feet apart in the middle of walking. Since then his feet come up by 14 mm, really. What was
@@ -560,8 +564,8 @@ Everything else on this page still has to be tried on him. **A simulated Tony go
 "try_moves.py --careful turn_left:2" measure_body.py` starts the whole body program and the Motion Lab in a folder of
 their own, in the typical world (or another one: `WORLD="friction=1.2 soft=0.8"`), and calls each tool as it will be
 called on him. On 25 December his 90 upright moves went through it one after the other without a fall, and Hiwonder's 77
-with one (`put_down_object`). `look_around.py` and `neck_range.py` need a real camera. Then he himself, in this order,
-the gentlest first:
+with one (`put_down_object`), and on the 28th everything below up to `measure_body.py` in that order, 74 steps, no fall.
+`look_around.py` and `neck_range.py` need a real camera. Then he himself, in this order, the gentlest first:
 
 1. `tools/try_moves.py --watch --careful` plays one move after the other, ends with his first fall and says at once what
    explains it. First what he did on 24 December as well, a few waves and poses, and then the eight in which both ankles
