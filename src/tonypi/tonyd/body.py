@@ -389,7 +389,7 @@ class Body:
                     return False
                 recovered = True
                 self.report.recoveries += 1
-                if not ok:
+                if not ok and (not aside or action == "stand"):  # by the way: what he was saying is long over
                     self.ready()
                     ok = self._motions([move], say, guard)
             if not ok or (not to_floor and self.lying()):

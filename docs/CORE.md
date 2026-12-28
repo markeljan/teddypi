@@ -55,7 +55,10 @@ ends one early. `voice/hands.py` uses them.
 
 `went` counts what his body has done with a move and how often it has thrown him over (`tonyd/record.py`), from the first
 time on that he has this very version of it. So a move that was made anew begins at nothing, and one without `went` he has
-never tried. What was stopped halfway is not counted. The simulator says what ought to hold up; this says what does.
+never tried. What was stopped halfway is not counted, nor a fall when he felt that somebody had pushed him (`pushed` in the
+job's `params`). The simulator says what ought to hold up; this says what does. Gestures by the way are counted apart,
+because there his arms move alone. One that has thrown him over twice, and more often than once in ten times, he leaves
+out from then on. After such a fall he gets up and does not begin it again.
 
 How he is right now: `state()["posture"]` is standing, kneeling, sitting, lying, leaning or, half way between two of
 them, nothing. The feed carries `kneeling` and `sitting` as flags, and `context()` says it in words. On his knees

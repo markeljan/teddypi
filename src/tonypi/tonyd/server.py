@@ -70,6 +70,7 @@ IDLE_RELAX_S = 1.5  # torque off this long after the last job (a brain's next st
 WATCH_S = 20
 IDLE_HOT_C = 80
 ASIDE_HOT_C = 60  # no gestures by the way with a servo this warm
+SHAKY = "has thrown me over more than once"  # ... and none of these (record.py)
 MOST_STAY_S = 30.0  # he waits no longer for a move that somebody is working out
 WARN_EVERY_S = 300
 KEEP_JOBS = 200  # finished job records answered by the `job` op
@@ -367,6 +368,8 @@ class Tonyd:
             return 0
         if name != "stand" and not self.body.book.is_aside(name):
             raise ValueError(f"{name} is not a gesture for talking")
+        if self.record.shaky(name, self.body.book.version(name)):
+            raise ValueError(f"not by the way: {name} {SHAKY}")
         if running and not (name == "stand" and running.aside) or time.monotonic() - self.last_end < self.hold_s:
             raise ValueError("not now: my body is busy")
         if self.stay_down or self.touch.held or self.body.asleep or self.body.posture() not in ("standing", "kneeling"):
@@ -492,6 +495,8 @@ class Tonyd:
             if job.everyday:
                 job.params |= {"recoveries": body.report.recoveries, "got_up_first": body.report.got_up_first,
                                "completed_segments": body.report.segments}
+                if body.report.recoveries and self.tips.pushed:
+                    job.params["pushed"] = True
             if body.motor.caught:
                 job.params["caught"] = {str(i): n for i, n in body.motor.caught.items()}
             if body.abort_reason:
@@ -537,6 +542,8 @@ class Tonyd:
         if not job.aside:
             self.recent.append(rec)
             self.outbox.put(lambda: self._report(job, rec))
+        elif job.started is not None and job.move != "stand":
+            self.outbox.put(lambda: self._count(job))
         self.unfinished.pop(job.id, None)  # only now: whoever asks for it finds it at any moment
 
     def _report(self, job: Job, rec: dict) -> None:
@@ -560,11 +567,11 @@ class Tonyd:
             log.warning("job log: %s", e)
 
     def _count(self, job: Job) -> None:
-        """How often a move goes well on this body is for `moves` to say."""
+        """How often a move goes well on this body is for `moves` to say, and which gestures he leaves out by the way."""
         how, version = job.params or {}, self.body.book.version(job.move) if job.everyday else None
         fell = how.get("recoveries", 0) > 0 or how.get("guard") == "tilt"
-        if version and (fell or job.state == "done"):
-            self.record.count(job.move, version, fell)
+        if version and (fell or job.state == "done") and not how.get("pushed"):
+            self.record.count(job.move, version, fell, job.aside)
 
     def job(self, job_id=None) -> dict:
         """A job's record: the last finished one, or by id (running/queued ones too)."""
@@ -995,7 +1002,9 @@ class Tonyd:
         return {"skills": {k: v.get("description", "") for k, v in details.items()}, "details": details, "max_count": MAX_COUNT}
 
     def _op_moves(self, msg):
-        rows = [m | ({"went": went} if (went := self.record.of(m["name"], m["digest"])) else {}) for m in self.body.book.list()]
+        rows = [m | ({"went": went} if (went := self.record.of(m["name"], m["digest"], m.get("aside", False))) else {})
+                | ({"ok": False, "why": SHAKY} if m.get("aside") and self.record.shaky(m["name"], m["digest"]) else {})
+                for m in self.body.book.list()]
         turns = {"look_left", "look_right", "shake_head"}
         return {"moves": rows + [{"name": n, "description": SAYS[n], "source": "head"} | (
             {"ok": True} if self.head.pan_ok or n not in turns else {"ok": False, "why": "the pan servo is off"})

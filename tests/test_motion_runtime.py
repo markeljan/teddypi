@@ -17,6 +17,7 @@ from tonypi.motion.recovery import TRIES, recovery
 from tonypi.tonyd import body as body_module
 from tonypi.tonyd import server, touch
 from tonypi.tonyd.body import EVERYDAY_TILT, POSTURE_TILT, Body
+from tonypi.tonyd.client import TonydError
 from tonypi.tonyd.leash import At, Leash, Step
 from tonypi.tonyd.motor import IDS
 from tonypi.tonyd.server import Tonyd
@@ -682,6 +683,47 @@ def test_a_push_during_a_walk_is_caught_and_he_goes_on(library):
     assert [ev.topic for ev in events] == ["falling", "fell", "recovered", "moved"]
     assert events[1].data["text"] == "I fell forward during walk forward."
     until(lambda: how_it_went(tony, "walk_forward") == {"done": 0, "fell": 1})
+
+
+def test_what_throws_him_over_by_the_way_he_leaves_out(library, monkeypatch):
+    """The gestures he makes while he talks are no jobs, so nobody could see which of them he fell with."""
+    tony, record, version = library, library.d.record, library.body.book.version("wave")
+    monkeypatch.setattr(tony.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
+    tony.d.touch.held = False  # ... and that felt like hands
+    tony.lib["wave"] = [move("wave", 700, 500, ms=700)]
+    for n in (1, 2):
+        t = time.monotonic()
+        tony.c.call("aside", move="wave")
+        until(lambda t=t: 700 in tony.arm(t))
+        tony.puppet.tip(-85, 0.5)
+        until(lambda t=t: 610 in tony.arm(t))
+        tony.puppet.tip(0, 0.25)
+        until(lambda n=n: record.of("wave", version, aside=True) == {"done": 0, "fell": n}, 6)
+        assert tony.arm(t) == [700, 610]  # not once more: what he was saying is long over
+    with pytest.raises(TonydError, match="thrown me over"):
+        tony.c.call("aside", move="wave")
+    assert how_it_went(tony, "wave") is None  # that was his arms alone, and says nothing about the whole wave
+    assert tony.c.call("execute", skill="wave", wait=True)["job"]["state"] == "done"
+    until(lambda: how_it_went(tony, "wave") == {"done": 1, "fell": 0})
+
+
+def test_only_what_he_falls_with_by_himself_counts(tony):
+    from tonypi.tonyd.record import Record
+
+    record, name = tony.d.record, "talk_beat_left"
+    version = tony.body.book.version(name)
+    row = lambda: next(m for m in tony.c.call("moves")["moves"] if m["name"] == name)  # noqa: E731
+    did = lambda **how: tony.d._count(server.Job(1, name, 1, everyday=True, aside=True, state="done", params=how))  # noqa: E731
+    did(recoveries=1, pushed=True)
+    assert "went" not in row()
+    for _ in range(18):
+        did(recoveries=0)
+    assert row()["went"] == {"done": 18, "fell": 0} and Record(record.path).of(name, version, aside=True) is None
+    did(recoveries=1)
+    did(recoveries=1)
+    assert row()["ok"] and Record(record.path).of(name, version, aside=True) == {"done": 18, "fell": 2}  # one in ten
+    did(recoveries=1)
+    assert not row()["ok"] and row()["why"] == "has thrown me over more than once"
 
 
 def test_peak_tilt_covers_all_segments(library):
