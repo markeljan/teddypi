@@ -312,6 +312,12 @@ class Senses:
     def positions(self, ids=IDS, max_age: float = 0.5) -> dict[int, int | None]:
         return self._fresh(self.raw, self.raw_t, BusCmd.READ_POSITION, ids, max_age)
 
+    def lately(self, max_age: float) -> dict[int, int | None]:
+        """The positions without ever asking for one, which a servo that stays silent makes long: for what steers him.
+        None for a joint whose last reading is older than that."""
+        now = time.monotonic()
+        return {i: self.raw[i] if now - self.raw_t[i] <= max_age else None for i in IDS}
+
     def temps(self, ids=IDS, max_age: float = 5.0) -> dict[int, int | None]:
         return self._fresh(self.temp, self.temp_t, BusCmd.READ_TEMP, ids, max_age)
 

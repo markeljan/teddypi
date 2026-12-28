@@ -332,7 +332,7 @@ class MoveBook:
         """What his hands do (motion/grip.py). What his arms cannot press together is between them."""
         hands = grip.Hands(grip.MOVES[name])
         feels = lambda senses: SimpleNamespace(up=senses.up, gyro=senses.gyro,  # noqa: E731
-                                               joints=self.degrees(senses.positions(max_age=FRESH_S)))
+                                               joints=self.degrees(senses.lately(FRESH_S)))
         return Steered(name, self._follow(hands, feels), {"hands": name}, tells=hands.tells)
 
     def _follow(self, walk, feels: Callable = lambda senses: senses
