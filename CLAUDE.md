@@ -81,7 +81,7 @@ docs/MOVES.md has every move, how it was made and how sure we are of it. Everyda
 `lie_down_front`, a get-up from each of them, eight walks and turns (`walk_fast` is twice as quick), `brace` (he stands
 firm when a push is to be expected), 74 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
 people say with their hands, 49 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
-punches, `dance`, `dance_disco` with a tune from `motion/tunes.py` ...), `push_ups`, 10 small ones for while he talks
+punches, `dance`, `dance_disco` with a tune from `motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks
 (`talk_*`), 13 poses for photos, `model`, which goes through six of them, and `one_leg_left` / `one_leg_right` (he
 balances on that leg for 5 s). tonyd plays one only while it carries `verified` for exactly its
 content, so after any change: `tonypi-lab check --write data/moves/<name>.json` (64 random worlds, on carpets like
