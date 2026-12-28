@@ -18,7 +18,7 @@ import logging
 import re
 import time
 from collections import deque
-from collections.abc import Callable, Coroutine, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Sequence
 from concurrent.futures import Future, wait
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
@@ -83,20 +83,22 @@ SEES = "see"  # a look, as one of a row: from where the moves before it have tak
 TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back"}  # by degrees, not by steps
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
 ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
-ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
-LEADS = {*WAYS, *TURNS} - {BACK}  # the next way: one of these
-ELSEWHERE = (*ALL_OF_HIM, *WAYS, *TO_THE_FLOOR, "stand", "rest", "look_")  # after these he sees something else than before
-TO_SEE = "turn_", "look_", "face_", "get_up"  # with these he comes to see something
-TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
-# With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
-LEARNING = {"turn_left", "turn_right", "walk_forward", "walk_backward", "kick_left", "kick_right", "one_leg_left",
-            "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model"}
-TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS}}  # and what these are made of
-OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
+WALKS = {*WAYS, "walk_fast"}
+ASTRAY = {*ALL_OF_HIM.values(), *WALKS}  # when one of these goes wrong, he is not where the next way was to begin
+LEADS = {*WALKS, *TURNS} - {BACK}  # the next way: one of these
 HEAD = {"left": "turning your head to the left", "right": "turning your head to the right", "up": "looking up",
         "down": "looking down", "ahead": "looking ahead", "human": "looking for your human, not found yet"}
 HEAD_MOVES = {f"look_{way}": way for way in HEAD} | {"look_center": "ahead"}  # the same as moves for `act`
-POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
+EYES = (*HEAD_MOVES, "look_around")  # "look_far" is a gesture
+ELSEWHERE = (*ALL_OF_HIM, *WALKS, *TO_THE_FLOOR, "stand", "rest", *EYES)  # after these he sees something else than before
+TO_SEE = "turn_", "face_", "get_up", *EYES  # with these he comes to see something
+TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
+# With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
+LEARNING = {"turn_left", "turn_right", "walk_forward", "walk_backward", "walk_fast", "brace", "kick_left", "kick_right",
+            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model"}
+TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS}}  # and what these are made of
+OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
+POINTS = {*ALL_OF_HIM, *WALKS, *HEAD_MOVES}  # after these something else is ahead of him
 THERE = "your head is there already"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
@@ -402,7 +404,7 @@ def in_goes(step: str, own: set[str]) -> list[str]:
 def faces(steps: Iterable[str], side: str = "") -> str:
     """The side to which such steps turn him, or his head: from then on that is straight ahead of him."""
     for s in steps:
-        if s.startswith(("look_", *ALL_OF_HIM)):
+        if s.startswith((*EYES, *ALL_OF_HIM)):
             side = m[1] if (m := re.match(r"(?:turn|look)_(left|right)\b", s)) else ""
     return side
 
@@ -587,7 +589,7 @@ class Talk:
         self.brain, self.hub, self.audio, self.route = brain, brain.hub, brain.audio, route
         self.body = BodyClient()
         self.hands = Hands(self.body, lambda: self.audio.voice_until - time.monotonic(),
-                           lambda: self.turning or self.hub.engine.handled())
+                           lambda: self.turning or self.hub.engine.handled(), lambda: self.learns)
         self.over = asyncio.Event()  # it ended, whoever ended it
         self.calls = 0  # tools at work: so long the conversation is not closed for quiet
         self.jobs: set[int] = set()  # moves this conversation started
@@ -943,11 +945,15 @@ class Talk:
         await self.tell(f"{word} <senses>You are quiet now: a word, or none.{heard}</senses>")
         self.only_a_word = True
 
+    def timed(self, text: str) -> Sequence:
+        """Each word of what he is saying, and when it is heard, where a voice tells."""
+        return [(word, None) for word in text.split()]
+
     async def _until_heard(self, text: str) -> None:
         """What he was talked over with ends in "..." in its history, and after a few of those the model leaves its own
         stories like that, some after three words. No instruction kept it from it. Asked to go on with one of these, it only
         ends the sentence: "...by its sound, before it came into view." (2026-12-25)."""
-        self.hands.begin(text)
+        self.hands.begin(self.timed(text))
         await asyncio.sleep(0.3)  # the sound may come a moment after the words
         while self.audio.talking:
             await asyncio.sleep(0.05)
@@ -1089,7 +1095,7 @@ class Talk:
                 self.has_seen = self.has_seen and not self._wants_more(move)
                 self._goes_on_to(move, *then)
                 self.side = faces((move, *then), self.side)
-                on = {*WAYS, *TURNS} if SEEKS.search(self.request) else set()
+                on = {*WALKS, *TURNS} if SEEKS.search(self.request) else set()
                 self.gestures |= {n for s in (move, *then) if (n := move_of(s)) and not spelled(n, on)}
             if got["ok"] and waits and got["now"] == SAY_IT:
                 got["now"] = JUST_COUNT
@@ -1416,7 +1422,7 @@ class Talk:
                     return got  # whoever looks at the picture for him ends that
             self.looking = "" if self.looking == eye else self.looking
             return got
-        if move != BACK and move in {*ALL_OF_HIM, *WAYS}:
+        if move != BACK and move in {*ALL_OF_HIM, *WALKS}:
             self.ahead = NEVER, 0.0
         if move in ALL_OF_HIM:
             return self._turn(move, count, then)

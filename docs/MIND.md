@@ -119,11 +119,17 @@ since then 0 of 60. When such a move is over he hears that he has not fallen, or
 (2026-12-25). He is not to offer it. Told only that, he danced one of them for a friend, 1 of 3 times. Since the other
 list is called what he can do, show and offer, it was 1 of 24 (2026-12-24).
 
-His arms go with what he says (`voice/hands.py`). The small gestures no model picks. The ones with a meaning he writes
-into his own words: "👋 Goodnight." The voice leaves the sign out by itself and tells when it gets there, and his arm
-waves, unless he has just been asked for a move or hears what became of it: "👋 The wave is done." is no second wave. A tool
-for this was tried first: after a tool call the model is asked again, and in 14 of 24 such answers he said the same sentence
-twice. When a dance has a tune, he plays it from his own loudspeaker and can still be talked to (docs/COMPANION.md).
+His arms go with what he says (`voice/hands.py`). The small gestures no model picks: the voice tells when it says each
+word, and a gesture begins 0.4 s before the one that it belongs to, "tiny", "over there" or "never". Those that are right
+for anything also come without such a word. The ones with a meaning he writes into his own words: "👋 Goodnight." The voice
+leaves the sign out by itself and tells when it gets there, and his arm waves, unless he has just been asked for a move or
+hears what became of it: "👋 The wave is done." is no second wave. Of 25 signs he finds one that fits for 42 of 51
+sentences that call for one, with the 14 from before for 17 of 34, and he uses one with 1 of 15 plain facts (2026-12-28).
+Told of the well-known ones only that they mean what everybody means by them, he used a fitting one 8 of 34 times. Which
+of several waves it is follows from the words behind the sign: "goodnight" is a slow one with a bow, "everybody" one with
+both arms. A tool for this was tried first: after a tool call the model is asked again, and in 14 of 24 such answers he
+said the same sentence twice. When a dance has a tune, he plays it from his own loudspeaker and can still be talked to
+(docs/COMPANION.md).
 
 Told "not so loud", "speak up" or "whisper", he changes how loud he talks (`volume`): a step is 4 dB, a whisper 14 dB less than
 usual, and 100 percent is twice as loud as usual, which is 50. It lasts until somebody changes it, over a restart too. A

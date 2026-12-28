@@ -435,6 +435,7 @@ class ElevenTalk(Talk):
                     self.copied = self.they_said[-1]
                     self.go(self._gets_it_again(self.copied))
             elif number != self.unsaid:
+                self.hands.begin(self.words)  # with its sound: the text of a long story comes up to 4 s later
                 self._spells(ev.get("alignment"))
                 self.audio.speaker.say(base64.b64decode(ev["audio_base_64"]), self.rate)
                 self._no_further()
@@ -513,6 +514,9 @@ class ElevenTalk(Talk):
             self.enough = 0
         if self.written < self.newest:
             self.saying = " ".join(word for word, _ in self.words[:min(self.enough, len(self.words))])
+
+    def timed(self, text: str) -> Sequence:
+        return self.words
 
     def _n_heard(self) -> int:
         """The word that he is saying just now does not count."""
