@@ -798,6 +798,10 @@ class Hub:
             return
         if ev.topic == "dreamed" and ev.data.get("effect") == "dance":
             self.new_dance.set()
+        if ev.topic == "felt.hands":  # what he does himself, and nobody has touched him
+            if self.live.talk:
+                self.live.talk.feels(text)
+            return
         if ev.topic == "felt.limb_moved" and self.live.talk:
             self.live.talk.touched()
         self.fell |= ev.topic == "fell"

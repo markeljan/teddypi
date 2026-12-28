@@ -36,6 +36,7 @@ from tonypi.lab.moves import standing
 from tonypi.mind import models, pictures, when
 from tonypi.mind.memory import memory
 from tonypi.mind.models import Route
+from tonypi.motion.grip import TOLD
 from tonypi.motion.neck import RANGE, Look
 from tonypi.motion.tunes import tune_to
 from tonypi.voice import eleven, songs
@@ -45,10 +46,11 @@ from tonypi.voice.gemini_live import GeminiTalk
 from tonypi.voice.live import LiveBrain, aloud
 from tonypi.voice.echo import SILENCE
 from tonypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON, HEARD, IF_SILENT,
-    IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_TWICE, NUMBERS, PROMISE, REST, SAID, SAID_IT, SAY_IT, SAY_NOW,
-    SAYING, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, STILL_LEARNING, STOPPED, TELL, TOOLS, UNDONE, UNSEEN, WAITING, YOU_COUNT,
-    Talk, in_rows, learning, moves_text, sentences, spelled)
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG,
+    HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_IN_HANDS, NOT_TWICE,
+    NUMBERS, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAY_IT, SAY_NOW, SAYING, SEEN_LATER, SEEN_NOW, SEES,
+    SENTENCE_S, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN, WAITING, YOU_COUNT, Talk,
+    in_rows, learning, moves_text, sentences, spelled)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2570,6 +2572,10 @@ def test_he_does_not_only_say_that_he_looks(house):
     for text in ("I will look after you", "I am looking forward to it", "I'll see you in the morning", "Let me be",
                  "I am looking at you", "You are looking good", "I will try"):
         assert not PROMISE.search(text), text
+    for text in ("Put it between my hands.", "My hands are up. Put it between them.", "What is it? My hands are ready."):
+        assert READY.search(text), text
+    for text in ("No. A hot pan would hurt my hands.", "My hands do not close.", "It would go through my hands."):
+        assert not READY.search(text), text
 
     async def run():
         async with house() as h:
@@ -2587,6 +2593,8 @@ def test_he_does_not_only_say_that_he_looks(house):
             await soon(lambda: "Let me look." in said())
             await asyncio.sleep(1)
             assert len(told()) == 1
+            await h.somebody_says("Can you hold this for a second?", lambda e: e.speaks("Put it between my hands.", 0.4))
+            assert "between my hands" in (await soon(lambda: told()[1:]))[0]["text"]
     asyncio.run(run())
 
 
@@ -2884,6 +2892,80 @@ def test_what_is_said_so_long_after_a_stop_is_a_sentence_of_its_own(house, stop,
 
 def said() -> list[str]:
     return [e["text"] for e in memory().events(("said",))]
+
+
+def test_he_takes_what_somebody_gives_him(house, neck, monkeypatch):
+    """His hands do not open: he presses it between them, and with any other move it would fall."""
+    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: "A blue tin.")
+
+    async def run():
+        async with house() as h:
+            sees = asyncio.create_task(camera())
+
+            def feels(what):
+                bus.publish("felt.hands", {"job": 1, "text": TOLD[what]}, src="tonyd")
+
+            def tilts():
+                return [tilt for _, tilt in neck]
+
+            async def told(text, since=0):
+                return (await soon(lambda: [m for m in h.eleven.got[since:] if text in m.get("text", "")]))[-1]
+
+            async def takes(e):  # he sees it best when he has it
+                assert (await e.calls("see", question="What are they holding out to me?"))["result"] == TAKE_FIRST
+                got = (await e.calls("act", move="take", then=["tell them what it is", "a joke", "bow"]))["result"]
+                assert got["ok"] and got["now"].startswith(HANDS["take"]) and "learning to take things" in got["now"]
+                await e.speaks("Hold it between my hands.", 0.4)
+            await ask(h, "Teddy, take this, tell me what it is and a joke, and then bow.", takes)
+            talk = h.hub.live.talk
+            job = talk.row[0]
+
+            feels("offered")  # what they want to know about it they want to know now, and not when it is gone
+            line = await told(TOLD["offered"])
+            assert line["type"] == "user_message" and "for 12 seconds" in line["text"]
+            assert REST_OF_IT.format("a joke") in line["text"]
+            assert talk.row == (job, "take", ["bow"]) and h.hub.body_now().job == job
+            assert "A blue tin." in (await told("You have looked."))["text"] and HANDS_DEG in tilts()
+            neck.clear()
+
+            async def more(e):
+                assert (await e.calls("see", question="What is it?"))["result"]["ok"]
+                await soon(lambda: HANDS_DEG in tilts()[:-1])  # and back up
+                assert (await e.calls("act", move="nod"))["result"]["ok"]
+                assert (await e.calls("act", move="arms_down"))["result"] == {"ok": False, "why": HOLDS_IT}
+                got = (await e.calls("act", move="wave_right"))["result"]
+                assert got == {"ok": True, "doing": "take", "finished": False, "then": ["bow", "wave_right"], "now": HANDS_FULL}
+                await e.speaks("My hands are full.", 0.4)
+            await ask(h, "What is it? And wave.", more)
+            assert h.hub.body_now().job == job
+            feels("put down")
+            feels("taken")  # and what was so a moment ago nobody has to hear
+            assert (await told(TOLD["taken"]))["type"] == "contextual_update"
+            assert not any(TOLD["put down"] in m.get("text", "") for m in h.eleven.got) and not talk.holds
+            bus.publish("moved", {"job": job, "move": "take", "result": "done"}, src="tonyd")
+            await soon(lambda: h.hub.body_now().move == "bow")
+            await soon(lambda: not talk.row[1], 20)
+
+            async def in_one_breath(e):  # his hands are empty yet, and there is nothing to see in them
+                assert (await e.calls("act", move="take"))["result"]["ok"]
+                got = (await e.calls("see", question="What is between my hands?"))["result"]
+                assert got["doing"] == "take" and got["then"] == ["see"]
+                await e.speaks("Between my hands, please.", 0.4)
+            neck.clear()
+            await ask(h, "Hold this. What is it?", in_one_breath)
+            assert HANDS_DEG not in tilts()
+            n = len(h.eleven.got)
+            feels("offered")
+            assert (await told(TOLD["offered"], n))["text"] == f"<senses>{TOLD['offered']}{TELL_AND_SEE}</senses>"
+            assert (await told("A blue tin.", n))["type"] == "user_message"
+            await soon(lambda: HANDS_DEG in tilts()[:-1])
+            bus.publish("moved", {"job": talk.row[0], "move": "take", "result": "done"}, src="tonyd")
+            for text in ("Hold my coffee, it is hot.", "Could you take this knife?"):
+                got = await ask(h, text, lambda e: e.calls("act", move="get_up", then=["take"]))
+                assert got["result"] == NOT_IN_HANDS and not talk.row[1], text
+            assert not RISKY.search("My hands are full. Take this empty beer can. It is not hot, and be careful.")
+            sees.cancel()
+    asyncio.run(run())
 
 
 def test_a_single_word_does_not_make_him_wait(house):

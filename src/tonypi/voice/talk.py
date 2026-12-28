@@ -39,6 +39,7 @@ from tonypi.mind.memory import memory, working_memory
 from tonypi.mind.tools import Tool
 from tonypi.motion.around import GLANCES, NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels
 from tonypi.motion.gait import WALK
+from tonypi.motion.grip import TOLD, Numbers
 from tonypi.motion.tunes import TUNES
 from tonypi.tonyd.pulse import ports
 from tonypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
@@ -94,7 +95,7 @@ TO_SEE = "turn_", "face_", "get_up", *EYES  # with these he comes to see somethi
 TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
 # With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
 LEARNING = {"turn_left", "turn_right", "walk_forward", "walk_backward", "walk_fast", "brace", "kick_left", "kick_right",
-            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model"}
+            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
 TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS} - {"walk_fast"}}  # made of these
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
 POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
@@ -102,6 +103,35 @@ THERE = "your head is there already"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
 BY_NUMBER = {*MADE_HERE, *TURNS, *HEAD_MOVES, *SWINGS}  # what their number says is not how often
+# His hands are fixed: what he holds he presses between them, and with any other move it would fall (motion/grip.py).
+# When he begins they have two seconds to put it there, so that is what he has to say first
+HANDS = {"take": "Your open hands come up in front of you, and there is nothing in them yet. Tell them to hold it between your "
+                 "hands.",
+         "pick_up": "You reach for what stands right before your toes, and you have nothing yet. If it stands anywhere else, "
+                    "tell them to put it there."}
+TO_DO = {"take": "to take things", "pick_up": "to pick things up"}
+HANDS_DEG = -30  # his head goes down so far to see what he holds: ahead there is only the top of it
+IT = re.compile(r"\b(?:it|this|that|these|those|hands?|hold(?:ing)?)\b", re.I)  # ... when they ask about that
+WITH_FULL_HANDS = {*HEAD_MOVES, *SWINGS, TUNE, *SONG}
+HANDS_FULL = ("Your hands are full, and it would fall. You do that as soon as they have taken it, or you have put it down: "
+              "say so in a few words.")
+HOLDS_IT = ("you have it between your hands and hold it out to them. They only have to take it, and if nobody does you put "
+            "it on the floor by yourself in a moment")
+# "Hold this for me": he looked first what it is, 6 of 15 times. That takes 3 s, and 3 times he told them and never took it
+GIVEN = re.compile(r"\b(?:hold|take|grab) (?:this|that|it|these|those)\b"
+                   r"|\bhere[,.]? (?:you (?:go|are)|(?:this|that|it)(?: is|['’]s) for you)\b", re.I)
+# "Put it between my hands", and they never came up: 2 of 18 times
+READY = re.compile(r"\bbetween (?:my hands|them)\b|\bhands are (?:up|out|open|ready)\b", re.I)
+# Asked what it is, he had it and made up that it feels like a stone, 2 of 6 times: then the code looks for him
+WHAT_IS_IT = re.compile(r"\bwhat\b[^.?!]*\b(?:it|this|that|these|those)\b", re.I)
+TAKE_FIRST = {"ok": False, "why": "you see it best when you have it: `act` with `take` first, and what they want to know about "
+                                  "it goes into `then`"}
+# Hot coffee, a knife and a glass that was full to the brim he took, 6 of 12 times, when his rule named them as an exception.
+# Since they come first in it he has refused them, 15 of 15 times, but not every beer
+RISKY = re.compile(r"(?<!not )(?<!n['’]t )(?<!longer )(?<!empty )\b(?:hot|boiling|steaming|burning|lit|candle|sharp|knife"
+                   r"|knives|scissors|razor|blade|(?<!hands )(?<!hands are )full|brim|coffee|beer|wine|soup)\b", re.I)
+NOT_IN_HANDS = {"ok": False, "why": "nothing hot, sharp or full comes into your hands, because they are right in front of you. "
+                                    "Say no, and where they can put it"}
 SAME_DEG = 2.0  # nobody sees a difference
 GLANCE_DEG = GLANCES[1]  # his head turns so far to see what is on one side: his lens sees 45 degrees further
 ASIDE_S = 120  # after so long, where he looks is ahead
@@ -145,6 +175,15 @@ TELL = " Tell them. If they asked you for something else that you have not done 
 # out what he was to do afterwards, too: "tell me what is there, and then sit down"
 HEARD = (" Tell them. This they have heard from you already, so leave it out: \"{}\" If they asked you to do something else "
          "that you have not done yet, do that now, too.")
+# What his hands tell him while he takes something, and what he is to do about it. When they take it back, nothing
+FELT = {TOLD["nothing"]: " Tell them. I try again only when they ask me to.",
+        TOLD["lost"]: " Tell them. I try again only when they ask me to.", TOLD["put down"]: " Tell them."}
+# They want to know what it is, too. Told only that he would see it by himself he asked for that look, and said nothing for
+# 10 s, 5 of 8 times
+TELL_AND_SEE = (" You look down at it right now, and what you see comes to you in a moment, without another call. Say now "
+                "that you have it, and no more.")
+# "If nobody takes it, I put it on the floor in 12 seconds" became "Take it, or it goes on the floor", 3 of 3 times
+SO_LONG = f" I can hold it for {Numbers().keeps_ms / 1000:.0f} seconds, and then I put it on the floor."
 # "Take a step back, and tell me what is there": told what he sees he took that step once more, 7 of 160 times, and up to
 # three times over. Or he turned further, away from whom he was to wave at (2026-12-25)
 DID = " You have done this already, so leave it out: {}."
@@ -630,6 +669,9 @@ class Talk:
         self.in_turn = asyncio.Lock()
         self.owed: set[str] = set()  # calls that he answers when it is over
         self.quit_t = self.called_t = NEVER  # when he has stopped himself, and when he last asked for a tool
+        self.felt = ""  # what his hands have told him last, since his last move began
+        self.sent_back = ""  # the words after which he has been told to take it first
+        self.knows_how_long = False  # he can hold something, and has said so
         self.went = ""  # how the last move of a row ended: done, failed or cancelled
         self.has_seen = False  # he has used his eyes, or is about to, since somebody last spoke
         self.will_see = False  # in this very answer he has asked for a look, and he does not know yet what is there
@@ -974,10 +1016,10 @@ class Talk:
                     await self.tell(PROMISED.format(text))
 
     def _only_promises(self, text: str) -> bool:
-        """He says that he looks, and does not."""
+        """He says that he looks, or that his hands are ready to take it, and does nothing."""
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
-        return bool(PROMISE.search(last)) and not (self.called or self.promised or self.only_a_word or self.row[1]
-                                                   or self.brain.busy())
+        return bool(PROMISE.search(last) or GIVEN.search(self.request) and READY.search(text)) and not (
+            self.called or self.promised or self.only_a_word or self.row[1] or self.brain.busy())
 
     def _was_said(self) -> None:
         text, self.saying = self.saying, ""
@@ -1007,6 +1049,10 @@ class Talk:
                     result = UNSEEN if self.will_see else LOOK_FIRST
                     if self.will_see:
                         self.at_it[same] = result
+                elif name == "see" and GIVEN.search(self.request) and not RISKY.search(self.request) and not (
+                        self.acts or self.holds or args.get("keep") or args.get("film") or self.sent_back is self.request) and (
+                        args.get("eye") or "head") == "head":
+                    result, self.sent_back = TAKE_FIRST, self.request
                 else:
                     result = (await self.brain.think(str(args.get("task") or "")) if name == "think"
                               else await asyncio.to_thread(self._do, name, args))
@@ -1069,6 +1115,8 @@ class Talk:
             if self.astray and (lost := [s for s in (move, *then) if spelled(s, LEADS)]):
                 return {"ok": False, "why": f"you have left that out: {', '.join(lost)}. From where you are now it would lead "
                                             "somewhere else. Do it only when your human asks for it again", "now": SAID}
+            if RISKY.search(self.request) and HANDS.keys() & map(move_of, (move, *then)):
+                return NOT_IN_HANDS
             # turned to them he looks at them, and once more takes 3 s
             then = [s for before, s in itertools.pairwise((move, *then)) if s != LOOK_AT or move_of(before) not in (FACE, COME)]
             todo = [s for s in (move, *then) if not self._has_looked(s)]
@@ -1083,7 +1131,7 @@ class Talk:
                 not SIGHT.search(t))]
             then = [s for s in then if s not in now]
             film, after = bool(args.get("film")), bool(args.get("after"))
-            learns = {n.split("_")[0]: n.replace("_", " ") for s in (move, *then)
+            learns = {n.split("_")[0]: TO_DO.get(n) or n.replace("_", " ") for s in (move, *then)
                       if (n := (spelled(s, self.learns) or "").partition(" ")[0])}
             new, counts = learns.keys() - self.owned_up, bool(args.get("aloud")) and any(map(COUNTING.search, self.they_said))
             # his steps come one a second, and what he says to them would be louder than his first numbers
@@ -1106,6 +1154,8 @@ class Talk:
                 elif any(not move_of(s) for s in got.get("then", ())):  # or he says that now, too
                     own_up = own_up.removesuffix(AND_THEN)
                 got["now"] = own_up.format(" and ".join(n for kind, n in learns.items() if kind in new))
+            if got["ok"] and move in HANDS and self.row[1] == move:
+                got["now"] = f"{HANDS[move]} {got['now']}"
             if got["ok"] and now and self.n_said < LONG:
                 got["now"] = f"{got['now'].removesuffix(SAID).removesuffix(AND_THEN)} {SAY_NOW.format(', '.join(now))}".strip()
             return got
@@ -1144,6 +1194,10 @@ class Talk:
             self.later(self._look(args, question, keep))
             # told that the camera opens he said "Opening.", 5 of 5 times
             return begun("looking", now=SEEN_LATER, the_picture=keep and NOT_YET)
+        if name == "see" and self.row[1] in HANDS and not self.felt and self._at_hands(args, question):
+            job, doing, row = self.row  # he took it and looked in one breath, and saw his empty hands
+            self.row = job, doing, [look := self._sight(args, question, keep), *row]
+            return begun(doing, then=[look], now=SEEN_LATER, the_picture=keep and NOT_YET)
         if name == "see" and (self.turning or self.began and (
                 args.get("eye", "head") != "head" or any(s.startswith(ELSEWHERE) for s in (self.row[1], *self.row[2])))):
             return self._sees_then(args, question, keep)
@@ -1218,6 +1272,9 @@ class Talk:
         if eye in ("left", "right"):
             return self._turns(f"{ASIDE} {eye}", [BACK, *then], partial(self._glance, eye, question, keep),
                                now=SEEN_LATER, the_picture=keep and NOT_YET)
+        if self.holds and self._at_hands(args, question):
+            self.later(self._look(args, question, keep, self._see_his_hands))
+            return begun("looking", now=SEEN_LATER, the_picture_will_be=keep and PAGE)
         if not (got := self.body.call_tool("see", args))["ok"]:
             return got
         self.later(self._look(args, question, keep, got))
@@ -1226,6 +1283,20 @@ class Talk:
             self.later(self._next())
         return begun("looking at the picture you have just taken" if keep else "looking", now=SEEN_LATER,
                      the_picture_will_be=keep and PAGE)
+
+    def _at_hands(self, args: dict, question: str) -> bool:
+        """Is that a look at what he holds?"""
+        return (args.get("eye") or "head") == "head" and bool(IT.search(f"{question} {self.request}"))
+
+    def _see_his_hands(self) -> dict:
+        """Ahead of him there is only the top of what he holds, so his head goes down for the picture."""
+        s = self.body.now()
+        with suppress(BodyError):  # a locked neck stays where it is
+            self._head_goes(None, HANDS_DEG)
+        got = self.body.call_tool("see", {"eye": "head"})
+        with suppress(BodyError):
+            self.body.look(None, s.head[1] if s and s.head[1] > HANDS_DEG else 0)
+        return got
 
     def _sees_then(self, args: dict, question: str, keep: bool) -> dict:
         """He looks when he is through with what he has begun in this answer, or with the turn that he is at. "Sit down, and
@@ -1370,6 +1441,10 @@ class Talk:
         """The first move begins now, after the one that he is doing, when he has said what comes before it, or when the camera
         is open that is to film it; the others when the one before them is over."""
         job, doing, row = self.row
+        if self.holds and move in (*HANDS, ARMS_DOWN, "stand", "rest"):
+            return {"ok": False, "why": HOLDS_IT}
+        full = self.holds and move not in WITH_FULL_HANDS
+        after = after or full
         steps, words = [f"{move} {count}" if count else move, *then], self.says_first(talks_first)
         if then or film or after and doing or words or count > 1 or " " in move:
             rows = self.body.moves()
@@ -1385,7 +1460,7 @@ class Talk:
         self.aloud = aloud or self.aloud and after and bool(doing)
         if after and doing:
             self.row = (job, doing, row + steps)
-            return begun(doing, then=row + steps)
+            return begun(doing, then=row + steps, now=HANDS_FULL if full else SAID)
         if self.repeats and self.repeats.move == steps[0].partition(" ")[0]:
             self.repeats = None  # he begins it anew
         if film:
@@ -1444,7 +1519,7 @@ class Talk:
                 "ok": False, "why": "nobody has told you that your neck is free. Ask your human to look at it, and to say so"}
         if move in SWINGS:
             return self._turns(SWINGS[move], then, partial(self._head_swings, move, count))
-        self.row = (None, "", [])
+        self.row, self.felt = (None, "", []), ""
         s = self.body.now()
         name = move if move != ARMS_DOWN else "kneel" if s and s.kneeling else "sit_down" if s and s.sitting else "stand"
         again = self._again(move, max(1, count), then)
@@ -1497,6 +1572,37 @@ class Talk:
         if self.audio.speaker.cuts != cuts:
             await self.hub.pause()  # they may want something else
         self.moved(None, SAYING, "cancelled" if self.hub.last_stop_t > began else "done")
+
+    @property
+    def holds(self) -> bool:
+        """He has something between his hands."""
+        return self.row[1] in HANDS and self.felt == TOLD["offered"]
+
+    def feels(self, text: str) -> None:
+        """What his hands tell him. Whoever has given him something waits to hear that he has it, and what they want to know
+        about it they want to know now, not when it is gone. When they take it back, a word is too much."""
+        self.felt, (job, move, then), more = text, self.row, FELT.get(text, "")
+        if self.holds:
+            looks = [sight for s in then[:1] if move_of(s) == SEES and (
+                sight := self.sights[int(s.split()[1]) - 1])[0].get("eye") in (None, "head")]
+            wishes = list(itertools.takewhile(lambda s: not move_of(s), then[len(looks):]))
+            self.row = job, move, then[len(looks) + len(wishes):]
+            if looks or WHAT_IS_IT.search(self.request):
+                looks = looks or [({}, f'You have just been asked: "{self.request}"', False)]
+                wishes = [s for s in wishes if not WHAT_IS_IT.search(s)]
+                self.eyes["head"] = ""  # asked for by himself as well now, it is the same look
+            more = f" {REST_OF_IT.format(', '.join(wishes))}" if wishes else TELL_AND_SEE if looks else TELL
+            if move == "take" and not self.knows_how_long:
+                self.knows_how_long, more = True, SO_LONG + more
+            for look in looks:
+                self.later(self._look(*look, self._see_his_hands))
+        self.go(self._feels(text, more, move in HANDS and bool(more)))
+
+    async def _feels(self, text: str, more: str, answer: bool) -> None:
+        if answer:
+            await self.hub.pause()
+        if self.felt == text:  # of two such things only the newer one is still true
+            await self.tell(f"<senses>{text}{more}</senses>", answer=answer)
 
     def _again(self, move: str, count: int, then: list[str]) -> Repeats | None:
         """He is about to begin a move, maybe for more than one time, and maybe the first ones are done already."""
@@ -2026,11 +2132,13 @@ class Talk:
             self.audio.open_listeners.remove(listen)
         await self.news(news)
 
-    async def _look(self, args: dict, question: str, keep: bool, got: dict | None = None, side: str = "") -> None:
+    async def _look(self, args: dict, question: str, keep: bool, got: dict | Callable[[], dict] | None = None,
+                    side: str = "") -> None:
         """What he sees comes to him by itself. The model with eyes takes two or three seconds, and the desk camera up to
-        half a minute to open: too long to be silent. got: the picture, when there is one already, taken to that side."""
+        half a minute to open: too long to be silent. got: the picture, when there is one already, taken to that side, or
+        what takes it."""
         def look() -> str:
-            here = got or self.body.call_tool("see", args)
+            here = got() if callable(got) else got or self.body.call_tool("see", args)
             if not here["ok"]:
                 return f"You could not look: {here['why']}"
             try:

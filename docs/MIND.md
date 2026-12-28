@@ -235,6 +235,20 @@ ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge") 
   for that. Whether he has told them already the robot reads in his words: "I am up." does not count (`AT_THAT`). "What do
   you see, and what day is it?" The day he told them at once, and with what he saw a second time, 4 of 4 times. So he is
   told in his own words what they have heard already (`HEARD`): once in 29 times since then.
+- **Something in his hands.** "Hold this" is `take` and "pick that up" is `pick_up` (docs/MOVES.md, "Picking something
+  up"). He wanted to see first what it is, 6 of 15 times, and 3 times he told them and never took it (2026-12-28). So he
+  takes it first, and a look before that is sent back once (`TAKE_FIRST`). Whether he has it he knows only when his hands
+  have told him (`felt.hands`), 4 to 7 s after he has begun. So the answer to the call says that there is nothing in them
+  yet, and what he has to ask for: "hold it between my hands" (`HANDS`). When he only says so and does nothing, 2 of 18
+  times, he is told (`READY`). What his hands feel he is told at once (`Talk.feels`). When they want to know what it is,
+  the code looks for him then, with his head down (`Talk._see_his_hands`): before that he saw his empty hands, or he made
+  up that it feels like a stone, 2 of 6 times. As long as he holds something out any other move would let it fall. So that
+  waits until they have taken it or he has put it down, 9 of 9 times, and he says so (`HANDS_FULL`). What is hot, sharp,
+  full or heavy he refuses, because somebody is right in front of him. As long as his rule named that as an exception he
+  took hot coffee, a knife and a full glass, 6 of 12 times. Now it comes first in the rule, and the code refuses it as
+  well (`RISKY`). With "you would drop it" as the reason he refused an empty cup, too, 5 of 5 times. Now that somebody is
+  there is the reason, and an empty cup is one of the examples of what he takes: 15 of 15 things refused that he should
+  refuse, and 15 of 15 taken that he should take. All that was tried without his body.
 - **A word as he begins.** When he had once begun to move or to look without a word, he did so for the rest of the
   conversation: 14 of 73 answers, 10 of them in 2 of 9 conversations, with up to 18 s of silence (2026-12-25). Since the
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76
