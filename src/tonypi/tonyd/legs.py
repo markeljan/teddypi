@@ -2,9 +2,9 @@
 
 The foot that carries him stays where it is. So his joints and his balance say how the rest of him moves over it, and that
 adds up to the way he goes, whatever a carpet makes of his steps. In 24 simulated worlds, with his joints and his balance
-2 degrees off, five steps forward took him 5 cm further or less far than five of his usual steps (at worst 16), and his
-legs knew it within 1.3 (at worst 7). A foot that slides they cannot feel: after a turn they are 5 to 7 cm off, one who
-counts his usual turn 7 to 8.
+2 degrees off, five steps took him 4 to 6 cm further or less far than five of his usual steps (at worst 16), and his legs
+knew it within 3 (at worst 8). A foot that slides they cannot feel: after a turn of 60 degrees they are 6 cm off, like one
+who counts his usual turn.
 """
 
 from __future__ import annotations

@@ -27,9 +27,10 @@ Status markers: [x] done · [~] in progress · [ ] todo
 - [x] Falls: he feels one coming, lets go, gets up from his face, his back and his side and finishes what he was doing. On
   the real body he has done so after every fall since 23 December; he also says whether somebody pushed him
 - [~] Walking and turning, steered by his sense of balance: four real turns on 24 December without a fall, the walk fell. The
-  walk of 25 December, made for his soft carpet, holds up in the simulator and still has to be walked
+  walk of 28 December, made for his soft carpet and for how his body bends, holds up in the simulator and still has to
+  be walked
 - [~] He knows where he stands, by his legs, the gyro and the carpet that his camera sees (2026-12-24): simulated within
-  4 cm; the real one has recognized his carpet after two turns
+  6 cm; the real one has recognized his carpet after two turns
 - [~] "Come here" and "go back to your place", looking at the floor in front of him first (2026-12-25): simulated only
 - [ ] Measure on the real one: `tools/latency.py --him`, `tools/way_eval.py`
 

@@ -31,7 +31,7 @@ RISES = {"get_up_back": -0.04, "get_up_front": 0.25,  # how far ahead he stands 
 FELL = {"get_up_back": -0.18, "get_up_front": 0.23}  # ... of where he fell over (44 shoves from every side)
 RISE_STEPS = 10  # give or take: as much doubt as after so many steps
 TURN_DEG = 120  # the most he may be turned to one side, all turns together
-SPARE_M = 0.1  # by so much a turn of 60 degrees on the spot takes him off in one of ten simulated worlds, 5 cm in most
+SPARE_M = 0.1  # a turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated worlds, by 15 in one of ten
 
 
 class Step(NamedTuple):

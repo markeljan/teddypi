@@ -528,9 +528,9 @@ export class Tony {
     return [() => this.toStand(start), () => this.recorded(frames(keys, start))];
   }
 
-  // queue: what to do when it is not a move from the list. again: this is already the second try.
+  // queue: what to do when it is not a move from the list; tried once more if the wish says how. again: this is the second try.
   start(wish, { again = false, queue = null } = {}) {
-    this.wish = null; this.again = again || queue ? null : wish;
+    this.wish = null; this.again = again || (queue && !wish.go) ? null : wish;
     this.motors(true); this.over = this.falling = this.idle = 0; this.begun = null;  // since when he is in the move itself
     this.doing = wish; this.state = "moving"; this.program = null; this.queue = queue || this.segments(wish.name, wish.count);
     this.end = this.n;
@@ -622,7 +622,7 @@ export class Tony {
   }
 
   // Walks to a point on the floor (metres): turns towards it, walks on, and turns once more when he has come off his way.
-  goTo(x, y) {
+  goTo(x, y, again = false) {
     if (this.pulled) return;
     if (!this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
     const course = () => {
@@ -643,7 +643,7 @@ export class Tony {
       this.queue.unshift(go);
       return this.steered(new Walk(this.facts.walk, { heading: off }), steer);
     };
-    this.start({ name: "go", count: 1 }, { queue: [() => this.toStand(), go] });
+    this.start({ name: "go", count: 1, go: () => this.goTo(x, y, true) }, { again, queue: [() => this.toStand(), go] });
   }
 
   // Steered from outside: wish() says { forward, side, turn } for now, or nothing to stop.

@@ -271,7 +271,10 @@ async function main() {
     done: ({ name }) => { menu.press(null); hideMark(); going = null; if (name === "go") note("He is there", ""); },
     falls: () => { menu.press(null); if (!tony.pulled) note("He falls, and lets go", "A soft Tony breaks nothing. He waits until he lies still."); hideMark(); },
     rises: ({ name, tries }) => note(name === "stand" ? "He straightens up" : words(name).replace("get", "He gets"), tries ? `Try number ${tries + 1}.` : ""),
-    up: (wish) => note("Back on his feet", wish && moves.has(wish.name) ? `And ${wish.again ? "once more" : "now"}: ${words(short(wish.name))}.` : ""),
+    up: (wish) => {
+      const goes = mark.visible = wish?.name === "go";
+      note("Back on his feet", goes ? "And on to where you pointed." : wish && moves.has(wish.name) ? `And ${wish.again ? "once more" : "now"}: ${words(short(wish.name))}.` : "");
+    },
     already: (how) => note({ kneeling: "He is on his knees already", sitting: "He sits already", lying: "He lies already" }[how], ""),
     rests: () => {
       const how = tony.posture;

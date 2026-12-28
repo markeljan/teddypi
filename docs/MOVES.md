@@ -476,7 +476,7 @@ cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
 the way he did there. He turns first, then walks back or ahead, then sideways. tonyd says where he is (`ahead_cm` and
 `left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at the carpet and puts that right
-(docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Tony he ended 1 to 4 cm from his place.
+(docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Tony he ended 1 to 6 cm from his place.
 Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals, after coming to somebody.
 
 `BodyClient().come()` and the tool `go` (docs/MOTION_LAYER.md) ask the desk camera only where he cannot see the floor

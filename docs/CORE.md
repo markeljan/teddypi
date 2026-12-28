@@ -133,24 +133,22 @@ His cables let him go half a metre, so tonyd has to know where he is (`tether` i
 `turned_deg`, `tonyd/leash.py`). Turns count as the gyro has them. How far his steps take him his legs tell
 (`tonyd/legs.py`): the foot that carries him stays where it is, so his joints and his balance say how the rest of him moves
 over it. When a servo was silent for half a second meanwhile, his usual step counts, as it was measured in the simulator.
-In 24 simulated worlds with a carpet that swings like his, and with his joints and his balance 2 degrees off, that was off by
+In 24 simulated worlds, with his joints and his balance 2 degrees off, that was off by (2026-12-28)
 
 | | his usual step | his legs |
 |---|---|---|
-| five steps forward | 3.2 cm, at worst 8 | 2.2 cm, at worst 8 |
-| five steps backward | 2.7 | 1.9 |
-| five steps to a side | 2.8 | 2.0 |
-| four turns | 3.6 | 3.0 |
+| five steps forward | 5.7 cm, at worst 16 | 2.9 cm, at worst 6 |
+| five steps backward | 5.2, at worst 12 | 2.6, at worst 6 |
+| five steps to a side | 4.3, at worst 12 | 2.9, at worst 8 |
+| four turns | 5.9, at worst 17 | 6.1, at worst 16 |
 
-A foot that slides they do not notice, and so it goes wrong in the end: on one and the same carpet a turn of 40 degrees
-carries him 3 cm further or less far each time.
+A foot that slides they do not notice, and so it goes wrong in the end, most of all when he turns.
 
-His cables end in the middle of a move, too. A turn of 60 degrees on the spot takes him off by 5 cm in most of 64 simulated
-worlds, by 10 to 13 in one of ten, and by 36 in the worst, a slippery floor that slopes by 4 degrees, where he hardly gets
-round at all. So while he walks and turns his place counts on, and where it is further out than his cables are good for he
+His cables end in the middle of a move, too. A turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated
+worlds, by 14 to 17 in one of ten, and by 40 in the worst. So while he walks and turns his place counts on, and where it is further out than his cables are good for he
 puts his feet together and stops: "My cables don't reach any further, so I stopped" (the job has failed, `params.guard` is
 `cables`). Near their end he has 10 cm more, or he could not turn round there to go home. Of the way his feet slide his legs
-tell about 60 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him
+tell 60 to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him
 nowhere.
 
 So he looks. Once he stands still for 0.3 s after steps, a turn or a fall, he takes the floor out of the picture of his own
@@ -163,7 +161,7 @@ On the simulated Tony, with a drawn room in front of his eyes (three kinds of ca
 |---|---|---|
 | After three looks around, or four turns: what he thinks is off by | up to 16 cm | 1 cm |
 | The same after a fall that he got up from | 10 cm | 1 cm |
-| "Go back to your place" ends so far from it | up to 13 cm | 1 to 4 cm |
+| "Go back to your place" ends so far from it | up to 13 cm | 1 to 6 cm |
 
 On a carpet without any pattern he recognizes two of three places and is 2 cm off on average, 10 at worst. In the dark one
 picture is mostly noise: there he lays up to twelve on top of each other, for two seconds. When it is quite dark, or with

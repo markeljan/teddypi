@@ -42,6 +42,14 @@ POSTURES = """
 ({ names, limits, seen }) => seen.map(([up, joints]) => Object.create(page.Tony.prototype, {
   senses: { value: { up, gyro: [0, 0, 0] } }, joints: { value: names.map((n) => joints[n]) },
   facts: { value: { recovery: limits } }, body: { value: { joints: names } } }).posture)"""
+FALLS = """
+({ times }) => {
+  const heard = [], he = Object.create(page.Tony.prototype, {
+    onHisFeet: { value: true }, motors: { value() {} }, on: { value: (what) => heard.push(what) } });
+  he.goTo(0.3, 0.5);
+  for (let i = 0; i < times; i++) { he.fall(); he.up(); }
+  return heard;
+}"""
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -150,6 +158,10 @@ def test_the_page_balances_as_he_does(name):
         if done:
             break
     assert he.done and moved > 2
+
+
+def test_after_a_fall_he_walks_on_to_where_somebody_pointed_but_only_once():
+    assert _in_the_page(FALLS, {"times": 2}) == ["moves", "falls", "up", "moves", "falls", "up"]
 
 
 def test_the_page_tells_knees_and_seat_apart_as_he_does():
