@@ -19,7 +19,7 @@ shown and what it still has to confirm.
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
 | `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
-| 10 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.5 to 2.2 s: a hand opens, offers, beats time, weighs. No brain knows them; tonyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
+| 22 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.7 to 2.5 s: a hand opens, offers, beats time, weighs (see "Gestures"). No brain knows them; tonyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
@@ -341,7 +341,7 @@ What he says with his hands. Each is asked for by its name and takes 3 to 5 seco
 | How he feels | `thank_you`, `hand_on_heart_right`, `hand_on_heart_left`, `blow_kiss`, `clap`, `cheer`, `laugh`, `surprised`, `sad`, `yummy`, `flex`, `hands_on_hips`, `fold_arms` |
 | There | `point_right`, `point_left`, `point_forward_right`, `point_forward_left`, `look_far`, `salute_right`, `salute_left` |
 
-**They flow** since the evening of 28 December (`"flow": true`, docs/MOTION_LAB.md). Before, every pose of a gesture was a
+**They flow** since the afternoon of 28 December (`"flow": true`, docs/MOTION_LAB.md). Before, every pose of a gesture was a
 full stop, all joints set off and arrived together, and only the arms moved: a machine that waves. Now
 
 - the shoulder leads and the elbow follows 40 to 60 ms later;
@@ -378,6 +378,24 @@ them alone, without what the body adds: no fall in 2208 tries on his knees.
 hit in the simulator (a push of 80 ms, 24 worlds). His fist and the hand he offers take 0.4 newton seconds from the front
 or from behind and 0.5 from a side. The hand held up for `high_five` takes 0.2 from the front, a gentle tap: that high up
 a push tips him sooner. A real slap (0.5) throws him on his back.
+
+**While he talks** his hands do 22 small things (`talk_*`), and they flow as well. His upper arms stay beside him and his
+forearms do the talking: bent inward the hand is before his belly, and from there it opens outward. With the elbows out
+and the hands hanging he looked like a puppet. Ten of them fit whatever he says:
+`talk_open_right/left/both`, `talk_offer_right/left`, `talk_beat_right/left/both`, `talk_weigh` and `talk_lean_in`. The
+others mean something, so they are only for sentences about that:
+
+| | |
+|---|---|
+| `talk_me_right`, `talk_me_left` | himself: the hand to the chest |
+| `talk_big`, `talk_small` | both hands far apart, or nearly together |
+| `talk_here`, `talk_far_right`, `talk_far_left` | here and now, or somewhere else |
+| `talk_count_right`, `talk_count_left` | one thing after the other: three small strokes, each further out |
+| `talk_again_right`, `talk_again_left` | again, and so on: the hand goes round and round |
+| `talk_over` | nothing, never, the end: both hands wipe it away |
+
+They hold in 60 to 63 of 64 random worlds, with his arms alone in that stance in 682 of 682 tries, and on his knees in 682
+of 682.
 
 `peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
 the other old ones do not flow yet.
@@ -650,7 +668,7 @@ with one (`put_down_object`), and on the 28th everything below up to `measure_bo
    the camera sees him standing there alone. Before steps ahead he looks at the floor himself, if his camera and his
    neck let him, and goes only where it is free. After each move the tool tells where he sees himself on the carpet.
    Does that agree with his legs, and with the desk camera's numbers where it has any?
-3. What he has not done yet of the gestures and poses: the ten `talk_*`, `reach_down_left`, `reach_down_right`, `rest`,
+3. What he has not done yet of the gestures and poses: the 22 `talk_*`, `reach_down_left`, `reach_down_right`, `rest`,
    `pose_bolt`, `pose_dab`, `pose_heart`; `dance_disco` plays its tune aloud, so not at night.
 4. On one foot: `one_leg_left`, `one_leg_right`, the crane, `pose_hip`, `pose_disco`, `model`, and the kicks last.
 5. `lie_down`, `stand`, `lie_down_front`, `stand`, and a few seconds of rest each time he lies: both get-ups without a
