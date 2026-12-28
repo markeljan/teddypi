@@ -3062,7 +3062,7 @@ def test_a_sign_in_his_words_is_for_his_arms(house, monkeypatch):
                 t0.append(time.monotonic())
             await h.somebody_says("Teddy, I am going to bed.", answer)
             await soon(lambda: body.current)
-            assert body.latest.skill in ("wave_left", "wave_right")
+            assert body.latest.skill == "goodbye"  # that is what he says with it
             assert 1.0 < time.monotonic() - t0[0] < 2.0  # not before he gets there
             await soon(lambda: said() == ["Good. You rather need it. Goodnight."])
             assert "👋 hello" in h.eleven.prompt
