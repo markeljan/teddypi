@@ -26,9 +26,9 @@ log = logging.getLogger("tonypi.tonyd")
 DEFAULT = {"on": True, "max_steps": 10}
 STEP_M = 0.05  # a step forward: `max_steps` of them are the reach
 DOUBT_M = 0.01  # how much less he knows where he is after a step, or one count of a turn
-RISES = {"get_up_back": -0.04, "get_up_front": 0.25,  # how far ahead he stands afterwards (64 simulated worlds) ...
-         "get_up_kneeling": 0.04, "get_up_sitting": -0.11}  # ... of where he stood before he went down
-FELL = {"get_up_back": -0.18, "get_up_front": 0.23}  # ... of where he fell over (44 shoves from every side)
+RISES = {"get_up_back": -0.04, "get_up_front": 0.23,  # how far ahead he stands afterwards (64 to 160 simulated worlds) ...
+         "get_up_kneeling": 0.02, "get_up_sitting": -0.11}  # ... of where he stood before he went down
+FELL = {"get_up_back": -0.18, "get_up_front": 0.18}  # ... of where he fell over (240 shoves from every side)
 RISE_STEPS = 10  # give or take: as much doubt as after so many steps
 TURN_DEG = 120  # the most he may be turned to one side, all turns together
 SPARE_M = 0.1  # a turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated worlds, by 15 in one of ten
@@ -75,7 +75,7 @@ class At(NamedTuple):
         return At(c * x + s * y, c * y - s * x, self.turned - start.turned)
 
 
-# What `verified` does not say: push-ups, where his feet slide back into the plank (with the get-up he then stands 13 cm
+# What `verified` does not say: push-ups, where his feet slide back into the plank (with the get-up he then stands 11 cm
 # ahead), and the older skills of the learning tools, which nobody has measured.
 OLDER = {"push_ups": Step(-0.12, seconds=13),
          "walk_forward": Step(STEP_M), "walk_backward": Step(-STEP_M), "step_left": Step(0, 0.03), "step_right": Step(0, -0.03),

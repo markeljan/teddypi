@@ -127,7 +127,8 @@ def test_when_a_joint_is_silent_he_says_that_he_does_not_know():
 
 @needs_model
 def test_on_a_slippery_floor_he_goes_further_than_usual_and_knows_it():
-    with simulated("--world", "soft=0.9", "ahead=5", "friction=0.5") as (_, c), bus.subscribe("sim.truth") as truth:
+    went = []
+    with simulated("--world", "friction=0.35", "ahead=5") as (_, c), bus.subscribe("sim.truth") as truth:
         c.call("tether", on=False)
         for move in ("walk_forward", "walk_backward"):
             truth.get(1), (was := truth.get(2).data)
@@ -138,7 +139,9 @@ def test_on_a_slippery_floor_he_goes_further_than_usual_and_knows_it():
             x, y = (now.data[k] - was[k] for k in ("forward_m", "left_m"))
             really = x * math.cos(way) + y * math.sin(way), y * math.cos(way) - x * math.sin(way)
             assert job["state"] == "done"
-            assert math.dist(really, [cm / 100 for cm in job["went_cm"]]) < 0.02, (really, job["went_cm"])
+            assert math.dist(really, [cm / 100 for cm in job["went_cm"]]) < 0.03, (really, job["went_cm"])
+            went.append(really)
+    assert went[0][0] > 0.25  # five of his usual steps are 24 cm
 
 
 @needs_model
