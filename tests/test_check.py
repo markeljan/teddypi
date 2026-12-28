@@ -171,7 +171,7 @@ def test_belief_moves_towards_the_world_he_is_in(tmp_path, monkeypatch):
 def test_what_he_has_learned_says_which_moves_to_be_careful_with(world, tmp_path):
     """Somebody has tied something to his chest: he can still wave mostly, but with both arms up he falls every third time."""
     belief = Belief(tmp_path / "worlds.json", centre=world.physics.centre_mm)
-    belief.rows[:, list(FIELDS).index("ahead")] = 27
+    belief.rows[:, list(FIELDS).index("ahead")] = 18
     belief.save()
     wave, arms_up = (REPO_DATA_DIR / "moves" / f"{name}.json" for name in ("wave", "arms_up"))
     before = arms_up.read_bytes()
