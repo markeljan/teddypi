@@ -1,0 +1,165 @@
+"""Coding agents for whole tasks (src/tonypi/mind/agents.py), with stand-ins for Codex and Claude Code that print what the
+real ones do."""
+
+import json
+import os
+import stat
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from tonypi.mind import accounts, agents, models
+
+CODEX = """
+say({"type": "thread.started", "thread_id": "t-1"})
+say({"type": "turn.started"})
+say({"type": "item.started", "item": {"id": "1", "type": "command_execution", "command": "git status", "status": "in_progress"}})
+say({"type": "item.completed", "item": {"id": "1", "type": "command_execution", "command": "git status", "exit_code": 0}})
+say({"type": "item.completed", "item": {"id": "2", "type": "file_change", "changes": [{"path": "/w/src/wave.py", "kind": "update"}]}})
+"""
+CODEX_ENDS = """
+say({"type": "item.completed", "item": {"id": "3", "type": "agent_message", "text": "The wave is slower now."}})
+say({"type": "turn.completed", "usage": {"input_tokens": 10}})
+"""
+CLAUDE = """
+say({"type": "system", "subtype": "init", "session_id": "s-1"})
+say({"type": "assistant", "message": {"content": [{"type": "text", "text": "I look at what is there."},
+                                                  {"type": "tool_use", "name": "Bash", "input": {"command": "git diff"}}]}})
+say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/src/wave.py"}}]}})
+say({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.3,
+                                                     "resetsAt": time.time() + 9000}})
+say({"type": "result", "subtype": "success", "is_error": False, "result": "Done, and tested."})
+"""
+
+
+@pytest.fixture
+def agent(tmp_path, monkeypatch):
+    """`agent("codex", CODE)` makes a `codex` that does this; `.ran("codex")` is how it was called."""
+    home = tmp_path / "home"
+    for file in (home / ".claude/.credentials.json", home / "codex/auth.json"):
+        file.parent.mkdir(parents=True)
+        file.write_text("{}")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "work").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(models, "CODEX_HOME", home / "codex")
+    monkeypatch.setattr(models, "health", models._Health())
+    monkeypatch.setattr(models, "binary", lambda name: str(p) if (p := tmp_path / "bin" / name).exists() else None)
+    monkeypatch.setattr(accounts, "LOOKS", {})
+    for key in models.KEYS:
+        monkeypatch.setenv(key, "made-up")
+
+    def make(name: str, code: str) -> None:
+        p = tmp_path / "bin" / name
+        p.write_text(f"""#!{sys.executable}
+import json, os, subprocess, sys, time
+say = lambda d: print(json.dumps(d), flush=True)
+json.dump({{"args": sys.argv[1:], "stdin": sys.stdin.read(), "cwd": os.getcwd(), "env": dict(os.environ)}},
+          open({str(tmp_path / name)!r}, "w"))
+{code}""")
+        p.chmod(p.stat().st_mode | stat.S_IXUSR)
+    make.ran = lambda name: json.loads((tmp_path / name).read_text())
+    make.cwd = str(tmp_path / "work")
+    return make
+
+
+def test_a_task_from_beginning_to_end(agent):
+    agent("codex", CODEX + CODEX_ENDS)
+    heard = []
+    done = agents.work("Make the wave slower.", agent.cwd, system="You are quick.", on_step=heard.append, env={"PYTHONPATH": "/w/src"})
+    assert (done.ok, done.text, done.session, str(done.route)) == (True, "The wave is slower now.", "t-1", "codex:gpt-6.2-sol:medium")
+    assert heard == done.steps == ["$ git status", "changed src/wave.py", "The wave is slower now."]
+    ran = agent.ran("codex")
+    assert ran["cwd"] == os.path.realpath(agent.cwd) and ran["stdin"] == "Make the wave slower."
+    assert ran["env"]["PYTHONPATH"] == "/w/src" and not set(models.KEYS) & set(ran["env"])  # the plan pays, not a key
+    a = ran["args"]
+    assert a[0] == "exec" and {"--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox"} <= set(a)
+    assert any(x.startswith('developer_instructions="You are quick.\\n\\nNobody can answer you') for x in a)
+    assert 'mcp_servers.tonypi.url="http://127.0.0.1:8765/mcp"' in a
+    assert 'mcp_servers.tonypi.disabled_tools=["say", "update_myself"]' in a
+
+
+def test_when_a_plan_is_used_up_the_next_agent_goes_on(agent):
+    agent("codex", CODEX + """say({"type": "turn.failed", "error": {"message":
+        "You've hit your usage limit. Upgrade to Pro or try again in 2 hours 10 minutes."}})""")
+    agent("claude", CLAUDE)
+    done = agents.work("Make the wave slower.", agent.cwd, body=False)
+    assert done.ok and done.route.via == "claude" and done.text == "Done, and tested." and done.session == "s-1"
+    assert len(done.handed_on) == 1 and "hit your usage limit" in done.handed_on[0]
+    story = agent.ran("claude")["stdin"]
+    assert story.startswith("Make the wave slower.\n\n<begun>") and "- changed src/wave.py" in story and "2 hours 10" in story
+    assert done.steps[-4:] == ["changed src/wave.py", "I look at what is there.", "$ git diff", "Edit src/wave.py"]
+    a = agent.ran("claude")["args"]
+    hidden = a[a.index("--disallowedTools") + 1].split(",")
+    assert {"mcp__tonypi__say", "mcp__phone__phone_say", "mcp__tonypi__move", "mcp__tonypi__lab_run"} <= set(hidden)
+    assert "mcp__tonypi__status" not in hidden and a[a.index("--permission-mode") + 1] == "bypassPermissions"
+    # Codex rests for the two hours now, for every job, and Claude has said how full its plan is
+    assert models.pick("deep").via == "claude" and accounts.windows("claude")["five hours"]["used"] == 0.3
+
+
+def test_it_goes_on_with_the_same_agent_which_remembers(agent):
+    agent("codex", CODEX + CODEX_ENDS)
+    agent("claude", CLAUDE)
+    first = agents.work("Make the wave slower.", agent.cwd)
+    second = agents.work("Now the other hand.", agent.cwd, resume=first)
+    ran = agent.ran("codex")
+    assert second.ok and ran["args"][:2] == ["exec", "resume"] and ran["args"][-2:] == ["t-1", "-"]
+    assert ran["stdin"] == "Now the other hand."
+    models.health.failed(first.route, "You've hit your usage limit")
+    third = agents.work("Both hands.", agent.cwd, resume=second)
+    story = agent.ran("claude")["stdin"]
+    assert third.route.via == "claude" and "It was asked: Now the other hand." in story and "- The wave is slower now." in story
+    assert "--resume" not in agent.ran("claude")["args"]
+
+
+def test_stop_ends_everything_it_has_started(agent, tmp_path):
+    """A server in a session of its own has left its group."""
+    pid = tmp_path / "pid"
+    agent("codex", CODEX + f"""
+p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+open({str(pid)!r}, "w").write(str(p.pid))
+time.sleep(60)""")
+    stop, got = threading.Event(), []
+    t = threading.Thread(target=lambda: got.append(agents.work("Go.", agent.cwd, stop=stop)))
+    t.start()
+    while not (pid.exists() and pid.read_text()):
+        time.sleep(0.02)
+    stop.set()
+    t.join(8)
+    assert got and not got[0].ok and got[0].why == "stopped" and got[0].steps[0] == "$ git status"
+    alive = Path(f"/proc/{pid.read_text()}/stat")
+    assert not alive.exists() or alive.read_text().split()[2] == "Z"  # nobody may have collected it here
+    assert not models.health.resting(got[0].route)  # that was not its fault
+
+
+def test_what_it_left_behind_does_not_keep_him_waiting(agent):
+    agent("codex", CODEX + CODEX_ENDS.replace("say({\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 10}})", "") + """
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)""")  # it holds the output open
+    agent("claude", CLAUDE)
+    t0 = time.monotonic()
+    done = agents.work("Go.", agent.cwd)
+    assert time.monotonic() - t0 < 8 and done.route.via == "claude" and "stopped in the middle" in done.handed_on[0]
+
+
+def test_a_task_has_its_time(agent):
+    agent("codex", CODEX + "time.sleep(60)")
+    done = agents.work("Go.", agent.cwd, timeout=1)
+    assert not done.ok and done.why == "it took too long" and done.steps
+
+
+def test_nobody_there(agent):
+    agent("codex", 'say({"type": "turn.failed", "error": {"message": "boom"}})')
+    with pytest.raises(models.NoModel, match="codex:gpt-6.2-sol:medium: boom; claude:.*not installed"):
+        agents.work("Go.", agent.cwd)
+
+
+def test_somebody_who_waits_does_not_stand_in_line(agent, monkeypatch):
+    agent("codex", CODEX + CODEX_ENDS)
+    monkeypatch.setattr(agents, "_places", threading.BoundedSemaphore(1))
+    with agents._places:
+        assert agents.work("What is the neck limit?", agent.cwd, job="deep").ok
+        with pytest.raises(models.NoModel, match="other tasks"):
+            agents.work("Build it.", agent.cwd, timeout=0.3)

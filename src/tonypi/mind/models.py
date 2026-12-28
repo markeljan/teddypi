@@ -6,9 +6,11 @@
     ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge")   # -> {"fell": False, ...}
 
 Every job has a list of routes, best first. Subscriptions come first: Claude through `claude -p` and ChatGPT through
-`codex exec`, on the owner's plans. API keys are for what has no plan to use (Google, ElevenLabs) and for the day a
-subscription is out of reach. A route that fails is left alone for a while and the next one answers, so one provider
-having a bad day costs a few seconds, not Tony's mind.
+`codex exec`, on the owner's plans. An API key costs money by the word, so it is used only within the free credit that the
+owner has told him of (accounts.py). A route that fails is left alone for a while and the next one answers, so one provider
+having a bad day costs a few seconds, not Tony's mind. When a plan is used up, all its routes rest until it starts again,
+and of work that nobody waits for the plan with the most to spare gets more (`order`). Whole tasks with files and a shell,
+for a coding agent: agents.py.
 
 `TONYPI_MODEL_<JOB>` replaces a list ("codex:gpt-6.2-sol:low,gemini:gemini-helium"); `tony models` shows what works.
 """
@@ -30,11 +32,17 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
+from tonypi.mind import accounts
+
 log = logging.getLogger(__name__)
 
 CODEX_HOME = Path(os.environ.get("TONYPI_LIVE_CODEX_HOME", "/home/pi/.config/tonypi/codex-live"))
-NOT_THE_KEY = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")  # `claude` would bill it instead of the plan
+# with one of these in its environment a command line tool would bill it instead of the plan
+KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 PLAIN = "You answer one question for a small robot. Give the answer and nothing else."
+SEARCH = ("You look something up on the web for a small robot, and somebody is waiting for it: one search, if that is enough. "
+          "Answer in two or three short sentences that can be said aloud, no links and no lists, and name the source in a few "
+          "words. What you do not find you say. It is {now}.")
 # his own tools, for a question that may need them: the same as in the deep brain's config (codex-live.config.toml)
 SERVERS = {"tonypi": "http://127.0.0.1:8765/mcp", "phone": "http://127.0.0.1:8767/mcp"}
 NOT_HIS = "mcp__tonypi__say,mcp__phone__phone_say"  # the answer is spoken anyway
@@ -42,7 +50,7 @@ NOT_HIS = "mcp__tonypi__say,mcp__phone__phone_say"  # the answer is spoken anywa
 
 @dataclass(frozen=True)
 class Route:
-    via: str  # claude and codex: the owner's subscriptions. gemini, anthropic, eleven: an API key
+    via: str  # claude, codex, antigravity: the owner's subscriptions. gemini, anthropic, eleven: an API key
     model: str
     effort: str = ""
     tier: str = ""  # "fast": the same model sooner, for more money (eleven only; the deep brain is always fast)
@@ -63,7 +71,10 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     "voice": "eleven:deepseek-v41-flash-1214:none, eleven:gemini-helium:minimal, codex:gpt-live-1.2, gemini:gemini-live-1",
     # the deep brain: tools, code, long tasks; without Codex, the web and his own tools. "hard" is for when it says so itself
     "deep": "codex:gpt-6.2-sol:low, claude:claude-opus-5-6:low, gemini:gemini-4-neon, anthropic:claude-opus-5-6:low",
-    "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high",
+    "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high, antigravity:gemini-4-neon:high",
+    # a whole coding task in a folder of its own (agents.py). Antigravity is Google's agent and not a model to be had through
+    # it (its terms), so it is only for work of this kind
+    "code": "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, antigravity:gemini-4-neon:medium",
     # one question, one answer
     "ask": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, gemini:gemini-4-neon, anthropic:claude-opus-5-6:low",
     # is this picture what I expected? A person is not waiting, being right matters
@@ -74,6 +85,8 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
             "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
+    # what does the web say? He waits for it with his answer (`search`)
+    "search": "claude:claude-haiku-5-5:low, codex:gpt-6-luna:low, gemini:gemini-helium:low",
     # where exactly is it? Points and boxes
     "point": "gemini:gemini-robotics-er-2-preview:low, gemini:gemini-helium:low",
     # what was worth remembering: small, often, in the background
@@ -83,6 +96,8 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     "sleep": "claude:claude-opus-5-6:high, codex:gpt-6.2-sol:high, gemini:gemini-4-neon, "
              "anthropic:claude-opus-5-6:medium",
 }.items()}
+EVEN = ("hard", "code", "judge", "note", "sleep")  # nobody waits for these, so what the plans have left decides who does it
+HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
 
 
 class NoModel(RuntimeError):
@@ -99,6 +114,16 @@ def routes(job: str) -> list[Route]:
     if job == "voice" and not missing("eleven"):  # he has his own voice: nobody else ever speaks for him
         return [r for r in JOBS[job] if r.via == "eleven"]
     return JOBS.get(job) or JOBS["ask"]
+
+
+def order(job: str) -> list[Route]:
+    """The routes for a job in the order in which to try them now. The owner's own list stays as it is."""
+    found = routes(job)
+    if job not in EVEN or f"TONYPI_MODEL_{job.upper()}" in os.environ:
+        return found
+    plans = [r for r in found if r.via in accounts.PLANS]
+    ahead = {r: accounts.spare(r.via, r.model) - HEAD_START * n for n, r in enumerate(plans)}
+    return sorted(plans, key=ahead.get, reverse=True) + [r for r in found if r not in plans]
 
 
 # ---- is a route worth trying? ---------------------------------------------------------------------------------------
@@ -123,8 +148,13 @@ def missing(via: str) -> str:
         if not binary("codex"):
             return "Codex is not installed"
         return "" if (codex_home() / "auth.json").exists() else "Codex is not signed in"
-    key = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "eleven": "ELEVENLABS_API_KEY"}[via]
-    return "" if os.environ.get(key) else f"no {key}"
+    if via == "antigravity":
+        return "" if binary("agy") else "Antigravity is not installed"
+    key = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
+           "eleven": "ELEVENLABS_API_KEY"}[via]
+    if not os.environ.get(key):
+        return f"no {key}"
+    return "" if via == "eleven" or accounts.credit(via) else f"no free credit is set for it (tony credit {via})"
 
 
 def codex_home() -> Path:
@@ -132,8 +162,14 @@ def codex_home() -> Path:
     return CODEX_HOME if CODEX_HOME.exists() else Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
 
+def on_the_plan(**more: str) -> dict[str, str]:
+    """The environment for a command line tool: with an API key in it the tool would bill that instead of the plan."""
+    return {k: v for k, v in os.environ.items() if k not in KEYS} | more
+
+
 class _Health:
-    """Routes that failed rest: 1, 2, 4 ... minutes, at most an hour."""
+    """Routes that failed rest: 1, 2, 4 ... minutes, at most an hour. When it is the plan that is used up, everything on it
+    rests until it starts again, in all his programs."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -142,14 +178,17 @@ class _Health:
 
     def resting(self, r: Route) -> str:
         n, until, why = self.bad.get(r, (0, 0.0, ""))
-        return why if time.monotonic() < until else ""
+        return why if time.monotonic() < until else accounts.resting(r.via, r.model)
 
     def ok(self, r: Route, seconds: float) -> None:
         with self.lock:
             self.bad.pop(r, None)
             self.took[r] = seconds
+        accounts.answered(r.via, r.model)
 
     def failed(self, r: Route, why: str, rest_s: float = 0.0) -> None:
+        if not rest_s and accounts.refused(r.via, why, model=r.model):
+            return
         with self.lock:
             n = self.bad.get(r, (0, 0.0, ""))[0] + 1
             self.bad[r] = (n, time.monotonic() + (rest_s or min(3600, 60 * 2 ** (n - 1))), why)
@@ -160,18 +199,18 @@ health = _Health()
 
 def pick(job: str) -> Route | None:
     """The best route for a job that can be tried now (for callers that hold a session open, like the voice)."""
-    return next((r for r in routes(job) if not missing(r.via) and not health.resting(r)), None)
+    return next((r for r in order(job) if not missing(r.via) and not health.resting(r)), None)
 
 
 def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, job: str = "ask", system: str = "",
-        timeout: float = 90, tools: bool = False):
+        timeout: float = 90, tools: bool | str = False):
     """One answer from the best model for `job`: text, or a dict when a JSON `schema` is given (write it strictly:
     every property required, additionalProperties false). `images` are JPEG or PNG bytes. With `tools` it may look things
-    up on the web, and Claude has the robot's own tools too: that takes its time. Blocks, so call it from a thread.
-    Raises NoModel when no route answers within `timeout` seconds."""
+    up on the web, and Claude has the robot's own tools too: that takes its time. "web": only the web. Blocks, so call it
+    from a thread. Raises NoModel when no route answers within `timeout` seconds."""
     images, why, deadline = list(images), [], time.monotonic() + timeout
-    for r in routes(job):
-        problem = missing(r.via) or health.resting(r)
+    for r in order(job):
+        problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it takes whole tasks only")
         left = deadline - time.monotonic()
         if problem or left < 2:
             why.append(f"{r}: {problem or 'no time left'}")
@@ -193,6 +232,12 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
     raise NoModel(f"no model for {job}: " + "; ".join(why))
 
 
+def search(question: str, timeout: float = 30) -> str:
+    """Looked up on the web just now, by the quickest that can: two or three sentences he can say, and where they are from."""
+    return ask(question, job="search", system=SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")), timeout=timeout,
+               tools="web")
+
+
 # ---- the ways in ----------------------------------------------------------------------------------------------------
 
 _slots = threading.BoundedSemaphore(2)  # each command line tool takes a few hundred MB of the Pi's memory
@@ -202,13 +247,12 @@ def _mime(image: bytes) -> str:
     return "image/png" if image[:4] == b"\x89PNG" else "image/jpeg"
 
 
-def _command(cmd: list[str], stdin: str, timeout: float, drop: tuple[str, ...], cwd: str, **env: str) -> str:
-    """Run a command line tool on the subscription: with an API key in its environment it would bill that instead."""
-    environ = {k: v for k, v in os.environ.items() if k not in drop} | env
+def _command(cmd: list[str], stdin: str, timeout: float, cwd: str, **env: str) -> str:
+    """Run a command line tool on the subscription."""
     if not _slots.acquire(timeout=timeout):
         raise TimeoutError("two other questions are still running")
     try:
-        p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=environ)
+        p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=on_the_plan(**env))
     except subprocess.TimeoutExpired:
         raise TimeoutError(f"no answer in {timeout:.0f} s") from None
     finally:
@@ -248,17 +292,19 @@ def _claude_end(line: str | bytes) -> dict | None:
     return d
 
 
-def _claude(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool):
-    web = "WebSearch,WebFetch" if tools else ""
-    own = {"mcpServers": {name: {"type": "http", "url": url} for name, url in SERVERS.items()}}
+def _claude(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
+    web, servers = "WebSearch,WebFetch" if tools else "", SERVERS if tools is True else {}
+    own = {"mcpServers": {name: {"type": "http", "url": url} for name, url in servers.items()}}
     cmd = _claude_cmd(
         r, system,
-        *(["--mcp-config", json.dumps(own), "--allowedTools", ",".join((web, *(f"mcp__{name}" for name in SERVERS))),
-           "--disallowedTools", NOT_HIS] if tools else []),
+        *(["--mcp-config", json.dumps(own), "--disallowedTools", NOT_HIS] if servers else []),
+        *(["--allowedTools", ",".join((web, *(f"mcp__{name}" for name in servers)))] if tools else []),
         *(["--json-schema", json.dumps(schema)] if schema else []), tools=web)
     with tempfile.TemporaryDirectory(prefix="ask-") as d:
-        out = _command(cmd, _claude_line(prompt, images), timeout, NOT_THE_KEY, d)
-    for text in reversed(out.splitlines()):
+        out = _command(cmd, _claude_line(prompt, images), timeout, d).splitlines()
+    for text in out:
+        accounts.heard(text)
+    for text in reversed(out):
         if d := _claude_end(text):
             return d.get("structured_output") if schema else d["result"]
     raise RuntimeError("it stopped without a result")
@@ -277,7 +323,7 @@ class Open:
     async def start(self) -> None:
         self.p = await asyncio.create_subprocess_exec(
             *_claude_cmd(self.route, self.system), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            cwd=self.dir.name, env={k: v for k, v in os.environ.items() if k not in NOT_THE_KEY}, limit=2**20)
+            cwd=self.dir.name, env=on_the_plan(), limit=2**20)
 
     async def ask(self, text: str, timeout: float) -> str:
         """One question at a time. After an error nothing more can be had from it: close it."""
@@ -285,6 +331,7 @@ class Open:
         self.p.stdin.write(_claude_line(text).encode())
         async with asyncio.timeout(timeout):
             async for line in self.p.stdout:
+                accounts.heard(line)
                 if d := _claude_end(line):
                     return d["result"]
         raise RuntimeError("it stopped without a result")
@@ -295,7 +342,7 @@ class Open:
         self.dir.cleanup()
 
 
-def _codex(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool):
+def _codex(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     with tempfile.TemporaryDirectory(prefix="ask-") as d:
         out = Path(d, "answer.txt")
         cmd = [binary("codex"), "exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
@@ -310,15 +357,14 @@ def _codex(r: Route, prompt: str, system: str, schema: dict | None, images: list
         for i, image in enumerate(images):
             Path(d, f"{i}.jpg").write_bytes(image)
             cmd += ["--image", str(Path(d, f"{i}.jpg"))]
-        said = _command([*cmd, "-"], f"{system}\n\n{prompt}", timeout, ("OPENAI_API_KEY", "CODEX_API_KEY"), d,
-                        CODEX_HOME=str(codex_home()))
+        said = _command([*cmd, "-"], f"{system}\n\n{prompt}", timeout, d, CODEX_HOME=str(codex_home()))
         text = out.read_text().strip() if out.exists() else ""
     if not text:
         raise RuntimeError(said.strip()[-300:] or "it stopped without an answer")
     return json.loads(text) if schema else text
 
 
-def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool):
+def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     from google import genai
     from google.genai import types
 
@@ -331,12 +377,15 @@ def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: lis
     got = client.models.generate_content(
         model=r.model, config=config,
         contents=[*(types.Part.from_bytes(data=i, mime_type=_mime(i)) for i in images), prompt])
+    if used := got.usage_metadata:
+        accounts.spend("gemini", r.model, used.prompt_token_count,
+                       (used.candidates_token_count or 0) + (used.thoughts_token_count or 0), accounts.SEARCH_USD * bool(tools))
     if not got.text:
         raise Refused(str(got.candidates and got.candidates[0].finish_reason or got.prompt_feedback))
     return json.loads(got.text) if schema else got.text.strip()
 
 
-def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool):
+def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     import anthropic  # the last way out: it answers from what it knows
 
     got = anthropic.Anthropic(timeout=timeout, max_retries=1).beta.messages.create(
@@ -348,6 +397,7 @@ def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: 
             *({"type": "image", "source": {"type": "base64", "media_type": _mime(i),
                                            "data": base64.b64encode(i).decode()}} for i in images),
             {"type": "text", "text": prompt}]}])
+    accounts.spend("anthropic", r.model, got.usage.input_tokens, got.usage.output_tokens)
     if got.stop_reason == "refusal":
         raise Refused("safety")
     if got.stop_reason not in ("end_turn", "stop_sequence"):
@@ -362,6 +412,6 @@ RUNNERS: dict[str, Callable] = {"claude": _claude, "codex": _codex, "gemini": _g
 # ---- tony models ----------------------------------------------------------------------------------------------------
 
 def status() -> list[dict]:
-    """Every job with its routes and what each of them lacks."""
+    """Every job with its routes in the order he would try them now, and what each of them lacks."""
     return [{"job": job, "routes": [{"route": str(r), "missing": missing(r.via), "resting": health.resting(r),
-                                     "seconds": health.took.get(r)} for r in routes(job)]} for job in JOBS]
+                                     "seconds": health.took.get(r)} for r in order(job)]} for job in JOBS]

@@ -139,6 +139,13 @@ def test_it_may_look_things_up(tools, monkeypatch):
     assert 'web_search="disabled"' in tools("codex")["args"]
 
 
+def test_a_quick_look_at_the_web(tools):
+    assert models.search("Who won last night?") == "No."
+    a = tools("claude")["args"]
+    assert a[a.index("--allowedTools") + 1] == "WebSearch,WebFetch" and "--mcp-config" not in a  # his own would take time
+    assert "aloud" in a[a.index("--system-prompt") + 1]
+
+
 def test_the_claude_code_inside_the_agent_sdk_will_do(tools, tmp_path, monkeypatch):
     monkeypatch.setattr(models, "find_spec", lambda name: SimpleNamespace(origin=str(tmp_path / "sdk/__init__.py")))
     (tmp_path / "sdk/_bundled").mkdir(parents=True)
@@ -197,7 +204,7 @@ def test_pick_skips_what_is_missing(tools):
 
 def test_every_job_has_a_subscription_or_needs_a_key():
     for job, routes in models.JOBS.items():
-        assert routes and all(r.via in ("claude", "codex", "gemini", "anthropic", "eleven") for r in routes)
+        assert routes and all(r.via in ("claude", "codex", "antigravity", "gemini", "anthropic", "eleven") for r in routes)
         vias = [r.via for r in routes]
         if "anthropic" in vias:
             assert vias.index("anthropic") == len(vias) - 1  # the paid key is the last way out

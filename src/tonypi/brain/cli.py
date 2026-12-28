@@ -16,6 +16,9 @@
   tony volume [softer | louder | whisper | normal | PERCENT]   how loud, 50 is normal
   tony autonomy status | wander [MIN] | dream | stop | now | pause [MIN] | resume | body-pause [MIN]
   tony models                                   which model does which job, and what is missing
+  tony accounts                                 what is left of the plans and credits they run on
+  tony credit NAME USD [--day N]                the owner's word: so many free dollars a month come with this API key, new
+                                                on day N (anthropic, openai, gemini). 0: it is never used, as without this
 Add --json (after the subcommand) for machine output where it applies.
 """
 
@@ -204,13 +207,19 @@ def cmd_sleep(args) -> int:
 
 def cmd_models(args) -> int:
     """As the voice service sees it: it has the keys and knows what failed lately. Else as this shell does."""
-    from tonypi.mind.models import status
+    from tonypi.mind import accounts, models
     from tonypi.voice.client import VoiceClient
 
     try:
-        jobs = VoiceClient(timeout=5).call("models")["jobs"]
+        got = VoiceClient(timeout=40).call("models")
     except (OSError, RuntimeError):
-        jobs = status()
+        accounts.look()
+        got = {"jobs": models.status(), "accounts": accounts.table()}
+    if args.cmd == "accounts":
+        _out(args, got["accounts"], "\n".join(f"{a['account']:12s} " + (
+            a["missing"] or ", ".join(filter(None, (a["resting"], a["left"]))) or "nothing known yet") for a in got["accounts"]))
+        return 0
+    jobs = got["jobs"]
 
     def line(r: dict) -> str:
         state = r["missing"] or (f"rests: {r['resting']}" if r["resting"] else f"{r['seconds']:.1f} s" if r["seconds"] else "")
@@ -281,6 +290,11 @@ def main(argv: list[str] | None = None) -> int:
     dy.add_argument("--days", type=int, default=14)
     sub.add_parser("sleep", help="read what is new and tidy the memory now")
     sub.add_parser("models", parents=[js], help="which model does which job")
+    sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
+    cr = sub.add_parser("credit", help="how many free dollars a month come with an API key")
+    cr.add_argument("name", help="anthropic, openai or gemini")
+    cr.add_argument("usd", type=float)
+    cr.add_argument("--day", type=int, default=1, help="of the month, on which it is new")
 
     args = p.parse_args(argv)
     try:
@@ -316,8 +330,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "diary":
             days = memory().notes(("day",))[-args.days:]
             print("\n".join(f"{time.strftime('%a %d %b', time.localtime(d['t']))}: {d['text']}" for d in days) or "empty")
-        elif args.cmd in ("history", "sleep", "models"):
-            return {"history": cmd_history, "sleep": cmd_sleep, "models": cmd_models}[args.cmd](args)
+        elif args.cmd == "credit":
+            from tonypi.mind import accounts
+
+            accounts.allow(args.name, args.usd, args.day)
+            print(accounts.says(args.name) if args.usd else f"{accounts.NAMES[args.name]} is not used.")
+        elif args.cmd in ("history", "sleep", "models", "accounts"):
+            return {"history": cmd_history, "sleep": cmd_sleep}.get(args.cmd, cmd_models)(args)
     except (KeyError, ValueError) as e:
         print(f"error: {e.args[0] if e.args else e}", file=sys.stderr)
         return 1

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from test_voice_talk import house, said, soon  # noqa: F401
 
-from tonypi.mind import models, soul
+from tonypi.mind import accounts, models, soul
 from tonypi.mind.memory import memory
 from tonypi.mind.models import Route
 from tonypi.voice import eleven, whom
@@ -286,7 +286,7 @@ def test_when_nobody_can_tell_he_goes_by_the_cues_alone(judge, monkeypatch):
         w.reads("Is it going to rain today or not?", True)
         w.heard("Is it going to rain today or not?")
         assert w.mine and len(judge.asked) == 1 and len(judge.made) == 1
-        monkeypatch.setattr(models, "health", models._Health())  # a minute later
+        accounts.answered("claude")  # the plan has started again
         w.tried_t, judge.fails = NEVER, ""
         w.heard("What about tomorrow?")
         assert w.mine

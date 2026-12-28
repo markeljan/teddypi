@@ -55,7 +55,7 @@ from tonypi.core.client import LabClient
 from tonypi.core.feed import BodyFeed, BodyState, Eye
 from tonypi.core.files import keep, kept
 from tonypi.core.paths import user_dir
-from tonypi.mind import models, when
+from tonypi.mind import accounts, models, when
 from tonypi.mind.loop import Mind
 from tonypi.motion.tunes import TUNES, Tunes
 from tonypi.tonyd.client import TonydClient, TonydError
@@ -1027,7 +1027,8 @@ class Hub:
         if op == "status":
             return self.status()
         if op == "models":
-            return {"jobs": models.status()}
+            await asyncio.to_thread(accounts.look)
+            return {"jobs": models.status(), "accounts": accounts.table()}
         if op == "ping":
             return {"pong": True}
         if op == "record":
