@@ -111,8 +111,8 @@ signs are PAB47's (another TonyPi) and fit him. Steps:
    degrees would have been bent by that.) `tools/health.py` says how flat both soles are whenever he stands; above 5 mm a
    zero is wrong. To measure anyway: hold Tony in the home pose the simulator shows (torque goes off) and capture all 16
    counts; zeros more than 8° from the nominal ones are refused unless you insist. "nominal zeros" is the way back.
-   New zeros count at once, whoever writes them into the file (`tools/find_middle.py` does too): for tonyd with the next
-   move, for the lab and the twin at their next look, for the dreamer with his next round.
+   New zeros count at once, whoever writes them into the file: for tonyd with the next move, for the lab and the twin at
+   their next look, for the dreamer with his next round.
 2. **Ranges**: torque off on one limb, move each joint through its comfortable range by hand; min/max (−3° margin)
    become the joint's allowed range.
 3. **Directions**: with the body armed, each check turns one joint +15° in the simulator and on Tony; answer same /

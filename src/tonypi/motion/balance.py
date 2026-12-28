@@ -5,10 +5,10 @@ carries him takes off what he leans away from the pose. A move file asks for it 
 "both".
 
 He needs it on both feet, when he has just got up and in whatever bends him far, and most of all when his weight or the
-floor is not where the move thinks. **It has to be gentle.** From the sensor to the ankle takes a tenth of a second, so a
-strong answer comes when he is on his way back already. That threw him over twice on 24 December 2026: in the simulator
-the numbers of that day throw him in 26 of 48 tries on one leg, these ones in none, and his own stiff ankles in none
-either (docs/MOVES.md). Twice as strong as now his ankles tremble, and his feet creep and turn on the carpet.
+floor is not where the move thinks. **It has to be gentle.** From the sensor to the ankle takes a tenth of a second, so
+a strong answer comes when he is on his way back already. That threw him over twice on 24 December 2026: in the
+simulator the numbers of that day throw him in 373 of 384 tries on one leg, these ones in 9, and stiff ankles in 64
+(docs/MOVES.md). A third stronger than now his feet creep and turn on the carpet, and much stronger his ankles tremble.
 
 Which way: one degree more of either ankle joint takes one degree off his lean, forward and to the left, on both legs.
 That is so in the model (tests/test_motion_balance.py) and in the recordings of those two falls.

@@ -189,7 +189,7 @@ def test_better_zeros_reach_him_with_an_update(tmp_path):
 
 @needs_model
 def test_zeros_that_another_program_measures_count_at_once(world, tmp_path):
-    """tools/find_middle.py writes them while the lab and the dreamer run."""
+    """It writes them while the lab and the dreamer run."""
     from tonypi.lab.dream import Mind
     from tonypi.lab.service import Lab
 
@@ -199,7 +199,7 @@ def test_zeros_that_another_program_measures_count_at_once(world, tmp_path):
     other = Calibration.load(path)
     other.set_joint(2, zero=510)
     other.set_joint(3, min_deg=-5.0, max_deg=60.0, range_measured=True)
-    other.save("find_middle")
+    other.save("measured")
     assert lab.cal.joint(2)["zero"] == 510 and lab.cal.digest() == other.digest()
     mind.round(kids=2)
     assert mind.hi[knee] == 59 - mind.stand[knee] < before[knee]

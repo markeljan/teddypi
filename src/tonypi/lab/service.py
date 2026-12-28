@@ -72,7 +72,7 @@ class Lab:
 
     @property
     def cal(self) -> Calibration:
-        """The joints' zeros as they are in the file now: tools/find_middle.py writes there too."""
+        """The joints' zeros as they are in the file now, whoever wrote them."""
         self._cal.refresh()
         return self._cal
 
