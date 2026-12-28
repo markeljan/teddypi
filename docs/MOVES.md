@@ -302,6 +302,35 @@ in 1 of 376. How far he gets depends more on the carpet, too, and there is nothi
 by 0.7 mm for every degree he leans and 0.09 for every degree a second (`step_p`, `step_d`). In the uncertain worlds he
 falls in 15 of 177 walks with it and in 25 without. The slow walk does not have it.
 
+## A cable on the floor
+
+He has two of his own, so they were laid in front of him, behind him and between his feet, and he turned and walked
+(28 December, simulated, nothing of it on the real carpet yet). What counts is how far a cable still stands out when he
+is on it: a thick carpet swallows half of it.
+
+| a cable lies | stands out by | he falls in |
+|---|---|---|
+| across his way, he walks ahead | 1 mm | 2 of 283 tries |
+| | 2 mm | 8 of 282 |
+| | 3 mm | 28 of 282 |
+| | 4 mm | 42 of 282 |
+| | 5 mm | 58 of 189 |
+| from his back away from him, he turns 45 degrees or walks back | 2 to 6 mm | 0 of 381 |
+| right behind his heels, before his toes or lengthwise between his feet, he turns 45 degrees | 2 to 4 mm | 4 of 384 |
+| | 4 to 6 mm | 14 of 374 |
+| right behind his heels and across, he walks back | 2 to 4 mm | 1 of 64 |
+| | 4 to 6 mm | 21 of 63 |
+
+So his own cables are no danger as long as they run away from his back. He should not walk over one that lies across,
+and when he comes to somebody he looks for that (see Coming).
+
+**It is a seesaw.** With the cable under the back half of his sole he tips forward by 5 to 10 degrees while the other foot
+is in the air, and with one under the front half he tips back. Whatever answers that comes too late, as with a push. In
+the same 188 worlds he fell in 53 as he walks now, and no less often when he put the other foot down at once (64 to 75),
+when his ankles answered strongly beyond some angle (55 to 91), or with his weight further back or ahead (60 to 77), or
+when he lifted his feet higher (63). A search over 29 numbers of the walk found one that falls in 37 of 275 tries instead
+of 74, at three quarters of the speed. That is not worth it on a carpet where only his own cables lie.
+
 ## When somebody pushes him
 
 The simulated somebody pushes at his chest for a tenth of a second, so that all of him would move at 0.4 m/s. In his
