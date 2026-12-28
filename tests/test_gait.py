@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tonypi.motion import body_model, gait
+from tonypi.motion import body_model, gait, grip
 from tonypi.tonyd.legs import PARTS, ankle
 
 FILES = {p: json.loads(p.read_text()) for p in sorted((Path(__file__).parents[1] / "data" / "moves").glob("*.json"))}
@@ -262,6 +262,14 @@ def test_he_faces_the_same_way_after_a_firm_stance():
     assert walk.done and abs(turned) < gait.TURN_AGAIN and pose == pytest.approx(gait.stand())
 
 
+def test_he_comes_out_of_a_firm_stance_without_his_sensor_too():
+    walk = gait.Firm(seconds=1.0)
+    walk.start()
+    while not walk.done and walk.time < 30:
+        pose = walk.step(None, gait.FRAME_S)
+    assert walk.done and walk.part == "back" and pose == pytest.approx(gait.stand())
+
+
 def test_a_foot_comes_down_further_ahead_when_he_tips_forward():
     def lands(lean):
         walk = gait.Walk(forward=60, seconds=9, gait=gait.QUICK)
@@ -430,7 +438,8 @@ def test_steering_and_time():
 
 def test_every_walk_has_its_file():
     assert {m["gait"] for m in FILES.values() if "gait" in m} == set(gait.MOVES)
-    assert all(p.stem == m.get("gait", m.get("name")) and m["description"] for p, m in FILES.items())
+    assert {m["hands"] for m in FILES.values() if "hands" in m} == set(grip.MOVES)
+    assert all(p.stem in (m.get("gait"), m.get("hands"), m.get("name")) and m["description"] for p, m in FILES.items())
 
 
 @pytest.mark.parametrize("name", ["get_up_front", "get_up_back"])

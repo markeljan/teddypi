@@ -84,7 +84,7 @@ def test_cut_off_by_the_edge_he_may_only_step_back_into_the_picture(camera):
                        "pose": "standing", "place": "unclear", "cables": "unclear", "somebody": "nobody",
                        "into_view": ["forward"], "room": {"forward": "plenty"}, "free_cm": {"forward": 90}}
     assert try_moves.may_go("walk_forward", 2)
-    for name, count in ("walk_forward", 3), ("step_left", 1), ("turn_left", 1), ("kneel", 1):
+    for name, count in ("walk_forward", 3), ("walk_fast", 1), ("step_left", 1), ("turn_left", 1), ("kneel", 1):
         with pytest.raises(ValueError, match="not all of him is in the picture"):
             try_moves.may_go(name, count)
     cut_off = dict(camera["where"])
@@ -106,7 +106,8 @@ def test_by_feel_he_stays_near_while_nobody_sees_his_feet(camera):
     assert try_moves.may_go("walk_forward", 4, at) and try_moves.may_go("turn_left", 3, at)
     with pytest.raises(ValueError, match="his feet are not in the picture"):
         try_moves.may_go("walk_forward")  # unless somebody asked for it like that
-    for name, count, where in (("walk_forward", 8, at), ("walk_forward", 4, at | {"ahead_cm": 20}),
+    for name, count, where in (("walk_forward", 8, at), ("walk_fast", 4, at),
+                               ("walk_forward", 4, at | {"ahead_cm": 20}),
                                ("walk_backward", 4, at | {"ahead_cm": 20, "turned_deg": 170}),
                                ("step_left", 4, at | {"left_cm": 26})):
         with pytest.raises(ValueError, match="cm from where he began"):
@@ -133,7 +134,7 @@ def test_by_feel_he_looks_at_the_floor_before_steps_ahead(monkeypatch, capsys):
     monkeypatch.setattr(try_moves, "Turning", lambda body: SimpleNamespace(straighten=lambda: up.append(True)))
     assert try_moves.he_looks("walk_forward", 4) == 29
     assert "he sees 29 cm of free floor in front of him, then a black cable" in capsys.readouterr().out and up
-    for name, count, cm in ("walk_forward", 6, try_moves.needs("walk_forward", 6)["forward"]), ("kneel", 1, 37):
+    for name, count, cm in ("walk_fast", 3, try_moves.needs("walk_fast", 3)["forward"]), ("kneel", 1, 37):
         with pytest.raises(ValueError, match=f"not enough floor in front of him: 29 of {cm} cm"):
             try_moves.he_looks(name, count)
     assert try_moves.he_looks("lie_down", 1) == 29
@@ -220,7 +221,8 @@ def test_a_careful_round_ends_with_his_first_fall_and_asks_why(tmp_path, monkeyp
             if op == "skills":
                 return {"details": {}}
             jobs.append(move)
-            return {"job": {"id": len(jobs), "state": "done", "lying_after": False, "max_tilt_deg": 9, "yaw_deg": 20}}
+            return {"job": {"id": len(jobs), "state": "done", "lying_after": False, "max_tilt_deg": 9, "yaw_deg": 20,
+                            "said": ["That was me."] if move == "wave" else []}}
 
     class Tape:
         __enter__ = lambda self: self  # noqa: E731
@@ -241,6 +243,7 @@ def test_a_careful_round_ends_with_his_first_fall_and_asks_why(tmp_path, monkeyp
     assert asked == ["20261222-turn_left.npz", "20261223-turn_left-fell.npz"]  # every turn, and every fall
     out = capsys.readouterr().out
     assert "FELL" in out and "2 of 3 worked, 1 not tried (he fell)" in out
+    assert out.count("he says: That was me.") == 1
 
 
 def test_without_a_recording_nobody_can_say_why(tmp_path, monkeypatch, capsys):

@@ -57,7 +57,7 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
   `tonyd/senses.py` copes with all three; the emulated board does the same.
   **Upright standing ⇒ gravity ≈ -X** (ax ≈ -0.96 g). Old fall logic: `atan2(ax, az)`; ≈0° face-down, ≈180° on back.
 - Battery: board pushes SYS frames (~10 Hz), 11.56 V measured (3S LiPo, ~12.6 V full; set low-voltage stop ≈ 10.5 V, verify).
-- Bus servos 1–16 respond; 17/18 absent (no grippers). Per-servo read ≈ 2.8 ms; **all 16 positions in 33 ms (~30 Hz)**.
+- Bus servos 1–16 respond; 17/18 absent (no grippers: his hands are fixed). Per-servo read ≈ 2.8 ms; **all 16 positions in 33 ms (~30 Hz)**.
   EEPROM offsets match `config/robot.yaml` deviations. Angle limits 0–1000 on all. torque_state=1 when holding.
 - Torque: **0x0B = unload (off), 0x0C = load (on)**, READ 0x0D reports 0/1 (verified on servo 7, 2026-10-28). Any MOVE re-enables torque. `Board.torque(ids, on)`.
 - Lying orientation: on its back ⇒ az ≈ -0.97 g (`stand_up_back`), verified 2026-10-28; face-down assumed az > 0.
@@ -82,12 +82,13 @@ docs/MOVES.md has every move, how it was made and how sure we are of it. Everyda
 firm when a push is to be expected), 74 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
 people say with their hands, 49 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
 punches, `dance`, `dance_disco` with a tune from `motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks
-(`talk_*`), 13 poses for photos, `model`, which goes through six of them, and `one_leg_left` / `one_leg_right` (he
-balances on that leg for 5 s). tonyd plays one only while it carries `verified` for exactly its
-content, so after any change: `tonypi-lab check --write data/moves/<name>.json` (64 random worlds, on carpets like
-his), and all of them after a correction of the simulator. Walks are steered from the IMU while they run (`motion/gait.py`), and a move with `"balance"` balances with the
-ankles of the legs that carry him (`motion/balance.py`: kicks, whatever stands on one leg, the end of every get-up,
-dances and squats).
+(`talk_*`), 13 poses for photos, `model`, which goes through six of them, `one_leg_left` / `one_leg_right` (he
+balances on that leg for 5 s), and `pick_up` / `take`: he holds something between his two fixed hands, feels by his
+shoulders' readings that he has it, and says when it is gone (`motion/grip.py`). tonyd plays one only while it carries
+`verified` for exactly its content, so after any change: `tonypi-lab check --write data/moves/<name>.json` (64 random
+worlds, on carpets like his), and all of them after a correction of the simulator. Walks are steered from the IMU while
+they run (`motion/gait.py`), and a move with `"balance"` balances with the ankles of the legs that carry him
+(`motion/balance.py`: kicks, whatever stands on one leg, the end of every get-up, dances and squats).
 `data/original/` holds Hiwonder's 116 official moves (MIT, with their notice; results in `data/original_moves.json`);
 they are material to learn from, not everyday moves. The 23 other recordings from the old Hiwonder image are not
 covered by that licence: they live on the robot (`~/.local/share/tonypi/factory-motions/`, docs/FACTORY_MOTIONS.md)

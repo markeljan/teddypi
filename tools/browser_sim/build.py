@@ -273,7 +273,9 @@ def for_the_page(path: Path) -> dict:
 
 
 def everyday() -> list[dict]:
-    return [for_the_page(path) for path in sorted((REPO_DATA_DIR / "moves").glob("*.json"))]
+    """All but what his hands do: the page has nothing that he could pick up."""
+    paths = sorted((REPO_DATA_DIR / "moves").glob("*.json"))
+    return [for_the_page(path) for path in paths if "hands" not in lab_moves.read_file(path)]
 
 
 def dreamed(folder: Path) -> list[dict]:

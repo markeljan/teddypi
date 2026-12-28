@@ -137,12 +137,15 @@ class Program:
 
 
 class Physics:
-    def __init__(self, path: Path, threads: int | None = None) -> None:
+    def __init__(self, path: Path, threads: int | None = None, more: Callable | None = None) -> None:
+        """more(spec): puts something else into his world (things.py)."""
         import mujoco as mj
         from mujoco import rollout
 
         self.mj = mj
         self.spec = build(path)
+        if more is not None:
+            more(self.spec)
         self.model = self.spec.compile()
         m = self.model
         self.dt = float(m.opt.timestep)
@@ -376,10 +379,11 @@ class Physics:
               most_s: float = 30.0, settle_s: float = 1.0, seed: int | None = None,
               before: Trace | None = None) -> Trace:
         """Closed loop, as tonyd runs a gait: every frame steps[i](senses, dt) looks at the balance sensor of its own
-        world (feel.py) and gives the joint angles (radians [16]) for the next one, or None when it is done. With a
-        seed every sensor is also a little off, each in its own way. `before`: what led to `starts`; the sensors have
-        felt that too, and what they believe after a jolt is not quite true."""
-        from .feel import IMU_S, LATE_S, Feeler
+        world (feel.py) and gives the joint angles (radians [16]) for the next one, or None when it is done. `senses`
+        also has his `joints` (name -> degrees) as the servos say them. With a seed every sensor is also a little off,
+        each in its own way. `before`: what led to `starts`; the sensors have felt that too, and what they believe after
+        a jolt is not quite true."""
+        from .feel import IMU_S, JOINTS_LATE_S, LATE_S, Feeler
 
         n, end = len(steps), np.array([round(frame_s / self.dt)])
         rng = None if seed is None else np.random.default_rng(seed)
@@ -398,7 +402,11 @@ class Physics:
                 for i in np.flatnonzero(busy):
                     feel[i].read(seen[i, self.sensor["acc"]], seen[i, self.sensor["gyro"]])
                 samples += 1
+            k, j = divmod(len(blocks) * end[0] - round(JOINTS_LATE_S / self.dt), end[0])
+            seen = blocks[k].joints[:, j] if k >= 0 else None
             for i in np.flatnonzero(busy):
+                if seen is not None:
+                    feel[i].read_joints(seen[i])
                 got = steps[i](feel[i], end[0] * self.dt)
                 busy[i] = got is not None
                 if got is not None:

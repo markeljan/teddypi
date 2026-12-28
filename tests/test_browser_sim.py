@@ -182,6 +182,12 @@ def test_the_page_gets_the_frames_of_a_move_that_flows():
     assert not build.begins_here(everywhere) and build.begins_here({k: v for k, v in everywhere.items() if k != "flow"})
 
 
+def test_the_page_leaves_out_what_his_hands_do():
+    """There is nothing on it that he could pick up."""
+    files = {p.stem: lab_moves.read_file(p) for p in (PAGE.parents[1] / "data" / "moves").glob("*.json")}
+    assert {m["name"] for m in _build().everyday()} == {name for name, row in files.items() if "hands" not in row}
+
+
 def test_after_a_fall_he_walks_on_to_where_somebody_pointed_but_only_once():
     assert _in_the_page(FALLS, {"times": 2}) == ["moves", "falls", "up", "moves", "falls", "up"]
 

@@ -47,7 +47,7 @@ from pathlib import Path
 
 from tape import Tape
 
-from tonypi.core.client import BodyClient, BodyError
+from tonypi.core.client import WAYS, BodyClient, BodyError
 from tonypi.home import desk
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.check import EVERYDAY
@@ -62,7 +62,6 @@ from tonypi.tonyd.studio import USER_DIR
 
 REST_C, COOL_C, EMPTY_MV, GUARD_DEG = 65, 58, 11_000, 40
 GOES = ("walk_", "step_left", "step_right", "turn_")
-WAY = {"walk_forward": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
 FLOOR = {"lie_down": (19, 35, 31), "lie_down_front": (61, 10, 34), "push_ups": (48, 14, 31), "kneel": (39, 15, 18),
          "sit_down": (15, 51, 32)}  # cm ahead, behind and to each side until he stands again (docs/MOVES.md)
 SPARE_CM = 5  # of floor beyond where his steps take him
@@ -72,7 +71,7 @@ SIDE = {"forward": 0, "left": 90, "back": 180, "right": -90}  # degrees to his l
 DOWN = {"lie_down": "lie down on his back", "lie_down_front": "lie down on his front", "push_ups": "do push-ups",
         "kneel": "kneel down", "sit_down": "sit down"}  # what he wants the floor for (motion/way.py)
 KEEP = ("id", "state", "error", "seconds", "max_tilt_deg", "end_tilt_deg", "lying_after", "yaw_deg", "hottest_after",
-        "battery_mv", "t_start", "t_end", "went_cm")
+        "battery_mv", "t_start", "t_end", "went_cm", "said")
 STANDS = ("place", "may_go", "free_cm", "room", "box", "seen")  # what is kept of a look from the desk
 SIMULATED = json.loads((REPO_DATA_DIR / "original_moves.json").read_text())
 RECORDED_S = 8  # after a move its recording is there (lab/recorder.py)
@@ -127,8 +126,8 @@ def expected(compared: dict) -> str:
 
 def needs(name: str, count: int = 1) -> dict[str, int]:
     """cm of free floor on his sides."""
-    if name in WAY:
-        return {WAY[name]: round(100 * measured(name) * count) + SPARE_CM}
+    if name in WAYS:
+        return {WAYS[name]: round(100 * measured(name) * count) + SPARE_CM}
     ahead, behind, aside = FLOOR.get(name, (0, 0, 0))
     return {side: cm for side, cm in zip(("forward", "back", "left", "right"), (ahead, behind, aside, aside)) if cm}
 
@@ -142,13 +141,13 @@ def may_go(name: str, count: int = 1, feel: dict | None = None) -> dict | None:
     at = desk.where()
     if feel is not None and _only_feet_missing(at):
         far = math.hypot(feel["ahead_cm"], feel["left_cm"])
-        if name in WAY and (then := _then(feel, name, count)) > max(NEAR_CM, far):
+        if name in WAYS and (then := _then(feel, name, count)) > max(NEAR_CM, far):
             raise ValueError(f"that would take him {then:.0f} cm from where he began, and nobody sees his feet")
         return at
     if not _into_view(at, name, count):
         if not at["may_walk"]:
             raise ValueError(f"not now: {at['why_not']}")
-        if name.startswith(GOES) and WAY.get(name, "turn") not in at["may_go"]:  # a chair, a cable at his foot
+        if name.startswith(GOES) and WAYS.get(name, "turn") not in at["may_go"]:  # a chair, a cable at his foot
             raise ValueError(f"no steps that way now: he may go {' and '.join(at['may_go']) or 'nowhere'}")
     if short := [f"{side} {why}" for side, cm in needs(name, count).items() if (why := _short(at, side, cm))]:
         raise ValueError(f"not enough floor around him: {', '.join(short)}")
@@ -157,9 +156,9 @@ def may_go(name: str, count: int = 1, feel: dict | None = None) -> dict | None:
 
 def _into_view(at: dict, name: str, count: int) -> bool:
     """A step or two back into the picture, and nothing is wrong but that its edge cuts him off."""
-    return (WAY.get(name) in at.get("into_view", ()) and count <= INTO_VIEW and at["pose"] == "standing"
-            and at["place"] in ("on", "unclear") and at["cables"] in ("free", "unclear")
-            and at["somebody"] != "within his reach")
+    return (WAYS.get(name) in at.get("into_view", ()) and count <= INTO_VIEW and name != "walk_fast"
+            and at["pose"] == "standing" and at["place"] in ("on", "unclear")
+            and at["cables"] in ("free", "unclear") and at["somebody"] != "within his reach")
 
 
 def _only_feet_missing(at: dict) -> bool:
@@ -176,7 +175,7 @@ def felt(tonyd: TonydClient, began: dict | None = None) -> dict:
 
 def _then(feel: dict, name: str, count: int) -> float:
     """How far from the beginning these steps would take him, cm."""
-    way, cm = math.radians(feel["turned_deg"] + SIDE[WAY[name]]), 100 * measured(name) * count
+    way, cm = math.radians(feel["turned_deg"] + SIDE[WAYS[name]]), 100 * measured(name) * count
     return math.hypot(feel["ahead_cm"] + cm * math.cos(way), feel["left_cm"] + cm * math.sin(way))
 
 
@@ -341,6 +340,8 @@ def main() -> int:
                   f"{'' if seen is None else expected(seen)}"
                   f"{'' if row['ok'] else '  FELL' if fell or row['lying_after'] else '  NO'}"
                   f"{'  ' + row['error'] if row['error'] else ''}", flush=True)
+            for text in job.get("said") or ():
+                print(f"  he says: {text}", flush=True)
             if name.startswith(GOES) and "id" in job:
                 print(on_the_carpet(placed), flush=True)
             if args.watch and "id" in job:

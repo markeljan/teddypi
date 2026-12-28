@@ -16,6 +16,7 @@ shown and what it still has to confirm.
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
 | 74 gestures | `data/moves/` | Designed for this body: waving (`wave` is `wave_right`) and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, two dances. 49 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
 | `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
@@ -400,6 +401,57 @@ of 682.
 `peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
 the other old ones do not flow yet.
 
+## Picking something up
+
+He has no grippers. His hands are fixed, so what he holds he holds between his fingertips, pressed together by both
+shoulders (`motion/grip.py`). Two everyday moves do that, asked for by name:
+
+- `pick_up`: he squats, opens his arms, brings his hands together from both sides around what stands right in front of
+  his toes, gets up with it and holds it out for six seconds. When somebody takes it he lowers his arms. When nobody
+  does he puts it back on the floor, standing. If he finds nothing he reaches once more, a little further ahead.
+- `take`: he holds his open hands out in front of his chest. What somebody holds between them he takes, keeps it for
+  twelve seconds or until somebody takes it back, and puts it on the floor if nobody does.
+
+It has to stand within 2 cm of his toes, in the middle, 9 to 13 cm high and 6 to 9 cm wide. Flat sides are best. So
+often he had it, in 47 simulated worlds each:
+
+| | wide, high, weight | from the floor | from a hand |
+|---|---|---|---|
+| a small carton | 7 cm, 12 cm, 80 g | 47 | 47 |
+| a soft toy | 9 cm, 13 cm, 80 g | 47 | 47 |
+| a can, nearly empty | 6.6 cm, 11.5 cm, 50 g | 42 | 36 |
+| a can, a third full | 6.6 cm, 11.5 cm, 120 g | 38 | 35 |
+| a paper cup | 7.2 cm, 9 cm, 12 g | 35 | 28 |
+| a narrow can | 5.2 cm, 11 cm, 40 g | 34 | 24 |
+| a roll of paper | 10 cm, 10 cm, 110 g | 23 | 40 |
+
+He fell in 3 of these 658 tries, and in 22 he was wrong about whether he had it. Otherwise, when it goes wrong, he does
+not get hold of it and says so.
+
+**He feels whether he has it.** No sensor in his hands tells him anything, so he watches his joints. With nothing in the
+way his arms are where they were told to be, a twentieth of a second late. With something between his hands both stay
+behind. In his 60 recordings of 24 December, with nothing between his hands, both shoulders together were never more
+than 1.4 degrees late for longer than 0.06 s. From 2 degrees on he takes it for a thing. Then he presses 2 degrees
+further inward, and as long as his shoulders stay behind by that, it is still there. When they get on after all he
+presses a little more, 4 degrees at most, and if that finds nothing, it is gone.
+
+He tells what he feels the moment he feels it (`felt.hands`, docs/CORE.md): "I have it between my hands and am holding
+it out." "My hands are empty now. Somebody must have taken it." So what his voice says about it is true.
+
+**The squat had to be found.** As deep as his knees go, his thighs press on his shins, and his hands on his thighs,
+which feels like something between them. With his knees at 144 degrees nothing of him touches anything else, and his
+fingertips still come down to 6 cm above the floor. His hands come in to the middle of a can and go out again by 5
+degrees while they close, or they would lie on his knees. Both ankles balance, because he reaches with his weight near
+his toes.
+
+`tonypi-lab check` tries both moves twice: with nothing there, where they have to pass the gate like every other move
+(61 and 63 of 64), and with a thing there, where all of it has to go right: he gets it, holds it out, knows when
+somebody has taken it, and leaves it standing if nobody does. That was so in 56 of 64 worlds with a can on the floor,
+and in 63 of 64 with a carton held out to him.
+
+**None of this has been on his body yet.** The simulated things are stiffer than a real cup, and nobody has measured how
+much his fingertips grip.
+
 ## Poses
 
 Each pose is held for about two seconds, long enough for a photo. The arms are free, and the torso moves sideways and
@@ -662,14 +714,16 @@ with one (`put_down_object`), and on the 28th everything below up to `measure_bo
    If he does not rock more than on the 24th, the other gestures that move his legs get it too. After them the ones that
    flow, which are all new for his body: `wave_right`, `clap`, `shrug`, `point_right`, `thank_you`, `bow` first.
 2. `step_in_place`, `step_left` and `step_right`, then `turn_left` and `turn_right`, one or two at a time, and then
-   `walk_forward` and `walk_backward`, one count, two, four. The desk camera says how many cm are free each way, and the
-   tool lets him go only so far. Since the afternoon of 24 December its picture ends above his feet, and it stays as it
-   is: then with `--by-feel` as well, which lets him go 30 cm from where he began by what his own legs tell, as long as
-   the camera sees him standing there alone. Before steps ahead he looks at the floor himself, if his camera and his
-   neck let him, and goes only where it is free. After each move the tool tells where he sees himself on the carpet.
-   Does that agree with his legs, and with the desk camera's numbers where it has any?
+   `walk_forward` and `walk_backward`, one count, two, four. Once those work, `walk_fast` and `brace`. The desk camera
+   says how many cm are free each way, and the tool lets him go only so far. Since the afternoon of 24 December its
+   picture ends above his feet, and it stays as it is: then with `--by-feel` as well, which lets him go 30 cm from where
+   he began by what his own legs tell, as long as the camera sees him standing there alone. Before steps ahead he looks
+   at the floor himself, if his camera and his neck let him, and goes only where it is free. After each move the tool
+   tells where he sees himself on the carpet. Does that agree with his legs, and with the desk camera's numbers where it
+   has any?
 3. What he has not done yet of the gestures and poses: the 22 `talk_*`, `reach_down_left`, `reach_down_right`, `rest`,
-   `pose_bolt`, `pose_dab`, `pose_heart`; `dance_disco` plays its tune aloud, so not at night.
+   `pose_bolt`, `pose_dab`, `pose_heart`; `dance_disco` plays its tune aloud, so not at night. `pick_up` and `take` first
+   with nothing there: he has to say that he felt nothing. Then a small carton, with somebody beside him.
 4. On one foot: `one_leg_left`, `one_leg_right`, the crane, `pose_hip`, `pose_disco`, `model`, and the kicks last.
 5. `lie_down`, `stand`, `lie_down_front`, `stand`, and a few seconds of rest each time he lies: both get-ups without a
    fall, and his accelerometer measures its zero point. After that `kneel`, `wave`, `stand`, `sit_down`, `stand`, and

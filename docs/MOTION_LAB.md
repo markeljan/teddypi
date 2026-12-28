@@ -119,6 +119,12 @@ shoulder can lead, the elbow follow 40 ms later, and the torso come along slowly
 `return_to_start` begins when the last keyframe of all is over. Too fast is measured on the way itself and named by
 keyframe and joint. Not for a get-up (its first step waits until every joint is there) and not together with `linear`.
 
+**Other files in `data/moves`** have no keyframes: `{"sequence": ["first", "*second"]}` plays other files one after the
+other, the ones with `*` as often as he is asked to; `{"gait": "walk_forward"}` is steered while it runs
+(`motion/gait.py`); `{"hands": "pick_up"}` goes by what his hands feel (`motion/grip.py`). The check of the last kind has
+two parts: with nothing there it has to pass the gate in 9 of 10 worlds, and with a thing there (`lab/things.py`) all of
+it has to go right in 4 of 5.
+
 ## Calibration (`calibration.py`, dashboard Calibrate tab)
 
 `pulse = zero + sign · rad(deg) · 1000/240°`. The default zeros were measured on pictures of Tony (docs/MOVES.md), the

@@ -1,0 +1,14 @@
+{
+ "hands": "pick_up",
+ "description": "picks up with both hands what stands right in front of his toes (5.5 to 10 cm wide, 8 to 13 cm high), holds it out for somebody to take, and puts it down again if nobody does",
+ "verified": {
+  "digest": "c372fad368b4fadd199f",
+  "worlds": 64,
+  "passed": 61,
+  "tilt_deg": 18.1,
+  "holds": 56,
+  "seconds": 11.8,
+  "t": "2026-12-28",
+  "simulator": "9e3412a9cf"
+ }
+}

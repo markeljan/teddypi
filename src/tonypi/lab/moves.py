@@ -151,19 +151,20 @@ def move_digest(move: dict) -> str:
 # {"move": {...}}                                       keyframes, as above; "balance" steers them: motion/balance.py
 # {"sequence": ["walk_start", "*walk_step", ...]}       other files of the same folder, "*" = repeated by count
 # {"gait": "walk_forward"}                              steered while it runs: motion/gait.py MOVES[name](count)
+# {"hands": "pick_up"}                                  goes by what his hands feel: motion/grip.py MOVES[name]
 # and beside it "verified": {"digest": ...}, "description".
 
 
 def read_file(path: Path) -> dict:
     """What a move file says; nothing when it is missing or damaged."""
     row = kept(Path(path), {})
-    if not row or any(k in row for k in ("move", "sequence", "gait")):
+    if not row or any(k in row for k in ("move", "sequence", "gait", "hands")):
         return row
     return {"move": row, **{k: row[k] for k in ("verified", "description") if k in row}}
 
 
 def file_digest(path: Path, read=read_file) -> str:
-    """Of everything that decides what he does: the angles, the parts of a sequence, the code of a gait."""
+    """Of everything that decides what he does: the angles, the parts of a sequence, the code of a gait or his hands."""
     row = read(path)
     if "move" in row:
         if not (after := row["move"].get("after")):
@@ -173,6 +174,11 @@ def file_digest(path: Path, read=read_file) -> str:
         from tonypi.motion import body_model, gait
 
         what = [row["gait"], *(Path(m.__file__).read_text() for m in (gait, balance, body_model))]
+    elif "hands" in row:
+        from tonypi.motion import gait, grip
+
+        what = [row["hands"], *(Path(m.__file__).read_text() for m in (grip, balance)),
+                {joint: round(deg, 1) for joint, deg in gait.stand().items()}]
     else:
         what = [row["sequence"], [file_digest(path.with_name(n.lstrip("*") + ".json"), read) for n in row["sequence"]]]
     return hashlib.sha256(json.dumps(what).encode()).hexdigest()[:20]

@@ -307,6 +307,14 @@ def test_he_knows_how_long_a_walk_will_take(tony):
         assert told == pytest.approx(sim, abs=0.7), (name, n)
 
 
+def test_what_his_hands_do_he_does_once_however_often_he_is_asked(tony):
+    """And he knows about how long it takes: a brain has to wait for him."""
+    stand, picks = tony.body.book.resolve("pick_up", 3)
+    assert (stand.name, picks.name) == ("stand", "pick_up") and 8000 < picks.duration_ms < 25_000
+    move = picks.make()
+    assert move.plan == {"hands": "pick_up"} and move.tells() is None  # nothing has come of it yet
+
+
 def test_mistakes_of_a_model_come_back_as_words(client):
     for name, args in (("fly", {}), ("act", {}), ("act", {"move": "arm_up", "count": 9}), ("look", {"to": "left"}),
                        ("act", {"move": "arm_up", "speed": 3}), ("see", {"eye": "head"})):

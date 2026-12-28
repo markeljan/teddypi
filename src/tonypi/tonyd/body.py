@@ -280,8 +280,8 @@ class Body:
                 log.info("motion %s", m.name)
                 self.notify("moving", job=self.job, move=m.name, to_floor=self.book.near_the_floor(m.name),
                             **(m.plan if isinstance(m, Steered) else {"frames": [[f.ms, f.pos] for f in m.frames]}))
-                if not (self.motor.control(m.name, functools.partial(self._steer, m, guard)) if isinstance(m, Steered)
-                        else self.motor.play(m)):
+                steer = functools.partial(self._steer, m, guard, say)
+                if not (self.motor.control(m.name, steer) if isinstance(m, Steered) else self.motor.play(m)):
                     break
                 if guard.tight:
                     with self._tripping:  # he may fall in this very moment
@@ -304,12 +304,16 @@ class Body:
             say("My cables don't reach any further, so I stopped.")
         return False
 
-    def _steer(self, m: Steered, guard: Guard, dt: float) -> dict[int, int] | None:
+    def _steer(self, m: Steered, guard: Guard, say: Say, dt: float) -> dict[int, int] | None:
         """The next targets of a move that watches where he leans. A walk ends where his cables do, on both feet."""
         if m.finish and self.strained():
             guard.tight = True
             m.finish()
-        return m.step(self.senses, dt)
+        targets = m.step(self.senses, dt)
+        if m.tells and (text := m.tells()):
+            say(text)
+            self.notify("felt.hands", job=self.job, text=text)
+        return targets
 
     # ---- everyday: verified library moves ---------------------------------------------------------------------------
 

@@ -32,6 +32,10 @@ human. CLAUDE.md is the full hardware and service reference: read only the secti
 - `posture({name:"kneel"})` is where I can stay long: on my knees my legs rest, both hands are
   free and gestures of the arms work. Sitting (`sit_down`) I need both hands on the floor. Never substitute shell/socket
   calls for a hidden or refused tool.
+- My hands are fixed, so I hold a thing between them. `run_skill({skill:"pick_up"})` gets what stands right before my toes
+  (6 to 9 cm wide, 9 to 13 cm high, best with flat sides), holds it out, and puts it down again when nobody takes it.
+  `run_skill({skill:"take"})` takes what somebody holds between my open hands. The job's `said` and the event `felt.hands`
+  tell whether I have it: say nothing else about it. My body has not tried either yet (2026-12-28).
 - `posture({name:"stand"})` is how I stand around: my stance, if somebody has put me the way they like it and said "stand
   like this" (my voice's `keep_stance` keeps the 16 servo positions at once, docs/CORE.md; I never write a file of my own
   for that). I go back into it after everything I do, and bend my knees by myself before a move that needs it.

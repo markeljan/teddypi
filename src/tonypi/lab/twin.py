@@ -80,10 +80,11 @@ def play(lab, d: dict, state: np.ndarray, held: np.ndarray, worlds: list, models
     poses = lab.in_degrees(d.get("frames") or [], begin)
     if poses:
         held = np.array([poses[-1]["pose"][s] for s in SIDS])
-    if "gait" in d or "balance" in d:
-        from tonypi.motion import gait
+    if "gait" in d or "hands" in d or "balance" in d:
+        from tonypi.motion import gait, grip
 
         steered = lambda: (gait.MOVES[d["gait"]](d["count"]) if "gait" in d else  # noqa: E731
+                           grip.Hands(grip.MOVES[d["hands"]]) if "hands" in d else  # they find nothing here
                            balanced(poses, begin, d["balance"]))
         return p.steer(state, [controller(steered(), lab.cal) for _ in worlds], worlds, models, gait.FRAME_S, settle_s=0.0), held
     return p.run(state, [Program.of(poses, p.dt)] * len(worlds), worlds, models, settle_s=0.0), held
@@ -143,6 +144,9 @@ class Twin:
                 "to_floor": False, "hold": None, "ends": None, "felt": None}
 
     def ahead(self, d: dict, began: float) -> None:
+        if "hands" in d:  # he goes on by what they feel, and here nobody knows what there is
+            self.jobs.pop(d["job"], None)
+            return
         job = self.jobs.get(d["job"])
         if job is None:
             job = self.jobs[d["job"]] = self._begin(began)

@@ -5,8 +5,8 @@ A move is a file in Motion Lab format (degrees, lab/moves.py): `~/.local/share/t
 else is ever played in its place.
 
 `resolve` gives the segments to play: `Motion` (keyframes), `Steered` (a gait, a pose on one leg, the end of a get-up:
-it watches where he leans while it runs) or `Later`, one of these that is made from where the joints are when its turn
-comes: after a get-up he is somewhere else than when he was asked.
+it watches where he leans while it runs; what his hands do goes by what they feel) or `Later`, one of these that is made
+from where the joints are when its turn comes: after a get-up he is somewhere else than when he was asked.
 
 `ready` is the stand with bent knees in which every checked move begins and ends (data/moves/stand.json). `stand` is how he
 stands around: the same, unless somebody has shown him a stance (stance.py). A gesture that flows begins there with all of
@@ -25,8 +25,9 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
-from tonypi.motion import gait
+from tonypi.motion import gait, grip
 from tonypi.motion.library import REPO_DATA_DIR, Frame, Motion
 from tonypi.motion.recovery import recovery
 from tonypi.tonyd.leash import Step
@@ -42,6 +43,7 @@ SOON_MS, THERE_MS = 100, 40  # that close to the stand, and to his stance, is in
 LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a few degrees
 PACE, GENTLY = 16, 25  # ms per degree into the stand and into his stance; the arms are twice as fast
 LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
+FRESH_S = 0.1  # with an older reading his arms seem to be behind, as if something were between his hands
 
 
 @dataclass
@@ -52,6 +54,7 @@ class Steered:
     step: Callable[[object, float], dict[int, int] | None]  # (senses, dt) -> servo -> counts; None = done
     plan: dict  # what the `moving` event says about it, so that the twin can do the same
     finish: Callable[[], None] | None = None  # a walk: puts his feet together with one more step, and is done
+    tells: Callable[[], str | None] | None = None  # what he has just found out, in his words, once
 
 
 @dataclass
@@ -325,15 +328,24 @@ class MoveBook:
         k = steering(c)[0]
         return self.balancing(Motion(move["name"], frames[k:]), move["balance"], c["frames_deg"][k - 1]["pose"] if k else None)
 
-    def _follow(self, walk) -> Callable[[object, float], dict[int, int] | None]:
+    def _handling(self, name: str) -> Steered:
+        """What his hands do (motion/grip.py). What his arms cannot press together is between them."""
+        hands = grip.Hands(grip.MOVES[name])
+        feels = lambda senses: SimpleNamespace(up=senses.up, gyro=senses.gyro,  # noqa: E731
+                                               joints=self.degrees(senses.positions(max_age=FRESH_S)))
+        return Steered(name, self._follow(hands, feels), {"hands": name}, tells=hands.tells)
+
+    def _follow(self, walk, feels: Callable = lambda senses: senses
+                ) -> Callable[[object, float], dict[int, int] | None]:
         started = False
 
         def step(senses, dt: float) -> dict[int, int] | None:
             nonlocal started
+            state = feels(senses)
             if not started:
-                walk.start(senses)
+                walk.start(state)
                 started = True
-            return None if walk.done else self._counts(walk.step(senses, dt))
+            return None if walk.done else self._counts(walk.step(state, dt))
 
         return step
 
@@ -357,6 +369,9 @@ class MoveBook:
         if "gait" in row:
             ms = round(1000 * (step.sways_s + count * step.seconds)) if (step := self.step(path.stem)) else 0
             return [Later("stand", self._to_stand), Later(row["gait"], lambda: self._steered(row["gait"], count), ms)]
+        if "hands" in row:  # once, however often he is asked to
+            ms = round(1000 * row["verified"].get("seconds", 0))
+            return [Later("stand", self._to_stand), Later(row["hands"], lambda: self._handling(row["hands"]), ms)]
         if "sequence" not in row:
             m = row["move"]
             ms = sum(k["ms"] + k.get("hold_ms", 0) for k in m["keyframes"]) + m.get("return_ms", 900) * bool(m.get("return_to_start"))

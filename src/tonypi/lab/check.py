@@ -10,7 +10,8 @@ tonyd plays a move file only with `verified`, and only while it is exactly the m
 An everyday move has to pass the gate in 9 of 10 worlds; a gait or a move with `balance` is steered in each of them. The
 get-ups have to bring him back on his feet in 19 of 20 falls within the tries tonyd gives them (motion/recovery.py
 chooses the get-up, as it does on the robot), and one that begins on his knees or his seat ("after" in the move) in 19
-of 20 of the worlds in which he got down there.
+of 20 of the worlds in which he got down there. What his hands do ("hands") has to pass the gate with nothing there, and
+with a thing there (things.py) all of it has to go right in 4 of 5 worlds.
 
 The digest says nothing about the simulator. `verified.simulator` does (`simulator` below): when it has been corrected, all
 moves have to be checked again, or he goes on playing them on the word of the old one. tests/test_check.py watches that.
@@ -35,12 +36,13 @@ from .moves import (MoveError, compile_move, file_digest, from_anywhere, objecti
                     validate)
 from .physics import SIDS, Program, Variant
 from .sim import World, controller, radians
+from .things import FOR, RIGHT, Handling
 from .worlds import Belief, sample
 
 WORLDS = 64
-EVERYDAY, STANDS_UP = 0.9, 0.95  # shares that have to work out
+EVERYDAY, STANDS_UP, HOLDS = 0.9, 0.95, 0.8  # shares that have to work out
 START_NOISE_DEG = 0.7  # he never stands exactly the same way (0.65 in the legs after his first round on the carpet)
-GAIT_TILT_DEG = 25
+GAIT_TILT_DEG, HANDS_TILT_DEG = 25, 25
 TOUCHES = ("body_", "jnt_", "dof_", "geom_", "actuator_")  # the numbers of a model that say how it moves
 ITS_WAY = 0.25  # a walk that goes less than this share of its usual way got nowhere, or the wrong way
 STEPS = 3  # how often the "*" part of a sequence is repeated
@@ -122,17 +124,42 @@ def everyday(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: 
 
 
 def walked(world: World, name: str, cal: Calibration, worlds: list[Variant], seed: int = 0, count: int = STEPS):
-    """A walk or a turn, steered in every world by what the balance sensor says there: the trace, its numbers and the
-    gate's verdicts."""
+    """A walk or a turn: the trace, its numbers and the gate's verdicts."""
     from tonypi.motion import gait
 
-    p, noise = world.physics, np.random.default_rng(seed).normal(0, START_NOISE_DEG, (len(worlds), 16))
-    models = [p.variant(w) for w in worlds]
-    starts = p.settle(radians(standing()) + np.radians(noise), worlds, models)
-    trace = p.steer(starts, [controller(gait.MOVES[name](count), cal) for _ in worlds], worlds, models, gait.FRAME_S, seed=seed)
-    limits = {"max_tilt_deg": GAIT_TILT_DEG, "allow_ground_contact": False, "locomotion": True}
+    return _watched(world, lambda: gait.MOVES[name](count), cal, worlds, seed,
+                    {"max_tilt_deg": GAIT_TILT_DEG, "allow_ground_contact": False, "locomotion": True})
+
+
+def _stood(n: int, seed: int) -> np.ndarray:
+    """The joints [n, 16] of somebody who stands, a little different each time (radians)."""
+    return radians(standing()) + np.radians(np.random.default_rng(seed).normal(0, START_NOISE_DEG, (n, 16)))
+
+
+def _watched(world: World, make, cal: Calibration, worlds: list[Variant], seed: int, limits: dict):
+    """What `make` gives, steered in every world by what he feels there."""
+    from tonypi.motion import gait
+
+    p, models = world.physics, [world.physics.variant(w) for w in worlds]
+    starts = p.settle(_stood(len(worlds), seed), worlds, models)
+    trace = p.steer(starts, [controller(make(), cal) for _ in worlds], worlds, models, gait.FRAME_S, seed=seed)
     rows = world.judged(trace)
     return trace, rows, [gate.verdict(gate.checks({"errors": [], "move": {"limits": limits}}, r)) for r in rows]
+
+
+def handled(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: int = 0, draw=sample) -> dict:
+    """What his hands do, first with nothing there, and then with a thing to hold."""
+    from tonypi.motion import grip
+
+    name, worlds = read_file(path)["hands"], draw(n, seed)
+    _, rows, verdicts = _watched(world, lambda: grip.Hands(grip.MOVES[name]), cal, worlds, seed,
+                                 {"max_tilt_deg": HANDS_TILT_DEG, "allow_ground_contact": False, "locomotion": False})
+    out = _result(path, rows, verdicts)
+    trace, went = Handling(world.path, FOR[name], world.physics.threads).do(name, _stood(n, seed), worlds, cal, seed)
+    wrong = {f"with a thing: {w}": went.count(w) for w in sorted(set(went) - {RIGHT}, key=went.count, reverse=True)}
+    return out | {"holds": went.count(RIGHT), "ok": out["ok"] and went.count(RIGHT) >= HOLDS * n,
+                  "why_not": out["why_not"] | wrong,
+                  "seconds": round(float(np.median([q.ends[-1] for q in trace.programs])) * trace.p.dt, 1)}
 
 
 def steered(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: int = 0, draw=sample, count: int = STEPS) -> dict:
@@ -244,7 +271,8 @@ def check(world: World, paths: list[Path], cal: Calibration | None = None, n: in
     for p in paths:
         if p not in ups:
             row = read_file(p)
-            way = steered if "gait" in row else risen if row.get("move", {}).get("after") else everyday
+            way = (steered if "gait" in row else handled if "hands" in row
+                   else risen if row.get("move", {}).get("after") else everyday)
             out[p.stem] = way(world, p, cal, n, seed, draw)
     if write:
         proof = {"t": time.strftime("%Y-%m-%d"), "simulator": simulator(world.physics)}

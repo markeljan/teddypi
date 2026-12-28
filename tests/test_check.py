@@ -7,11 +7,13 @@ import numpy as np
 import pytest
 from test_lab import needs_model
 
+from tonypi.lab import things
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.check import ITS_WAY, _its_way, check, from_recording, get_ups, on_his_body, parts, simulator
 from tonypi.lab.moves import ends, file_digest, read_file, standing
 from tonypi.lab.physics import SIDS
 from tonypi.lab.worlds import FIELDS, Belief, sample
+from tonypi.motion import gait
 from tonypi.motion.library import REPO_DATA_DIR
 from tonypi.tonyd.movebook import MoveBook
 from tonypi.tonyd.studio import Studio
@@ -63,6 +65,22 @@ def test_a_corrected_simulator_has_another_name(world, monkeypatch):
             m.setattr(f"tonypi.lab.{what}", value)
             assert simulator(world.physics) != name, what
     assert simulator(world.physics) == name
+
+
+@needs_model
+def test_what_his_hands_do_is_tried_with_nothing_there_and_with_something(world, tmp_path, monkeypatch):
+    file = tmp_path / "take.json"
+    file.write_text(json.dumps({"hands": "take", "description": "takes it"}))
+    got = check(world, [file], n=4, write=True)["take"]
+    assert got["ok"] and got["holds"] == 4
+    proof = json.loads(file.read_text())["verified"]
+    assert proof["digest"] == file_digest(file) and 8 < proof["seconds"] < 25
+    with monkeypatch.context() as m:  # what he does begins and ends in his stand
+        m.setattr(gait, "stand", lambda was=gait.stand(): was | {"left_knee": was["left_knee"] + 2})
+        assert file_digest(file) != proof["digest"]
+    monkeypatch.setitem(things.FOR, "take", replace(things.CARTON, wide=0.02))  # too thin for him
+    got = check(world, [file], n=4)["take"]
+    assert not got["ok"] and got["why_not"] == {"with a thing: did not get it": 4}
 
 
 @needs_model

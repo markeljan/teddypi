@@ -291,7 +291,7 @@ class Walk:
             return self.pose()
         self._course()
         g, rate = self.gait, 2 * dt / self.gait.period  # full speed after half a step
-        if self._on_the_spot() and self.phase > self.first + 1 and not self.ending:
+        if self._faced and self._on_the_spot() and self.phase > self.first + 1 and not self.ending:
             got = math.copysign(1.0, self.now[2]) * (self.turned - self._faced[0])
             grows = FURTHER_S * dt * (1 if got < ENOUGH * abs(self.now[2]) * g.period else -1)
             self.further = min(FURTHER, max(1.0, self.further + grows))
