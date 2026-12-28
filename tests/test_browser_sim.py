@@ -24,7 +24,7 @@ ASKED = [{"forward": 50, "seconds": 3.0}, {"forward": -32, "seconds": 2.0}, {"si
          {"heading": 40.0}, {"heading": -40.0}, {"turn": 12.0}, {"turn": 12.0, "forward": 20.0}]
 WALKS = """
 ({ numbers, played }) => played.map(([asked, senses]) => {
-  const walk = new page.Walk(numbers, asked);
+  const walk = new (asked.firm ? page.Firm : page.Walk)(numbers, asked);
   return senses.map((s, i) => (i ? walk.step(s, numbers.FRAME_S) : walk.start(s)));
 })"""
 FEELS = """
@@ -71,10 +71,10 @@ def _in_the_page(does: str, given: dict):
     return json.loads(ran.stdout)
 
 
-def _senses(rng: random.Random, turn: float) -> list[dict]:
+def _senses(rng: random.Random, turn: float, seconds: float = 7) -> list[dict]:
     """Seven seconds of somebody who sways, and turns by `turn` degrees in the first four."""
     out, sway = [], [(rng.uniform(1, 5), rng.uniform(2, 9), rng.uniform(0, 6)) for _ in range(2)]
-    for i in range(round(7 / gait.FRAME_S)):
+    for i in range(round(seconds / gait.FRAME_S)):
         t = i * gait.FRAME_S
         pitch, roll = (math.radians(a * math.sin(w * t + p)) * min(1.0, t) for a, w, p in sway)
         out.append({"up": [-math.cos(pitch) * math.cos(roll), math.sin(roll), math.sin(pitch)],
@@ -93,6 +93,16 @@ def test_the_page_steps_as_he_does():
         assert walk.done or "turn" in asked, asked
         for i, (here, page) in enumerate(zip(mine, poses, strict=True)):
             assert page == pytest.approx(here, abs=1e-6), f"{asked}, frame {i}"
+
+
+@pytest.mark.parametrize("name", gait.MOVES)
+def test_the_page_does_every_walk_as_he_does(name):
+    senses, build, walk = _senses(random.Random(6), 10, 20), _build(), gait.MOVES[name](1)
+    mine = [walk.start(senses[0])] + [walk.step(s, gait.FRAME_S) for s in senses[1:]]
+    there, = _in_the_page(WALKS, {"numbers": build.walking(), "played": [(build.gaits()[name], senses)]})
+    assert walk.done and max(abs(here[k] - mine[0][k]) for here in mine for k in here) > 5
+    for i, (here, page) in enumerate(zip(mine, there, strict=True)):
+        assert page == pytest.approx(here, abs=1e-6), f"frame {i}"
 
 
 @pytest.mark.parametrize("faces, tries", [

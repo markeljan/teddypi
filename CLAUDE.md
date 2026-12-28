@@ -78,7 +78,8 @@ were 160 from the factory files until 2026-10-29, which pulled the right arm out
 ## Motion library
 docs/MOVES.md has every move, how it was made and how sure we are of it. Everyday moves are the files in `data/moves/`
 (Motion Lab format, simulator degrees): `stand`, `rest`, `kneel` (both hands free, legs off), `sit_down`, `lie_down`,
-`lie_down_front`, a get-up from each of them, seven walks and turns, 52 gestures (wave, bow, squat, kicks, punches,
+`lie_down_front`, a get-up from each of them, eight walks and turns (`walk_fast` is twice as quick), `brace` (he stands
+firm when a push is to be expected), 52 gestures (wave, bow, squat, kicks, punches,
 `dance`, `dance_disco` with a tune from `motion/tunes.py`, `high_five`, `shake_hands` ...), `push_ups`, 10 small ones
 for while he talks (`talk_*`), 13 poses for photos, `model`, which goes through six of them, and `one_leg_left` /
 `one_leg_right` (he balances on that leg for 5 s). tonyd plays one only while it carries `verified` for exactly its

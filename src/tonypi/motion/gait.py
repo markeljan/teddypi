@@ -84,6 +84,8 @@ class Gait:
     level_rate: float = 0.0  # and this share per second of what he is away from `level_at` while he walks
     level_at: float = 0.5  # pitch he has on average in this gait
     side_level: float = 0.0  # mm the body moves over for every degree he leans to one side all the time
+    step_p: float = 0.0  # mm the foot in the air lands further ahead per degree he leans forward, against falling
+    step_d: float = 0.0  # ... per degree/s
     max_forward: float = 90.0  # mm/s
     max_side: float = 40.0
     max_turn: float = 18.0  # degrees/s
@@ -129,6 +131,12 @@ SPIN = Gait(period=0.7, height=178.9, out=48.4, ahead=11.4, lean=2.2, lean_speed
             turn_wide=7.5, roll_p=0.076, roll_d=0.029, pitch_p=-0.025, pitch_d=0.002, ankle_share=3.9, upright=0.5,
             max_turn=10.1, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.42, creep=2.1,
             side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.45, level_at=0.71, side_level=2.6)
+# ... and twice as quick as the walk: twice as many steps. On other carpets than his the foot in the air saves him, when it
+# comes down further ahead the faster he tips forward (step_p, step_d): without that he falls half as often again there.
+QUICK = Gait(period=0.546, height=194.1, out=54.7, ahead=10.3, lean=0.62, sway=20.8, sway_lead=0.011, rock=1.0, dwell=1.72,
+             lift=12.9, swing=0.413, push=1.7, hip_out=4.4, ankle_out=-0.4, arms=14.8, roll_p=0.085, roll_d=0.038,
+             pitch_p=-0.076, pitch_d=0.027, ankle_share=1.47, upright=0.5, level=0.7, level_share=1.0, level_rate=0.19,
+             level_at=1.06, side_level=2.7, step_p=0.7, step_d=0.092, max_forward=130.0, slip=1.0)
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
 # because his joints give way forward under load: like this the moves that begin here forgive 14 mm to either side. The
 # stand before was made for the weight in the CAD (body_model.FRONT_MM), with the hips 2.5 cm further forward: from
@@ -149,7 +157,9 @@ HEADING_OK = 4.0  # end a turn on the spot this close: the last step still turns
 ENOUGH, FURTHER, FURTHER_S = 0.75, 2.0, 1.0
 STUCK_DEG, STUCK_S = 8.0, 4.0  # or when he has not come this much closer in this time: a slippery floor, a weak battery
 LEVEL_MAX, SIDE_MAX, SIDE_S, ANKLE_MAX = 7.0, 12.0, 2.0, 36.0  # degrees, mm, seconds, degrees
+CATCH_MAX = 60.0  # mm
 STILL_DPS, STILL_S, SETTLE_S = 12.0, 0.15, 0.8  # he feels how he leans once he stood still this long; at most 0.8 s
+SINK_S, ARMS_OUT = 1.3, 15.0  # when he stands firm: so long he takes to bend his knees, degrees his arms go out
 TURN_AGAIN, TURN_TRIES = 7.0, 3  # so many degrees off at the end are worth 3 s of stepping again, and so often
 
 
@@ -185,6 +195,11 @@ class Walk:
         self.further = 1.0  # so many times as far do his feet slide
         self.roll = self.pitch = self.droll = self.dpitch = 0.0
         self.off_level = self.off_side = 0.0  # degrees the ankles have to make up for, mm the body
+        self.caught = {1: 0.0, -1: 0.0}  # mm each foot stands further ahead, to catch him
+        self.placed = {1: [0.0, 0.0], -1: [0.0, 0.0]}  # ... and further ahead and out, in a stance of its own (Firm)
+        self.place = {1: [0.0, 0.0], -1: [0.0, 0.0]}  # where the next step of each foot puts it
+        self._from: dict[int, list[float] | None] = {1: None, -1: None}  # where a foot in the air comes from
+        self.sunk = 0.0  # mm he stands lower
         self._settling, self._still, self._lean, self._side = SETTLE_S, 0.0, 0.0, 0.0
         self._rock()
 
@@ -229,6 +244,9 @@ class Walk:
 
     def finish(self) -> None:
         self.ending = True
+
+    def _walked(self) -> bool:
+        return self.seconds is not None and self.phase - self.first >= self.seconds / self.gait.period
 
     def _limits(self) -> tuple[float, float, float]:
         return self.walking.max_forward, self.walking.max_side, self.spinning.max_turn
@@ -277,7 +295,7 @@ class Walk:
             got = math.copysign(1.0, self.now[2]) * (self.turned - self._faced[0])
             grows = FURTHER_S * dt * (1 if got < ENOUGH * abs(self.now[2]) * g.period else -1)
             self.further = min(FURTHER, max(1.0, self.further + grows))
-        if self.seconds is not None and self.phase - self.first >= self.seconds / g.period:
+        if self._walked():
             self.ending = True
         if self.ending and self.last == math.inf:  # one more step to put the feet side by side
             self.last = max(self.first, math.ceil(2 * self.phase + 0.8) / 2) if self.steps else self.first
@@ -291,6 +309,7 @@ class Walk:
         if not self.ending:
             self.spin += _clip(self._spins() - self.spin, rate)
         self.phase += dt / g.period
+        self._put(g, dt)
         self.size = _clip(1 + min(self.phase - self.first, self.last - self.phase) / max(0.01, g.rock), 1.0)
         self.done = self.phase >= self.last + g.rock - 1e-6
         if self.done:
@@ -300,6 +319,19 @@ class Walk:
                 self._tries, self._rest, self._closest = self._tries - 1, 0.4, None
                 self._rock()
         return self.pose()
+
+    def _put(self, g: Gait, dt: float) -> None:
+        """The foot in the air goes to where he would fall, and to its place in a stance. There it stays until its next
+        step."""
+        ahead, stand = _clip(g.step_p * (self.pitch - g.level_at) + g.step_d * self.dpitch, CATCH_MAX), 1 - g.swing
+        for side, shift in ((1, 0.0), (-1, 0.5)):
+            q = (self.phase + shift + stand / 2 - 0.25) % 1.0
+            if self.steps and q >= stand:
+                self.caught[side] += (ahead - self.caught[side]) * dt / max(dt, (1 - q) * g.period)
+                self._from[side], way = self._from[side] or self.placed[side], _smooth((q - stand) / g.swing)
+                self.placed[side] = [x + way * (w - x) for x, w in zip(self._from[side], self.place[side])]
+            elif self._from[side]:
+                self.placed[side], self._from[side] = [*self.place[side]], None
 
     def _settled(self, dt: float) -> bool:
         """He stands still, and the ankles know what they have to take off."""
@@ -345,7 +377,7 @@ class Walk:
     def pose(self) -> dict[str, float]:
         g, k, p = self.gait, self.size, self.phase % 1.0
         stance = STAND.mix(g, k)
-        height, out_mm, ahead, lean = stance.height, stance.out, stance.ahead, stance.lean
+        height, out_mm, ahead, lean = stance.height - self.sunk, stance.out, stance.ahead, stance.lean
         wave = _clip(g.dwell * math.sin(2 * math.pi * (p + g.sway_lead)), 1.0)  # + = over the left foot
         body = k * (g.sway * wave - self.off_side - _clip(g.roll_p * self.roll + g.roll_d * self.droll, 15.0))
         fix = k * _clip(g.pitch_p * (self.pitch - g.upright) + g.pitch_d * self.dpitch, 12.0)
@@ -369,8 +401,9 @@ class Walk:
                 s, up_mm, press = _smooth(a) - 0.5, g.lift * math.sin(math.pi * a) * self.steps, 0.0
                 spin = 1 - 2 * _smooth(a)
                 swung = side * (1 - 2 * _smooth(a))
-            joints = leg(side, ahead + s * ahead_mm + side * spin * slide, out_mm + side * (s * side_mm - body),
-                         height + k * (g.push * press - up_mm))
+            further, wider = self.placed[side]
+            joints = leg(side, ahead + s * ahead_mm + side * spin * slide + k * self.caught[side] + further,
+                         out_mm + side * (s * side_mm - body) + wider, height + k * (g.push * press - up_mm))
             joints["hip_roll"] -= side * k * g.hip_out * press
             joints["ankle_roll"] += side * k * g.ankle_out * press
             joints["hip_pitch"] += fix - lean
@@ -384,15 +417,73 @@ class Walk:
         return pose
 
 
+class Firm(Walk):
+    """He stands so that nobody pushes him over easily: he steps on the spot until one foot is ahead and both are further
+    apart, bends his knees, stands like that for `seconds` and steps back into the stand. A step that catches him comes too
+    late (docs/MOVES.md)."""
+
+    def __init__(self, seconds: float = 5.0, foot: int = -1, gait: Gait | None = None, apart: float = 80.0,
+                 wide: float = 22.0, low: float = 45.0, count: int = 2) -> None:
+        self.firm = {side: [side * foot * apart / 2, wide] for side in (1, -1)}  # mm ahead and out; `foot` is the one ahead
+        self.low, self.count = low, count  # mm, and left and right steps on the way there and back
+        super().__init__(gait=gait or SPIN, seconds=seconds)
+
+    def _begin(self) -> None:
+        self.part, self._since, self._share = "out", 0.0, 0.0  # "out", "stand" or "back"; so much of the way his feet are out
+        super()._begin()
+
+    def _first(self) -> float:
+        """The first step goes ahead, there and back. With one back, when he has just begun to sway, he fell forward."""
+        return 0.5 if (self.firm[1][0] > 0) == (self.part == "out") else 0.0
+
+    def _walked(self) -> bool:
+        return self.part == "out" and self.phase - self.first >= self.count
+
+    def _on_the_spot(self) -> bool:
+        """On the way back he turns to where he faced before: feet that come together like that turn him by 15 degrees."""
+        return self.part == "back"
+
+    def _course(self) -> None:
+        super()._course()
+        if self.part == "back" and any(map(any, self.placed.values())):  # his feet are not together yet
+            self.ending = self._arrived = False
+
+    def step(self, state, dt: float) -> dict[str, float]:
+        if self.part == "stand":
+            self._feel(state)
+            self._since += dt
+            self.sunk = self.low * _smooth(min(self._since, self.seconds - self._since) / SINK_S)
+            if self._since >= self.seconds - 1e-6:
+                self.part, self.ending = "back", False
+                self._rock()
+            return self.pose()
+        if self.steps:  # so much of the way with every step
+            done = min(1.0, (math.floor(self.phase - self.first) + 1) / self.count)
+            self._share = done if self.part == "out" else min(self._share, 1 - done)
+            self.place = {side: [self._share * x for x in self.firm[side]] for side in (1, -1)}
+        pose = super().step(state, dt)
+        if self.done and self.part == "out":
+            self.done, self.part = False, "stand"
+        return pose
+
+    def pose(self) -> dict[str, float]:
+        pose, share = super().pose(), abs(self.placed[1][0] / self.firm[1][0])
+        for side, name in ((1, "left"), (-1, "right")):  # out of the way of his knees
+            pose[f"{name}_shoulder_roll"] += side * share * ARMS_OUT
+        return pose
+
+
 # The everyday walks. One count is a left and a right step, as in the original moves, about 5 cm, or 15 degrees.
 MOVES = {
     "walk_forward": lambda count: Walk(forward=50, seconds=count * WALK.period),
+    "walk_fast": lambda count: Walk(forward=128, seconds=2 * count * QUICK.period, gait=QUICK),
     "walk_backward": lambda count: Walk(forward=-37, seconds=count * WALK.period),
     "step_left": lambda count: Walk(side=21, seconds=count * WALK.period),
     "step_right": lambda count: Walk(side=-21, seconds=count * WALK.period),
     "step_in_place": lambda count: Walk(seconds=count * WALK.period),
     "turn_left": lambda count: Walk(heading=15 * count),
     "turn_right": lambda count: Walk(heading=-15 * count),
+    "brace": lambda count: Firm(seconds=5.0 * count),
 }
 
 

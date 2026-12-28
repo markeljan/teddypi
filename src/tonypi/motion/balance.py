@@ -70,6 +70,10 @@ class Balanced:
         share = min(1.0, max(0.0, (self.time - self.ends[k - 1]) / t)) if t else 1.0
         return {joint: a[joint] + (deg - a[joint]) * share for joint, deg in b.items()}
 
+    def over(self) -> float:
+        """When it ends (s since the start)."""
+        return self.ends[-1]
+
     def step(self, state, dt: float) -> dict[str, float]:
         """The pose to be in `dt` seconds from now."""
         got, pose, fix = felt(state), self.pose(), [0.0, 0.0]
@@ -83,8 +87,8 @@ class Balanced:
             fix = [near * _clip(per_deg * o + per_dps * r + h, MOST) for o, r, h in zip(off, rate, self.held)]
         self.fix = [f + _clip(x - f, FASTEST * dt) for f, x in zip(self.fix, fix)]
         self.time += dt
-        self.done = self.time > self.ends[-1] - 1e-6
-        ease = max(0.0, min(1.0, self.time / EASE_S, (self.ends[-1] - self.time) / EASE_S))
+        self.done = self.time > self.over() - 1e-6
+        ease = max(0.0, min(1.0, self.time / EASE_S, (self.over() - self.time) / EASE_S))
         pose = self.pose()
         for leg in self.legs:
             pose[f"{leg}_ankle_pitch"] += ease * self.fix[0]

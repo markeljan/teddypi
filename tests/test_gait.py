@@ -202,11 +202,75 @@ def test_he_walks_without_an_imu_too():
 def test_everyday_walks_by_name(name):
     body = Body(gait.stand())
     walk = gait.MOVES[name](5)
-    forward, left, turned = body.walk(walk, 32.0)
+    forward, left, turned = body.walk(walk, 34.0)
     assert walk.done and body.max_tilt < 15
-    got = {"walk": forward, "step": left, "turn": turned}[name.split("_")[0]]
-    if name != "step_in_place":  # backward is slow in this model, its servos are soft
+    if name in ("step_in_place", "brace"):
+        assert np.hypot(forward, left) < 60 and abs(turned) < 15
+    else:  # backward is slow in this model, its servos are soft
+        got = {"walk": forward, "step": left, "turn": turned}[name.split("_")[0]]
         assert got * (-1 if name.endswith(("backward", "right")) else 1) > 5
+
+
+@needs_model
+def test_walking_fast_is_twice_as_quick():
+    speeds = []
+    for name in ("walk_forward", "walk_fast"):
+        body, walk = Body(gait.stand()), gait.MOVES[name](5)
+        speeds.append(body.walk(walk, 32.0)[0] / walk.time)
+        assert abs(body.where()[2]) < 15
+    assert speeds[1] > 1.6 * speeds[0]
+
+
+def test_he_steps_into_a_firm_stance_and_back():
+    """One foot well ahead of the other, both further apart and his knees bent, and never a jerk on the way there."""
+    walk, steady = gait.Firm(seconds=4.0), {"up": (-1, 0, 0), "gyro": (0, 0, 0), "heading": 0.0}
+    poses, parts = [walk.start(steady)], ["out"]
+    while not walk.done:
+        poses.append(walk.step(steady, gait.FRAME_S))
+        parts.append(walk.part)
+    firm = poses[parts.index("stand") + round(2.0 / gait.FRAME_S)]
+    assert parts == sorted(parts, key=["out", "stand", "back"].index) and parts.count("stand") == round(4.0 / gait.FRAME_S)
+    assert ahead(firm) == pytest.approx(-80, abs=1) and poses[-1] == pytest.approx(gait.stand())
+    for name, side in (("left", 1), ("right", -1)):
+        x, out, down = ankle(side, *(math.radians(firm[f"{name}_{part}"]) for part in PARTS))
+        stood = ankle(side, *(math.radians(gait.stand()[f"{name}_{part}"]) for part in PARTS))
+        assert abs(out) - abs(stood[1]) == pytest.approx(22, abs=1) and abs(stood[2]) - abs(down) == pytest.approx(45, abs=1)
+    assert max(abs(b[k] - a[k]) for a, b in zip(poses, poses[1:]) for k in a) < 360 * gait.FRAME_S
+
+
+@pytest.mark.parametrize("foot, first, back", [(-1, "right", "left"), (1, "left", "right")])
+def test_his_first_step_goes_ahead_on_the_way_into_a_firm_stance_and_out_of_it(foot, first, back):
+    walk, steady, lifted = gait.Firm(foot=foot), {"up": (-1, 0, 0), "gyro": (0, 0, 0), "heading": 0.0}, {}
+    walk.start(steady)
+    while not walk.done:
+        was = {side: x for side, (x, _) in walk.placed.items()}
+        walk.step(steady, gait.FRAME_S)
+        for side, (x, _) in walk.placed.items():
+            if x != was[side]:
+                lifted.setdefault(walk.part, ({1: "left", -1: "right"}[side], x > was[side]))
+    assert lifted == {"out": (first, True), "back": (back, True)}
+
+
+def test_he_faces_the_same_way_after_a_firm_stance():
+    """His feet turn him to the left when they come together: he turns back before he stands."""
+    walk, state, turned = gait.Firm(seconds=3.0), {"up": (-1, 0, 0), "gyro": (0, 0, 0)}, 0.0
+    walk.start(state | {"heading": 0.0})
+    while not walk.done and walk.time < 30:
+        if walk.part == "back" and walk.steps:
+            turned += (20.0 * any(map(any, walk.placed.values())) + 1.5 * walk.now[2]) * gait.FRAME_S
+        pose = walk.step(state | {"heading": turned}, gait.FRAME_S)
+    assert walk.done and abs(turned) < gait.TURN_AGAIN and pose == pytest.approx(gait.stand())
+
+
+def test_a_foot_comes_down_further_ahead_when_he_tips_forward():
+    def lands(lean):
+        walk = gait.Walk(forward=60, seconds=9, gait=gait.QUICK)
+        state = {"up": (-math.cos(math.radians(lean)), 0, math.sin(math.radians(lean))), "gyro": (0, 0, 0), "heading": 0.0}
+        walk.start(state | {"up": (-1, 0, 0)})
+        for _ in range(60):
+            walk.step(state, gait.FRAME_S)
+        return walk.caught[1]
+    assert lands(6) > lands(1) + 2 and lands(-6) < lands(1) - 2
 
 
 @needs_model

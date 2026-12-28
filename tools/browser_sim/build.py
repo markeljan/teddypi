@@ -308,15 +308,22 @@ def walking() -> dict:
     keep = ("HIP_OUT", "HIP_LINK", "THIGH", "SHANK", "FOOT_LINK", "SOLE_OUT", "SOLE_BACK", "SOLE_DOWN", "HEADING_GAIN",
             "STRAIGHT_GAIN", "STRAIGHT_DPS", "STRAIGHT_SLOWS", "HEADING_OK", "LEVEL_MAX", "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
             "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "ENOUGH", "FURTHER",
-            "FURTHER_S", "FRAME_S")
-    return {k: getattr(gait, k) for k in keep} | {k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "STAND")} | {
-        "STAND_ARMS": gait.STAND_ARMS}
+            "FURTHER_S", "FRAME_S", "CATCH_MAX", "SINK_S", "ARMS_OUT")
+    return {k: getattr(gait, k) for k in keep} | {
+        k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "QUICK", "STAND")} | {"STAND_ARMS": gait.STAND_ARMS}
 
 
 def gaits() -> dict:
-    """What one count of every everyday walk asks for: mm/s, and degrees or seconds."""
-    return {name: {"forward": walk.want[0], "side": walk.want[1], "heading": walk.heading, "seconds": walk.seconds}
-            for name, make in gait.MOVES.items() for walk in [make(1)]}
+    """What one count of every everyday walk asks for: mm/s, and degrees or seconds, and with which numbers he steps."""
+    return {name: asked(make(1)) for name, make in gait.MOVES.items()}
+
+
+def asked(walk: gait.Walk) -> dict:
+    row = {"forward": walk.want[0], "side": walk.want[1], "heading": walk.heading, "seconds": walk.seconds}
+    row |= {"gait": name for name in ("QUICK", "SPIN") if walk.walking == getattr(gait, name)}
+    if isinstance(walk, gait.Firm):
+        row |= {"firm": {"left": walk.firm[1], "right": walk.firm[-1]}, "low": walk.low, "count": walk.count}
+    return row
 
 
 def balancing() -> tuple[dict, dict]:

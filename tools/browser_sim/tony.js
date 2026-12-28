@@ -152,8 +152,9 @@ export class Balanced {
 // ---- the gait -----------------------------------------------------------------------------------------------------
 
 export class Walk {
-  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null } = {}) {
-    this.g = g;
+  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null, gait = null, ...own } = {}) {
+    Object.assign(this, own);
+    this.g = gait ? { ...g, WALK: g[gait], SPIN: g[gait] } : g;  // gait: the name of other numbers for his steps
     this.want = [0, 0, 0]; this.now = [0, 0, 0];  // mm/s, mm/s, degrees/s
     this.heading = heading === null && turn === null ? 0 : heading;
     this.seconds = seconds;
@@ -170,16 +171,24 @@ export class Walk {
     this.further = 1;  // so many times as far do his feet slide
     this.roll = this.pitch = this.droll = this.dpitch = 0;
     this.offLevel = this.offSide = 0;  // degrees the ankles have to make up for, mm the body
+    const feet = (v) => ({ left: v(), right: v() });
+    this.caught = feet(() => 0);  // mm each foot stands further ahead, to catch him
+    this.placed = feet(() => [0, 0]);  // ... and further ahead and out, in a stance of its own (Firm)
+    this.place = feet(() => [0, 0]);  // where the next step of each foot puts it
+    this.from = feet(() => null);  // where a foot in the air comes from
+    this.sunk = 0;  // mm he stands lower
     this.settling = this.g.SETTLE_S; this.still = this.lean = this.leanSide = 0;
     this.rock();
   }
 
   rock() {  // he shifts his weight to one side and swings back over the foot that stands first
     this.spin = this.spins();  // 0 the walk's numbers .. 1 the ones for turning on the spot
-    // the phase of the first step: a turn to the left on the spot begins with the left foot, all else with the right one
-    this.first = this.spin && this.turning > 0 ? 0.5 : 0;
+    this.first = this.firstStep;  // its phase, and later that of the last one
     this.phase = this.first - this.gait.rock; this.size = 0; this.last = Infinity;
   }
+
+  // A turn to the left on the spot begins with the left foot, all else with the right one.
+  get firstStep() { return this.spin && this.turning > 0 ? 0.5 : 0; }
 
   get turning() {  // how fast he wants to turn, degrees/s
     const g = this.g;
@@ -229,7 +238,7 @@ export class Walk {
       const grows = FURTHER_S * dt * (got < ENOUGH * Math.abs(this.now[2]) * g.period ? 1 : -1);
       this.further = Math.min(FURTHER, Math.max(1, this.further + grows));
     }
-    if (this.seconds !== null && this.phase - this.first >= this.seconds / g.period) this.ending = true;
+    if (this.walked) this.ending = true;
     if (this.ending && this.last === Infinity)  // one more step to put the feet side by side
       this.last = this.steps ? Math.max(this.first, Math.ceil(2 * this.phase + 0.8) / 2) : this.first;
     let speed = 1;
@@ -240,6 +249,7 @@ export class Walk {
     this.now = this.now.map((n, i) => n + clip(want[i] - n, this.limits[i] * rate));
     if (!this.ending) this.spin += clip(this.spins() - this.spin, rate);
     this.phase += dt / g.period;
+    this.put(g, dt);
     this.size = clip(1 + Math.min(this.phase - this.first, this.last - this.phase) / Math.max(0.01, g.rock), 1);
     this.done = this.phase >= this.last + g.rock - 1e-6;
     if (this.done) {
@@ -251,6 +261,21 @@ export class Walk {
       }
     }
     return this.pose();
+  }
+
+  get walked() { return this.seconds !== null && this.phase - this.first >= this.seconds / this.gait.period; }
+
+  // The foot in the air goes to where he would fall, and to its place in a stance. There it stays until its next step.
+  put(g, dt) {
+    const ahead = clip(g.step_p * (this.pitch - g.level_at) + g.step_d * this.dpitch, this.g.CATCH_MAX), stand = 1 - g.swing;
+    for (const [name, shift] of [["left", 0], ["right", 0.5]]) {
+      const q = (((this.phase + shift + stand / 2 - 0.25) % 1) + 1) % 1, place = this.place[name];
+      if (this.steps && q >= stand) {
+        this.caught[name] += (ahead - this.caught[name]) * dt / Math.max(dt, (1 - q) * g.period);
+        const from = this.from[name] ||= this.placed[name], way = smooth((q - stand) / g.swing);
+        this.placed[name] = from.map((x, i) => x + way * (place[i] - x));
+      } else if (this.from[name]) { this.placed[name] = [...place]; this.from[name] = null; }
+    }
   }
 
   settled(dt) {
@@ -314,8 +339,9 @@ export class Walk {
         at = smooth(a) - 0.5; up = this.steps ? g.lift * Math.sin(Math.PI * a) : 0; spin = 1 - 2 * smooth(a);
         swung = side * spin;
       }
-      const j = this.leg(side, s.ahead + at * ahead + side * spin * slide, out + side * (at * sideways - body),
-        s.height + k * (g.push * press - up));
+      const [further, wider] = this.placed[name];
+      const j = this.leg(side, s.ahead + at * ahead + side * spin * slide + k * this.caught[name] + further,
+        out + side * (at * sideways - body) + wider, s.height - this.sunk + k * (g.push * press - up));
       pose[`${name}_hip_roll`] = j.hip_roll - side * k * g.hip_out * press;
       pose[`${name}_hip_pitch`] = j.hip_pitch + fix - lean;
       pose[`${name}_knee`] = j.knee;
@@ -336,6 +362,47 @@ export class Walk {
     const knee = Math.acos(Math.max(-1, Math.min(0.9998, c)));
     const hip = Math.atan2(back, reach) - Math.atan2(SHANK * Math.sin(knee), THIGH + SHANK * Math.cos(knee));
     return { hip_roll: roll / RAD, hip_pitch: hip / RAD, knee: knee / RAD, ankle_pitch: (-hip - knee) / RAD, ankle_roll: -roll / RAD };
+  }
+}
+
+// He steps into a stance in which nobody pushes him over easily, stands like that for so many seconds and steps back.
+// firm: mm ahead and out for each foot; low: mm he bends his knees; count: left and right steps there and back.
+export class Firm extends Walk {
+  begin() { this.part = "out"; this.since = this.share = 0; super.begin(); }
+
+  get walked() { return this.part === "out" && this.phase - this.first >= this.count; }
+
+  get onTheSpot() { return this.part === "back"; }  // there he turns to where he faced before
+
+  get firstStep() { return (this.firm.left[0] > 0) === (this.part === "out") ? 0.5 : 0; }  // ahead, there and back
+
+  course() {
+    super.course();
+    if (this.part === "back" && Object.values(this.placed).some((at) => at.some(Boolean))) this.ending = this.arrived = false;
+  }
+
+  step(senses, dt) {
+    if (this.part === "stand") {
+      this.feel(senses);
+      this.since += dt;
+      this.sunk = this.low * smooth(Math.min(this.since, this.seconds - this.since) / this.g.SINK_S);
+      if (this.since >= this.seconds - 1e-6) { this.part = "back"; this.ending = false; this.rock(); }
+      return this.pose();
+    }
+    if (this.steps) {  // so much of the way with every step
+      const done = Math.min(1, (Math.floor(this.phase - this.first) + 1) / this.count);
+      this.share = this.part === "out" ? done : Math.min(this.share, 1 - done);
+      for (const name in this.firm) this.place[name] = this.firm[name].map((x) => this.share * x);
+    }
+    const pose = super.step(senses, dt);
+    if (this.done && this.part === "out") { this.done = false; this.part = "stand"; }
+    return pose;
+  }
+
+  pose() {
+    const pose = super.pose(), out = Math.abs(this.placed.left[0] / this.firm.left[0]) * this.g.ARMS_OUT;
+    pose.left_shoulder_roll += out; pose.right_shoulder_roll -= out;  // out of the way of his knees
+    return pose;
   }
 }
 
@@ -556,8 +623,8 @@ export class Tony {
 
   // One count is a left and a right step (motion/gait.py MOVES).
   walk(name, count) {
-    const { forward, side, heading, seconds } = this.facts.gaits[name];
-    return new Walk(this.facts.walk, { forward, side, heading: heading * count, seconds: seconds && seconds * count });
+    const { heading, seconds, ...asked } = this.facts.gaits[name], much = { ...asked, heading: heading * count, seconds: seconds && seconds * count };
+    return new (asked.firm ? Firm : Walk)(this.facts.walk, much);
   }
 
   balanced(row) {

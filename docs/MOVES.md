@@ -13,6 +13,8 @@ shown and what it still has to confirm.
 | `get_up_kneeling`, `get_up_sitting` | `data/moves/`, chosen by `motion/recovery.py` | From there over his hands or over his back; the ends are those of the two get-ups below |
 | `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Made from Hiwonder's moves, tuned in thousands of simulated falls |
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
+| `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
+| `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
 | 52 gestures | `data/moves/` | Designed for this body: arms, waving (`wave` is `wave_right`), pointing, bowing, squatting, punches, kicks, two dances, and seven with people (`high_five`, `shake_hands`, `fist_bump`, `peekaboo` ...). The kicks balance (`motion/balance.py`) |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
@@ -268,7 +270,7 @@ still knows how the move will end.
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
 `tonypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
-he should: 60 to 63 of 64 for each of the seven. In 384 other worlds, the same ones for each (the middle one, and what
+he should: 60 to 63 of 64 for each of the eight. In 384 other worlds, the same ones for each (the middle one, and what
 two of three stay within; in eight of these worlds he cannot even stand):
 
 | | fell | went | turned | in |
@@ -278,6 +280,7 @@ two of three stay within; in eight of these worlds he cannot even stand):
 | `step_left`, five counts | 9 | 12 ± 4 cm | 1 ± 6 degrees | 8 s |
 | `step_right`, five counts | 8 | 12 ± 4 cm | 0 ± 7 degrees | 8 s |
 | `step_in_place`, five counts | 10 | 1 ± 2 cm | 0 ± 5 degrees | 8 s |
+| `walk_fast`, five counts | 23 | 42 ± 18 cm | 2 ± 13 degrees | 7 s |
 | `turn_left`, three counts | 8 | 4 ± 3 cm | 41 ± 4 degrees | 8 s |
 | `turn_right`, three counts | 14 | 4 ± 3 cm | 42 ± 4 degrees | 8 s |
 | `turn_left`, six counts | 10 | 8 ± 6 cm | 86 ± 6 degrees | 13 s |
@@ -285,6 +288,43 @@ two of three stay within; in eight of these worlds he cannot even stand):
 
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he falls in 54 of 1204 walks, side steps
 and turns. With the numbers of 25 December it was 253 of 1204.
+
+**Walking twice as quickly** (`walk_fast`, since 28 December) is the same formula with other numbers, `QUICK`. A left
+and a right step take 0.55 s, not 1.06, and carry him as far, so he gets on by 8 cm a second. One count is two of each,
+about 9 cm. The numbers come from a search over 30 of them at once, 34,000 simulated walks, nearly half of them in
+worlds twice as uncertain as his own. He pays for it: on his usual carpets he falls in 30 of 1131 tries, the slow walk
+in 1 of 376. How far he gets depends more on the carpet, too, and there is nothing yet that holds him to one speed.
+
+**The foot in the air saves him** when he walks like that. The faster he tips forward, the further ahead it comes down,
+by 0.7 mm for every degree he leans and 0.09 for every degree a second (`step_p`, `step_d`). In the uncertain worlds he
+falls in 15 of 177 walks with it and in 25 without. The slow walk does not have it.
+
+## When somebody pushes him
+
+The simulated somebody pushes at his chest for a tenth of a second, so that all of him would move at 0.4 m/s. In his
+stand that throws him about every second time.
+
+**A step that catches him comes too late.** Whoever is quick enough puts a foot where he is falling. With him 0.12 s go
+by from the beginning of the push until his servos hear of it, and 0.23 to 0.39 s until a foot is off the floor. By then
+he leans too far. With the best numbers that a search found he stands a push of 0.43 m/s and not only 0.33. For that his
+motors would have to be on all the time, and tonyd would have to wait before it lets go of the servos in a fall. So he
+has no such step.
+
+**Standing firm does not have to be quick.** `brace` puts his right foot 8 cm ahead of the left one and both 2 cm further
+out, in four steps, and then he bends his knees until he stands 4.5 cm lower, his arms out of the way of his knees. The
+same pushes from all sides, in the same worlds, for one who stands and one who stands firm:
+
+| | in his stand | standing firm |
+|---|---|---|
+| 0.4 m/s | stays up in 197 of 375 | in 345 of 375 |
+| 0.5 m/s | in 72 of 191 | in 136 of 191 |
+
+Without a push he falls in 6 of 376 tries. Three things had to be found out for that:
+
+- **The first step goes ahead**, there and back. With a step back first he fell forward in 8 of 187 tries while he had
+  just begun to sway, with one ahead in none.
+- **He straightens his knees slowly**, in 1.3 s. In 0.8 s weak servos did not manage it, and he sat down backwards.
+- **On the way back he turns to where he faced before.** Feet that come together like that turn him by 15 degrees.
 
 ## Gestures
 
