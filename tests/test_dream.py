@@ -431,17 +431,16 @@ def test_a_move_he_could_not_do_is_a_start_for_dreams(world, tmp_path):
 
 
 def test_an_idea_keeps_the_leg_that_carries_him(world):
-    """What lifts a foot stands on a carpet only while the other ankle balances: he can find that out, and remembers it."""
+    """What lifts a foot stands in many more worlds while the other ankle balances: he can find that out, and remembers it."""
     from tonypi.lab.calibration import Calibration
     from tonypi.lab.dream import Elite, Mind
 
     mind, again = (Mind(world, Calibration(), standing(), seed=1) for _ in range(2))
     crane = mind.idea_of(read_file(REPO_DATA_DIR / "moves" / "pose_crane.json")["move"])
     assert crane.leg == "left" == mind.move_of(crane)["balance"] and "balance" not in mind.move_of(crane.copy(leg=""))
-    worlds = [w for w in sample(64, 3) if w.soft > 0.6][:8]
-    _, rows, _ = mind.play([crane, crane.copy(leg="")] * 8, [w for w in worlds for _ in range(2)])
+    _, rows, _ = mind.play([crane, crane.copy(leg="")] * 64, [w for w in sample(64, 3) for _ in range(2)])
     fell = [r["max_tilt_deg"] > 40 for r in rows]
-    assert sum(fell[::2]) <= 1 < 3 <= sum(fell[1::2])
+    assert sum(fell[::2]) <= 4 < 7 <= sum(fell[1::2])
     mind.elites["right_foot_up", 3] = Elite(crane, 3.2, -9.0, 0.95)
     again.recall(json.loads(json.dumps(mind.to_json())))
     assert again.elites["right_foot_up", 3].idea.leg == "left"

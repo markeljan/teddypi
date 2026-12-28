@@ -167,7 +167,7 @@ def effects(t: Trace) -> dict[str, np.ndarray]:
     gap = gap - gap[:, :1]
     out["feet_apart"] = _stood(gap[..., 0], feet, tilt)
     out["bob"] = _swings(-z, 1.5)[0]
-    out["sway"] = (sum(_swings(t["com"][..., 0] * 100, 3)) + 1) // 2  # left, right, left, right: twice
+    out["sway"] = (sum(_swings(t["com"][..., 0] * 100, 2.5)) + 1) // 2  # left, right, left, right: twice
     for k, side in enumerate(("left", "right")):
         foot = (t[f"{side[0]}_pos"] - t[f"{side[0]}_pos"][:, :1]) * 100
         lifted = feet[..., 1 - k] & ~feet[..., k]
