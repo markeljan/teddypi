@@ -182,6 +182,8 @@ REST_OF_IT = "You have done that. Now do the rest of what they asked you for: {}
 # "Dancing. There once was a robot...": what he said too early was cut off, and later his story had no beginning (2026-12-25)
 ANEW = " They have not heard a word of it yet, so begin at the beginning."
 AT_IT = "<senses>You are in the middle of a move{}: {}. It goes on while you talk.</senses>"
+# Asked how he was when his body was just about to begin, he said that his three steps had gone well (2026-12-25)
+ABOUT_TO = "<senses>Your body is just about to begin: {}. It does that while you talk.</senses>"
 # "I'm still learning to walk, so I may wobble" lasted as long as the walk: not one of his four steps was counted (2026-12-25)
 YOU_COUNT = "Your body waits until they have heard you, and then you go and count."
 THEN_YOU_COUNT = f"{OWN_UP}, and nothing else. {YOU_COUNT}"
@@ -220,10 +222,19 @@ AT_THAT = re.compile(r"^\W*(?:(?:and|now|still|i am|i['’]m|i have|i['’]ve) )
                      r"|(?:turned|stepped|moved|bowed|waved|nodded|sat|got up)(?: [\w'’-]+){0,3})\W*$", re.I)
 SOON_S = 5  # what he was told of the time may be so old when he is to remind them within the hour
 PROMISE_S = 0.5  # what he does he mostly begins before he talks about it, and else at once
+SENTENCE_S = 1.5  # what is read after so long is another sentence. The end of the one before was not listened to any more
 REST_S = 1.5  # nobody has said a word for so long: whoever talked over him has his answer
-REST = ("<senses>When they talked over you, you were about to say this, and nobody has heard it: \"{}\" Only when they ask you "
-        "to go on: go on with exactly that, and tell all the rest.</senses>")
-REST_WORDS = 30  # hardly more of it: with 200 to 400 words he jumped somewhere into them, 3 of 18 times (2026-12-25)
+ANSWERS_S = 0.7  # after a call he mostly says something within that time
+REST = "<senses>When they talked over you, {}{} Only when they ask you to go on: {}{}</senses>"
+# Told only the next sentences, about 30 words, he ended his story where these did, 3 of 12 times. Told all that was left he
+# told it to its end, 18 of 18 times. With "go on with exactly that" he said once that he had been quiet (2026-12-27)
+ALL = "you were about to say this, and nobody has heard it: \"{}\"", "tell them exactly that, from its first word to its last."
+BEGUN = ALL[0], "go on with exactly that, and tell all the rest."  # he was still writing it
+# "A bear once..." was all that he had written himself, and asked to go on he only ended that sentence, 2 of 5 times
+BROKEN = ("your story was not over. The last they heard of it was \"{}\".",
+          "go on right after that, and tell all the rest in one go, to its last sentence.")
+# "Do five squats and tell me a story meanwhile." "Wait." "Go on.": he went on with the story alone (2026-12-25)
+UNDONE = " And your body had not done this yet: {}.", "call `act` for it, and "
 ENOUGH = "A word, or none. What you were telling is over, too, until your human asks you to go on."
 MOVED_SINCE = ("<senses>Hands have moved your joints since you kept how you stand. This is another pose, and it is not "
                "saved.</senses>")
@@ -608,8 +619,10 @@ class Talk:
         self.unfinished = False  # his last sentence has no end, and nobody has talked over him
         self.unheard = False  # some of what he said since somebody spoke came too early, and was cut off
         self.last_heard = ""  # the last words of the answer that somebody talked over
+        self.undone: tuple[float, list[str]] = NEVER, []  # when his body was stopped, and what it still had to do
         self.was_cut = False  # somebody has talked over him in this conversation
         self.rest = ""  # ... and that was still to come
+        self.heard_t = NEVER  # when they had last said something to him
         self.only_a_word = False  # ... and it was to stop him: more than a word nobody is to hear
         self.at_it: dict[str, dict] = {}  # calls that will take a while, since he last got words to answer
         self.again: dict[str, int] = {}  # how often he has asked for one of them again
@@ -625,7 +638,7 @@ class Talk:
         self.looking = ""  # somebody has the picture that he has taken with this eye, and will tell him what is on it
         self.side = ""  # which way he has turned since somebody last spoke: what is on that side is ahead of him now
         self.has_said = ""  # all that he has said since somebody last spoke
-        self.mid_sentence = False  # the second pair of ears is in the middle of what somebody says
+        self.mid_t = NEVER  # when the second pair of ears last read something, and it was not a whole sentence
         self.reminded: tuple[int, int] | None = None  # the move that he was last reminded of, and which one of several
         self.acted = False  # these words are what became of a move
         self.their_word = False  # somebody has said something since he last felt something, or found his neck locked
@@ -786,13 +799,16 @@ class Talk:
         """The words so far, from the second pair of ears. When somebody begins to talk to him in the middle of a move, he is
         reminded of it before he answers: asked how he was he made up a fall, 1 of 3 times. Told here as well what `act` and
         `after` do with that move, he did it twice or broke it off, 2 of 14 times (2026-12-24)."""
-        begins, self.mid_sentence, s = not self.mid_sentence, not paused, self.body.now()
+        now, s = time.monotonic(), self.body.now()
+        begins, self.mid_t = now - self.mid_t > SENTENCE_S, NEVER if paused else now
         if begins:
             self.go(self._keep_time())
         doing, again = self.row[1] or (s.move if s and s.busy else ""), self.repeats
         at = min(again.done + 1, again.n) if again and doing == again.move else 0
-        which, stopped = (self.row[0] or (s.job if s else 0), at), time.monotonic() - self.hub.engine.stop_t < 1
-        if begins and doing and doing != SAYING and which != self.reminded and not stopped:
+        which, stopped = (self.row[0] or (s.job if s else 0), at), now - self.hub.engine.stop_t < 1
+        if begins and doing == SAYING and not stopped and (to_come := [s for s in self.row[2] if move_of(s) not in ("", SEES)]):
+            self.go(self.tell(ABOUT_TO.format(together(to_come)[0].replace("_", " ")), answer=False, about="move"))
+        elif begins and doing and doing != SAYING and which != self.reminded and not stopped:
             self.reminded = which
             feet = ", on your feet" if on_his_feet(s) else ""
             part = "step" if again and again.steps else "number"
@@ -811,7 +827,7 @@ class Talk:
         self._was_said()  # whoever answers has heard him
         self.gone_on, self.n_said, self.astray, self.unfinished, self.acted = 0, 0, False, False, False
         self.only_a_word = self.called = self.promised = self.has_seen = self.will_see = False
-        self.times = []
+        self.times, self.heard_t = [], time.monotonic()
         self.at_it.clear()
         self.again.clear()
         self._begin_anew()
@@ -881,23 +897,33 @@ class Talk:
 
     def _is_left(self, words: list[str], heard: int) -> None:
         """Only so many words of what he was telling have been heard."""
-        if len(words) >= LONG:
+        broken = len(words) > 7 and words[-1].endswith(("...", "…"))
+        if broken or len(words) >= LONG:
             self.rest = ""  # of an older story, which he may just be about to be told
-        if len(rest := words[heard:]) >= LONG:
-            self.go(self._keep_the_rest(" ".join(rest)))
+        if len(rest := words[heard:]) >= LONG or broken:
+            self.go(self._keep_the_rest(" ".join(rest), " ".join(words[:heard][-8:])))
 
-    async def _keep_the_rest(self, rest: str) -> None:
+    async def _keep_the_rest(self, rest: str, heard: str) -> None:
         """His voice forgets what nobody has heard. Asked to go on after a "wait", it added one sentence to its story, or began
-        it anew (2026-12-24)."""
-        self.rest, talked_t = rest, time.monotonic()
+        it anew (2026-12-24). He is told when they have his answer, and before they say more: "Go on" came at once, and the
+        rest of the story only behind another one (2026-12-25)."""
+        self.rest, began, answered = rest, time.monotonic(), False
+        talked_t = began
         while time.monotonic() - talked_t < REST_S:
             await asyncio.sleep(0.05)
+            his = self.audio.talking
+            answered = answered or his and (self.heard_t > began or self.only_a_word)
             if self.hub.talks():
+                if answered and not his:
+                    break
                 talked_t = time.monotonic()
         if self.rest is rest:  # else more of it is known by now
-            ends = (m.end() for m in re.finditer(r"[.!?][\"”’']?(?= )", rest))
-            next_ = next((rest[:end] for end in ends if len(rest[:end].split()) >= REST_WORDS), rest)
-            await self.tell(REST.format(next_[:MEMORY_CHARS // 4]), answer=False, about="rest")
+            known = rest[:MEMORY_CHARS // 2]
+            was, go_on = BROKEN if len(rest.split()) < LONG else ALL if re.search(r"\w[.!?][\"”’']?$", known) else BEGUN
+            t, undone = self.undone  # not when another move took its place
+            what, how = UNDONE if undone and t > began - 1 and self._stopped_since(t - 2) else ("", "")
+            await self.tell(REST.format(was.format(heard if was == BROKEN[0] else known),
+                                        what.format(", ".join(together(undone))), how, go_on), answer=False, about="rest")
 
     def interrupted(self) -> None:
         """The second pair of ears noticed that somebody talks over him: he stops."""
@@ -929,7 +955,9 @@ class Talk:
             self._was_said()
             enough = 0 if self.gone_on else 20 if self.called else 1 if self.was_cut else 10
             dots, n = ("...", "…"), len(text.split())
-            unfinished = text.endswith(dots) or text.startswith(dots) and self.was_cut and not self.gone_on and n < 2 * LONG
+            ends = self.rest and part_of(*(" ".join(t.split()[-5:]) for t in (self.rest, text)))  # that was all of it
+            unfinished = text.endswith(dots) or (
+                text.startswith(dots) and self.was_cut and not (self.gone_on or ends) and n < 2 * LONG)
             if unfinished and n > enough and self.gone_on < GO_ONS and not self.only_a_word:
                 await asyncio.sleep(0.2)
                 if not (self.saying or self.hub.talks()):  # nobody asks him what happened then
@@ -1322,8 +1350,15 @@ class Talk:
 
     async def news(self, text: str, more: str = "") -> None:
         """What has become of it, but not in the middle of a sentence."""
+        await self._answers_first()
         await self.hub.pause()
         await self.tell(f"<senses>{text}</senses>", more=more)
+
+    async def _answers_first(self) -> None:
+        """He is at his place already: told so in the very moment in which he called for it, before he had said a word, he got
+        what they had asked him once more, in front of their next words: "Go home. Wait.", 2 of 707 times (2026-12-25)."""
+        while not (self.n_said or self.times) and time.monotonic() < self.called_t + ANSWERS_S:
+            await asyncio.sleep(0.02)
 
     def _act(self, move: str, count: int, then: list[str], after: bool = False, film: bool = False,
              aloud: bool = False, talks_first: bool = False) -> dict:
@@ -1531,6 +1566,8 @@ class Talk:
         if not went_well or again.done >= again.n:
             self.repeats = None
         if again.done < again.n:
+            if ev.data.get("result") == "cancelled":
+                self.undone = time.monotonic(), [f"{again.move} {again.n - again.done}"]
             if not went_well and again.said:
                 self.brain.on_said(" ".join(again.said))
             return f" ({again.done} of {again.n} done)"
@@ -1856,6 +1893,7 @@ class Talk:
                 if self.goes_on:
                     await self._next()
                 if not looks:
+                    await self._answers_first()
                     await self.hub.pause(unless=lambda: len(self.wrong) > known)
         finally:
             news, rest, self.wrong, self.goes_on = self.wrong, self.goes_on, [], []
@@ -1875,6 +1913,9 @@ class Talk:
         self.went = result
         if result == "cancelled":
             self.gestures.clear()
+            t, left = self.undone
+            left = left if time.monotonic() - t < 0.5 else [name] if " " not in name and name != SEES else []
+            self.undone = time.monotonic(), [s for s in (*left, *then) if move_of(s) != SEES]
         if not then and result != "cancelled":
             then = self._forgotten()
         if self.turning:

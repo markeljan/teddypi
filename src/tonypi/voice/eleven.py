@@ -461,7 +461,8 @@ class ElevenTalk(Talk):
             return text
         self.enough = len(first.split())
         self._no_further()
-        self._is_left(rest.split(), 0)
+        if not self.rest:  # "Say the word when you want me to go on" is not his story
+            self._is_left(rest.split(), 0)
         return first
 
     def _for_now(self, text: str) -> str:
