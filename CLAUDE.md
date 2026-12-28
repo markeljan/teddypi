@@ -79,9 +79,10 @@ were 160 from the factory files until 2026-10-29, which pulled the right arm out
 docs/MOVES.md has every move, how it was made and how sure we are of it. Everyday moves are the files in `data/moves/`
 (Motion Lab format, simulator degrees): `stand`, `rest`, `kneel` (both hands free, legs off), `sit_down`, `lie_down`,
 `lie_down_front`, a get-up from each of them, eight walks and turns (`walk_fast` is twice as quick), `brace` (he stands
-firm when a push is to be expected), 74 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
-people say with their hands, 49 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
-punches, `dance`, `dance_disco` with a tune from `motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks
+firm when a push is to be expected), 94 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
+people say with their hands, 69 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
+punches; `dance`, and `dance_disco`, `macarena`, `ymca` and `chicken_dance`, each to a tune of his own from
+`motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks
 (`talk_*`), 13 poses for photos, `model`, which goes through six of them, `one_leg_left` / `one_leg_right` (he
 balances on that leg for 5 s), and `pick_up` / `take`: he holds something between his two fixed hands, feels by his
 shoulders' readings that he has it, and says when it is gone (`motion/grip.py`). tonyd plays one only while it carries

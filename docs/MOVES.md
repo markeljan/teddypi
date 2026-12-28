@@ -15,9 +15,10 @@ shown and what it still has to confirm.
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 74 gestures | `data/moves/` | Designed for this body: waving (`wave` is `wave_right`) and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, two dances. 49 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| 94 gestures | `data/moves/` | Designed for this body: waving (`wave` is `wave_right`) and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. 69 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
+| `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
 | `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
 | 22 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.7 to 2.5 s: a hand opens, offers, beats time, weighs (see "Gestures"). No brain knows them; tonyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
@@ -360,16 +361,17 @@ Without a push he falls in 6 of 376 tries. Three things had to be found out for 
 
 ## Gestures
 
-What he says with his hands. Each is asked for by its name and takes 3 to 5 seconds:
+What he says with his hands. Each is asked for by its name and takes 3 to 7 seconds:
 
 | | |
 |---|---|
-| Hello and goodbye | `wave_right`, `wave_left`; `wave_big` for somebody far away; `wave_both`; `wave_small`; `goodbye`; `welcome`; `bow` |
-| With somebody | `shake_hands`, `high_five`, `fist_bump`, `hug`, `after_you_right`, `after_you_left` |
-| Come, stop, go | `come_here_right`, `come_here_left`, `stop_hand_right`, `stop_hand_left`, `calm_down`, `hush`, `listen`, `shoo` |
-| Yes, no, who knows | `yes_fist`, `no_way`, `shrug`, `think_right`, `think_left`, `scratch_head`, `facepalm` |
-| How he feels | `thank_you`, `hand_on_heart_right`, `hand_on_heart_left`, `blow_kiss`, `clap`, `cheer`, `laugh`, `surprised`, `sad`, `yummy`, `flex`, `hands_on_hips`, `fold_arms` |
+| Hello and goodbye | `wave_right`, `wave_left`; `wave_big` for somebody far away; `wave_both`; `wave_small`; `goodbye`; `good_night`; `welcome`; `bow` |
+| With somebody | `shake_hands`, `high_five`, `fist_bump`, `hug`, `after_you_right`, `after_you_left`, `promise`, `beg`, `drink`, `call_me` |
+| Come, stop, go | `come_here_right`, `come_here_left`, `stop_hand_right`, `stop_hand_left`, `calm_down`, `hush`, `listen`, `hurry_up`, `shoo` |
+| Yes, no, who knows | `yes_fist`, `no_way`, `shrug`, `think_right`, `think_left`, `scratch_head`, `idea`, `what_time`, `facepalm` |
+| How he feels | `thank_you`, `hand_on_heart_right`, `hand_on_heart_left`, `blow_kiss`, `clap`, `cheer`, `laugh`, `surprised`, `sad`, `yummy`, `phew`, `yawn`, `cold`, `cover_ears`, `flex`, `gorilla`, `hands_on_hips`, `fold_arms` |
 | There | `point_right`, `point_left`, `point_forward_right`, `point_forward_left`, `look_far`, `salute_right`, `salute_left` |
+| As if | `rock_baby`, `swim`, `drive`, `drums` |
 
 **They flow** since the afternoon of 28 December (`"flow": true`, docs/MOTION_LAB.md). Before, every pose of a gesture was a
 full stop, all joints set off and arrived together, and only the arms moved: a machine that waves. Now
@@ -389,7 +391,12 @@ An arm that goes up gets the time for it: a joint that turns more than 60 degree
 average. The servos can do 215 to 240, but a move eases in and out: at 160 degrees a second the shoulders ended 20 degrees
 late, now it is 10.
 
-They hold in 61 to 63 of 64 random worlds, `fist_bump` in 59: in one to three of these 64 he cannot even stand. The kicks
+**Three dances** that everybody knows, `macarena`, `ymca` and `chicken_dance`, are made like that too, only counted in beats:
+0.56, 0.5 and 0.44 seconds. A hand arrives on its beat, its elbow a little later, and his knees give in between. A joint can
+do 270 degrees a second, so what a dancer does within one beat he sometimes begins half a beat earlier. The letters are for
+whoever stands in front of him. The Macarena, the longest one, turns him by less than 3.5 degrees in 9 of 10 worlds.
+
+They hold in 60 to 63 of 64 random worlds, `fist_bump` in 59: in one to three of these 64 he cannot even stand. The kicks
 are the only ones on one foot: he shifts his weight over the standing foot, swings the other one back and forward, and
 puts it down again. Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64. `kung_fu` (59)
 and `dance_disco` (58) hold in fewer, because a servo is at its limit there for more than a quarter of a second.
@@ -401,7 +408,7 @@ at most. On its way to the hip it goes out around the thigh, on its way to the f
 
 **In the stance somebody gave him** he does them with all of him, too, when he is asked for one: he glides out of the stance
 as it begins and back into it towards its end (docs/CORE.md has the falls). While he talks, and on his knees, his arms do
-them alone, without what the body adds: no fall in 2208 tries on his knees.
+them alone, without what the body adds: no fall in 2784 tries on his knees.
 
 **With people:** `high_five` holds the right hand up for two and a quarter seconds, `fist_bump` the fist out for two, and
 `shake_hands` the hand for one and a half before he shakes the one that took it. Somebody will touch that hand, so it was
@@ -751,8 +758,9 @@ with one (`put_down_object`), and on the 28th everything below up to `measure_bo
    tells where he sees himself on the carpet. Does that agree with his legs, and with the desk camera's numbers where it
    has any?
 3. What he has not done yet of the gestures and poses: the 22 `talk_*`, `reach_down_left`, `reach_down_right`, `rest`,
-   `pose_bolt`, `pose_dab`, `pose_heart`; `dance_disco` plays its tune aloud, so not at night. `pick_up` and `take` first
-   with nothing there: he has to say that he felt nothing. Then a small carton, with somebody beside him.
+   `pose_bolt`, `pose_dab`, `pose_heart`, and all that flows. The four dances with a tune play it aloud, so not at night.
+   `pick_up` and `take` first with nothing there: he has to say that he felt nothing. Then a small carton, with somebody
+   beside him.
 4. On one foot: `one_leg_left`, `one_leg_right`, the crane, `pose_hip`, `pose_disco`, `model`, and the kicks last.
 5. `lie_down`, `stand`, `lie_down_front`, `stand`, and a few seconds of rest each time he lies: both get-ups without a
    fall, and his accelerometer measures its zero point. After that `kneel`, `wave`, `stand`, `sit_down`, `stand`, and

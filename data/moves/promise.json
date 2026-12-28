@@ -1,0 +1,139 @@
+{
+ "name": "promise",
+ "description": "the left hand on the heart, the right one raised: I promise, word of honour",
+ "flow": true,
+ "keyframes": [
+  {
+   "ms": 480,
+   "pose": {
+    "left_hip_roll": -0.9,
+    "left_hip_pitch": -27.3,
+    "left_knee": 42.3,
+    "left_ankle_pitch": -14.1,
+    "left_ankle_roll": 0.1,
+    "right_hip_roll": -0.5,
+    "right_hip_pitch": -26.0,
+    "right_knee": 39.7,
+    "right_ankle_pitch": -12.9,
+    "right_ankle_roll": -0.3
+   }
+  },
+  {
+   "ms": 80,
+   "pose": {
+    "left_shoulder_pitch": -52.0,
+    "left_shoulder_roll": 26.0,
+    "left_elbow": -6.0,
+    "right_shoulder_pitch": -70.0,
+    "right_shoulder_roll": -44.0,
+    "right_elbow": 40.0
+   }
+  },
+  {
+   "ms": 540,
+   "pose": {
+    "left_shoulder_pitch": -70.5,
+    "left_shoulder_roll": 10.2,
+    "left_elbow": -83.4,
+    "left_hip_roll": -1.8,
+    "left_hip_pitch": -20.9,
+    "left_knee": 35.4,
+    "left_ankle_pitch": -12.5,
+    "left_ankle_roll": -0.2,
+    "right_hip_roll": -1.4,
+    "right_hip_pitch": -16.7,
+    "right_knee": 27.1,
+    "right_ankle_pitch": -8.5,
+    "right_ankle_roll": -0.6
+   }
+  },
+  {
+   "ms": 100,
+   "pose": {
+    "right_shoulder_pitch": -160.0,
+    "right_shoulder_roll": -50.0,
+    "right_elbow": 50.0
+   }
+  },
+  {
+   "ms": 1200,
+   "pose": {
+    "left_shoulder_pitch": -70.5,
+    "left_shoulder_roll": 10.2,
+    "left_elbow": -83.4,
+    "right_shoulder_pitch": -160.0,
+    "right_shoulder_roll": -50.0,
+    "right_elbow": 50.0,
+    "left_hip_roll": -1.8,
+    "left_hip_pitch": -22.2,
+    "left_knee": 34.8,
+    "left_ankle_pitch": -11.6,
+    "left_ankle_roll": -0.2,
+    "right_hip_roll": -1.4,
+    "right_hip_pitch": -17.9,
+    "right_knee": 26.3,
+    "right_ankle_pitch": -7.5,
+    "right_ankle_roll": -0.6
+   }
+  },
+  {
+   "ms": 500,
+   "pose": {
+    "left_shoulder_pitch": -46.0,
+    "left_shoulder_roll": 30.0,
+    "left_elbow": -10.0,
+    "left_hip_roll": -1.6,
+    "left_hip_pitch": -46.5,
+    "left_knee": 51.6,
+    "left_ankle_pitch": -12.1,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -1.2,
+    "right_hip_pitch": -44.7,
+    "right_knee": 48.3,
+    "right_ankle_pitch": -10.5,
+    "right_ankle_roll": -0.1
+   }
+  },
+  {
+   "ms": 100,
+   "pose": {
+    "right_shoulder_pitch": -70.0,
+    "right_shoulder_roll": -40.0,
+    "right_elbow": 30.0
+   }
+  },
+  {
+   "ms": 600,
+   "pose": {
+    "left_shoulder_pitch": 4.0,
+    "left_shoulder_roll": 10.0,
+    "left_elbow": -8.0,
+    "right_shoulder_pitch": 4.0,
+    "right_shoulder_roll": -10.0,
+    "right_elbow": 8.0,
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -28.3,
+    "left_knee": 48.6,
+    "left_ankle_pitch": -20.2,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -28.3,
+    "right_knee": 48.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.2
+   }
+  }
+ ],
+ "tags": [
+  "arms",
+  "feeling"
+ ],
+ "verified": {
+  "digest": "aa0609b7944973ece160",
+  "worlds": 64,
+  "passed": 61,
+  "tilt_deg": 17.3,
+  "t": "2026-12-28",
+  "simulator": "9e3412a9cf"
+ }
+}

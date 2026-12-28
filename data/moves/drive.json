@@ -1,0 +1,249 @@
+{
+ "name": "drive",
+ "description": "both hands on a steering wheel, round the bends: drive a car",
+ "flow": true,
+ "keyframes": [
+  {
+   "ms": 360,
+   "pose": {
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -34.5,
+    "left_knee": 49.1,
+    "left_ankle_pitch": -15.6,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -34.5,
+    "right_knee": 49.1,
+    "right_ankle_pitch": -15.6,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 80,
+   "pose": {
+    "left_shoulder_pitch": -60.0,
+    "left_shoulder_roll": 30.0,
+    "left_elbow": -14.0,
+    "right_shoulder_pitch": -60.0,
+    "right_shoulder_roll": -30.0,
+    "right_elbow": 14.0
+   }
+  },
+  {
+   "ms": 520,
+   "pose": {
+    "left_shoulder_pitch": -77.6,
+    "left_shoulder_roll": 25.8,
+    "left_elbow": -68.3,
+    "right_shoulder_pitch": -77.6,
+    "right_shoulder_roll": -25.8,
+    "right_elbow": 68.3,
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -41.6,
+    "left_knee": 53.7,
+    "left_ankle_pitch": -15.1,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -41.6,
+    "right_knee": 53.7,
+    "right_ankle_pitch": -15.1,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 480,
+   "pose": {
+    "left_shoulder_pitch": -91.5,
+    "left_shoulder_roll": 20.3,
+    "left_elbow": -66.9,
+    "right_shoulder_pitch": -65.0,
+    "right_shoulder_roll": -14.1,
+    "right_elbow": 54.6,
+    "left_hip_roll": 7.3,
+    "left_hip_pitch": -38.9,
+    "left_knee": 48.1,
+    "left_ankle_pitch": -12.2,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": 7.9,
+    "right_hip_pitch": -48.4,
+    "right_knee": 65.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.3
+   }
+  },
+  {
+   "ms": 560,
+   "pose": {
+    "left_shoulder_pitch": -91.5,
+    "left_shoulder_roll": 20.3,
+    "left_elbow": -66.9,
+    "right_shoulder_pitch": -65.0,
+    "right_shoulder_roll": -14.1,
+    "right_elbow": 54.6,
+    "left_hip_roll": 7.3,
+    "left_hip_pitch": -38.9,
+    "left_knee": 48.1,
+    "left_ankle_pitch": -12.2,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": 7.9,
+    "right_hip_pitch": -48.4,
+    "right_knee": 65.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.3
+   }
+  },
+  {
+   "ms": 760,
+   "pose": {
+    "left_shoulder_pitch": -65.0,
+    "left_shoulder_roll": 14.1,
+    "left_elbow": -54.6,
+    "right_shoulder_pitch": -91.5,
+    "right_shoulder_roll": -20.3,
+    "right_elbow": 66.9,
+    "left_hip_roll": -7.9,
+    "left_hip_pitch": -48.4,
+    "left_knee": 65.6,
+    "left_ankle_pitch": -20.2,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -7.3,
+    "right_hip_pitch": -38.9,
+    "right_knee": 48.1,
+    "right_ankle_pitch": -12.2,
+    "right_ankle_roll": -0.3
+   }
+  },
+  {
+   "ms": 540,
+   "pose": {
+    "left_shoulder_pitch": -65.0,
+    "left_shoulder_roll": 14.1,
+    "left_elbow": -54.6,
+    "right_shoulder_pitch": -91.5,
+    "right_shoulder_roll": -20.3,
+    "right_elbow": 66.9,
+    "left_hip_roll": -7.9,
+    "left_hip_pitch": -48.4,
+    "left_knee": 65.6,
+    "left_ankle_pitch": -20.2,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -7.3,
+    "right_hip_pitch": -38.9,
+    "right_knee": 48.1,
+    "right_ankle_pitch": -12.2,
+    "right_ankle_roll": -0.3
+   }
+  },
+  {
+   "ms": 540,
+   "pose": {
+    "left_shoulder_pitch": -83.0,
+    "left_shoulder_roll": 25.8,
+    "left_elbow": -69.6,
+    "right_shoulder_pitch": -72.4,
+    "right_shoulder_roll": -23.3,
+    "right_elbow": 64.8,
+    "left_hip_roll": 2.6,
+    "left_hip_pitch": -40.1,
+    "left_knee": 50.7,
+    "left_ankle_pitch": -13.7,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 3.0,
+    "right_hip_pitch": -43.7,
+    "right_knee": 57.5,
+    "right_ankle_pitch": -16.8,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 400,
+   "pose": {
+    "left_shoulder_pitch": -77.6,
+    "left_shoulder_roll": 25.8,
+    "left_elbow": -68.3,
+    "right_shoulder_pitch": -77.6,
+    "right_shoulder_roll": -25.8,
+    "right_elbow": 68.3,
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -41.6,
+    "left_knee": 53.7,
+    "left_ankle_pitch": -15.1,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -41.6,
+    "right_knee": 53.7,
+    "right_ankle_pitch": -15.1,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 460,
+   "pose": {
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -58.9,
+    "left_knee": 64.5,
+    "left_ankle_pitch": -14.6,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -58.9,
+    "right_knee": 64.5,
+    "right_ankle_pitch": -14.6,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 60,
+   "pose": {
+    "left_shoulder_pitch": -77.6,
+    "left_shoulder_roll": 25.8,
+    "left_elbow": -68.3,
+    "right_shoulder_pitch": -77.6,
+    "right_shoulder_roll": -25.8,
+    "right_elbow": 68.3
+   }
+  },
+  {
+   "ms": 440,
+   "pose": {
+    "left_shoulder_pitch": -50.0,
+    "left_shoulder_roll": 32.0,
+    "left_elbow": -14.0,
+    "right_shoulder_pitch": -50.0,
+    "right_shoulder_roll": -32.0,
+    "right_elbow": 14.0
+   }
+  },
+  {
+   "ms": 600,
+   "pose": {
+    "left_shoulder_pitch": 4.0,
+    "left_shoulder_roll": 10.0,
+    "left_elbow": -8.0,
+    "right_shoulder_pitch": 4.0,
+    "right_shoulder_roll": -10.0,
+    "right_elbow": 8.0,
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -28.3,
+    "left_knee": 48.6,
+    "left_ankle_pitch": -20.2,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -28.3,
+    "right_knee": 48.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.2
+   }
+  }
+ ],
+ "tags": [
+  "arms"
+ ],
+ "verified": {
+  "digest": "01a4dff953bf001d3042",
+  "worlds": 64,
+  "passed": 63,
+  "tilt_deg": 19.4,
+  "t": "2026-12-28",
+  "simulator": "9e3412a9cf"
+ }
+}

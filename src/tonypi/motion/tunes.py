@@ -23,7 +23,7 @@ from tonypi.core.files import kept
 
 RATE = 48_000
 LOUDEST = 0.55  # of what fits into 16 bits: he should be heard above it when he talks
-BEAT_S = 0.5  # of the disco, 120 beats a minute
+BEATS = {"dance_disco": 0.5, "macarena": 0.56, "ymca": 0.5, "chicken_dance": 0.44}  # seconds
 
 
 def _hz(note: float) -> float:
@@ -89,6 +89,32 @@ class _Song:
             if i % 2:
                 self.noise(beat, 0.28, 0.05, dull=6)
 
+    def oompah(self, bar: int, root: int, chord: tuple[int, ...]) -> None:
+        """Four beats as a brass band plays them: the bass on them, the others between them."""
+        for i in range(4):
+            beat = 1 + 4 * bar + i
+            self.drum(beat)
+            self.bass(beat, root + 7 * (i % 2))
+            self.stab(beat + 0.5, chord)
+            self.noise(beat + 0.5, 0.1, 0.02)
+
+    def brass(self, beat: float, chord: tuple[int, ...]) -> None:
+        for note in chord:
+            self.note(beat, note, 0.22, {n: 1 / n for n in range(1, 8)}, 0.16)
+
+    def leads_up(self) -> None:
+        """One beat before his first pose."""
+        for i in range(4):
+            self.noise(i / 4, 0.05 + 0.05 * i, 0.03, dull=6)
+
+    def ends(self, beat: float) -> None:
+        """There he is, with his arms up."""
+        self.drum(beat)
+        self.noise(beat, 0.2, 0.35)
+        self.bass(beat, 36)
+        for note in (60, 64, 67, 72, 76, 84):
+            self.note(beat, note, 0.3, {1: 1.0, 2: 0.3, 3: 0.3}, 0.6)
+
     def pcm(self) -> np.ndarray:
         soft = np.tanh(1.2 * self.mix / np.abs(self.mix).max())
         return np.round(32767 * LOUDEST * soft / np.abs(soft).max()).astype(np.int16)
@@ -98,9 +124,8 @@ C, AM, F, G = (48, (60, 64, 67)), (45, (57, 60, 64)), (41, (57, 60, 65)), (43, (
 
 
 def _disco() -> np.ndarray:
-    s = _Song(39.6, BEAT_S)
-    for i in range(4):  # one beat that leads up to it
-        s.noise(i / 4, 0.05 + 0.05 * i, 0.03, dull=6)
+    s = _Song(39.6, BEATS["dance_disco"])
+    s.leads_up()
     for bar, (root, chord) in {0: C, 1: AM, 2: F, 3: G, 6: F, 7: G}.items():
         s.groove(bar, root, chord)
     # from side to side
@@ -127,15 +152,68 @@ def _disco() -> np.ndarray:
     for k in range(8):
         s.bell(33 + k / 4, (60, 64, 67, 72, 76, 79, 84, 88)[k], 0.3 + 0.04 * k)
         s.noise(33 + k / 4, 0.03 + 0.025 * k, 0.04, dull=6)
-    s.drum(35)
-    s.noise(35, 0.2, 0.35)
-    s.bass(35, 36)
-    for note in (60, 64, 67, 72, 76, 84):
-        s.note(35, note, 0.3, {1: 1.0, 2: 0.3, 3: 0.3}, 0.6)
+    s.ends(35)
     return s.pcm()
 
 
-TUNES = {"dance_disco": _disco}
+# The next three are dances that everybody knows. The tunes to them are his own.
+def _macarena() -> np.ndarray:
+    s = _Song(35.6, BEATS["macarena"])
+    s.leads_up()
+    for bar in range(8):
+        s.groove(bar, *(AM, F, C, G)[bar % 4])
+        for beat in (2, 3) if bar % 2 else (1, 2.5, 4):  # two sticks
+            s.noise(4 * bar + beat, 0.16, 0.012, dull=2)
+    phrase = ((1, 76), (1.5, 76), (2.5, 74), (3, 72), (4, 69), (5, 72), (5.5, 74), (6.5, 72), (7, 69), (8, 65),
+              (9, 67), (9.5, 72), (10.5, 72), (11, 76), (12, 79), (13, 79), (13.5, 77), (14.5, 76), (15, 74))
+    for beat, note in phrase:
+        s.bell(beat, note, 0.6)
+        s.bell(16 + beat, note, 0.6)  # the second time a flute plays along, above it
+        s.flute(16 + beat, note + 12, 0.3)
+    for beat in (16, 32):  # his clap
+        s.noise(beat, 0.5, 0.07, dull=6)
+    s.ends(33)
+    return s.pcm()
+
+
+def _ymca() -> np.ndarray:
+    s = _Song(29.2, BEATS["ymca"])
+    s.leads_up()
+    for bar in range(6):
+        s.groove(bar, *(C, F, G)[bar % 3])
+    for at in (0, 12):
+        for beat, note in ((1, 72), (1.5, 74), (2, 76), (2.5, 74), (3, 72), (3.5, 74), (11.5, 79), (12, 77), (12.5, 74)):
+            s.bell(at + beat, note)
+        for beat, chord in ((4, (67, 72, 76)), (6, (69, 72, 77)), (8, (72, 77, 81)), (10, (74, 79, 83))):  # the letters
+            s.brass(at + beat, chord)
+            s.bell(at + beat + 0.75, chord[1], 0.3)
+            s.bell(at + beat + 1, chord[2], 0.4)
+    s.ends(26)
+    return s.pcm()
+
+
+def _chicken_dance() -> np.ndarray:
+    s = _Song(37.2, BEATS["chicken_dance"])
+    s.leads_up()
+    for bar in range(8):
+        s.oompah(bar, *(C, F, G, C)[bar % 4])
+    buzz = {n: 1 / n for n in (1, 3, 5, 7)}
+    for at in (0, 16):
+        for i in range(4):
+            beat = at + 1 + i
+            for k, note in ((0, 84), (0.25, 84), (0.5, 79)):  # the beaks peck
+                s.bell(beat + k, note, 0.4 if k else 0.6)
+            s.note(beat + 4, 65, 0.4, {1: 1.0, 2: 0.3}, 0.06, until=77)  # the wings go up and down
+            s.note(beat + 4.5, 77, 0.4, {1: 1.0, 2: 0.3}, 0.06, until=65)
+            s.note(beat + 8, 62 - 2 * i, 0.4, buzz, 0.08, until=59 - 2 * i)  # the tail wags, lower and lower
+            s.bell(beat + 8.5, 74 - 2 * i, 0.4)
+            s.noise(beat + 12, 0.4, 0.06, dull=6)  # and he claps
+            s.bell(beat + 12, (72, 76, 79, 84)[i], 0.6)
+    s.ends(34)
+    return s.pcm()
+
+
+TUNES = {"dance_disco": _disco, "macarena": _macarena, "ymca": _ymca, "chicken_dance": _chicken_dance}
 ROUNDS = ((C, AM, F, G), (AM, F, C, G), (C, F, AM, G), (F, G, AM, C))  # what most songs go round in, a bar each
 LADDER = (62, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86, 88)  # notes that sound well with every one of these chords
 
@@ -164,8 +242,7 @@ def tune_to(move: dict) -> np.ndarray:
             poses.append((at := at + n, n, _rungs(k["pose"])))
     bars, down, top, chords = at // 4, at + 2, at + 4, ROUNDS[dice % 4]
     s = _Song(top + move["keyframes"][-2]["hold_ms"] / beat + 4, beat / 1000, higher=dice // 4 % 7 - 3)
-    for i in range(4):  # one beat that leads up to it
-        s.noise(i / 4, 0.05 + 0.05 * i, 0.03, dull=6)
+    s.leads_up()
     for (at, _, now), (then_at, _, then) in zip(poses, [*poses[1:], (at + 0.5, 1, (None, None))]):
         halves = round(2 * (then_at - at))  # beats, until he is in the next one
         for play, a, b in zip((s.bell, s.flute), now, then):
@@ -192,11 +269,7 @@ def tune_to(move: dict) -> np.ndarray:
     for i in range(8):
         s.bell(down + i / 4, LADDER[i + 2], 0.3 + 0.04 * i)
         s.noise(down + i / 4, 0.03 + 0.025 * i, 0.04, dull=6)
-    s.drum(top)
-    s.noise(top, 0.2, 0.35)
-    s.bass(top, 36)
-    for note in (60, 64, 67, 72, 76, 84):
-        s.note(top, note, 0.3, {1: 1.0, 2: 0.3, 3: 0.3}, 0.6)
+    s.ends(top)
     return s.pcm()
 
 

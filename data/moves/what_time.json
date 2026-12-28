@@ -1,0 +1,206 @@
+{
+ "name": "what_time",
+ "description": "look at the left wrist and tap on it: what time is it, or: it is late",
+ "flow": true,
+ "keyframes": [
+  {
+   "ms": 440,
+   "pose": {
+    "left_shoulder_pitch": -52.0,
+    "left_shoulder_roll": 30.0,
+    "left_elbow": -20.0
+   }
+  },
+  {
+   "ms": 160,
+   "pose": {
+    "right_shoulder_pitch": -70.0,
+    "right_shoulder_roll": -44.0,
+    "right_elbow": 20.0
+   }
+  },
+  {
+   "ms": 400,
+   "pose": {
+    "left_shoulder_pitch": -74.1,
+    "left_shoulder_roll": -2.5,
+    "left_elbow": -58.2,
+    "left_hip_roll": -2.3,
+    "left_hip_pitch": -53.3,
+    "left_knee": 51.4,
+    "left_ankle_pitch": -8.1,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -1.9,
+    "right_hip_pitch": -50.4,
+    "right_knee": 46.1,
+    "right_ankle_pitch": -5.7,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 240,
+   "pose": {
+    "right_shoulder_pitch": -98.7,
+    "right_shoulder_roll": 3.1,
+    "right_elbow": 44.7
+   }
+  },
+  {
+   "ms": 200,
+   "pose": {
+    "right_shoulder_pitch": -92.3,
+    "right_shoulder_roll": 4.1,
+    "right_elbow": 47.7
+   }
+  },
+  {
+   "ms": 200,
+   "pose": {
+    "right_shoulder_pitch": -98.7,
+    "right_shoulder_roll": 3.1,
+    "right_elbow": 44.7
+   }
+  },
+  {
+   "ms": 160,
+   "pose": {
+    "right_shoulder_pitch": -92.3,
+    "right_shoulder_roll": 4.1,
+    "right_elbow": 47.7
+   }
+  },
+  {
+   "ms": 180,
+   "pose": {
+    "right_shoulder_pitch": -98.7,
+    "right_shoulder_roll": 3.1,
+    "right_elbow": 44.7
+   }
+  },
+  {
+   "ms": 180,
+   "pose": {
+    "right_shoulder_pitch": -92.3,
+    "right_shoulder_roll": 4.1,
+    "right_elbow": 47.7
+   }
+  },
+  {
+   "ms": 40,
+   "pose": {
+    "left_hip_roll": -2.8,
+    "left_hip_pitch": -53.3,
+    "left_knee": 51.4,
+    "left_ankle_pitch": -8.2,
+    "left_ankle_roll": 0.7,
+    "right_hip_roll": -2.3,
+    "right_hip_pitch": -50.4,
+    "right_knee": 46.1,
+    "right_ankle_pitch": -5.7,
+    "right_ankle_roll": 0.3
+   }
+  },
+  {
+   "ms": 140,
+   "pose": {
+    "right_shoulder_pitch": -98.7,
+    "right_shoulder_roll": 3.1,
+    "right_elbow": 44.7
+   }
+  },
+  {
+   "ms": 100,
+   "pose": {
+    "left_shoulder_pitch": -74.1,
+    "left_shoulder_roll": -2.5,
+    "left_elbow": -58.2,
+    "right_shoulder_pitch": -98.7,
+    "right_shoulder_roll": 3.1,
+    "right_elbow": 44.7
+   }
+  },
+  {
+   "ms": 560,
+   "pose": {
+    "left_shoulder_pitch": -56.0,
+    "left_shoulder_roll": 46.0,
+    "left_elbow": 0.0,
+    "right_shoulder_pitch": -56.0,
+    "right_shoulder_roll": -46.0,
+    "right_elbow": 0.0,
+    "left_hip_roll": -1.7,
+    "left_hip_pitch": -27.7,
+    "left_knee": 41.3,
+    "left_ankle_pitch": -13.6,
+    "left_ankle_roll": 0.4,
+    "right_hip_roll": -1.3,
+    "right_hip_pitch": -25.6,
+    "right_knee": 37.3,
+    "right_ankle_pitch": -11.6,
+    "right_ankle_roll": 0.0
+   }
+  },
+  {
+   "ms": 400,
+   "pose": {
+    "left_shoulder_pitch": -56.0,
+    "left_shoulder_roll": 46.0,
+    "left_elbow": 0.0,
+    "right_shoulder_pitch": -56.0,
+    "right_shoulder_roll": -46.0,
+    "right_elbow": 0.0
+   }
+  },
+  {
+   "ms": 140,
+   "pose": {
+    "left_hip_roll": -0.7,
+    "left_hip_pitch": -29.1,
+    "left_knee": 43.8,
+    "left_ankle_pitch": -14.7,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -0.3,
+    "right_hip_pitch": -28.5,
+    "right_knee": 42.6,
+    "right_ankle_pitch": -14.1,
+    "right_ankle_roll": -0.1
+   }
+  },
+  {
+   "ms": 560,
+   "pose": {
+    "left_shoulder_pitch": 4.0,
+    "left_shoulder_roll": 10.0,
+    "left_elbow": -8.0,
+    "right_shoulder_pitch": 4.0,
+    "right_shoulder_roll": -10.0,
+    "right_elbow": 8.0,
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -28.3,
+    "left_knee": 48.6,
+    "left_ankle_pitch": -20.2,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -28.3,
+    "right_knee": 48.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.2
+   }
+  }
+ ],
+ "limits": {
+  "max_tilt_deg": 28
+ },
+ "tags": [
+  "arms",
+  "feeling"
+ ],
+ "verified": {
+  "digest": "09c8f5893d893c64af98",
+  "worlds": 64,
+  "passed": 62,
+  "tilt_deg": 22.8,
+  "t": "2026-12-28",
+  "simulator": "9e3412a9cf"
+ }
+}
