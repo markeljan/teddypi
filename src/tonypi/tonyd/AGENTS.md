@@ -30,7 +30,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 - Everyday moves come from `data/moves` and the owner's library, only with a `verified` digest of exactly this content
   (`movebook.py`), and begin in the stand with bent knees, `ready`. What he made up himself comes through the Motion Lab as
   a `play` job.
-- `stance.py` how he stands around: `stand` is the pose somebody gave him with their hands and told him to keep.
+- `stance.py` how he stands around: `stand` is the pose somebody gave him with their hands and told him to keep. A gesture
+  that flows, asked for by name, goes out of it and back into it with all of him; by the way only his arms move.
 - The head: the pan servo is off unless `TONYPI_PAN=1` (it broke). Every look goes in small steps that the camera checks
   (`motion/neck.py`); a neck that does not follow is locked until his human says that it is free. A stop or a newer look
   overrules at once.

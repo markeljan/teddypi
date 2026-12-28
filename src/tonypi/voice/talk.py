@@ -83,22 +83,21 @@ SEES = "see"  # a look, as one of a row: from where the moves before it have tak
 TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back"}  # by degrees, not by steps
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
 ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
-WALKS = {*WAYS, "walk_fast"}
-ASTRAY = {*ALL_OF_HIM.values(), *WALKS}  # when one of these goes wrong, he is not where the next way was to begin
-LEADS = {*WALKS, *TURNS} - {BACK}  # the next way: one of these
+ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
+LEADS = {*WAYS, *TURNS} - {BACK}  # the next way: one of these
 HEAD = {"left": "turning your head to the left", "right": "turning your head to the right", "up": "looking up",
         "down": "looking down", "ahead": "looking ahead", "human": "looking for your human, not found yet"}
 HEAD_MOVES = {f"look_{way}": way for way in HEAD} | {"look_center": "ahead"}  # the same as moves for `act`
 EYES = (*HEAD_MOVES, "look_around")  # "look_far" is a gesture
-ELSEWHERE = (*ALL_OF_HIM, *WALKS, *TO_THE_FLOOR, "stand", "rest", *EYES)  # after these he sees something else than before
+ELSEWHERE = (*ALL_OF_HIM, *WAYS, *TO_THE_FLOOR, "stand", "rest", *EYES)  # after these he sees something else than before
 TO_SEE = "turn_", "face_", "get_up", *EYES  # with these he comes to see something
 TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
 # With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
 LEARNING = {"turn_left", "turn_right", "walk_forward", "walk_backward", "walk_fast", "brace", "kick_left", "kick_right",
             "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model"}
-TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS}}  # and what these are made of
+TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS} - {"walk_fast"}}  # made of these
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
-POINTS = {*ALL_OF_HIM, *WALKS, *HEAD_MOVES}  # after these something else is ahead of him
+POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
 THERE = "your head is there already"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
@@ -1095,7 +1094,7 @@ class Talk:
                 self.has_seen = self.has_seen and not self._wants_more(move)
                 self._goes_on_to(move, *then)
                 self.side = faces((move, *then), self.side)
-                on = {*WALKS, *TURNS} if SEEKS.search(self.request) else set()
+                on = {*WAYS, *TURNS} if SEEKS.search(self.request) else set()
                 self.gestures |= {n for s in (move, *then) if (n := move_of(s)) and not spelled(n, on)}
             if got["ok"] and waits and got["now"] == SAY_IT:
                 got["now"] = JUST_COUNT
@@ -1422,7 +1421,7 @@ class Talk:
                     return got  # whoever looks at the picture for him ends that
             self.looking = "" if self.looking == eye else self.looking
             return got
-        if move != BACK and move in {*ALL_OF_HIM, *WALKS}:
+        if move != BACK and move in {*ALL_OF_HIM, *WAYS}:
             self.ahead = NEVER, 0.0
         if move in ALL_OF_HIM:
             return self._turn(move, count, then)
