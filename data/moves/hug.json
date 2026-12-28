@@ -1,54 +1,212 @@
 {
  "name": "hug",
- "description": "open the arms, then close them in front",
+ "description": "open both arms wide, then close them around somebody: a hug",
+ "flow": true,
  "keyframes": [
+  {
+   "ms": 540,
+   "pose": {
+    "left_hip_roll": -0.9,
+    "left_hip_pitch": -22.5,
+    "left_knee": 39.3,
+    "left_ankle_pitch": -14.9,
+    "left_ankle_roll": 0.3,
+    "right_hip_roll": -0.5,
+    "right_hip_pitch": -21.4,
+    "right_knee": 37.2,
+    "right_ankle_pitch": -13.9,
+    "right_ankle_roll": -0.1
+   }
+  },
+  {
+   "ms": 360,
+   "pose": {
+    "left_hip_roll": -2.0,
+    "left_hip_pitch": -17.6,
+    "left_knee": 35.9,
+    "left_ankle_pitch": -15.3,
+    "left_ankle_roll": 0.5,
+    "right_hip_roll": -1.6,
+    "right_hip_pitch": -14.6,
+    "right_knee": 30.0,
+    "right_ankle_pitch": -12.4,
+    "right_ankle_roll": 0.1
+   }
+  },
+  {
+   "ms": 60,
+   "pose": {
+    "left_shoulder_pitch": -64.0,
+    "left_shoulder_roll": 76.0,
+    "left_elbow": 6.0,
+    "right_shoulder_pitch": -64.0,
+    "right_shoulder_roll": -76.0,
+    "right_elbow": -6.0
+   }
+  },
+  {
+   "ms": 400,
+   "pose": {
+    "left_shoulder_pitch": -64.0,
+    "left_shoulder_roll": 76.0,
+    "left_elbow": 6.0,
+    "right_shoulder_pitch": -64.0,
+    "right_shoulder_roll": -76.0,
+    "right_elbow": -6.0,
+    "left_hip_roll": -3.5,
+    "left_hip_pitch": -23.3,
+    "left_knee": 40.4,
+    "left_ankle_pitch": -16.1,
+    "left_ankle_roll": 0.8,
+    "right_hip_roll": -3.1,
+    "right_hip_pitch": -18.2,
+    "right_knee": 30.3,
+    "right_ankle_pitch": -11.1,
+    "right_ankle_roll": 0.4
+   }
+  },
   {
    "ms": 800,
    "pose": {
-    "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 60.0,
-    "left_elbow": 0.0,
-    "left_hip_roll": -0.2,
-    "left_hip_pitch": -30.7,
-    "left_knee": 47.0,
-    "left_ankle_pitch": -16.3,
-    "left_ankle_roll": 0.2
-   },
-   "hold_ms": 300
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 18.2,
+    "left_elbow": -62.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -18.2,
+    "right_elbow": 62.3,
+    "left_hip_roll": -5.3,
+    "left_hip_pitch": -52.4,
+    "left_knee": 56.5,
+    "left_ankle_pitch": -12.1,
+    "left_ankle_roll": 1.2,
+    "right_hip_roll": -4.8,
+    "right_hip_pitch": -47.0,
+    "right_knee": 46.4,
+    "right_ankle_pitch": -7.5,
+    "right_ankle_roll": 0.7
+   }
   },
   {
-   "ms": 900,
+   "ms": 240,
    "pose": {
-    "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 40.0,
-    "left_elbow": -58.0
-   },
-   "hold_ms": 900
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 23.2,
+    "left_elbow": -53.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -23.2,
+    "right_elbow": 53.3
+   }
   },
   {
-   "ms": 900,
+   "ms": 200,
+   "pose": {
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 18.2,
+    "left_elbow": -62.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -18.2,
+    "right_elbow": 62.3
+   }
+  },
+  {
+   "ms": 240,
+   "pose": {
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 23.2,
+    "left_elbow": -53.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -23.2,
+    "right_elbow": 53.3
+   }
+  },
+  {
+   "ms": 200,
+   "pose": {
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 18.2,
+    "left_elbow": -62.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -18.2,
+    "right_elbow": 62.3,
+    "left_hip_roll": 4.8,
+    "left_hip_pitch": -47.0,
+    "left_knee": 46.4,
+    "left_ankle_pitch": -7.5,
+    "left_ankle_roll": -0.7,
+    "right_hip_roll": 5.3,
+    "right_hip_pitch": -52.4,
+    "right_knee": 56.5,
+    "right_ankle_pitch": -12.1,
+    "right_ankle_roll": -1.2
+   }
+  },
+  {
+   "ms": 320,
+   "pose": {
+    "left_shoulder_pitch": -85.6,
+    "left_shoulder_roll": 18.2,
+    "left_elbow": -62.3,
+    "right_shoulder_pitch": -85.6,
+    "right_shoulder_roll": -18.2,
+    "right_elbow": 62.3,
+    "left_hip_roll": 3.5,
+    "left_hip_pitch": -44.3,
+    "left_knee": 44.9,
+    "left_ankle_pitch": -7.6,
+    "left_ankle_roll": -0.5,
+    "right_hip_roll": 4.0,
+    "right_hip_pitch": -48.5,
+    "right_knee": 52.9,
+    "right_ankle_pitch": -11.3,
+    "right_ankle_roll": -1.0
+   }
+  },
+  {
+   "ms": 480,
+   "pose": {
+    "left_shoulder_pitch": -58.0,
+    "left_shoulder_roll": 48.0,
+    "left_elbow": 0.0,
+    "right_shoulder_pitch": -58.0,
+    "right_shoulder_roll": -48.0,
+    "right_elbow": 0.0
+   }
+  },
+  {
+   "ms": 660,
    "pose": {
     "left_shoulder_pitch": 4.0,
     "left_shoulder_roll": 10.0,
     "left_elbow": -8.0,
+    "right_shoulder_pitch": 4.0,
+    "right_shoulder_roll": -10.0,
+    "right_elbow": 8.0,
     "left_hip_roll": -0.2,
     "left_hip_pitch": -28.3,
     "left_knee": 48.6,
     "left_ankle_pitch": -20.2,
-    "left_ankle_roll": 0.2
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -28.3,
+    "right_knee": 48.6,
+    "right_ankle_pitch": -20.2,
+    "right_ankle_roll": -0.2
    }
   }
  ],
+ "limits": {
+  "max_tilt_deg": 26
+ },
  "tags": [
   "arms",
+  "greet",
   "feeling"
  ],
- "symmetric": true,
  "verified": {
-  "digest": "6270c99ca2beb8bf240c",
+  "digest": "25d9d5b91147bb950adf",
   "worlds": 64,
-  "passed": 63,
-  "tilt_deg": 11.6,
+  "passed": 62,
+  "tilt_deg": 24.4,
   "t": "2026-12-28",
   "simulator": "9e3412a9cf"
  }

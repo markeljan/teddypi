@@ -194,7 +194,9 @@ class MoveBook:
         stand, first = standing(), full_pose(move)
         if not (near(now, stand) or near(now, first) or len(move["keyframes"]) == 1 and near(first, stand)):
             return False
-        return not compile_move(move | {"keyframes": move["keyframes"][:1]}, self._calibration(), now)["errors"]
+        # one that flows does not stop at its first pose, so all of it has to be possible from here
+        begins = move if move.get("flow") else move | {"keyframes": move["keyframes"][:1]}
+        return not compile_move(begins, self._calibration(), now)["errors"]
 
     def _counts(self, pose: dict) -> dict[int, int]:
         """Joint angles (by name or servo) as servo counts, within the limits."""

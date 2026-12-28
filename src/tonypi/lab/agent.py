@@ -30,9 +30,12 @@ talks to you from the lab dashboard by text, voice transcript or images.
 
 How bodies move here
 - A move is JSON: {"name", "description", "keyframes": [{"ms", "pose": {joint: degrees}, "ease": "smooth"|"linear",
-  "hold_ms"}], "relative", "symmetric", "return_to_start", "return_ms", "balance": "left"|"right", "limits":
+  "hold_ms"}], "relative", "symmetric", "return_to_start", "return_ms", "flow", "balance": "left"|"right", "limits":
   {"max_tilt_deg", "allow_ground_contact", "locomotion"}, "tags"}. Angles are simulator degrees, 0 = straight home pose
   (legs straight, arms hanging). Unnamed joints keep their previous targets. Every frame drives all 16 joints.
+- "flow": true for gestures: every joint glides through the keyframes that name it instead of all of them stopping at
+  each. Name a joint only where it has to be somewhere, so that an arm leads and the body follows a little later, and
+  name it again to keep it still. The whole body takes part: he rises or sinks a little and leans with what he does.
 - He stands with bent knees, and every move begins there: {stand}
 - Joint directions (verified on the model):
 {meaning}

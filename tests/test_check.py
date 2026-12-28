@@ -91,7 +91,7 @@ def test_the_way_up_from_his_knees_is_checked_from_where_he_gets_down(world, tmp
     move["keyframes"][-1]["pose"]["left_knee"] -= 20
     down.write_text(json.dumps(move))
     assert file_digest(up) != before  # who kneels in another way has to try getting up again
-    move["keyframes"].pop()  # he stays bent over his hands
+    del move["keyframes"][-2:]  # he stays bent over his hands
     down.write_text(json.dumps(move))
     assert "ends upright" in check(world, [down], n=4)["kneel"]["why_not"]
 

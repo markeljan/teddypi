@@ -225,6 +225,9 @@ def targets(move: dict) -> list:
     m, start = lab_moves.validate(move), lab_moves.standing()
     now, out = dict(start), []
     row = lambda ms, pose, ease: [ms, int(ease == "smooth"), [round(pose[s], 2) for s in SIDS]]  # noqa: E731
+    if "flow" in m:  # the page only has to play the frames
+        frames = lab_moves.compile_move(m, Calibration(), start)["frames_deg"]
+        return [row(f["ms"], f["pose"], "linear") for f in frames]
     for i, k in enumerate(m["keyframes"]):
         pose = lab_moves._pose(k["pose"], f"keyframe {i}")
         if m["symmetric"]:
@@ -236,6 +239,11 @@ def targets(move: dict) -> list:
     if m["return_to_start"]:
         out.append(row(m["return_ms"], start, "smooth"))
     return out
+
+
+def begins_here(move: dict) -> bool:
+    """Whether it may begin where his joints are. The frames of one that flows were made for the stand."""
+    return lab_moves.from_anywhere(move) and not move.get("flow")
 
 
 def for_the_page(path: Path) -> dict:
@@ -251,7 +259,7 @@ def for_the_page(path: Path) -> dict:
             out["balance"] = move["balance"]
         if move.get("balance_from"):  # so many of its keys come before his feet carry him
             out["from"] = sum(1 + bool(k.get("hold_ms")) for k in move["keyframes"][:move["balance_from"]])
-        if lab_moves.from_anywhere(move):
+        if begins_here(move):
             out["anywhere"] = 1
         if path.stem in BEGINS:
             out |= {"to": "up", "begins": BEGINS[path.stem]}
@@ -349,7 +357,7 @@ def in_python(physics: Physics, name: str, path: Path) -> dict:
         now = dict(zip(SIDS, np.degrees(begin[0, physics.q0 + physics.qadr])))
         files = [path.with_name(n.lstrip("*") + ".json") for n in row.get("sequence", [path.name.removesuffix(".json")])]
         for m in [lab_moves.read_file(f)["move"] for f in files]:
-            here = lab_moves.from_anywhere(m) and ("balance" not in m or "balance_from" in m)
+            here = begins_here(m) and ("balance" not in m or "balance_from" in m)
             c = lab_moves.compile_move(m, Calibration(), now if here else lab_moves.standing())
             plain, steered = lab_moves.steering(c)
             played += c["frames_deg"][:plain]

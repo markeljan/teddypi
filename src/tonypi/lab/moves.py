@@ -12,6 +12,10 @@ A move is JSON, angles in simulator degrees per named joint (see joints.MEANING 
 - `relative: true` adds the angles to the start pose instead of setting them.
 - `ease`: "linear" (one servo frame; the servo interpolates) or "smooth" (cosine in/out, expanded into 60 ms steps).
 - `hold_ms` keeps the pose after reaching it. `return_to_start` appends a smooth return over `return_ms`.
+- `flow: true`: the whole move flows (motion/flow.py). Every joint glides through the keyframes that name it and stops
+  only where it turns back, is held or has nothing more to do. A joint that a keyframe does not name is on its way to the
+  next one that does, so an arm can lead and the body follow; to keep a joint still, name it again. After the last
+  keyframe that names it a joint stays, and `return_to_start` begins when the last keyframe of all is over.
 - `symmetric: true` copies every left/right joint to its mirror (both arms up); `mirror_of` names a saved move to
   reflect (left_arm_up -> right_arm_up), see `mirror_move`.
 - `balance`: "left", "right" or "both", the legs that carry him: their ankles answer the balance sensor while the move
@@ -37,7 +41,7 @@ import re
 from pathlib import Path
 
 from tonypi.core.files import kept
-from tonypi.motion import balance
+from tonypi.motion import balance, flow
 from tonypi.motion.recovery import posture
 
 from .calibration import Calibration
@@ -103,6 +107,10 @@ def validate(move: dict) -> dict:
     objective = limits.get("objective", "stable")
     if objective not in OBJECTIVES:
         raise MoveError(f"limits.objective is one of {', '.join(OBJECTIVES)}")
+    if (flows := bool(move.get("flow", False))) and objective == "recover":
+        raise MoveError("flow: not for a get-up, whose first step waits until every joint is there")
+    if flows and any(k.get("ease", "smooth") != "smooth" for k in kfs):
+        raise MoveError("flow: every joint of the move glides, so no keyframe can be linear")
     leg, begin = move.get("balance"), move.get("balance_from", 0)
     if leg not in (None, *balance.LEGS):
         raise MoveError("balance: left, right or both, the legs that carry him; their ankles answer the balance sensor")
@@ -120,6 +128,7 @@ def validate(move: dict) -> dict:
             "limits": {"max_tilt_deg": float(tilt), "allow_ground_contact": bool(limits.get("allow_ground_contact", False)),
                        "locomotion": bool(limits.get("locomotion", False)),
                        **({"objective": objective} if objective != "stable" else {})},
+            **({"flow": True} if flows else {}),
             **({"balance": leg} if leg else {}), **({"balance_from": begin} if begin else {}),
             **({"after": after} if after else {}),
             "tags": [str(t)[:30] for t in (move.get("tags") or [])][:10],
@@ -131,6 +140,8 @@ def move_digest(move: dict) -> str:
     move was checked."""
     m = validate(move)
     what = {k: m[k] for k in ("keyframes", "relative", "symmetric", "return_to_start", "return_ms", "limits")}
+    if "flow" in m:
+        what["flow"] = Path(flow.__file__).read_text()
     if "balance" in m:
         what["balance"] = [m["balance"], m.get("balance_from", 0), Path(balance.__file__).read_text()]
     return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()[:20]
@@ -243,6 +254,22 @@ def eased(a: dict[int, float], b: dict[int, float], ms: int, kind: str = "smooth
     return steps
 
 
+def hurried(frames: list[tuple[int, dict[int, float], bool]], start: dict[int, float],
+            named: list[tuple[str, set[int]]], cal: Calibration) -> list[str]:
+    """Where a joint of a move that flows would have to be quicker than its servo. named: what each step names."""
+    worst: dict[tuple[str, int], float] = {}
+    step, prev = 0, start
+    for ms, pose, ends in frames:
+        for s, v in pose.items():
+            if (dps := abs(v - prev[s]) / (ms / 1000)) > 0.9 * (cal.joint(s).get("speed_dps") or SPEC_SPEED_DPS):
+                to = next(what for what, joints in named[step:] if s in joints)
+                worst[to, s] = max(dps, worst.get((to, s), 0))
+        step, prev = step + ends, pose
+    return [f"{to}: {JOINTS[s].name} would have to do {dps:.0f} deg/s on the way there, too close to the "
+            f"{cal.joint(s).get('speed_dps') or SPEC_SPEED_DPS:.0f} deg/s of the servo; give it more time"
+            for (to, s), dps in worst.items()]
+
+
 def compile_move(move: dict, cal: Calibration, start_deg: dict[int, float]) -> dict:
     """Expand a validated move into full 16-joint target frames (degrees and raw counts) from `start_deg`.
 
@@ -253,6 +280,7 @@ def compile_move(move: dict, cal: Calibration, start_deg: dict[int, float]) -> d
     start = {s: float(v) for s, v in start_deg.items()}
     current = dict(start)
     targets: list[tuple[int, dict[int, float], str]] = []
+    named: list[tuple[str, set[int]]] = []  # of each of them, in words, and the joints that are named for it
     for i, k in enumerate(m["keyframes"]):
         pose = _pose(k["pose"], f"keyframe {i}")
         if m["symmetric"]:
@@ -261,11 +289,15 @@ def compile_move(move: dict, cal: Calibration, start_deg: dict[int, float]) -> d
         for s, v in pose.items():
             nxt[s] = start[s] + v if m["relative"] else v
         targets.append((k["ms"], nxt, k["ease"]))
+        named.append((f"keyframe {i}", set(pose)))
         if k["hold_ms"]:
             targets.append((k["hold_ms"], dict(nxt), "linear"))
+            named.append(named[-1])
         current = nxt
     if m["return_to_start"]:
+        named[-1] = (named[-1][0], set(start))  # until then each of them stays
         targets.append((m["return_ms"], dict(start), "smooth"))
+        named.append(("return_ms", set(start)))
 
     if m["limits"].get("objective") == "recover":  # he may have fallen while waving: the first step waits for every joint
         ms, pose, ease = targets[0]
@@ -285,12 +317,16 @@ def compile_move(move: dict, cal: Calibration, start_deg: dict[int, float]) -> d
                 v = pose[s] = min(hi, max(lo, v))
             speed = cal.joint(s).get("speed_dps") or SPEC_SPEED_DPS
             need = abs(v - prev[s]) / (ms / 1000) * (1.6 if ease == "smooth" else 1.0)  # cosine peak = pi/2 x mean
-            if need > 0.9 * speed and abs(v - prev[s]) > 2:
+            if need > 0.9 * speed and abs(v - prev[s]) > 2 and "flow" not in m:
                 errors.append(f"step {i}: {JOINTS[s].name} must move {abs(v - prev[s]):.0f} deg in {ms} ms "
                               f"({need:.0f} deg/s at its fastest), too close to the {speed:.0f} deg/s of the servo; give it more time")
         steps = eased(prev, pose, ms, ease)
         frames_deg.extend((t, p, j == len(steps) - 1) for j, (t, p) in enumerate(steps))
         prev = pose
+    if "flow" in m:
+        ways = [(ms, {s: pose[s] for s in joints}) for (ms, pose, _), (_, joints) in zip(targets, named)]
+        frames_deg = flow.glide(ways, start, SMOOTH_STEP_MS)
+        errors += hurried(frames_deg, start, named, cal)
     if len(frames_deg) > MAX_FRAMES:
         errors.append(f"{len(frames_deg)} servo frames; the limit is {MAX_FRAMES} (fewer or linear keyframes)")
     total = sum(ms for ms, _, _ in frames_deg)

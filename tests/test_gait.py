@@ -465,7 +465,9 @@ def test_shipped_moves_are_safe(path):
     if path.stem != "rest":  # whatever follows starts straight: a lean must not grow from move to move
         end = dict(zip(NAMES, (compiled["frames_deg"][-1]["pose"][s] for s in range(1, 17))))
         assert end == pytest.approx(gait.stand(), abs=0.1)
-        assert {n for n in NAMES if "hip" in n or "knee" in n or "ankle" in n} <= set(moved(move["keyframes"][0], move))
+        # one that stops at every pose begins with straight legs, one that flows ends with them
+        named = moved(move["keyframes"][-1 if move.get("flow") else 0], move)
+        assert {n for n in NAMES if "hip" in n or "knee" in n or "ankle" in n} <= set(named)
     if PATH is None:
         return
     body = Body(gait.stand())

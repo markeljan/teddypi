@@ -5,9 +5,9 @@
   "wave_right"
  ],
  "verified": {
-  "digest": "316ebbdd8dbdb059a40e",
+  "digest": "450b1de77cf3734b7b08",
   "worlds": 64,
-  "passed": 63,
+  "passed": 62,
   "tilt_deg": 11.6,
   "t": "2026-12-28",
   "simulator": "9e3412a9cf"

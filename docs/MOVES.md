@@ -15,7 +15,7 @@ shown and what it still has to confirm.
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 52 gestures | `data/moves/` | Designed for this body: arms, waving (`wave` is `wave_right`), pointing, bowing, squatting, punches, kicks, two dances, and seven with people (`high_five`, `shake_hands`, `fist_bump`, `peekaboo` ...). The kicks balance (`motion/balance.py`) |
+| 74 gestures | `data/moves/` | Designed for this body: waving (`wave` is `wave_right`) and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, two dances. 49 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
 | `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
@@ -213,8 +213,10 @@ the foot he stands on, and in `pose_hip` on his back. So since 25 December his w
 
 **With both feet on the floor** (`"balance": "both"`) each ankle answers two thirds as strongly to how far and how fast
 he leans, because there are two. It began with the end of a get-up and with `dance_disco`. Since 25 December `dance`,
-`stretch`, `sway`, `twist`, `squat`, `crouch`, `bow` and `pose_fly` have it too, the moves on both feet that threw him
-most often in the uncertain worlds, nearly always on his back: 253 falls in 1536 tries there, now 204. The others do not
+`stretch`, `sway`, `twist`, `squat`, `crouch` and `pose_fly` have it too, the moves on both feet that threw him most often
+in the uncertain worlds, nearly always on his back: together with the bow of that time 253 falls in 1536 tries there, now
+204. The bow of 28 December does without: it throws him as often as the one before did with it, 34 and 31 times in 288
+tries there and 4 and 4 times in his usual worlds. The others do not
 need it: thirteen more (nine poses, `air_guitar`, `kung_fu`, reaching down) fell once in 1248 tries in his usual worlds
 without it and never with it, 94 and 82 times in worlds twice as uncertain, and he rocks less without. Those of the arms
 alone gain nothing at all.
@@ -328,32 +330,57 @@ Without a push he falls in 6 of 376 tries. Three things had to be found out for 
 
 ## Gestures
 
-Each one straightens the legs into the stand while it begins, and ends in the stand. They used to return to the pose
-measured at the start. Joints give way a little under load, so after a dozen gestures in a row he leaned by 20 degrees.
-Any new move should end in `stand()` too, and keep his weight within a centimetre of the middle of the soles.
+What he says with his hands. Each is asked for by its name and takes 3 to 5 seconds:
 
-An arm that goes up in one keyframe gets the time for it: a joint that turns more than 60 degrees does at most 125 degrees
-a second on average. The servos can do 215 to 240, but a move eases in and out: at 160 degrees a second the shoulders
-ended 20 degrees late, now it is 10.
+| | |
+|---|---|
+| Hello and goodbye | `wave_right`, `wave_left`; `wave_big` for somebody far away; `wave_both`; `wave_small`; `goodbye`; `welcome`; `bow` |
+| With somebody | `shake_hands`, `high_five`, `fist_bump`, `hug`, `after_you_right`, `after_you_left` |
+| Come, stop, go | `come_here_right`, `come_here_left`, `stop_hand_right`, `stop_hand_left`, `calm_down`, `hush`, `listen`, `shoo` |
+| Yes, no, who knows | `yes_fist`, `no_way`, `shrug`, `think_right`, `think_left`, `scratch_head`, `facepalm` |
+| How he feels | `thank_you`, `hand_on_heart_right`, `hand_on_heart_left`, `blow_kiss`, `clap`, `cheer`, `laugh`, `surprised`, `sad`, `yummy`, `flex`, `hands_on_hips`, `fold_arms` |
+| There | `point_right`, `point_left`, `point_forward_right`, `point_forward_left`, `look_far`, `salute_right`, `salute_left` |
 
-The kicks are the only ones on one foot: he shifts his weight over the standing foot, swings the other one back and
-forward, and puts it down again. Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64
-random worlds, the other gestures in 61 to 63: in one of these 64 he cannot even stand. Only `kung_fu` (59) and
-`dance_disco` (58) hold in fewer, because a servo is at its limit there for more than a quarter of a second.
+**They flow** since the evening of 28 December (`"flow": true`, docs/MOTION_LAB.md). Before, every pose of a gesture was a
+full stop, all joints set off and arrived together, and only the arms moved: a machine that waves. Now
+
+- the shoulder leads and the elbow follows 40 to 60 ms later;
+- all of him takes part. He dips a little before he lifts an arm and rises with it, by 6 mm, which is all that he can be
+  taller than in the stand. While he waves his shoulders lean from side to side by 5 to 8 degrees. He leans towards
+  whoever gets his hand and away from what he does not want, and the other arm does not just hang there;
+- the legs are computed for all that: both soles flat where they are, and his weight over the same spot as in the stand,
+  or 2 to 5 mm to the side where he shifts it on purpose.
+
+A new one is made the same way: first where the hands are at which moment, then what the body adds, then the legs.
+`stand()` is where each one ends. The gestures used to return to the pose measured at the start; joints give way a little
+under load, so after a dozen of them in a row he leaned by 20 degrees.
+
+An arm that goes up gets the time for it: a joint that turns more than 60 degrees does at most 125 degrees a second on
+average. The servos can do 215 to 240, but a move eases in and out: at 160 degrees a second the shoulders ended 20 degrees
+late, now it is 10.
+
+They hold in 61 to 63 of 64 random worlds, `fist_bump` in 59: in one to three of these 64 he cannot even stand. The kicks
+are the only ones on one foot: he shifts his weight over the standing foot, swings the other one back and forward, and
+puts it down again. Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64. `kung_fu` (59)
+and `dance_disco` (58) hold in fewer, because a servo is at its limit there for more than a quarter of a second.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
-5 cm short of hip, chest and chin. Now they are there in `hands_on_hips`, `hand_on_heart_left` and `_right`, `peekaboo`,
-`think_left` and `_right` (the other arm across the belly) and in the poses with a hand on the hip, and the archer draws
-his bow to the shoulder. A hand stops 5 to 12 mm before his body: with every joint of the arm 3 degrees off it brushes
-him at most. On its way to the hip it goes out around the thigh. The legs take back the weight that the arms carry
-forward, 4 mm at most. In his own stance, where only the arms move, and on his knees none of them threw him over.
+5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
+mm before his body, and when he claps 5 mm before the other hand: with every joint of the arm 3 degrees off it brushes him
+at most. On its way to the hip it goes out around the thigh, on its way to the face it comes from the front.
 
-**With people:** `high_five`, `shake_hands` and `fist_bump` hold the right hand out for about two seconds. `peekaboo`
-hides his face behind both hands and opens them; `facepalm`, `stretch` and `air_guitar` are what they are called. In 128
-other random worlds each holds in 126 or 127. Somebody will touch that hand, so it was hit in the simulator (a push of
-80 ms, 24 worlds). His fist and the hand he offers take 0.3 newton seconds from the front or from behind and 0.4 from a
-side. The hand held up for `high_five` takes 0.2 from the front, a gentle tap: that high up a push tips him sooner. A
-real slap (0.5) throws him on his back.
+**In the stance somebody gave him and on his knees** he plays them with his arms alone, and without what the body adds
+(docs/CORE.md). Neither throws him over: no fall in 897 tries in a stance with nearly straight legs that somebody had
+given him, and none in 2208 on his knees.
+
+**With people:** `high_five` holds the right hand up for two and a quarter seconds, `fist_bump` the fist out for two, and
+`shake_hands` the hand for one and a half before he shakes the one that took it. Somebody will touch that hand, so it was
+hit in the simulator (a push of 80 ms, 24 worlds). His fist and the hand he offers take 0.4 newton seconds from the front
+or from behind and 0.5 from a side. The hand held up for `high_five` takes 0.2 from the front, a gentle tap: that high up
+a push tips him sooner. A real slap (0.5) throws him on his back.
+
+`peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
+the other old ones do not flow yet.
 
 ## Poses
 
@@ -395,7 +422,7 @@ worlds). `tools/try_moves.py --watch` asks the desk camera for that much before 
 
 `kneel`: he bows until both hands are on the floor, lets his knees down, sits back and straightens up. There both hands
 are free and nothing has to hold him, so this is where he can talk for long without warming his knees: he stays up with
-the motors off, and every gesture of the arms works with the legs off (44 gestures in 32 random worlds each, one fall).
+the motors off, and every gesture of the arms works with the legs off (69 gestures in 32 random worlds each, no fall).
 A shove of 6 N from the side or 10 N from the front does not throw him over.
 
 `sit_down`: he sits back like on the way to lying and stops there, legs stretched out. Sitting he needs both hands on
@@ -408,13 +435,13 @@ in its file names the way down; it is checked from where that left him in each w
 
 | Move | Seconds | Worlds |
 |---|---|---|
-| `kneel` | 4.9 | 63 of 64 |
-| `get_up_kneeling` | 6.0 | 61 of 63 |
+| `kneel` | 5.6 | 63 of 64 |
+| `get_up_kneeling` | 6.0 | 62 of 63 |
 | `sit_down` | 6.0 | 64 of 64 |
 | `get_up_sitting` | 7.3 | 64 of 64 |
 
 In 128 other worlds he knelt in 125 and sat down in 127, and he came up again every time. How much floor it takes stands
-above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 10 of 24
+above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 9 of 24
 worlds.
 
 What it took, all of it from the simulator:
@@ -424,6 +451,10 @@ What it took, all of it from the simulator:
   always tips. Then his ankles have to bend while the hands are still down: without that step he fell forward as soon
   as his weight was 15 mm too far in front. Like this he kneels in all of 16 worlds with his weight where the model has
   it or 8 mm in front of that, in 15 when it is 8 mm behind, in 14 with 16 mm behind and in 10 with 16 in front.
+- Up on his knees he takes his hips back by another 10 degrees, slowly and once his arms are down, until his toes touch
+  the floor behind him. Upright as he was before, on the knees alone, he tipped onto his face when both arms went out in
+  front of him: in 48 worlds ten gestures threw him 52 times in 470 tries, and now not once in 480. With the hips back
+  there at once, while the arms still come down, he fell on the way in 4 of 48 worlds instead of 2.
 - On the way to his seat he has to stay leaned back on his hands until his knees are open. With the stand that sits
   further back he leaned only 15 degrees there, and with his weight 12 mm in front he tipped forward over his feet. The
   ankles bend 8 degrees less now, and 16 mm in front are fine (15 of 16).
@@ -608,9 +639,10 @@ with one (`put_down_object`), and on the 28th everything below up to `measure_bo
 `look_around.py` and `neck_range.py` need a real camera. Then he himself, in this order, the gentlest first:
 
 1. `tools/try_moves.py --watch --careful` plays one move after the other, ends with his first fall and says at once what
-   explains it. First what he did on 24 December as well, a few waves and poses, and then the eight in which both ankles
-   balance since 25 December, gently since the 28th: `crouch`, `sway`, `squat`, `twist`, `stretch`, `bow`, `pose_fly`,
-   `dance`. If he does not rock more than on the 24th, the other gestures that move his legs get it too.
+   explains it. First what he did on 24 December as well, a few poses and punches, and then the seven in which both ankles
+   balance since 25 December, gently since the 28th: `crouch`, `sway`, `squat`, `twist`, `stretch`, `pose_fly`, `dance`.
+   If he does not rock more than on the 24th, the other gestures that move his legs get it too. After them the ones that
+   flow, which are all new for his body: `wave_right`, `clap`, `shrug`, `point_right`, `thank_you`, `bow` first.
 2. `step_in_place`, `step_left` and `step_right`, then `turn_left` and `turn_right`, one or two at a time, and then
    `walk_forward` and `walk_backward`, one count, two, four. The desk camera says how many cm are free each way, and the
    tool lets him go only so far. Since the afternoon of 24 December its picture ends above his feet, and it stays as it

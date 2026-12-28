@@ -170,6 +170,18 @@ def test_the_page_balances_as_he_does(name):
     assert he.done and moved > 2
 
 
+def test_the_page_gets_the_frames_of_a_move_that_flows():
+    """It knows nothing of the curve (motion/flow.py): it plays them one by one, and only from the stand they begin in."""
+    build, path = _build(), PAGE.parents[1] / "data" / "moves" / "wave_right.json"
+    move, row = lab_moves.read_file(path)["move"], build.for_the_page(path)
+    frames = lab_moves.compile_move(move, Calibration(), lab_moves.standing())["frames_deg"]
+    assert move["flow"] and [(ms, eases) for ms, eases, _ in row["keys"]] == [(f["ms"], 0) for f in frames]
+    for (*_, pose), frame in zip(row["keys"], frames, strict=True):
+        assert pose == pytest.approx([frame["pose"][s] for s in SIDS], abs=0.01)
+    everywhere = move | {"keyframes": [{"ms": 400, "pose": {JOINTS[s].name: 0.0 for s in SIDS}}]}
+    assert not build.begins_here(everywhere) and build.begins_here({k: v for k, v in everywhere.items() if k != "flow"})
+
+
 def test_after_a_fall_he_walks_on_to_where_somebody_pointed_but_only_once():
     assert _in_the_page(FALLS, {"times": 2}) == ["moves", "falls", "up", "moves", "falls", "up"]
 

@@ -93,13 +93,31 @@ while hip_pitch + knee + ankle_pitch = 0; ankle_roll = −hip_roll keeps the sol
 knees keep the angle, roll joints and elbows negate it (`symmetric: true`, `mirror_move`).
 
 Options: `relative` (angles add to the start pose), `ease` linear|smooth (cosine, 60 ms steps), `hold_ms`,
-`return_to_start` + `return_ms`, `balance`: "left", "right" or "both" (the legs that carry him; their ankles balance
+`return_to_start` + `return_ms`, `flow` (below), `balance`: "left", "right" or "both" (the legs that carry him; their ankles balance
 while the move runs: `motion/balance.py`, docs/MOVES.md; on a carpet he needs it whenever a foot leaves the floor),
 `balance_from` (for a get-up: the keyframe, counted from 0, with which his feet begin to carry him),
 `limits.max_tilt_deg` (5–45), `limits.allow_ground_contact`, `limits.locomotion`, `limits.objective`: "recover" for a
 get-up (starts on the floor, has to end standing; with `after`: "kneel" it starts where that move ends), "lie_down" for
 the way down (has to end lying, 70–110°, and may not drop faster than 0.4 m/s), "posture" for the way to his knees or
 his seat (has to end upright and still, resting on more than his feet, and may not drop either).
+
+**`flow: true`** is for whatever should look alive, the gestures above all. Without it every keyframe is a full stop, and
+all joints begin and end together. With it every joint has a way of its own through the keyframes that name it
+(`motion/flow.py`: it never goes beyond a named angle, begins and ends at rest, and stops only where it turns back or is
+named with the same angle again). A joint that a keyframe does not name is on its way to the next one that does, so the
+shoulder can lead, the elbow follow 40 ms later, and the torso come along slowly under both:
+
+```json
+{"name": "hello", "flow": true, "return_to_start": true,
+ "keyframes": [
+   {"ms": 700, "pose": {"right_shoulder_pitch": -20, "right_shoulder_roll": -94, "right_elbow": -64}},
+   {"ms": 300, "pose": {"right_shoulder_roll": -106}}, {"ms": 40, "pose": {"right_elbow": -104}},
+   {"ms": 280, "pose": {"right_shoulder_roll": -92}}, {"ms": 40, "pose": {"right_elbow": -56}}]}
+```
+
+`hold_ms` keeps still what the keyframe names, the rest glides on. After its last keyframe a joint stays, and
+`return_to_start` begins when the last keyframe of all is over. Too fast is measured on the way itself and named by
+keyframe and joint. Not for a get-up (its first step waits until every joint is there) and not together with `linear`.
 
 ## Calibration (`calibration.py`, dashboard Calibrate tab)
 
