@@ -1,6 +1,6 @@
 {
  "name": "get_up_front",
- "description": "get up from lying on the front: Hiwonder's stand_up_front, then the stand",
+ "description": "get up from lying on the front: Hiwonder's stand_up_front with the elbows bent further and more time for the arms",
  "keyframes": [
   {
    "ms": 400,
@@ -39,9 +39,23 @@
     "left_ankle_pitch": 3.1,
     "left_knee": -0.1,
     "left_hip_pitch": 1.4,
-    "left_elbow": -63.8,
+    "left_elbow": -85.0,
     "left_shoulder_roll": 153.6,
-    "left_shoulder_pitch": -85.3
+    "left_shoulder_pitch": -95.0
+   }
+  },
+  {
+   "ms": 600,
+   "ease": "linear",
+   "pose": {
+    "left_ankle_roll": 0,
+    "left_hip_roll": 0,
+    "left_ankle_pitch": 3.1,
+    "left_knee": -0.1,
+    "left_hip_pitch": 1.4,
+    "left_elbow": -85.0,
+    "left_shoulder_roll": 54.6,
+    "left_shoulder_pitch": -95.0
    }
   },
   {
@@ -53,23 +67,9 @@
     "left_ankle_pitch": 3.1,
     "left_knee": -0.1,
     "left_hip_pitch": 1.4,
-    "left_elbow": -63.8,
+    "left_elbow": -85.0,
     "left_shoulder_roll": 54.6,
-    "left_shoulder_pitch": -85.3
-   }
-  },
-  {
-   "ms": 200,
-   "ease": "linear",
-   "pose": {
-    "left_ankle_roll": 0,
-    "left_hip_roll": 0,
-    "left_ankle_pitch": 3.1,
-    "left_knee": -0.1,
-    "left_hip_pitch": 1.4,
-    "left_elbow": -63.8,
-    "left_shoulder_roll": 54.6,
-    "left_shoulder_pitch": -85.3
+    "left_shoulder_pitch": -95.0
    }
   },
   {
@@ -155,19 +155,19 @@
  "tags": [
   "recover"
  ],
- "author": "Hiwonder's MIT licensed TonyPi action group stand_up_front",
+ "author": "movement thread, from Hiwonder's MIT licensed TonyPi action groups",
  "verified": {
-  "digest": "7297db282ba75dff3042",
+  "digest": "52401781a622df28b299",
   "worlds": 64,
-  "passed": 63,
+  "passed": 64,
   "up_after_tries": [
-   61,
    63,
-   63,
-   63
+   64,
+   64,
+   64
   ],
-  "tries": 46,
-  "tries_that_worked": 40,
+  "tries": 42,
+  "tries_that_worked": 41,
   "t": "2026-12-28",
   "simulator": "9e3412a9cf"
  }

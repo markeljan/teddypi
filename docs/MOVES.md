@@ -11,7 +11,7 @@ shown and what it still has to confirm.
 | `lie_down`, `lie_down_front` | `data/moves/` | Onto his hands first, then gently on his back or his front |
 | `kneel`, `sit_down` | `data/moves/` | Down onto his knees, where both hands are free, or onto his seat, where he needs them |
 | `get_up_kneeling`, `get_up_sitting` | `data/moves/`, chosen by `motion/recovery.py` | From there over his hands or over his back; the ends are those of the two get-ups below |
-| `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Hiwonder's moves; the second one tuned in thousands of simulated falls |
+| `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Made from Hiwonder's moves, tuned in thousands of simulated falls |
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | 52 gestures | `data/moves/` | Designed for this body: arms, waving (`wave` is `wave_right`), pointing, bowing, squatting, punches, kicks, two dances, and seven with people (`high_five`, `shake_hands`, `fist_bump`, `peekaboo` ...). The kicks balance (`motion/balance.py`) |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
@@ -73,7 +73,7 @@ leg, two in walking and seven times getting up. Points 6 to 8 come from them.
 
 With this the recordings of October came out as they were: Hiwonder's get-ups worked in 18 of 24 (back) and 24 of 24
 worlds (front) on a board, the failed one failed in 24 of 24, and leaning sideways he tipped over where he did. On the
-carpet the one from the back is still a little harder for the simulated Tony than for the real one (69 of 96 worlds, he
+carpet the one from the back is still a little harder for the simulated Tony than for the real one (63 of 96 worlds, he
 16 times of 17), so with get-ups the simulator errs on the careful side.
 
 His accelerometer showed him 3 degrees further forward than the pictures. Its z axis reads 0.05 g too high; tonyd takes
@@ -117,8 +117,8 @@ walk, five times getting up, how he swings after a big move, how he leans while 
 joint is from where it was told to be. About five hundred sets of numbers were tried. One evenly soft carpet explains
 everything best, a fairly hard and slippery one: he sinks in by 0.4 mm, and his soles slide with half the friction of
 the model's. What did not come out before does now: with the balancing of 24 December he rocks on one leg and falls as
-the real one did, Hiwonder's get-up from the back works in 6 of 10 worlds (on him 16 times of 17, in the simulator of 25
-December it was 4), and his turns of that day get on as slowly as they really did.
+the real one did, Hiwonder's get-up from the back works in 63 of 96 worlds (on him 16 times of 17, in the simulator of
+25 December in 4 of 10), and his turns of that day get on as slowly as they really did.
 
 So the moves do four things:
 
@@ -146,16 +146,16 @@ far back. Four things say so, and none of them knows of the others:
 | his weight is further in front than in the CAD by | 0 mm | 10 | 15 | 20 | 25 | 27 | 30 |
 |---|---|---|---|---|---|---|---|
 | Hiwonder's moves end on his feet, 23 December | 79 % | 91 % | 96 % | 94 % | | 80 % | |
-| on the carpet as it is known since 25 December | 78 % | 95 % | 93 % | 86 % | 75 % | | 60 % |
+| on the carpet and with the body as they are known since 28 December | 86 % | 95 % | 94 % | 89 % | 79 % | | 62 % |
 
 In their stand his weight is then 2 mm from the middle of the soles. The stand that was computed here for the CAD's
 weight had it 17 mm in front of the middle, without anybody knowing, and all moves began and ended there.
 
 So since the afternoon of that day the model has these 15 mm (`FRONT_MM` in `motion/body_model.py`), and the hips are 25
 mm further back in the stand, in every step and in every move that stands on his soles. That is 7 mm more than
-Hiwonder's: his joints give way forward under load. Of 2160 tries (90 moves in 24 worlds) all but 6 hold with his weight
-where the model has it, 90 % when it is 14 mm in front of that, and 80 % when it is 14 mm behind. A move should forgive a
-centimetre to either side: a cable may pull, a joint may be a little off.
+Hiwonder's: his joints give way forward under load. Of 2232 tries (93 moves in 24 worlds) 95 % hold with his weight
+where the model has it, 87 % when it is 14 mm in front of that, and 81 % when it is 14 mm behind. A move should forgive
+a centimetre to either side: a cable may pull, a joint may be a little off.
 
 **What he felt on 24 December says the same**, and that is a fifth witness: the turns, the first steps, standing on one
 leg and getting up fit best with his weight where the model has it. 4 mm further in front or behind they fit a fifth
@@ -306,10 +306,10 @@ forward, 4 mm at most. In his own stance, where only the arms move, and on his k
 
 **With people:** `high_five`, `shake_hands` and `fist_bump` hold the right hand out for about two seconds. `peekaboo`
 hides his face behind both hands and opens them; `facepalm`, `stretch` and `air_guitar` are what they are called. In 128
-other random worlds each holds in 127 or 128, only `stretch` in 125: with both arms up he is tall. Somebody will touch
-that hand, so it was hit in the simulator (a push of 80 ms, 24 worlds). His fist and the hand he offers take 0.3 newton
-seconds from the front or from behind and 0.4 from a side. The hand held up for `high_five` takes 0.2 from the front, a
-gentle tap: that high up a push tips him sooner. A real slap (0.5) throws him on his back.
+other random worlds each holds in 126 or 127. Somebody will touch that hand, so it was hit in the simulator (a push of
+80 ms, 24 worlds). His fist and the hand he offers take 0.3 newton seconds from the front or from behind and 0.4 from a
+side. The hand held up for `high_five` takes 0.2 from the front, a gentle tap: that high up a push tips him sooner. A
+real slap (0.5) throws him on his back.
 
 ## Poses
 
@@ -341,17 +341,17 @@ worlds). `tools/try_moves.py --watch` asks the desk camera for that much before 
 
 | | ahead | behind | to each side | then he stands |
 |---|---|---|---|---|
-| `lie_down` | 20 | 35 | 32 | 2 cm further back (8 back to 3 ahead) |
-| `lie_down_front` | 62 | 10 | 36 | 28 cm further ahead (19 to 33) |
-| `push_ups` | 47 | 15 | 32 | 11 cm further ahead (5 to 19) |
-| `kneel` | 37 | 12 | 19 | 6 cm further ahead (6 back to 15 ahead) |
-| `sit_down` | 14 | 49 | 34 | 9 cm further back (5 to 22) |
+| `lie_down` | 19 | 35 | 31 | 2 cm further back (8 back to 4 ahead) |
+| `lie_down_front` | 61 | 10 | 34 | 20 cm further ahead (12 to 32) |
+| `push_ups` | 48 | 14 | 31 | 8 cm further ahead (2 back to 19 ahead) |
+| `kneel` | 39 | 15 | 18 | 3 cm further ahead (7 back to 14 ahead) |
+| `sit_down` | 15 | 51 | 32 | 8 cm further back (2 to 23) |
 
 ## Kneeling and sitting
 
 `kneel`: he bows until both hands are on the floor, lets his knees down, sits back and straightens up. There both hands
 are free and nothing has to hold him, so this is where he can talk for long without warming his knees: he stays up with
-the motors off, and every gesture of the arms works with the legs off (44 gestures in 32 random worlds each, no fall).
+the motors off, and every gesture of the arms works with the legs off (44 gestures in 32 random worlds each, one fall).
 A shove of 6 N from the side or 10 N from the front does not throw him over.
 
 `sit_down`: he sits back like on the way to lying and stops there, legs stretched out. Sitting he needs both hands on
@@ -369,9 +369,9 @@ in its file names the way down; it is checked from where that left him in each w
 | `sit_down` | 6.0 | 64 of 64 |
 | `get_up_sitting` | 7.3 | 64 of 64 |
 
-In 128 other worlds he knelt in 127 and sat down in all of them, and he came up again every time. How much floor it takes
-stands above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 9
-of 24 worlds.
+In 128 other worlds he knelt in 125 and sat down in 127, and he came up again every time. How much floor it takes stands
+above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 10 of 24
+worlds.
 
 What it took, all of it from the simulator:
 
@@ -391,14 +391,18 @@ What it took, all of it from the simulator:
 
 ## Getting up
 
-`recovery.py` looks at which side is down and picks the move. `get_up_front` is Hiwonder's own, which never failed on
-Tony; `get_up_back` is theirs, tuned. In 1280 simulated falls on carpets (64 random worlds with each of 20 seeds) he
-came back to his feet 1272 times: 1251 times with the first try or because he had caught himself, 19 with the second, 2
-with the third. In most of the other 8 something is far off: both ankles by 3 to 6 degrees, or the floor slopes by 4.
-Falls onto his side need nothing special, either move also turns him over. What had kept him on his back in 1 % of the
-falls was the push with both arms (the fifth keyframe): servos at three quarters of their strength need 0.8 s for it,
-not 0.5. The first step waits until every joint can be there, so he also gets up when he fell with his arms in the air.
-Both moves end in `stand`.
+`recovery.py` looks at which side is down and picks the move. Both are made from Hiwonder's. In 1280 simulated falls on
+carpets (64 random worlds with each of 20 seeds) he came back to his feet 1277 times: 1241 times with the first try or
+because he had caught himself, 34 with the second, 2 with the third or fourth. From his side, where 3 of 100 falls end,
+it takes two: the first only turns him over. The first step waits until every joint can be there, so he also gets up
+when he fell with his arms in the air. Both moves end in `stand`.
+
+What keeps him down are weak servos, and always at the push with both arms. From his back (the fifth keyframe) servos at
+three quarters of their strength need 0.8 s for it, not 0.5. From his front Hiwonder's own move never failed on the real
+Tony, but in the simulator of 28 December it left him lying after 41 of 1017 falls, all four tries the same way: his
+arms swept in (the fourth keyframe) without lifting the chest, and then his legs folded under him the wrong way. With
+the elbows bent by 85 degrees and not 64, the arms 10 degrees further up and 0.4 s more for the sweep that happens after
+1 of the same falls. With servos 13 % weaker than usual the first try works in 99 of 112 falls, before in 45.
 
 Reaching his feet was not the end of it. On a carpet he leaned back while he straightened up and tipped over again, in
 one of ten falls, every try the same way. So a get-up has `"balance": "both"`, and `"balance_from"` names the keyframe
@@ -419,11 +423,11 @@ and told again (`tonyd/motor.py`).
 
 ## Motors off
 
-`stand` with the motors off needs friction in the gears to stay up: with 0.3 N·m he stays standing in all of 32 random
-worlds, with 0.25 in 31, with 0.2 in 27, with 0.15 in 18, as he does in Hiwonder's stand and in the one that somebody
-gave him by hand. The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 24. The real Tony
-stood limp for hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23
-and 24 December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
+`stand` with the motors off needs friction in the gears to stay up: with 0.25 N·m he stays standing in 31 of 32 random
+worlds, with 0.2 in 26, with 0.15 in 17, and about as often in Hiwonder's stand and in the one that somebody gave him by
+hand. The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Tony stood limp for
+hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23 and 24
+December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
 
 ## Looking around
 
@@ -436,8 +440,9 @@ head really turned he knows from the pictures themselves.
 
 `look_around(BodyClient(), STOPS)` does it with his whole body, and so does the plain one while his neck may not turn
 (the servo is switched off, or the neck has locked it): ready, ahead, 40 degrees to the left, 40 to the right with the
-everyday turns, and back, 170 degrees in 24 to 28 seconds. He goes by his gyro and corrects until he is within 9 degrees; in
-the simulator he then stood within 4 degrees of where he had begun. Everything that watches over a turn does here too.
+everyday turns, and back, 170 degrees in 32 to 34 seconds. He goes by his gyro and corrects until he is within 9
+degrees; in the simulator he then stood within 4 degrees of where he had begun. Everything that watches over a turn does
+here too.
 
 A stop, a fall or another wish for his head or his body ends either. When his cable does not allow a side, or his neck
 cannot be watched (it is dark, somebody carries him), he shows what he saw, looks ahead again and says why it is not
@@ -450,9 +455,9 @@ turn.
 `companion/sight.py`, 2 to 3 s). He turns to whoever looks at him, or else to the nearest. Nobody ahead: he looks 60
 degrees to the left, then to the right, which with what his lens shows covers 200 degrees, and turns back when nobody is
 there. Who knows already where in his picture somebody was gives `x` and saves the first look. In the simulator, with a
-person drawn into the room and found in his own crooked picture, he ended within 10 degrees of them every time: after 3 s
-when they stood ahead, 6 to 15 s for 25 to 90 degrees to the left, 8 s for 20 and 31 s for 60 to the right, 42 s for
-nobody.
+person drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every time: after 3 s
+when they stood ahead, 10 to 23 s for 25 to 90 degrees to the left, 12 s for 20 and about 40 s for 60 and 90 to the
+right, because he looks to the left first, and 46 s for nobody.
 
 `turn_by(BodyClient(), 90)` turns by so many degrees. Both go by the gyro and correct like `look_around`; a stop, a fall
 or another request ends them, also one that came while somebody was still looking at the picture. `bearing(x)` says how
@@ -498,16 +503,16 @@ older notes here say so. They ship in `data/original`, frames unchanged (docs/FA
 
 `tools/check_originals.py` plays each one in 24 random worlds, from Hiwonder's stand (the get-ups from the floor):
 
-- 77 of the 116 end on his feet in 22 to 24 worlds, on carpets, among them all of the recorded walks and turns but `go`.
-  `tools/try_moves.py --original` takes these. Another 24 do in 18 to 21.
-- The others are the kicks (`left_shot`, `right_kick` ...), some that pick something up or put it down, everything for
-  stairs and hurdles (`climb_stairs`, `down_floor`, `hurdles`), long sequences (`17` to `24`, `creep_forward`,
-  `sit_ups`), and `lie_down`, which is supposed to end lying. They have no balance sensor to answer.
-- From random falls on a board `stand_up_front` got him up in 64 of 64, `stand_up_back` in 48; on carpets 24 and 10 of
+- 74 of the 116 end on his feet in 22 to 24 worlds, on carpets, among them the recorded walks and turns, but not `go`
+  and not the fast steps ahead. `tools/try_moves.py --original` takes these. Another 25 do in 18 to 21.
+- The others are two kicks (`left_kick`, `right_kick`), everything for stairs and hurdles (`climb_stairs`, `down_floor`,
+  `hurdles`), some of the long sequences (`17`, `19`, `20`, `24`, `sit_ups`), `right`, `go_hand_up`, and `lie_down`,
+  which is supposed to end lying. They have no balance sensor to answer.
+- From random falls on a board `stand_up_front` got him up in 64 of 64, `stand_up_back` in 48; on carpets 22 and 14 of
   24. The real Tony got up with the second one 16 times of 17.
 - `stand_up_front` bends the knees backwards (-73 degrees). That is right for this robot.
-- On a carpet `go_forward` walks about 30 mm/s, the fast one 70, `back` 8. `turn_left` turns 12 degrees per 1.2 s play,
-  `turn_right` 11.
+- On a carpet `go_forward` walks about 30 mm/s, the fast one 70, `back` 10. `turn_left` turns 11 degrees per 1.2 s play,
+  `turn_right` 10.
 
 ## What the real body has shown
 

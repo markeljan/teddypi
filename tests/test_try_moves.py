@@ -16,6 +16,16 @@ spec = importlib.util.spec_from_file_location("try_moves", TOOLS / "try_moves.py
 try_moves = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(try_moves)
 
+FLOOR = {"lie_down": (20, 35, 32), "lie_down_front": (62, 10, 36), "push_ups": (47, 15, 32), "kneel": (37, 12, 19),
+         "sit_down": (14, 49, 34)}
+
+
+@pytest.fixture(autouse=True)
+def floor(monkeypatch):
+    """Numbers of cm that stay: how much floor a move takes is measured again whenever a move changes."""
+    assert set(try_moves.FLOOR) == set(FLOOR)
+    monkeypatch.setattr(try_moves, "FLOOR", FLOOR)
+
 
 @pytest.fixture
 def camera(monkeypatch):
@@ -173,12 +183,12 @@ def test_down_to_the_floor_only_where_there_is_enough_of_it(camera):
     camera["where"] = {"may_walk": True, "why_not": "", "may_go": ["left"], "room": room, "free_cm": free}
     assert try_moves.may_go("kneel")
     for name in ("lie_down", "push_ups", "sit_down"):
-        cm = try_moves.FLOOR[name][2]
+        cm = FLOOR[name][2]
         with pytest.raises(ValueError, match=f"floor around him: right 22 of {cm} cm$"):
             try_moves.may_go(name)
     free["right"] = 60
     assert try_moves.may_go("push_ups") and try_moves.may_go("lie_down")
-    with pytest.raises(ValueError, match=f"forward 50 of {try_moves.FLOOR['lie_down_front'][0]} cm"):
+    with pytest.raises(ValueError, match=f"forward 50 of {FLOOR['lie_down_front'][0]} cm"):
         try_moves.may_go("lie_down_front")
     room["back"], free["left"] = "cable", None
     with pytest.raises(ValueError, match="back a cable, left unclear"):

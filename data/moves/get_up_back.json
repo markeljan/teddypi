@@ -130,12 +130,12 @@
  "verified": {
   "digest": "1c71193d4133716f7f8b",
   "worlds": 64,
-  "passed": 63,
+  "passed": 64,
   "up_after_tries": [
-   61,
    63,
-   63,
-   63
+   64,
+   64,
+   64
   ],
   "tries": 23,
   "tries_that_worked": 23,
