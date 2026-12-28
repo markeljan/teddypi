@@ -308,11 +308,11 @@
   "pose"
  ],
  "verified": {
-  "digest": "c6f93c58695197a4ac6a",
+  "digest": "b86344a56cd78913c12f",
   "worlds": 64,
-  "passed": 63,
-  "tilt_deg": 13.5,
+  "passed": 62,
+  "tilt_deg": 13.1,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

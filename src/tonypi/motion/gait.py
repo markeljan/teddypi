@@ -107,26 +107,28 @@ class Gait:
 
 
 # Found by trying some hundred sets of numbers in simulated worlds twice as uncertain as those of lab/worlds.py, with
-# the balance sensor he really has (docs/MOVES.md). In such worlds he falls in 2 of 100 walks and in 3 of 100 turns.
-# The ankles do the balancing, and all of it against how fast he tips (pitch_d).
-# When he falls, he nearly always falls on his back in the first steps, on the real carpet too, where his cables pull
-# at his back. So he sways before he lifts a foot (rock) and keeps his weight well forward over his feet (ahead).
-# Forward, back, sideways and curves: slow steps, and the leg that carries him rolls outward (hip_out, ankle_out). So
-# he stands on his whole sole. On its inner edge he pivoted with every step, always to the same side ...
-WALK = Gait(period=1.2, height=188.6, out=49.5, ahead=12.1, lean=0.8, lean_speed=1.3, sway=27.7, sway_lead=0.018,
-            rock=0.75, dwell=1.2, lift=14.3, swing=0.29, push=2.4, hip_out=2.5, ankle_out=-0.95, arms=18.0,
-            turn_wide=6.5, roll_p=0.11, roll_d=0.005, pitch_p=0.0, pitch_d=0.018, ankle_share=2.8, upright=0.5,
-            max_turn=8.0, slip=0.86, back_slip=0.84, side_slip=0.84, turn_slip=0.2, turn_by=0.45, creep=0.0,
-            side_wide=14.0, level=0.7, level_share=1.0, level_rate=0.37, level_at=1.05, side_level=3.1)
+# the balance sensor he really has (docs/MOVES.md). In such worlds he falls in 5 of 100 walks and turns, in his usual
+# ones in 1 of 250. The ankles do the balancing, forward and back almost only against how fast he tips (pitch_d).
+# On the real carpet he fell on his back in the first steps, where his cables pull at him. So he sways before he lifts a
+# foot (rock) and keeps his weight well forward over his feet (ahead).
+# Forward, back, sideways and curves: slow steps, and the leg that carries him rolls outward (hip_out, ankle_out). With
+# his weight on it, it bends to the inside where no servo feels it, at the hip and beside the ankle, and he sagged
+# towards the foot that was up. So he stands on his whole sole. On its inner edge he pivoted with every step, always to
+# the same side ...
+WALK = Gait(period=1.06, height=188.6, out=50.7, ahead=12.4, lean=0.45, lean_speed=0.0, sway=30.7, sway_lead=0.008,
+            rock=0.75, dwell=1.21, lift=13.8, swing=0.31, push=3.0, hip_out=4.4, ankle_out=1.6, arms=16.0,
+            turn_wide=8.5, roll_p=0.097, roll_d=0.009, pitch_p=-0.014, pitch_d=0.02, ankle_share=2.6, upright=0.5,
+            max_turn=8.0, slip=0.75, back_slip=0.75, side_slip=0.55, turn_slip=0.28, turn_by=0.45, creep=0.0,
+            side_wide=14.0, level=0.7, level_share=1.0, level_rate=0.32, level_at=0.9, side_level=3.5)
 # ... and turning on the spot. A foot that carries him cannot slide on a carpet: it twists in the pile, and as soon as
 # the other one comes up, it springs back and turns him the wrong way. So his feet slide past each other right after
 # one of them has come down, before his weight moves over to it (turn_by). Then the foot that twists is the one that
 # comes up next.
-SPIN = Gait(period=0.73, height=181.0, out=48.5, ahead=12.7, lean=1.0, lean_speed=5.3, sway=18.3, sway_lead=0.033,
-            rock=1.26, dwell=1.25, lift=13.5, swing=0.29, push=1.9, hip_out=1.15, ankle_out=-0.57, arms=6.5,
-            turn_wide=7.6, roll_p=0.064, roll_d=0.031, pitch_p=0.0, pitch_d=0.011, ankle_share=3.5, upright=0.5,
-            max_turn=12.0, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.35, creep=2.7,
-            side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.56, level_at=0.61, side_level=2.9)
+SPIN = Gait(period=0.7, height=178.9, out=48.4, ahead=11.4, lean=2.2, lean_speed=5.3, sway=19.3, sway_lead=0.025,
+            rock=1.26, dwell=1.18, lift=13.2, swing=0.27, push=1.95, hip_out=3.45, ankle_out=1.2, arms=8.5,
+            turn_wide=7.5, roll_p=0.076, roll_d=0.029, pitch_p=-0.025, pitch_d=0.002, ankle_share=3.9, upright=0.5,
+            max_turn=10.1, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.42, creep=2.1,
+            side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.45, level_at=0.71, side_level=2.6)
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
 # because his joints give way forward under load: like this the moves that begin here forgive 14 mm to either side. The
 # stand before was made for the weight in the CAD (body_model.FRONT_MM), with the hips 2.5 cm further forward: from
@@ -139,8 +141,8 @@ HEADING_GAIN = 5.0  # degrees/s per degree off course, on the spot: slow steps w
 # While he walks he only holds his direction. His feet twist in the carpet and turn him 10 degrees to and fro with every
 # step, so the mean of a whole cycle counts. When he answered every twist at once, his feet slid apart in the middle of
 # walking, and that threw him (2026-12-24, 4:20 pm).
-STRAIGHT_GAIN, STRAIGHT_DPS = 0.6, 6.5
-STRAIGHT_SLOWS = 0.73  # and he walks this share slower while he steers as much as he may: at full speed it does nothing
+STRAIGHT_GAIN, STRAIGHT_DPS = 0.67, 7.0
+STRAIGHT_SLOWS = 0.52  # and he walks this share slower while he steers as much as he may: at full speed it does nothing
 HEADING_OK = 4.0  # end a turn on the spot this close: the last step still turns him
 # While a left and a right step turn him less than this share of what they should, his feet slide further, up to so many
 # times as far, and so much more every second. A carpet that grips well needs that; on others it would only throw him.

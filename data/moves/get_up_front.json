@@ -157,18 +157,18 @@
  ],
  "author": "Hiwonder's MIT licensed TonyPi action group stand_up_front",
  "verified": {
-  "digest": "a1e9fcad92040cf54f6a",
+  "digest": "65de3724d3b01245da46",
   "worlds": 64,
   "passed": 63,
   "up_after_tries": [
-   62,
+   61,
    63,
    63,
    63
   ],
-  "tries": 45,
+  "tries": 46,
   "tries_that_worked": 40,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

@@ -21,8 +21,8 @@ from __future__ import annotations
 import bisect
 import math
 
-PER_DEG, PER_DPS, PER_DEG_S = 0.2, 0.08, 0.4  # degrees of ankle per degree off, per degree/s, and per degree and second
-BOTH = 0.5  # on both feet so much of the first two: there are two ankles that answer
+PER_DEG, PER_DPS, PER_DEG_S = 0.15, 0.065, 0.4  # degrees of ankle per degree off, per degree/s, per degree and second
+BOTH = 0.65  # on both feet so much of the first two: there are two ankles that answer
 MOST, FASTEST = 8.0, 200.0  # degrees, and degrees/s, that the ankle goes away from the pose
 NEAR, FAR = 20.0, 40.0  # degrees off: up to the first the ankle does what it can, from the second on nothing: he falls
 EASE_S = 0.4  # it begins and ends gently; before and after the move he stands on both feet

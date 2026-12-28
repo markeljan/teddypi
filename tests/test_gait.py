@@ -104,7 +104,7 @@ class Body:
 def test_the_leg_puts_the_foot_where_it_is_told(side, forward, out, height):
     name = "left" if side == 1 else "right"
     body = Body(gait.stand())
-    body.d.qpos[:7] = (0, 0, 0, 1, 0, 0, 0)
+    body.d.qpos[:7], body.d.qpos[7:] = (0, 0, 0, 1, 0, 0, 0), 0  # nothing in him gives way
     body.d.qpos[body.q] = body.radians(gait.stand() | {f"{name}_{k}": v for k, v in
                                                        gait.leg(side, forward, out, height).items()})
     body.mj.mj_kinematics(Body.model, body.d)

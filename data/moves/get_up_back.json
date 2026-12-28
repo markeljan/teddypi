@@ -128,11 +128,11 @@
  ],
  "author": "movement thread, from Hiwonder's MIT licensed TonyPi action groups",
  "verified": {
-  "digest": "e5cddf3e2516cecd5a3e",
+  "digest": "931067646452ce194d32",
   "worlds": 64,
   "passed": 63,
   "up_after_tries": [
-   62,
+   61,
    63,
    63,
    63
@@ -140,6 +140,6 @@
   "tries": 23,
   "tries_that_worked": 23,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

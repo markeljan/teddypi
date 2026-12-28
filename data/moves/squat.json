@@ -53,11 +53,11 @@
   "legs"
  ],
  "verified": {
-  "digest": "7e3a16a4a2c50db54ee1",
+  "digest": "0ae55bfa9c6506245fd8",
   "worlds": 64,
-  "passed": 64,
-  "tilt_deg": 12.6,
+  "passed": 63,
+  "tilt_deg": 11.6,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

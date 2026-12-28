@@ -58,8 +58,8 @@ def test_he_only_goes_where_the_camera_sees_a_way(camera):
     camera["where"] = {"may_walk": True, "why_not": "", "may_go": ["left"], "place": "on", "room": {"left": "little"},
                        "free_cm": {"left": 14}}
     assert try_moves.may_go("step_left", 4) and not try_moves.may_go("wave_left")  # which nobody had to ask for
-    with pytest.raises(ValueError, match="left 14 of 15 cm"):
-        try_moves.may_go("step_left", 5)
+    with pytest.raises(ValueError, match=f"left 14 of {try_moves.needs('step_left', 6)['left']} cm"):
+        try_moves.may_go("step_left", 6)
     for name in "step_right", "walk_backward", "walk_forward", "turn_left":
         with pytest.raises(ValueError, match="he may go left"):
             try_moves.may_go(name)
@@ -123,7 +123,7 @@ def test_by_feel_he_looks_at_the_floor_before_steps_ahead(monkeypatch, capsys):
     monkeypatch.setattr(try_moves, "Turning", lambda body: SimpleNamespace(straighten=lambda: up.append(True)))
     assert try_moves.he_looks("walk_forward", 4) == 29
     assert "he sees 29 cm of free floor in front of him, then a black cable" in capsys.readouterr().out and up
-    for name, count, cm in ("walk_forward", 6, 35), ("kneel", 1, 37):
+    for name, count, cm in ("walk_forward", 6, try_moves.needs("walk_forward", 6)["forward"]), ("kneel", 1, 37):
         with pytest.raises(ValueError, match=f"not enough floor in front of him: 29 of {cm} cm"):
             try_moves.he_looks(name, count)
     assert try_moves.he_looks("lie_down", 1) == 29

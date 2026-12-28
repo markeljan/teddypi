@@ -36,11 +36,11 @@
  ],
  "symmetric": true,
  "verified": {
-  "digest": "399c3df1342231bac44d",
+  "digest": "ec394ce13cf9db3c27c6",
   "worlds": 64,
-  "passed": 64,
-  "tilt_deg": 12.5,
+  "passed": 63,
+  "tilt_deg": 11.6,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

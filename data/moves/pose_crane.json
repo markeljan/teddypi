@@ -7,9 +7,9 @@
  ],
  "keyframes": [
   {
-   "ms": 1000,
+   "ms": 1200,
    "pose": {
-    "left_hip_roll": 17.6,
+    "left_hip_roll": 14.6,
     "left_hip_pitch": -17.9,
     "left_knee": 30.0,
     "left_ankle_pitch": -13.1,
@@ -29,9 +29,9 @@
    "hold_ms": 200
   },
   {
-   "ms": 1000,
+   "ms": 1400,
    "pose": {
-    "left_hip_roll": 20.3,
+    "left_hip_roll": 17.3,
     "left_hip_pitch": -10.9,
     "left_knee": 11.1,
     "left_ankle_pitch": -1.1,
@@ -53,7 +53,7 @@
   {
    "ms": 1000,
    "pose": {
-    "left_hip_roll": 17.6,
+    "left_hip_roll": 14.6,
     "left_hip_pitch": -17.9,
     "left_knee": 30.0,
     "left_ankle_pitch": -13.1,
@@ -95,11 +95,11 @@
   }
  ],
  "verified": {
-  "digest": "235b04e17cbe1f3864de",
+  "digest": "652e6c62167d9d5aadc0",
   "worlds": 64,
-  "passed": 64,
-  "tilt_deg": 12.5,
+  "passed": 62,
+  "tilt_deg": 11.6,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

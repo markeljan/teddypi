@@ -135,11 +135,11 @@
   "pose"
  ],
  "verified": {
-  "digest": "e8f2bec3ab5c1fa4b597",
+  "digest": "65519774038a295b60a7",
   "worlds": 64,
-  "passed": 64,
-  "tilt_deg": 12.5,
+  "passed": 63,
+  "tilt_deg": 11.6,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }

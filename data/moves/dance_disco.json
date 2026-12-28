@@ -765,11 +765,11 @@
  ],
  "balance": "both",
  "verified": {
-  "digest": "f5d6f77e46b2e1fc9060",
+  "digest": "303dc90f9d489d6e5778",
   "worlds": 64,
-  "passed": 59,
-  "tilt_deg": 12.9,
+  "passed": 58,
+  "tilt_deg": 11.6,
   "t": "2026-12-28",
-  "simulator": "b5abf978f6"
+  "simulator": "9e3412a9cf"
  }
 }
