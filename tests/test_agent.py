@@ -7,6 +7,8 @@ from teddypi.teddyd.client import Refused, TeddydError
 
 def test_wake_phrase_removed():
     w = lambda s, t0=0.0: [(x, t0 + 0.3 * i) for i, x in enumerate(s.split())]
+    assert command_from_words(w("HEY TEDDY NOD YOUR HEAD"), 0.7) == "nod your head"
+    assert command_from_words(w("SO I SAID HEY EDDIE WAVE AT US"), 1.6) == "wave at us"
     # real case: "hey tony" heard as "eight only", spotter fired 1 s after it
     assert command_from_words(w("EIGHT ONLY NOD YOUR HEAD"), 1.4) == "nod your head"
     assert command_from_words(w("WE ATE LUNCH HAY TONY LOOK TO THE LEFT"), 2.0) == "look to the left"

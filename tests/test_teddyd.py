@@ -260,7 +260,7 @@ def test_something_new_half_way_up_or_deep_in_a_bow():
     with simulated("--start", "on_back") as (_, c):
         until(lambda: c.state()["lying"])
         up = c.call("act", move="get_up")["job"]
-        until(lambda: c.state()["tilt_deg"] < 60 or c.job(up["id"])["state"] != "running", 30)
+        until(lambda: c.state()["tilt_deg"] < 60 or c.job(up["id"])["state"] not in ("queued", "running"), 30)
         assert (half_way := c.job(up["id"]))["state"] == "running", half_way
         bow = c.call("act", move="bow")["job"]
         until(lambda: (now := c.state())["job"] and now["job"]["id"] == bow["id"] and now["tilt_deg"] > 24, 20)

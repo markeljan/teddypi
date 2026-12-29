@@ -20,7 +20,7 @@ DIR = Path(sys.argv[1])
 URL = sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8080/v1/chat/completions"
 AUDIO_NOTE = ("\nRequests may arrive as audio. The recording can start with the wake phrase 'Hey Teddy' (sometimes after "
               "unrelated talk): act on what is said after it.")
-WAKE = re.compile(r"^.*?\b(?:(?:hey|hi|hay|okay|ok|a)[\s,]+)?(?:tony|toni|tonie|toney)\b[\s,.!?]*", re.I | re.S)
+WAKE = re.compile(r"^.*?\b(?:(?:hey|hi|hay|okay|ok|a)[\s,]+)?(?:tony|toni|tonie|toney|teddy|teddie|eddie)\b[\s,.!?]*", re.I | re.S)
 
 
 def post(body: dict) -> tuple[float, str]:

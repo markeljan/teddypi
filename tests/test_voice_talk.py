@@ -159,9 +159,11 @@ def test_the_agent_is_made_once_kept_up_to_date_and_found_again():
             assert await a.agent() == agent and head() == [ROUTE.model, "none", "standard"]  # and back again
             assert len(e.agents) == 1 and len(e.tools) == len(TOOLS)
 
-            a.file.unlink()  # a robot that has forgotten it, and the owner has other agents
+            a.file.unlink()  # a robot that has forgotten it, made while he was called Tony, and the owner has other agents
+            e.agents[agent]["name"] = eleven.WAS
             e.agents["strategist"] = {"name": "Strategist"}
             assert await a.agent() == agent and len(e.agents) == 2 and len(e.tools) == len(TOOLS)
+            assert e.agents[agent]["name"] == eleven.NAME
 
             e.agents.clear(), e.tools.clear()  # somebody tidied up the workspace
             assert (await a.address()).startswith("ws://") and len(e.agents) == 1 and len(e.tools) == len(TOOLS)

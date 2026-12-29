@@ -1,0 +1,11 @@
+[Unit]
+Description=From the old name to the new one: starts teddypi-voice (tools/to_teddy.py)
+# An update from a version with the old name starts his voice by that name at its end, unless he was muted.
+After=tonypi-tonyd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start --no-block teddypi-voice.service
+
+[Install]
+WantedBy=multi-user.target

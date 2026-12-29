@@ -3,8 +3,10 @@
 Hiwonder TonyPi humanoid (16 bus servos + 2 PWM head servos) on a Raspberry Pi 5 8 GB, rebuilt from scratch
 on Raspberry Pi OS Lite 64-bit (trixie) with one user (`pi`). This repo replaces all Hiwonder software.
 Goal: a self-thinking, self-improving humanoid that hears, sees, controls and learns its own body, upgrades its own
-code, uses the owner's iPhone and AI tools, and works on its own goals when told to wander. The robot and its programs are
-called Tony; who lives in it is **Teddy** (`soul.md`), and he answers to both names.
+code, uses the owner's iPhone and AI tools, and works on its own goals when told to wander. He is called **Teddy**
+(`soul.md`), and so is all that belongs to him. Until December 28, 2026 it was called Tony and TonyPi (`tonyd`, `tonypi-*`,
+`TONYPI_*`): older notes, logs, branches and chats mean the same things. He still answers to Tony, "TonyPi" is Hiwonder's
+product, and `tools/to_teddy.py` renames whatever comes from before (a branch: `python3 tools/to_teddy.py carry`).
 **Agents:** Codex (the deep half of his mind) reads `AGENTS.md`, not this file: the root `AGENTS.md` is his self-model and
 indexes the nested `AGENTS.md` files, `docs/MIND.md` (soul, voice, models, memory) and `docs/BRAIN.md` (runbook). This file
 is the full hardware/service reference for Claude Code and for Teddy when he needs a detail.

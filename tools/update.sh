@@ -12,8 +12,17 @@ told= # he will say how it went
 running() { systemctl is-active -q "$1"; }
 
 main() {
-  cd "${TEDDYPI_REPO:-/home/pi/teddypi}"
   local want=${1:-main} before own loose= unit script to voice= parts=() well=0 files=provision/files
+  local repo=${TEDDYPI_REPO:-/home/pi/teddypi}
+  local was=${repo/teddypi/tonypi}
+  if [[ $was != "$repo" && ! -L $was && -d $was ]]; then # he still has his old name
+    if [[ ! -f $was/tools/to_teddy.py ]]; then # his own script brings the new version, and that one moves him over
+      cd "$was"
+      exec tools/update.sh "$want"
+    fi
+    sudo python3 "$was/tools/to_teddy.py" him || true # he was switched off in the middle of it
+  fi
+  cd "$repo"
   before=$(git rev-parse --short HEAD)
 
   if grep -qs teddypi-voice /proc/self/cgroup; then # his own brain runs this, and it would end with the voice below
@@ -77,9 +86,17 @@ PY
     git log --oneline "$loose" --not --remotes
   fi
   uv sync -q --all-extras
+  if [[ ! -f src/teddypi/__init__.py ]]; then # a version from before December 28, 2026, when all of him had another name
+    local old
+    old=$(mktemp -d)
+    git show "$before:tools/to_teddy.py" > "$old/to_teddy.py"
+    sudo python3 "$old/to_teddy.py" him --back
+    cd "$(pwd -P)" # the folder has its old name again
+    TONYPI_TELL=${TEDDYPI_TELL:-} TONYPI_LIVE=${TEDDYPI_LIVE:-} exec tools/update.sh "$want"
+  fi
   .venv/bin/teddypi-sim install > /dev/null || echo "the simulator's model was not updated (network?)"
 
-  for unit in provision/systemd/*.service; do
+  for unit in provision/systemd/teddypi-*.service; do
     to=${TEDDYPI_UNITS:-/etc/systemd/system}/${unit##*/}
     if [[ -L $to ]]; then
       echo "stays masked: ${unit##*/}"

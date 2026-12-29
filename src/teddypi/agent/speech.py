@@ -30,10 +30,11 @@ KWS_DIR = MODELS / "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 ASR_DIR = MODELS / "sherpa-onnx-streaming-zipformer-en-2023-06-26"
 ALSA_DEV = os.environ.get("TEDDYPI_ALSA", "plughw:CARD=Device,DEV=0")  # USB "PnP Audio Device" by name (any card number)
 RATE = 16000
-WAKE_PHRASES = ["HEY TONY", "HI TONY", "HEY TONI", "OK TONY", "A TONY"]
+WAKE_PHRASES = ["HEY TEDDY", "HI TEDDY", "OK TEDDY",
+                "HEY TONY", "HI TONY", "HEY TONI", "OK TONY", "A TONY"]  # as he was called until December 2026
 PREROLL_S = 2.5  # the spotter fires ~0.3-1 s after "Teddy", so the transcriber gets the recent audio too
-# how the transcriber writes the wake phrase: "hey tony", "haytony", "a toni", "eight only", ...
-_TEDDY = re.compile(r"[\w']*(t|th)(ony|oni|onie|oney|onya|iny|one)|[\w']*(only|pony|tommy)", re.I)
+# how the transcriber writes the wake phrase: "hey teddy", "hey eddie"; "hey tony", "haytony", "a toni", "eight only", ...
+_NAME = re.compile(r"[\w']*(tedd(y|ie|i)|eddie|eddy)|[\w']*(t|th)(ony|oni|onie|oney|onya|iny|one)|[\w']*(only|pony|tommy)", re.I)
 _HEY = re.compile(r"(hey|hay|hi|a|eight|ok|okay|hello)", re.I)
 # biases the transcriber toward Teddy's vocabulary
 # transcribe: LFM3 re-transcribes the command, the brain plans from that text (26/30 + 6/6 on tools/voice_eval.py,
@@ -47,8 +48,8 @@ WAKE_START_S = 3.0  # seconds to start the command after "hey Teddy" (end of spe
 _FILLER = {"", "the", "a", "uh", "um", "oh", "eh", "huh", "hmm", "ah", "and", "i"}
 ASR_URL = os.environ.get("TEDDYPI_ASR_URL", "http://127.0.0.1:8080/v1/chat/completions")  # LFM3-Omni; "" = streaming only
 # in an LFM3 transcript of the pre-roll + command: everything up to the wake phrase ("..., hey Teddy, dance")
-_WAKE_TEXT = re.compile(r"^.*?\b(?:(?:hey|hi|hay|okay|ok|a)[\s,]+)?(?:tony|toni|tonie|toney)\b[\s,.!?]*", re.I | re.S)
-HOTWORDS = ["TONY", "KUNG FU", "DANCE", "WAVE", "BOW", "SQUAT", "TWIST", "NOD", "WALK FORWARD", "WALK BACKWARD",
+_WAKE_TEXT = re.compile(r"^.*?\b(?:(?:hey|hi|hay|okay|ok|a)[\s,]+)?(?:tony|toni|tonie|toney|teddy|teddie|eddie)\b[\s,.!?]*", re.I | re.S)
+HOTWORDS = ["TEDDY", "TONY", "KUNG FU", "DANCE", "WAVE", "BOW", "SQUAT", "TWIST", "NOD", "WALK FORWARD", "WALK BACKWARD",
             "TURN LEFT", "TURN RIGHT", "LIE DOWN", "GET UP", "WHAT DO YOU SEE", "STOP"]
 
 
@@ -59,12 +60,12 @@ def command_from_words(words: list[tuple[str, float]], wake_t: float | None) -> 
     The wake phrase is the last "Teddy"-like word that started before wake_t; the command is what follows it.
     """
     if wake_t is not None:
-        before = [i for i, (w, t) in enumerate(words) if t < wake_t and _TEDDY.fullmatch(w)]
+        before = [i for i, (w, t) in enumerate(words) if t < wake_t and _NAME.fullmatch(w)]
         if before:
             words = words[before[-1] + 1:]
         else:  # transcriber mangled "Teddy": drop what's clearly before, then a leading "hey"
             words = [(w, t) for w, t in words if t >= wake_t - 1.0]
-            while words and (_HEY.fullmatch(words[0][0]) or _TEDDY.fullmatch(words[0][0])) and words[0][1] < wake_t:
+            while words and (_HEY.fullmatch(words[0][0]) or _NAME.fullmatch(words[0][0])) and words[0][1] < wake_t:
                 words = words[1:]
     return " ".join(w for w, _ in words).lower().strip()
 

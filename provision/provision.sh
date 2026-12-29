@@ -168,7 +168,7 @@ fi
 
 # ---------------------------------------------------------------------------
 log "systemd units"
-for unit in "$REPO"/provision/systemd/*.service; do
+for unit in "$REPO"/provision/systemd/teddypi-*.service; do
   [[ -e $unit ]] || continue
   install -m 0644 "$unit" /etc/systemd/system/
 done

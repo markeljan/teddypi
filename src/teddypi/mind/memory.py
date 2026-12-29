@@ -106,7 +106,7 @@ tear tore torn|tell told|think thought|throw threw thrown|wake woke woken|wear w
 child children|person people|man men|woman women|foot feet|tooth teeth|mouse mice|wife wives|knife knives|shelf shelves"""
 _SYNONYMS = "mum mom mother|dad father|tv television|phone telephone iphone|bike bicycle|fridge refrigerator|photo picture"
 _HUMAN = {"human", "owner", "user", "my human", "the human", "the owner", "my owner", "the user", "boss"}
-_SELF = {"self", "me", "myself", "i", "teddy", "tony", "robot", "the robot", "teddypi", "assistant", "you"}
+_SELF = {"self", "me", "myself", "i", "teddy", "tony", "robot", "the robot", "teddypi", "tonypi", "assistant", "you"}
 
 
 # ---- words ----------------------------------------------------------------------------------------------------------

@@ -1,0 +1,15 @@
+[Unit]
+Description=From the old name to the new one: moves all that is on Teddy (tools/to_teddy.py)
+# Until December 28, 2026 he was called Tony. tools/update.sh of a version from then installs this file and the two beside it,
+# and restarts "tonypi-tonyd": that moves his folders, services and settings and starts him again. Should the power go
+# meanwhile, his next start goes on with it. When nothing is left to do it takes all three away.
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# "-": if a part of it goes wrong the update goes on, and the check of all his parts at its end tells what it is
+ExecStart=-/bin/bash -c 'cd /home/pi/teddypi 2> /dev/null || cd /home/pi/tonypi; exec /usr/bin/python3 tools/to_teddy.py him'
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

@@ -112,8 +112,8 @@ Question: is a speech clip addressed to Teddy? 12 real lines by the user, 6 faci
 | d1-Omni-2B Q8_0, noul | **8/12** | 1.2 s | 3.1 GB |
 
 From one microphone, "Can you pass me the remote?" (to a person) and "How's your battery?" (to Teddy) sound alike.
-d1-Omni-2B mostly detects *direct address by name* (0.86–0.90 for "Wave at us, Teddy" / "Teddy, look to the left",
-0.36 for "I told Teddy about the movie") and misses unnamed requests. Synthetic test speech is scored as "media" (TV),
+d1-Omni-2B mostly detects *direct address by name* (0.86–0.90 for "Wave at us, NAME" / "NAME, look to the left",
+0.36 for "I told NAME about the movie"; his name was Tony then) and misses unnamed requests. Synthetic test speech is scored as "media" (TV),
 so only real recordings count. Not deployed: wake word + follow-up window instead. The d1 and Silero VAD files were
 removed; re-download: `LiquidAI/d1-Omni-2B-GGUF` (Q8_0 + mmproj), `LiquidAI/d1-omni-600M-GGUF` (built on
 LFM2.5-Encoder).

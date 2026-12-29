@@ -1,0 +1,10 @@
+[Unit]
+Description=From the old name to the new one: tonypi-tonyd.service does it (tools/to_teddy.py)
+# An update from a version with the old name restarts this one too, and stops halfway when it is missing.
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+
+[Install]
+WantedBy=multi-user.target

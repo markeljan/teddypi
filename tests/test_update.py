@@ -36,6 +36,8 @@ class Robot:
         self.git(root, "init", "-q", str(self.source))
         (self.source / "provision/systemd").mkdir(parents=True)
         (self.source / "provision/systemd/teddypi-teddyd.service").write_text("[Service]\n")
+        (self.source / "src/teddypi").mkdir(parents=True)
+        (self.source / "src/teddypi/__init__.py").write_text("")
         (self.source / ".gitignore").write_text(".venv\n")
         self.commit(self.source, "first", walk="slow\n", talk="hello\n")
         self.git(root, "clone", "-q", str(self.source), str(self.his))
@@ -111,6 +113,50 @@ def test_what_he_changed_while_a_commit_was_checked_out_is_not_left_behind(teddy
         code, said = teddy.update(where)
         assert code == 0 and teddy.git(teddy.his, "show", f"own/{own}:walk") == "very slow", said
         assert (f"wait on the branch own/{own}" in said and "auto: walks slower" in said) == (where == "main")
+
+
+def test_switched_off_while_he_got_his_new_name(teddy):
+    """The new version is there, and his folder still has the old name: that comes first."""
+    old = teddy.his.with_name("tonypi")
+    (teddy.source / "tools").mkdir()
+    teddy.commit(teddy.source, "his new name", **{"tools/to_teddy.py": "moves him\n"})
+    teddy.git(teddy.his, "pull", "-q")
+    teddy.his.rename(old)
+    program(teddy.root / "bin/python3", f'[ "$1 $2" = "{old}/tools/to_teddy.py him" ] && mv {old} {teddy.his} && ln -s {teddy.his} {old}')
+    for _ in range(2):  # and only once
+        code, said = teddy.update()
+        assert code == 0 and old.is_symlink(), said
+
+
+def test_a_robot_that_still_has_his_old_name_is_updated_by_his_own_script(teddy):
+    """Whoever sends him this one from another computer gets the same: the version that it brings moves him over."""
+    old = teddy.his.with_name("tonypi")
+    teddy.his.rename(old)
+    program(old / "tools/update.sh", f'echo his own "$@" in "$PWD" >> {teddy.root}/did')
+    assert teddy.update("abc")[0] == 0
+    assert (teddy.root / "did").read_text() == f"his own abc in {old}\n"
+
+
+def test_back_to_a_version_from_before_he_had_this_name(teddy):
+    """tools/to_teddy.py of the version he has now moves him back, and the older version's own script does the rest."""
+    did = teddy.root / "did"
+    for name in ("uv", "python3"):
+        program(teddy.root / "bin" / name, f'echo {name} "$@" >> {did}; case "$2" in him) cat "$1" >> {did};; esac')
+    teddy.git(teddy.source, "mv", "src/teddypi", "src/other")
+    program(teddy.source / "tools/update.sh", f'echo older "$@" in "$PWD" >> {did}')
+    older = teddy.commit(teddy.source, "before")
+    teddy.git(teddy.source, "mv", "src/other", "src/teddypi")
+    teddy.commit(teddy.source, "his new name", **{"tools/to_teddy.py": "moves him\n"})
+    assert teddy.update()[0] == 0
+    left = teddy.his / "src/teddypi/__pycache__/body.pyc"  # Git leaves what Python has put there, and the folder with it
+    left.parent.mkdir()
+    left.touch()
+    did.unlink()
+    code, said = teddy.update(older)
+    synced, moved, script, end = did.read_text().splitlines()
+    assert code == 0, said
+    assert synced.startswith("uv sync") and moved.endswith("/to_teddy.py him --back") and script == "moves him"
+    assert end == f"older {older} in {teddy.his}"
 
 
 def test_half_done_work_is_never_touched(teddy):

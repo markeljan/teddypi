@@ -1,7 +1,8 @@
 # The mind: who Teddy is, how he talks, thinks and remembers
 
-The robot is a TeddyPi and its programs are called Tony. Who lives in it is Teddy. This page says how the two fit
-together, which model does what, how the memory works, and what all of it was measured against.
+The robot is a TeddyPi, and who lives in it is Teddy. This page says who he is, which model does what, how the memory
+works, and what all of it was measured against. Until December 28, 2026 the robot was called Tony, and he still answers to
+that.
 
 ```
 microphone ─> companion engine ─ wakes ─> THE QUICK HALF: a live voice (ElevenLabs, voice/eleven.py)

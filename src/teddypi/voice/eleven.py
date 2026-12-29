@@ -42,7 +42,7 @@ from teddypi.voice.whom import LATE_S, Line, Whom, meant
 log = logging.getLogger("teddypi.voice.eleven")
 
 API = os.environ.get("ELEVENLABS_URL", "https://api.elevenlabs.io")
-NAME = "Teddy (TeddyPi)"  # the agent, in the owner's workspace
+NAME, WAS = "Teddy (TeddyPi)", "Teddy (TonyPi)"  # the agent, in the owner's workspace; until December 2026
 SPEECH = "eleven_v4_turbo"
 EARS = "scribe_v3_live"
 BACKUPS = ("gemini-helium", "deepseek-v41-flash-1214")  # one of them thinks when the voice's own model is silent for 2 s
@@ -203,7 +203,7 @@ class Account:
         own search by name does not find it (2026-12-23)."""
         ask = {"page_size": 100, "archived": "false", "sort_by": "created_at", "sort_direction": "desc"}
         page = await self._call("GET", "/v1/convai/agents", params=ask)
-        while not (agent := next((a["agent_id"] for a in page["agents"] if a["name"] == NAME), "")):
+        while not (agent := next((a["agent_id"] for a in page["agents"] if a["name"] in (NAME, WAS)), "")):
             if not page.get("has_more"):
                 return "", {}
             page = await self._call("GET", "/v1/convai/agents", params={**ask, "cursor": page["next_cursor"]})
