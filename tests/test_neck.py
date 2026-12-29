@@ -105,19 +105,37 @@ def test_landmarks_find_the_head_again():
     assert n.where(view(0, 0, room(5))) is None  # another room: no answer instead of a wrong one
 
 
-def test_a_look_is_many_small_steps():
+def test_one_timed_target_per_axis():
     head = Head()
     got = make(head).aim(17, -10)
     assert got.ok and got.seen and (got.pan, got.tilt) == pytest.approx((17, -10), abs=1.2)
-    path = np.array([(0, 0), *[s[:2] for s in head.sent]])
-    assert (np.abs(np.diff(path, axis=0)).max(0) <= (neck.STEP_DEG + 0.1, neck.NOD_DEG + 0.1)).all()  # whole microseconds
-    assert (np.abs(np.diff(path, axis=0)) > 1e-9).sum(1).max() == 1  # one axis at a time
+    assert [(s[2], s[3]) for s in head.sent] == [(400, (1,)), (400, (2,))]
+
+
+def test_one_pan_target_even_from_cold_and_with_fast_setting(monkeypatch):
+    monkeypatch.setattr(neck, "STEP_MS", 110)
+    head = Head()
+    got = make(head).aim(80, 0, ms=110)
+    assert got.ok and got.seen and len(head.sent) == 1
+    assert head.sent[0][0] == pytest.approx(20, abs=0.1)
+    assert head.sent[0][2] >= 400
+
+
+def test_wide_pan_respects_known_limit_and_slows_down():
+    head = Head()
+    n = make(head)
+    n.range["pan"] = (-45, 60)
+    n.aim(80, 0, ms=110)
+    assert len(head.sent) == 1
+    assert head.sent[0][0] == pytest.approx(60, abs=0.1)
+    assert head.sent[0][2] >= 900
 
 
 def test_the_estimate_follows_the_camera_not_the_command():
     head = Head(gain=0.7)
     got = make(head).aim(12, 0)
-    assert got.ok and head.pan == pytest.approx(12, abs=1.3) and got.pan == pytest.approx(head.pan, abs=0.5)
+    assert not got.ok and got.seen and len(head.sent) == 1
+    assert head.pan == pytest.approx(8.4, abs=0.1) and got.pan == pytest.approx(head.pan, abs=0.5)
 
 
 def test_a_runaway_is_locked_and_the_lock_survives_a_restart(tmp_path):
@@ -183,7 +201,7 @@ def test_where_he_sees_too_little_he_locks_nothing(world, fault):
     n = make(head)
     for pan, tilt in ((0, -30), (15, 0), (-15, 0)):
         got = n.aim(pan, tilt)
-        assert not got.ok and got.why == neck.UNSURE and len(got.steps) == neck.BLIND_STEPS + 1
+        assert not got.ok and got.why == neck.UNSURE and len(got.steps) <= 1
     assert not n.locked
 
 
@@ -194,7 +212,7 @@ def test_being_carried_somewhere_else_is_not_a_runaway(tmp_path):
 
     def sending(ms, pulses):
         send(ms, pulses)
-        if len(head.sent) == 4:  # in the middle of a step somebody puts him down in another room
+        if len(head.sent) == 1:  # in the middle of a step somebody puts him down in another room
             head.world = room(9)
 
     n._send = sending
@@ -210,7 +228,7 @@ def test_he_keeps_his_head_still_while_the_view_does_not(tmp_path):
     n._eye = lambda: SimpleNamespace(bgr=view(head.pan, head.tilt, rooms[int(head.t * 10) % 4]), mono=head.t)
     got = n.aim(16, 0)
     assert not got.ok and got.why == neck.RESTLESS and not n.locked and got.turn_body_deg == pytest.approx(16)
-    assert max(abs(s[0]) for s in head.sent) < 0.1
+    assert not head.sent
 
 
 def test_a_head_that_shot_off_and_stays_there_is_locked(tmp_path):
@@ -226,7 +244,7 @@ def test_a_head_that_shot_off_and_stays_there_is_locked(tmp_path):
     got = n.aim(20, 0)
     assert not got.ok and "ran away" in got.why and n.locked
     assert [s["note"] for s in got.steps if "note" in s] == ["runaway"]
-    assert max(abs(s[0]) for s in head.sent) < 4 * neck.STEP_DEG
+    assert max(abs(s[0]) for s in head.sent[1:]) <= neck.PROBE_DEG + 0.1
 
 
 def test_a_head_that_hung_down_without_power_is_not_a_runaway(tmp_path):
@@ -250,7 +268,7 @@ def test_a_stuck_servo_is_not_pushed_harder():
     head = Head("stuck")
     got = make(head).aim(30, 0)
     assert not got.ok and "stuck" in got.why
-    assert max(abs(s[0]) for s in head.sent) <= 6.1 + neck.STEP_DEG
+    assert len(head.sent) == 1 and head.sent[0][0] == pytest.approx(20, abs=0.1)
 
 
 def test_a_small_step_back_that_gets_lost_in_the_gears_is_no_broken_servo(tmp_path):
@@ -317,16 +335,27 @@ def test_a_glance_to_the_other_side_counts_anew():
     assert abs(n.rest().pan) < 1.2
 
 
-def test_no_picture_means_few_steps():
+def test_plain_view_means_no_pan():
     head = Head(world=np.full_like(ROOM, 100))
     got = make(head).aim(30, 0)
     assert not got.ok and not got.seen and "camera" in got.why
-    assert max(abs(s[0]) for s in head.sent) <= neck.STEP_DEG * (neck.BLIND_STEPS + 1) + 0.1
+    assert not head.sent
 
 
 def test_stop_ends_a_look():
     head = Head()
-    assert make(head).aim(30, 0, cancelled=lambda: len(head.sent) >= 2).why == "stopped" and len(head.sent) == 2
+    n = make(head)
+    assert n.aim(30, 0, cancelled=lambda: True).why == "stopped" and not head.sent
+    assert n.aim(30, 5, cancelled=lambda: bool(head.sent)).why == "stopped" and len(head.sent) == 1
+
+
+def test_lost_camera_after_turn_stops_without_retry_or_lock():
+    head = Head()
+    n = make(head)
+    n._eye = lambda: None if head.sent else head.eye()
+    got = n.aim(15, 0)
+    assert not got.ok and not got.seen and got.why == neck.UNSURE
+    assert len(head.sent) == 1 and not n.locked
 
 
 def test_range_is_kept():

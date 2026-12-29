@@ -293,10 +293,12 @@ def test_scan_is_cancelled_without_restoring_over_stop_or_new_head(watching, com
     thread.join(2)
     assert not thread.is_alive() and errors and "cancelled" in errors[0]
     sent = len(heads(watching))
-    time.sleep(0.8)
     if command == "stop":
+        time.sleep(0.8)
         assert len(heads(watching)) == sent  # nothing moves it any more, not even back
     else:
+        # The board finishes the first timed turn before the replacement can settle.
+        until(lambda: len(heads(watching)) >= 2 and not d.head.neck.moving)
         assert d.head.neck.angle["pan"] == pytest.approx(3, abs=1)
 
 
@@ -364,7 +366,7 @@ def test_a_scan_waits_for_a_frame_that_is_late(watching):
     assert len(got["views"]) == 2 and not any(v["head_moving"] for v in got["views"])
 
 
-def test_a_stop_ends_a_head_movement_between_its_small_steps(watching):
+def test_a_stop_prevents_any_followup_after_a_timed_turn(watching):
     d, c = watching.d, watching.c
     c.head(30, 0)
     until(lambda: heads(watching))
@@ -375,13 +377,12 @@ def test_a_stop_ends_a_head_movement_between_its_small_steps(watching):
     assert len(heads(watching)) == sent and d.head.neck.angle["pan"] < 25
 
 
-def test_only_the_asked_axis_moves_in_small_steps(watching):
+def test_only_the_asked_axis_moves_once(watching):
     done = []
     watching.d.head.gesture("look_down", done=done.append)
     until(lambda: done, 8)
     assert done[0].ok and done[0].seen and done[0].tilt == pytest.approx(-32, abs=1.5)
-    sent = [CENTRE_US["tilt"], *(ch.pop(1) for ch in heads(watching))]
-    assert max(abs(np.diff(sent))) <= 6.1 * US_PER_DEG and not any(heads(watching)[-1].keys() - {1})
+    assert heads(watching) == [{1: round(CENTRE_US["tilt"] - 32 * US_PER_DEG)}]
 
 
 def test_asked_to_look_further_he_says_where_his_neck_ends(watching):

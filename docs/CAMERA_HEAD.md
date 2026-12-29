@@ -20,9 +20,10 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 
 - Pan is on only with `TONYPI_PAN=1` in `/home/pi/tonypi/.env` (the owner's word, 2026-12-23: carefully, never hard to one
   side; the servo has not been replaced). Tilt works.
-- Every look goes in small steps (`motion/neck.py`): 4 degrees to the side, with a rest after 20 one way, 6 degrees up or
-  down, without one. After each step the camera tells how far the view really turned, by landmarks, and in the dark by the
-  picture as a whole. Grain never counts: he used to take it for a view that stands still and locked his neck.
+- An ordinary look sends one timed target per moving axis, tilt first, within the known limits. Allow at least
+  400 ms and 15 ms per degree. Pan rests before a turn if needed. Range discovery and checking a freed axis
+  still use small steps. The camera compares a still view before the turn with fresh pictures after it settles.
+  A confirmed stall outside gear play locks that axis without pushing again.
   The head does not stay far to one side: after a glance further than 12 degrees it looks ahead again within 8 seconds.
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More
   than his range (`state()["head"]["range_deg"]`) is a job for the body (`turn_body_deg`; asked to look further, he says
@@ -36,7 +37,7 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   how his sound tilt servo came to be locked on 2026-12-23. So he starts only while the view holds still. After a step that
   looks wrong the head goes back; when the old view does not return, a small step the other way shows whether the head
   still follows. If not, or if it shoots off twice, that axis is locked, also after a restart. He says so (`warn`). Where
-  he sees too little to tell, a wall or a dark room, a look ends after three steps and nothing is locked.
+  he sees too little to tell, a wall or a dark room, an ordinary look ends without a lock. A missing or blank view prevents an ordinary pan.
 - Only his human takes a lock off, after looking at the neck, by telling him that it is free: `BodyClient.free_neck()`.
   He goes a step beyond the middle and back with every axis that was locked, and what still does not follow is locked
   again. While the camera sees nothing he leaves the lock on. Then `looked` has `freed`.
