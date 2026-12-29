@@ -21,7 +21,7 @@ from teddypi.core.paths import run_dir, user_dir
 from teddypi.teddyd.client import TeddydClient
 
 SOLES_OFF_MM = 5
-DARK = 50  # the mean of a picture, 0 to 255. In the dark the camera keeps its eye open for longer and takes fewer of them
+DIM = 20  # pictures a second: 30 by day. In dim light the camera keeps its eye open for longer, 10 in the evening, 5 at night
 TOOLS = "http://127.0.0.1:8765/mcp"
 # In his folder, but nothing that he has written: the model of his body, with JSON files that nobody reads any more, and
 # what other people's programs bring along (npm's packages have files called .json that are none).
@@ -68,10 +68,9 @@ def body() -> str:
 def camera() -> str:
     eye = Eye()
     rate = per_second(lambda: eye.latest(1.0))
-    dark = (frame := eye.latest(1.0)) is not None and frame.bgr.mean() < DARK
-    if rate < (3 if dark else 10):
+    if rate < 3:
         raise Wrong(f"only {rate:.0f} pictures a second")
-    return f"{rate:.0f} pictures a second{', it is dark where he looks' if dark else ''}"
+    return f"{rate:.0f} pictures a second{', it is dim where he looks' if rate < DIM else ''}"
 
 
 def lab() -> str:
