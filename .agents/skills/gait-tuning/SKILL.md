@@ -33,7 +33,16 @@ My everyday walks and turns are steered from the balance sensor while they run (
 4. Better there too? Then its numbers go into `WALK`, `SPIN`, `QUICK` or `Twists` in gait.py, each file in data/moves with a "gait" in it is
    checked again (`uv run teddypi-lab check --write FILE`), and `teddy live "what it is"`.
 
-What helped so far: feet that really come up by 10 mm (lift 24, period 1.1). Quicker steps scrape on my carpet and take me the wrong way.
+What helped so far, and what the check says:
+- Feet that really come up by 10 mm (lift 24, period 1.1). Quicker steps scraped on my carpet and took me the wrong way;
+  `walk_fast` has had numbers against that since 29 December 2026.
+- Longer steps in the same time: `stride`, 1.4 is two fifths longer, as far as `max_forward` and `max_side` let them.
+- A fast walk needs a soft start and a soft stop: `starts` and `stops` (steps in which I speed up and slow down), `rises`
+  (how long I take to come up into the stand afterwards). docs/MOVES.md, "Walking twice as quickly".
+- "servo torque headroom": a servo was at the end of its strength for more than a quarter of a second in a row. First less
+  speed, a lower lift or a longer period, before anything else.
+- 64 worlds say whether a walk holds up, not which of two good ones falls less. For 1 fall in 100 against 3 each needs
+  `--worlds 1700` (some minutes) and the same `--seed`: with 576 it once said the opposite of the truth.
 All below is for these trials and for recorded moves.
 
 ## Baseline
