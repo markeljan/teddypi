@@ -54,6 +54,7 @@ him.look_around()                              # {"jpeg": the room in one wide p
 him.now()                                      # tilt, joints, battery, busy ... from shared memory, 100 times a second
 him.now().place                                # where he stands: metres ahead of where his cable was laid out, to the left, degrees turned
 from teddypi.motion.around import look_around, sight   # look_around(him).views: the single pictures, each with .bgr, .heading, .tilt
+                                               # look_around(him, (0, 60, 110, -60, -110)): he turns as a whole and sees nearly all of the room
 bearing, above = sight(x, y, view)             # of a point in one (0 to 1 from the left, the top): degrees to the left of .heading, and
                                                # above the horizon. His eye is 0.35 m up: what stands on the floor is 0.35 / tan(-above) away
 from teddypi.core.feed import Eye               # Eye("head").latest().bgr (640x480), .jpeg(), .meta["head_deg"]; also Eye("desk")
