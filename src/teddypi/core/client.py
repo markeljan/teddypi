@@ -157,7 +157,8 @@ class BodyClient:
     def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,
              usually: bool = False) -> dict:
         """A gesture of his, a bit differently, as a new move: tempo 0.75 = three quarters as quick, size 1.3 = bigger, swings
-        = so often to and fro, other_hand = left and right change places. It is tried in the simulator, about a second, and
+        = so often to and fro, other_hand = left and right change places. Of a walk only how long the steps are can change, by
+        size or tempo, and `seconds` is one count of it. It is tried in the simulator, about a second (a walk some more), and
         does not move him: `act` does. usually: from now on it is what he does when he is asked for `move`. Answers {"move":
         its name, "description", "seconds"}; BodyError: why it does not work like that."""
         return self.lab.vary(move, usually, tempo=tempo, size=size, swings=swings, other_hand=other_hand)

@@ -8,9 +8,10 @@ next "wave" is that one, for whoever asks (`BodyClient.act`). Nothing has to be 
 
 `wave` and `dance` are only words: their files in data/moves say which move he was made with. The place of any other
 gesture can be taken too ("from now on bow like this"), also by one that he made up himself (lab/vary.py), and that of a
-walk or a turn by better steps of the same kind that he has found himself (lab/steps.py), as long as their check holds:
-after an update of how he walks he takes his old ones until he has tried his own again. His postures and get-ups stay what
-they are, because his body counts on them. teddyd plays exactly the move that it is told.
+walk or a turn by better steps of the same kind that he has found himself, or longer ones that somebody wants
+(lab/steps.py), as long as their check holds: after an update of how he walks he takes his old ones until he has tried his
+own again. Steps and turns to the left and to the right change together. His postures and get-ups stay what they are,
+because his body counts on them. teddyd plays exactly the move that it is told.
 """
 
 from __future__ import annotations
@@ -161,7 +162,8 @@ def all() -> list[dict]:
 
 
 def change(name: str, move: str | None = None) -> dict:
-    """From now on he does `move` when he is asked for `name`. ValueError says why not, in his words."""
+    """From now on he does `move` when he is asked for `name`, and to the other side its twin, when it is a step or a turn
+    ("turn like before"). ValueError says why not, in his words."""
     name, known = _spelled(name), gestures() | walks()
     name = next((word for word, usual in chosen().items() if usual == name), name)  # "wave_2" is his wave already
     if name not in (*WORDS, *known):
@@ -174,10 +176,19 @@ def change(name: str, move: str | None = None) -> dict:
         raise ValueError(f"I have no gesture called {move.replace('_', ' ')}")
     if known[move].get("gait") != known.get(name, {}).get("gait"):
         raise ValueError(f"{move} is something else than {name}, so it cannot take its place".replace("_", " "))
-    was = stands_for(name)
-    keep(_path(), {n: m for n, m in wanted().items() if n != name} | ({} if move == default else {name: move}))
-    bus.publish("usual", {"name": name, "move": move, "was": was})
-    return _row(name, known) | {"was": was}
+    new = {name: move}
+    if "gait" in known[move] and _other_side(move) in known:
+        new[_other_side(name)] = _other_side(move)
+    was = {n: stands_for(n) for n in new}
+    keep(_path(), {n: m for n, m in (wanted() | new).items() if m != made_with(n)})
+    for n, m in new.items():
+        bus.publish("usual", {"name": n, "move": m, "was": was[n]})
+    return _row(name, known) | {"was": was[name]}
+
+
+def _other_side(name: str) -> str:
+    """step_right_140 for step_left_140."""
+    return re.sub("left|right", lambda side: "right" if side[0] == "left" else "left", name)
 
 
 def _spelled(name: str) -> str:

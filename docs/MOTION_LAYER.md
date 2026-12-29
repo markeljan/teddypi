@@ -19,7 +19,7 @@ servos/camera and reflexes. The HTTP MCP service defaults to the everyday profil
 | `status` | body/job state and every move `run_skill` can do, with the reason when one is not available |
 | `run_skill` | `skill`, `count=1`, `wait=true` |
 | `lab_moves`, `lab_try`, `lab_save`, `lab_run`, `lab_dream`, `lab_practise` | his own moves: list, design and simulate, save, run by name, dream up, do on the body what he dreamed (docs/MOTION_LAB.md). They ask the running lab; the MCP server has no simulator of its own |
-| `change_move` | `name`, `tempo=1.0`, `size=1.0`, `swings`, `other_hand=false`, `usually=false`, `show=true`: a gesture he has, a bit differently, tried in the simulator within seconds and done at once ("wave a bit slower"); `usually`: from now on (docs/MOVES.md, "His usual wave, and another one") |
+| `change_move` | `name`, `tempo=1.0`, `size=1.0`, `swings`, `other_hand=false`, `usually=false`, `show=true`: a gesture he has, a bit differently, or a walk with longer or shorter steps, tried in the simulator within seconds and done at once ("wave a bit slower", "take bigger steps"); `usually`: from now on (docs/MOVES.md, "His usual wave, and another one") |
 | `update_myself` | "update yourself": the newest version of him, only when somebody asks (docs/CORE.md) |
 | `see_myself`, `home_*` | the desk camera and the home's devices (docs/HOME.md) |
 

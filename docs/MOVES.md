@@ -528,8 +528,8 @@ of 682.
 `wave` and `dance` are only words, their files name the move: `wave_right`, `dance_little`. Somebody who likes another one
 better says so ("use the big one from now on"), and the very next "wave" is that one, whoever asks: `motion/usual.py`,
 `usual.json` in the user dir. No restart, no update, no code. Any other gesture can give up its place too, and a walk or a
-turn to steps of the same kind that he has found himself (docs/MOTION_LAB.md, "Better steps"). Postures and get-ups can't,
-because his body counts on them.
+turn to steps of the same kind that he has found himself (docs/MOTION_LAB.md, "Better steps") or that somebody has asked for;
+steps and turns to the left and to the right change together. Postures and get-ups can't, because his body counts on them.
 
 ```python
 usual.all()                          # "wave", "dance" and whatever has been changed: value, default, options
@@ -549,6 +549,16 @@ by 30 % for 72, by 10 to 25 % for another 32. After that he learns it by heart (
 is the same move. Of each name the six newest stay, and those that somebody has chosen; the dances that he has made up
 himself are none of them, though they are called alike. A dance that was made slower, bigger or the other way round has its
 tune, as slow as he is (`motion/tunes.py`).
+
+**Bigger steps.** "Take bigger steps", "walk a bit slower", "from now on walk like that": his walks ahead, back and to the
+side can be asked for differently as well. Only one thing changes in them, how long his steps are (`stretched` in
+`lab/steps.py`), also when somebody wants him slower, because each step needs its time: with two fifths more of it he fell in
+12 of 288 simulated walks, with steps two fifths shorter in 7, with steps up to three fifths longer in 8 or 9, and as he
+walks now in 8. The new walk is called `walk_forward_140`, which is 40 % longer steps, and goes through the check of every
+everyday move before he takes the first one: some seconds, and none when he has had it before. The longest steps that pass
+take him 40 % further with each count, ahead and back, and 70 % to the side. `walk_fast` has the longest already, and turns
+stay as they are. "From now on" holds for the left and the right side together, and while it does he looks for no better
+steps of that kind by himself. "Walk like before" ends it.
 
 `peekaboo` hides his face behind both hands, peeks past them and throws them open. In `air_guitar` his right hand strokes in
 time with his knees, the left one goes from fret to fret, and one big stroke ends it. `punch_right` and `punch_left` begin

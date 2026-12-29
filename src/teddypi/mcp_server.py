@@ -181,8 +181,9 @@ def change_move(name: str, tempo: Annotated[float, Field(ge=0.3, le=2.5)] = 1.0,
                 usually: StrictBool = False, show: StrictBool = True) -> dict:
     """A gesture or dance of his, a bit differently: a new move, tried in the simulator within seconds, and he does it at once
     (show). tempo 0.75 = three quarters as quick, size 1.3 = bigger, swings = so often to and fro, other_hand = left and right
-    change places. usually: from now on that is what he does whenever somebody asks for `name`. `like` in the answer says
-    what came of it, sometimes less than you asked for."""
+    change places. A walk (walk_forward, walk_backward, step_left, step_right) gets longer steps by size 1.4, shorter ones by
+    tempo 0.75, and nothing else. usually: from now on that is what he does whenever somebody asks for `name`. `like` in the
+    answer says what came of it, sometimes less than you asked for."""
     with _robot():
         got = body.vary(name, tempo, size, swings, other_hand, usually)
     return got | ({"job": _execute(got["move"], 1, True)} if show else {})

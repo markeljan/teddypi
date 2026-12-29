@@ -116,7 +116,9 @@ keyframes: op `vary` {`name`, `tempo`, `size`, `swings`, `other_hand`, `usually`
 sends it through the same simulator and gate, and saves it as `wave_2`, `wave_3` ... Its `like` says what it was made from, so
 "and slower still" begins there again and not with a copy of a copy. `by_heart.py` then puts it through the check of an
 everyday move (`teddypi-lab check --write --idle`, a process that gets only idle time), and from then on teddyd plays it by
-itself (docs/MOVES.md, "His usual wave, and another one").
+itself (docs/MOVES.md, "His usual wave, and another one"). Of a walk, `vary` changes how long the steps are: `tempo` and
+`size` both do, the check comes before the answer, and the new walk is a file in his own moves folder (docs/MOVES.md,
+"Bigger steps").
 
 **`flow: true`** is for whatever should look alive, the gestures above all. Without it every keyframe is a full stop, and
 all joints begin and end together. With it every joint has a way of its own through the keyframes that name it

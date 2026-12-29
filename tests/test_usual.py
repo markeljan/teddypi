@@ -17,6 +17,15 @@ def mine(name, folder="lab/moves", **more):
     path.write_text(json.dumps({"move": read_file(usual.MOVES / "wave_right.json")["move"] | {"name": name, **more}}))
 
 
+def steps(name, gait, **numbers):
+    """Steps of his own that have passed their check."""
+    path = user_dir() / "moves" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(row := {"gait": gait, "numbers": numbers, "description": "in his own way"}))
+    path.write_text(json.dumps(row | {"verified": {"digest": file_digest(path)}}))
+    return path
+
+
 def test_the_words_and_what_can_take_their_place():
     wave, dance = usual.all()
     assert (wave["name"], wave["value"], wave["default"]) == ("wave", "wave_right", "wave_right")
@@ -52,10 +61,7 @@ def test_the_place_of_any_other_gesture_can_be_taken_too():
 def test_a_walk_of_his_own_is_a_setting_like_any_other():
     with pytest.raises(ValueError, match="no gesture called my walk"):
         settings.change("usual walk_forward", "my_walk")
-    path = user_dir() / "moves" / "my_walk.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(row := {"gait": "walk_forward", "numbers": {"lift": 24}, "description": "with higher steps"}))
-    path.write_text(json.dumps(row | {"verified": {"digest": file_digest(path)}}))
+    steps("my_walk", "walk_forward", lift=24)
     for name, move, now in (("usual walk_forward", "my_walk", "my_walk"), ("Usual walk forward", "default", "walk_forward"),
                             ("usual walk_forward", "My walk", "my_walk"), ("usual walk_forward", "walk_forward", "walk_forward")):
         got = settings.change(name, move)
@@ -64,14 +70,22 @@ def test_a_walk_of_his_own_is_a_setting_like_any_other():
         settings.change("usual turn_left", "my_walk")
 
 
+def test_to_the_left_and_to_the_right_change_together():
+    steps("my_quick_left", "quick_left"), steps("my_quick_right", "quick_right"), steps("step_left_140", "step_left")
+    with bus.subscribe("usual") as told:
+        assert usual.change("quick_right", "my_quick_right")["was"] == "quick_right"
+        assert [told.get(2).data["name"] for _ in range(2)] == ["quick_right", "quick_left"]
+    usual.change("step_left", "step_left_140")  # there is none like it to the other side
+    assert usual.chosen() == {"quick_right": "my_quick_right", "quick_left": "my_quick_left", "step_left": "step_left_140"}
+    assert usual.change("quick_left", "quick_left")["was"] == "my_quick_left"  # "turn like before"
+    assert usual.chosen() == {"step_left": "step_left_140"}
+
+
 def test_an_update_does_not_undo_a_choice():
-    path = user_dir() / "moves" / "my_walk.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(row := {"gait": "walk_forward", "numbers": {"lift": 24}}))
-    checked = json.dumps(row | {"verified": {"digest": file_digest(path)}})
-    path.write_text(checked)
+    path = steps("my_walk", "walk_forward", lift=24)
+    checked = path.read_text()
     usual.change("walk_forward", "my_walk")
-    path.write_text(json.dumps(row | {"verified": {"digest": "of an older gait.py"}}))
+    path.write_text(json.dumps(json.loads(checked) | {"verified": {"digest": "of an older gait.py"}}))
     assert usual.of("walk_forward") == "walk_forward" and usual.wanted() == {"walk_forward": "my_walk"}
     usual.change("wave", "wave_both")  # meanwhile
     path.write_text(checked)

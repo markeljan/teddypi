@@ -135,9 +135,19 @@ def test_what_cannot_be_says_why_and_leaves_nothing_behind(lab):
         lab.vary("think_right", Changes(tempo=1.3))
     with pytest.raises(LabError, match="torque limit"):
         lab.vary("pose_heart", Changes(size=1.3))
-    with pytest.raises(MoveError, match="walk_forward"):
-        lab.vary("walk_forward", Changes(tempo=0.8))
+    with pytest.raises(MoveError, match="only when he walks"):
+        lab.vary("turn_left", Changes(tempo=0.8))
     assert not lab.library.own()
+
+
+@needs_model
+def test_a_walk_with_bigger_steps(lab):
+    """"Take bigger steps." His body program steers him by the same rules, and he gets further with every count."""
+    big = lab.vary("walk_forward", Changes(size=1.4))
+    book = MoveBook(Studio(user_dir()), dict)
+    row = next(m for m in book.list() if m["name"] == big["move"] == "walk_forward_140")
+    assert row["ok"] and row["like"] == big["like"] and row["description"] == big["description"]
+    assert book.step("walk_forward_140").forward_m > 1.2 * book.step("walk_forward").forward_m
 
 
 @needs_model

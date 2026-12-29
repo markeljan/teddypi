@@ -465,7 +465,7 @@ class MoveBook:
             entry = {"name": name, "description": row.get("description") or row.get("move", {}).get("description", ""),
                      "source": "basic moves" if name in everyday else "self-made", "digest": self.version(name),
                      "tags": self._tags(name),
-                     **({"like": like} if (like := (row.get("move") or {}).get("like")) else {}),
+                     **({"like": like} if (like := (row.get("move") or row).get("like")) else {}),
                      **({"aside": True} if "talk" in self._tags(name) else {})}  # no move to ask for
             try:
                 entry |= {"ok": True, "ms": sum(m.duration_ms for m in self.resolve(name))}

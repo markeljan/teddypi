@@ -36,7 +36,7 @@ from .physics import LYING
 from .practice import Practice
 from .robot import NoRobot, RobotError
 from .sim import LiveSim, radians, torso_up
-from .steps import KINDS, MINE, gives_up
+from .steps import KINDS, MINE, gives_up, stretched
 from .vary import Changes, ways_to
 from .worlds import TYPICAL, Belief
 
@@ -576,7 +576,10 @@ class Lab:
 
     def vary(self, name: str, how: Changes, usually: bool = False) -> dict:
         """A move that he has, a bit differently (vary.py), as a new move of his: the first way to do that which holds up when
-        he stands, or else half of it. usually: from now on he does it when he is asked for `name` (motion/usual.py)."""
+        he stands, or else half of it. Of a walk the steps get longer or shorter (steps.py). usually: from now on he does it
+        when he is asked for `name` (motion/usual.py)."""
+        if usual.of(name) in usual.walks():
+            return stretched(self.world, name, how, usually)
         old = self.library.get(usual.stands_for(name))["move"]
         if (like := old.get("like")) and self.library.has(like["move"]):  # not a copy of a copy
             how = Changes(**{k: v for k, v in like.items() if k != "move"}).then(how)

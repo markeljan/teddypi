@@ -34,14 +34,17 @@ from teddypi.motion import gait, usual
 from teddypi.motion.library import REPO_DATA_DIR
 from teddypi.teddyd.record import SELDOM
 
-from .check import STEPS, walked
+from .check import STEPS, check, walked
 from .gate import FALL_DEG
-from .moves import read_file
+from .moves import MoveError, read_file
 from .physics import SIDS, Trace
+from .sim import World
+from .vary import Changes
 
 log = logging.getLogger(__name__)
 MOVES = REPO_DATA_DIR / "moves"
 NEW, MINE = "new", "my"  # new_walk_forward is only dreamed so far, my_walk_forward has won on his carpet
+WISH = "wish"  # how somebody wants him to walk (`stretched`)
 ROWS, WORLDS, HARD = 14, 8, 3  # rows of numbers in a round, worlds for each of them, and how many of these are hard
 FALL = 12.0  # what a fall costs, in walks as he does them now
 GOES_ON = 80.0  # mm at most after a stop: where his cables end his body program leaves him 10 cm (teddyd/leash.py)
@@ -52,6 +55,7 @@ MEET_SEED, APART = 1_000_000, 500  # no search has seen these worlds, and every 
 BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more than chance would explain
 WAIT_S = 0.5  # between two looks whether the check is over
 OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
+SHORT, LONGER = 0.5, 0.07  # the least stride that somebody may ask for, and what nobody would call longer
 ORDER = [i for pair in zip(range(WORLDS // 2), range(WORLDS // 2, WORLDS)) for i in pair]  # of these two kinds by turns
 
 # What the numbers may be. A walk is calm, a step a second as he counts them aloud, and the quick one is quick.
@@ -77,6 +81,7 @@ class Kind:
     moves: tuple[str, ...]
     numbers: dict[str, tuple[float, float]]
     says: str
+    longest: float = 1.8  # the `stride` up to which he still passes the check with the numbers he was made with
 
     def of(self, path: Path) -> dict[str, float]:
         """What these numbers are in this move file."""
@@ -87,12 +92,12 @@ class Kind:
 
 KINDS = {
     "walk": Kind(("walk_forward",), WALKS | {"stride": (0.8, 2), "starts": (1, 6), "stops": (1, 5), "slip": (0.6, 1)},
-                 "walk ahead"),
+                 "walk ahead", longest=1.6),
     "turn": Kind(("quick_left", "quick_right"), TWISTS, "turn"),  # as he always turns (motion/around.py)
     "walk_back": Kind(("walk_backward",), WALKS | {"stride": (0.8, 2), "back_slip": (0.5, 1)}, "walk backward"),
     "walk_fast": Kind(("walk_fast",), WALKS | {
         "period": (0.45, 0.9), "stride": (0.6, 1.6), "max_forward": (80, 220), "slip": (0.6, 1), "starts": (1, 6),
-        "stops": (1, 5), "rises": (0.5, 3), "step_p": (0, 1), "step_d": (0, 0.15)}, "walk fast"),
+        "stops": (1, 5), "rises": (0.5, 3), "step_p": (0, 1), "step_d": (0, 0.15)}, "walk fast", longest=1),
     "side_step": Kind(("step_left", "step_right"), WALKS | {"stride": (0.8, 2.5), "side_slip": (0.35, 0.9),
                                                             "side_wide": (0, 18)}, "step sideways"),
     "slow_turn": Kind(("turn_left", "turn_right"), WALKS | {
@@ -252,7 +257,7 @@ class Steps:
         self.until = until
         if self._work is None or about not in (None, self.about):
             self.about = about or self._due()
-            self._work = self._better(self.about)
+            self._work = self._better(self.about, asked=about is not None)
         try:
             return next(self._work)
         except StopIteration as end:
@@ -266,33 +271,37 @@ class Steps:
 
     def _due(self) -> str:
         """The one that he has begun, or else the one he has not thought about for longest. What an update has made
-        doubtful comes first."""
+        doubtful comes first, and where somebody has said how he is to walk he looks for nothing better by himself."""
         known = kept(self.path, {})
-        return min(KINDS, key=lambda k: (not self._doubtful(k), known.get(k, {}).get("done", 0.0)))
+        return min(KINDS, key=lambda k: (not self._doubtful(k), bool(wishes(k)), known.get(k, {}).get("done", 0.0)))
 
     @staticmethod
     def _doubtful(about: str) -> dict[str, dict[str, dict]]:
-        """What he has found himself and has not passed the check as he walks now, in the simulator of today, as
+        """What is not as he was made and has not passed the check as he walks now, in the simulator of today, as
         {MINE: its files}."""
         today, out = read_file(MOVES / "stand.json")["verified"]["simulator"], {}
-        for who in (MINE, NEW):
-            paths = [p for move in KINDS[about].moves if (p := user_dir() / "moves" / f"{who}_{move}.json").exists()]
-            if paths and not (len(paths) == len(KINDS[about].moves) and all(
+        names = {who: [f"{who}_{move}" for move in KINDS[about].moves] for who in (MINE, NEW)} | {WISH: wishes(about)}
+        for who, those in names.items():
+            paths = [p for name in those if (p := user_dir() / "moves" / f"{name}.json").exists()]
+            if paths and not (len(paths) == len(those) and all(
                     usual.holds(p) and read_file(p)["verified"].get("simulator") == today for p in paths)):
                 out[who] = {p.stem: read_file(p) for p in paths}
         return out
 
-    def _better(self, about: str) -> Generator[None, None, dict | None]:
+    def _better(self, about: str, asked: bool) -> Generator[None, None, dict | None]:
         kind, updated = KINDS[about], False
         for who, files in self._doubtful(about).items():
-            his = who == MINE and usual.wanted().get(kind.moves[0]) in files  # not what he has given up
-            if len(files) == len(kind.moves) and (yield from self._checked(files)):
+            his = not files.keys().isdisjoint(usual.wanted().values())  # not what he has given up
+            if (who == WISH or len(files) == len(kind.moves)) and (yield from self._checked(files)):
                 updated |= his
                 continue
-            drop(about, who)
+            for name in files:
+                (user_dir() / "moves" / f"{name}.json").unlink(missing_ok=True)
             if his:
                 text = f"My own way to {kind.says} does not hold up any more. I do it again the way I was made with."
                 bus.publish("learned", {"what": about, "text": text})
+        if wishes(about) and not asked:
+            return None
         if usual.of(kind.moves[0]) == f"{NEW}_{kind.moves[0]}":  # somebody did not want to wait for his body to try it
             take(about)
         known = kept(self.path, {}).get(about, {})
@@ -338,7 +347,7 @@ class Steps:
         if last := read_file(best(kind.moves[0])).get("found") if about in waiting() else None:
             how["quicker"] = round((1 + how["quicker"] / 100) * (100 + last["quicker"])) - 100  # than his usual steps
         row = {"numbers": numbers, "author": "dream", "found": how | {"made": made},
-               "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
+               "description": f"{kind.says} my own way, {_quicker(how['pace'])} I was made to"}
         if not (yield from self._checked({f"{NEW}_{m}": {"gait": read_file(best(m))["gait"]} | row for m in kind.moves})):
             return None
         new = self.found(about)
@@ -414,7 +423,8 @@ class Steps:
         if about not in waiting() or not (how := read_file(usual.file(name)).get("found")):
             return None
         was, now = how["falls"]
-        why = (f"{how['quicker']} percent quicker, and in my head about as steady as my usual way" if how["quicker"] > 2 else
+        more = how["quicker"]
+        why = (f"{more} percent quicker, and in my head about as steady as my usual way" if more > 2 else
                f"in my head it throws me {now} times in {how['of']} instead of {was}")
         text = (f"The way I was made to {kind.says} is better than my own since my last update: {why}. " if how["made"] else
                 f"Worked out {says} in a daydream: {why}. ") + f"My body has not tried it yet ({name})"
@@ -437,6 +447,12 @@ def compared(was: np.ndarray, now: np.ndarray) -> dict:
             "pace": round(pace[1], 2), "quicker": round(100 * (pace[1] / pace[0] - 1))}
 
 
+def _quicker(pace: float) -> str:
+    """In round numbers: his voice reads "1.76 times" as one time (2026-12-29)."""
+    more = round(100 * pace) - 100
+    return f"{abs(more)} percent {'quicker' if more > 0 else 'slower'} than" if abs(more) > 2 else "as quickly as"
+
+
 def best(move: str) -> Path:
     """What the next one has to beat: what he has found and not yet tried on the carpet, or else what he does now."""
     new = usual.file(f"{NEW}_{move}")
@@ -452,31 +468,102 @@ def waiting() -> list[str]:
     return [about for about, kind in KINDS.items() if all(map(waits, kind.moves))]
 
 
+def wishes(about: str) -> list[str]:
+    """The moves by which he takes these steps from now on because somebody wants it (`stretched`)."""
+    found = {f"{who}_{move}" for who in (MINE, NEW) for move in KINDS[about].moves}
+    return [move for move in map(usual.wanted().get, KINDS[about].moves) if move and move not in found]
+
+
 def take(about: str) -> None:
     """What was new is his own way from now on, and what he does when he is asked for that."""
-    for move in KINDS[about].moves:
+    moves = KINDS[about].moves
+    for move in moves:
         new = usual.file(f"{NEW}_{move}")
         keep(new.with_name(f"{MINE}_{move}.json"), read_file(new))
-        usual.change(move, f"{MINE}_{move}")
-        new.unlink()
+    usual.change(moves[0], f"{MINE}_{moves[0]}")
+    drop(about)
+
+
+def stretched(world: World, name: str, how: Changes, usually: bool = False) -> dict:
+    """"Take bigger steps", "walk a bit slower": this walk with longer or shorter steps. Each takes as long as before, or he
+    rocks more. The new walk is called `walk_forward_140` when `stride` is 1.4 in it. It goes through the check of every
+    everyday move at once, some seconds, and when that is too much for him he tries half as much of a change. usually: from
+    now on he walks like that, a pair of moves to both sides. MoveError says why he cannot."""
+    path, by = usual.file(usual.of(name)), how.size if how.size != 1 else how.tempo
+    walk = read_file(path)["gait"]
+    about = next((k for k, kind in KINDS.items() if walk in kind.moves and "stride" in kind.numbers), None)
+    if about is None or by == 1 or how.swings or how.other_hand:
+        raise MoveError("only how long his steps are can change, and only when he walks")
+    kind = KINDS[about]
+    was, why = kind.of(path)["stride"], f"his steps get no {'longer' if by > 1 else 'shorter'} than that"
+    for much in (by, (1 + by) / 2):
+        goal = round(min(max(was, kind.longest), max(SHORT, was * much)), 1)
+        if abs(goal / was - 1) < LONGER:
+            break
+        sides = {m: path if m == walk else usual.file(usual.of(m)) for m in (kind.moves if usually else (walk,))}
+        new = {m: _with(world, kind, p, goal) for m, p in sides.items()}
+        if not all("verified" in row for _, row in new.values()):
+            why = f"steps as {'long' if by > 1 else 'short'} as that do not hold up in the simulator"
+            continue
+        move, row = new[walk]
+        if abs(_each(row) / _each(read_file(path)) - 1) < LONGER:
+            break
+        out = {"move": move, "description": row["description"], "like": row.get("like", {"move": move}),
+               "seconds": round(row["verified"]["seconds"] / row["verified"]["travel"]["steps"], 1)}
+        for m, (name, row) in new.items():
+            if not (MOVES / f"{name}.json").exists():
+                keep(user_dir() / "moves" / f"{name}.json", row)
+        bus.publish("skill_saved", {"name": move, "description": out["description"], "source": "lab"})
+        if usually:
+            drop(about)  # what he has found himself is something else than they want
+            out["usual"] = usual.change(walk, move)
+        return out
+    raise MoveError(why)
+
+
+def _with(world: World, kind: Kind, path: Path, stride: float) -> tuple[str, dict]:
+    """A walk with such steps: its name and its file, with `verified` when it has passed the check."""
+    row, made = read_file(path), kind.of(MOVES / f"{read_file(path)['gait']}.json")["stride"]
+    walk, numbers = row["gait"], row.get("numbers", {}) | {"stride": stride}
+    if numbers == {"stride": made}:
+        return walk, read_file(MOVES / f"{walk}.json")
+    name = f"{walk}_{round(100 * stride)}"
+    if (known := usual.file(name)) and read_file(known).get("numbers") == numbers and usual.holds(known):
+        return name, read_file(known)
+    of = usual.file(row.get("like", {}).get("move", "")) or path
+    beside = round(stride / kind.of(of)["stride"], 2)
+    with tempfile.TemporaryDirectory() as folder:
+        keep(file := Path(folder) / f"{name}.json",
+             {"gait": walk, "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside}})
+        check(world, [file], write=True)
+        row = read_file(file)
+    if "verified" in row:
+        says, longer = walk.replace("_", " ").capitalize(), "longer" if stride > made else "shorter"
+        row["description"] = f"{says} with {longer} steps, about {_each(row):.0f} cm per count."
+    return name, row
+
+
+def _each(row: dict) -> float:
+    """How far one count of this walk takes him, in cm."""
+    went = row["verified"]["travel"]
+    return 100 * math.hypot(went["forward_m"], went["left_m"]) / went["steps"]
 
 
 def gives_up(move: str, moves: Callable[[], list[dict]]) -> None:
-    """This one has just thrown him. When it is his own way to walk, and it has done so before and more often than once in
-    SELDOM times (teddyd/record.py), he walks as he was made to again, and says so. The file stays, for whoever asks for it.
-    moves: what his body says about all that he can do."""
-    about = next((k for k, kind in KINDS.items() if any(usual.of(m) == move == f"{MINE}_{m}" for m in kind.moves)), None)
+    """This one has just thrown him. When it is his own way to walk, or how somebody wants him to, and it has done so before
+    and more often than once in SELDOM times (teddyd/record.py), he walks as he was made to again, and says so. The file
+    stays, for whoever asks for it. moves: what his body says about all that he can do."""
+    about = next((k for k, kind in KINDS.items() if any(usual.of(m) == move != m for m in kind.moves)), None)
     if about is None or not (went := next((m.get("went") for m in moves() if m["name"] == move), None)):
         return
     if went["fell"] > 1 and went["fell"] * SELDOM > (n := went["done"] + went["fell"]):
-        for m in KINDS[about].moves:
-            usual.change(m)
+        usual.change(KINDS[about].moves[0])
         text = (f"My own way to {KINDS[about].says} has thrown me {went['fell']} times in {n} tries. I do it again the way "
                 "I was made with.")
         bus.publish("learned", {"what": about, "better": False, "text": text})
 
 
-def drop(about: str, who: str = NEW) -> None:
+def drop(about: str) -> None:
     """He gives up what he has found."""
     for move in KINDS[about].moves:
-        (user_dir() / "moves" / f"{who}_{move}.json").unlink(missing_ok=True)
+        (user_dir() / "moves" / f"{NEW}_{move}.json").unlink(missing_ok=True)

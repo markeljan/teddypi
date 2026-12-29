@@ -15,8 +15,9 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.lab import contest, steps
 from teddypi.lab.contest import Contest
-from teddypi.lab.moves import file_digest, read_file
+from teddypi.lab.moves import MoveError, file_digest, read_file
 from teddypi.lab.steps import FALL, KINDS, MOVES, Search, Steps, compared
+from teddypi.lab.vary import Changes
 from teddypi.motion import gait, going, usual
 from teddypi.motion.around import measured
 
@@ -81,14 +82,18 @@ def test_who_needs_long_to_stop_goes_far_after_a_stop():
 # ---- what becomes of it -------------------------------------------------------------------------------------------------
 
 
+def passed(path, row, longer):
+    """The file of steps that have passed the check: a count goes so many times as far as with those he was made with."""
+    everyday = read_file(MOVES / f"{row['gait']}.json")["verified"]
+    travel = {k: v if k == "steps" else v * longer for k, v in everyday["travel"].items()}
+    keep(path, row)
+    keep(path, row | {"verified": everyday | {"digest": file_digest(path), "travel": travel}})
+
+
 def checked(rows):
     """Stands in for the check of 64 worlds: everything passes, and a count goes as far as its stride."""
     for name, row in rows.items():
-        everyday = read_file(MOVES / f"{name.partition('_')[2]}.json")["verified"]
-        longer = row["numbers"].get("stride", 1.0)
-        travel = {k: v if k == "steps" else v * longer for k, v in everyday["travel"].items()}
-        keep(HIS(name), row)
-        keep(HIS(name), row | {"verified": everyday | {"digest": file_digest(HIS(name)), "travel": travel}})
+        passed(HIS(name), row, row["numbers"].get("stride", 1.0))
     yield None
     return True
 
@@ -264,6 +269,76 @@ def test_steps_that_somebody_has_written_down_for_him_wait_for_the_carpet_too(dr
     assert found["name"] == "new_walk_forward" and read_file(HIS("new_walk_forward"))["numbers"]["stride"] > 1.3
 
 
+# ---- what somebody asks for ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def asks(monkeypatch):
+    """"Take bigger steps": asks("walk_forward", size=1.4). No simulator is there, steps hold up when their stride is no more
+    than 1.6, and a fast walk gets no further than it is."""
+    def check(world, files, write):
+        for path in files:
+            asks.checked.append(path.stem)
+            if (longer := (row := read_file(path))["numbers"]["stride"]) <= 1.6:
+                passed(path, row, min(longer, 1.0) if row["gait"] == "walk_fast" else longer)
+
+    def asks(name, usually=False, **how):
+        return steps.stretched(None, name, Changes(**how), usually)
+
+    asks.checked = []
+    monkeypatch.setattr(steps, "check", check)
+    return asks
+
+
+def test_bigger_steps_smaller_ones_and_as_before(asks):
+    with bus.subscribe("skill_saved") as told:
+        big = asks("walk_forward", size=1.4)
+        assert told.get(2).data["name"] == "walk_forward_140" == big["move"]
+    assert big["description"] == "Walk forward with longer steps, about 7 cm per count." and big["seconds"] == 1.9
+    assert big["like"] == {"move": "walk_forward", "tempo": 1.4, "size": 1.4}
+    assert measured("walk_forward_140") == pytest.approx(1.4 * measured("walk_forward"))
+    assert usual.of("walk_forward") == "walk_forward"  # that was for once
+    assert asks("walk_forward_140", tempo=0.71)["move"] == "walk_forward"
+    assert asks("walk_forward", tempo=0.71)["description"] == "Walk forward with shorter steps, about 3 cm per count."
+    assert asks("walk_forward", size=1.4) == big and asks.checked == ["walk_forward_140", "walk_forward_70"]
+
+
+def test_half_as_much_when_he_cannot_do_all_of_it(asks):
+    assert asks("walk_backward", size=2)["move"] == "walk_backward_150" and asks.checked == ["walk_backward_180", "walk_backward_150"]
+    with pytest.raises(MoveError, match="steps as long as that do not hold up"):
+        asks("walk_backward_150", size=1.5)
+    assert asks("walk_forward", size=2)["move"] == "walk_forward_160" and len(asks.checked) == 5  # more was not worth a try
+    for name, how, why in (("walk_fast", {"tempo": 1.25}, "no longer"), ("walk_forward", {"size": 1.03}, "no longer"),
+                           ("walk_forward_160", {"size": 1.4}, "no longer"),
+                           ("turn_left", {"tempo": 1.25}, "only when he walks"), ("walk_forward", {"swings": 3}, "only how long")):
+        with pytest.raises(MoveError, match=why):
+            asks(name, **how)
+    assert sorted(p.stem for p in HIS("").parent.glob("*.json")) == ["walk_backward_150", "walk_forward_160"]
+
+
+def test_from_now_on_to_both_sides_and_whatever_he_has_dreamed_is_void(asks, dreams):
+    made = measured("step_right")
+    through(dreams, "side_step")
+    row = asks("step_left", usually=True, size=1.4)["usual"]
+    assert (row["name"], row["value"], row["was"]) == ("step_left", "step_left_140", "step_left") and not steps.waiting()
+    assert usual.of("step_right") == "step_right_140" and measured("step_right") == pytest.approx(1.4 * made)
+    assert asks("step_right", usually=True, size=0.71)["usual"]["value"] == "step_right" and not usual.wanted()
+
+
+def test_how_somebody_wants_him_to_walk_he_leaves_alone(asks, dreams, monkeypatch):
+    asks("walk_forward", usually=True, tempo=0.71)
+    assert steps.wishes("walk") == ["walk_forward_70"] and dreams._due() == "turn"
+    row = read_file(HIS("walk_forward_70"))
+    keep(HIS("walk_forward_70"), row | {"verified": row["verified"] | {"digest": "of an older gait.py"}})
+    assert usual.of("walk_forward") == "walk_forward" and dreams._due() == "walk"
+    assert through(dreams) is None and usual.of("walk_forward") == "walk_forward_70"  # checked again, and no more than that
+    assert through(dreams, "walk")["name"] == "new_walk_forward"  # but he looks for a better way when they want him to
+    went = lambda: [{"name": "walk_forward_70", "went": {"done": 5, "fell": 2}}]  # noqa: E731
+    with bus.subscribe("learned") as told:
+        steps.gives_up("walk_forward_70", went)
+        assert "I do it again the way I was made with" in told.get(2).data["text"] and not usual.wanted()
+
+
 # ---- on the carpet ------------------------------------------------------------------------------------------------------
 
 
@@ -328,7 +403,7 @@ def test_the_better_steps_on_the_carpet_are_his_from_then_on(dreams):
     assert match.won and body.looked == 1 and [m for m, _ in body.did] == [
         "new_walk_forward" if new else "walk_forward" for new in contest.ORDER] and {n for _, n in body.did} == {3}
     assert told["better"] and told["by"] == "seen"
-    assert "3.0 centimetres a second, and 2.0 the way" in told["text"] and "From now on" in told["text"]
+    assert "30 centimetres in ten seconds, and 20 the way" in told["text"] and "From now on" in told["text"]
     assert usual.of("walk_forward") == "my_walk_forward" and not steps.waiting()
     assert not kept(user_dir() / "lab" / "contests.json")
 
@@ -369,7 +444,7 @@ def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
     again._told("stand", [0.0, 0.0, 0.0])
     match, told = settled("turn", again)
     assert match.won and len(again.did) == 5  # he went on with the fourth
-    assert "15 degrees a second, and 13 the way" in told["text"]
+    assert "146 degrees in ten seconds, and 133 the way" in told["text"]
 
 
 def test_he_says_why_the_slower_steps_are_the_better_ones(dreams):

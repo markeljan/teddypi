@@ -140,9 +140,10 @@ class Contest:
         turns, everyday = "turn" in self.about, read_file(MOVES / f"{self.kind.moves[0]}.json")["verified"]
         travel, unit = everyday["travel"], "degrees" if turns else "centimetres"
         far = abs(travel["turn_deg"]) if turns else 100 * max(abs(travel["forward_m"]), abs(travel["left_m"]))
-        new, old = (f"{max(0.0, -did[k]['slow']) * far / everyday['seconds']:.{0 if turns else 1}f}" for k in (True, False))
-        out = (f"I have tried my new way to {self.kind.says} on the carpet: {new} {unit} a second, and {old} the way I did "
-               "it until now.")
+        # in ten seconds, because his voice reads "3.7 centimetres" as three
+        new, old = (round(10 * max(0.0, -did[k]["slow"]) * far / everyday["seconds"]) for k in (True, False))
+        out = (f"I have tried my new way to {self.kind.says} on the carpet: {new} {unit} in ten seconds, and {old} the way "
+               "I did it until now.")
         if any(fallen.values()):
             out += f" The new one threw me {fallen[True]} times, the old one {fallen[False]}."
         elif did[self.won]["slow"] >= did[not self.won]["slow"]:
