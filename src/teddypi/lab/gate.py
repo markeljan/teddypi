@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+from teddypi.motion.beat import Beat
+
 from .joints import JOINTS
 from .moves import steering
 from .robot import RobotError, robot_lock
@@ -27,6 +29,7 @@ UPRIGHT_DEG = 15
 FALL_DEG = 45  # leaning this far, he is gone
 MIN_BATTERY_MV = 10900
 MAX_TEMP_C = 70
+BEGINS_S = 0.125  # so long after `play` he is where he would be if his joints did at once what they are told
 SETTLES_S = 1.0  # so long after its last keyframe a move still counts, in the simulator (World.evaluate) and on the body
 
 
@@ -140,8 +143,9 @@ def preflight(robot, compiled: dict) -> dict:
     return st
 
 
-def run_on_body(robot, compiled: dict, report: dict, cal) -> dict:
-    """Play a passed simulation on the body. `cal` is the live Calibration (its digest must match the report)."""
+def run_on_body(robot, compiled: dict, report: dict, cal, beat: Beat | None = None) -> dict:
+    """Play a passed simulation on the body. `cal` is the live Calibration (its digest must match the report). beat: he
+    begins on the next beat of this music."""
     if not report.get("verdict", {}).get("passed"):
         raise RobotError("this simulation did not pass; the body only runs passed simulations")
     if report.get("digest") != compiled["digest"] or compiled["calibration"] != cal.digest():
@@ -150,9 +154,11 @@ def run_on_body(robot, compiled: dict, report: dict, cal) -> dict:
     balance = {"balance": compiled["move"]["balance"], "balance_from": plain} if steered else {}
     with robot_lock():
         before = preflight(robot, compiled)
+        if beat:
+            time.sleep(beat.after(time.monotonic() + BEGINS_S) - BEGINS_S - time.monotonic())
         t0 = time.time()
         guard = None if lim.get("objective") else min(45.0, lim["max_tilt_deg"] + 10)  # to or from the floor he tilts
-        job = robot.play(compiled["raw_frames"], hold_s=0.6, guard_tilt_deg=guard,
+        job = robot.play(compiled["raw_frames"], hold_s=0.2 if beat else 0.6, guard_tilt_deg=guard,
                          label=f"lab:{compiled['move']['name']}", trace=True,
                          timeout=compiled["duration_ms"] / 1000 + 30, **balance)
         try:
@@ -166,7 +172,7 @@ def run_on_body(robot, compiled: dict, report: dict, cal) -> dict:
     real_tilt, to_floor = job.get("max_tilt_deg"), lim.get("objective") == "lie_down"
     tipped = job.get("state") == "failed" and (job.get("params") or {}).get("guard") == "tilt"
     ok = job.get("state") == "done" and bool(job.get("lying_after")) == to_floor
-    if ok and not to_floor:  # he may still be tipping over, slowly
+    if ok and not to_floor and not beat:  # he may still be tipping over, slowly. When he dances on, that shows by itself
         time.sleep(SETTLES_S)
         after = robot.state()
         ok = bool(after["busy"]) or (after["tilt_deg"] or 0) <= UPRIGHT_DEG

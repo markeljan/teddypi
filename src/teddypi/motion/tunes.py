@@ -231,6 +231,11 @@ def _nearest(note: int, chord: tuple[int, ...]) -> int:
     return min((c + 12 * k for c in chord for k in range(-1, 4)), key=lambda n: abs(n - note))
 
 
+def beat_s(dance: dict) -> float:
+    """From beat to beat, in a dance of TUNES or in one that he has made up, which gives him two on his way down at the end."""
+    return BEATS.get(dance["name"]) or dance["keyframes"][-3]["ms"] / 2000
+
+
 def tune_to(move: dict, tempo: float = 1.0) -> np.ndarray:
     """The tune to a dance of his own, like `tune`. Drums and bass go through, slower where he does. Each hand plays an
     instrument, the left one a music box and the right one a flute: the higher the hand, the higher the note, and a hand that

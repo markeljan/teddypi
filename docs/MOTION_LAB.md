@@ -209,6 +209,9 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   went through 64 fresh worlds twice more before every Teddy got them.
   The dance is also the score of its tune (`motion/tunes.py`): his left hand plays a music box, his right hand a flute, and
   the higher the hand, the higher the note.
+  To music that somebody plays he does them in its time (docs/MOVES.md, "To the music that is playing"): op `tries_dance`
+  {`period_s`, `beats`, `first`} stretches the one that he has not danced for the longest time and tries it from the stand,
+  op `dance` {`report_id`, `period_s`, `at`} runs it, beginning on a beat. `at` is when one was, by `time.monotonic()`.
 - **Better steps** (`steps.py`): how he walks or turns is a row of some 30 numbers (`motion/gait.py`). A fifth of the time
   he dreams he tries others, one kind of step after the other (`KINDS`: walk, turn, walk_back, walk_fast, side_step,
   slow_turn), or the one he was asked for (`lab_dream`, the Dreams tab, `teddypi-lab dream --about walk`). In a round 14

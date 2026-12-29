@@ -48,6 +48,7 @@ teddy.turn(-45); teddy.face()                   # to the right by his gyro; to w
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.come(walks={"walk_forward": "walk_forward_140"})  # "walk to me with long strides", which `vary` has made
 teddy.go_to(0.3, -0.1)                          # a spot on the floor: metres ahead of his place and left of it, as `now().place`
+teddy.dance(ears)                               # to the music that whoever has the microphone hears (motion/beat.py)
 teddy.keep_stance(); teddy.forget_stance()      # "stand like this", with him as somebody has put him; and back again
 teddy.own_stance(False)                         # he stands around in the plain `stand`; True: as he was shown last
 ```

@@ -473,6 +473,28 @@ on one foot: he shifts his weight over the standing foot, swings the other one b
 Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64. `dance_disco` holds in 58, because a
 servo is at its limit there for more than a quarter of a second.
 
+### To the music that is playing
+
+`BodyClient().dance(ears)`: he hears how quick the music is and dances to it, each pose on a beat, until it is over.
+
+- **The beat** (`motion/beat.py`). `Ears` get what the microphone hears, and `ears.beat()` says how long a beat is and when
+  the next one comes. It is arithmetic, not a model, and takes 30 ms: at which pace does it get louder again and again, in
+  the last twelve seconds? Both halves of them have to say the same. Among 280 songs that a program made up (pop, rock, house,
+  hip-hop, folk, swing, waltz, ballads), played through a small loudspeaker in a room, half of them with noise and the whir
+  of servos, he finds 227 at the first look and takes one wrongly. Talk, noise and silence have no beat, in 500 tries. The
+  beat is right within 9 ms and its length within a quarter of a per cent.
+- **The dance** (`motion/dancing.py`). In his own dances and the disco every pose ends on a beat, so he stretches all their
+  times alike. He takes one pose to every beat, to every other one when the music is quicker than 131 beats a minute.
+- **One after the other.** A stretched dance is tried in the simulator before his body does it, like any move that he has made
+  up (`Lab.tries_dance`), and that takes the longer the longer it is. So he begins with eight beats, tries sixteen of
+  another dance while he does them, and so on. The whole simulated Teddy moves 1.7 s after he is asked and pauses for one
+  beat between two dances. His poses are within 30 ms of the beat (measured at 76, 118 and 126 beats a minute, eleven dances,
+  no fall), because he begins an eighth of a second early (`gate.BEGINS_S`).
+- **When the music stops** it is quiet while he stands still between two dances, and that is the end. Another song has
+  another beat, and he goes on in that.
+
+None of this has been tried with real music in a real room yet.
+
 **If they fall, they fall backward**, in the moment when he straightens up. In the typical world that hardly ever happens.
 But his real joints give way more, and his weight sits about 5 mm further back: his own lab believes that after 115 real
 moves, and six real walks say so, too. In worlds like that `thank_you` fell in 30 of 96, `yes_fist` in 27, `kung_fu` in 19

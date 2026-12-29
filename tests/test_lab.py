@@ -634,6 +634,38 @@ def test_while_he_gets_ready_his_next_move_is_tried_already(tmp_path, world):
 
 
 @needs_model
+def test_he_dances_in_time_with_music(tmp_path, world, monkeypatch):
+    """Each time another one of his dances, tried in the simulator in the time of the music, and it begins on a beat."""
+    from teddypi.lab.service import Lab, LabError
+    from teddypi.motion.beat import Beat
+
+    ready = {s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}
+    robot, now = FakeRobot(ready), [1000.0]
+    lab = Lab(world, robot, Calibration(), root=tmp_path, live=False)
+    dreams = {d["move"]["name"]: d["move"] for d in json.loads((REPO_DATA_DIR / "dreams.json").read_text())["dreams"]}
+    lab.library.save(dreams["dance_5"])
+    monkeypatch.setattr(gate.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(gate.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    began, play = [], robot.play
+    robot.play = lambda frames, **kw: began.append(now[0]) or play(frames, **kw)
+    first = lab.tries_dance(0.5, beats=8, first=True)
+    then = lab.tries_dance(0.5, beats=8)
+    assert {first["dance"], then["dance"]} == {"dance_5", "dance_disco"} and robot.played == ["ready"]
+    assert lab.tries_dance(0.5, beats=8)["dance"] == first["dance"]  # the one before last comes again
+    assert first["seconds"] == then["seconds"] == 4.5
+    music = Beat(0.5, 990.2)
+    trial = lab.run_report(first["report_id"], music)
+    assert trial["ok"] and trial["move"] == f"{first['dance']}_in_time"
+    assert music.off(began[0] + gate.BEGINS_S) == pytest.approx(0, abs=1e-6) and 1000 < began[0] < 1000.5
+    robot.act = lambda *a, **k: (_ for _ in ()).throw(RobotError("he is stopped"))
+    with pytest.raises(RobotError, match="stopped"):
+        lab.tries_dance(0.5, beats=8, first=True)
+    lab.simulate = lambda *a, **k: {"passed": False, "verdict": "he falls"}
+    with pytest.raises(LabError, match="no dance of his goes with this music: he falls"):
+        lab.tries_dance(0.5, beats=8)
+
+
+@needs_model
 def test_he_takes_up_his_stand_when_a_move_does_not_work_from_where_he_is(tmp_path, world):
     """Somebody has set him down with straight knees. A move that names his legs gives them no time to bend from there."""
     from teddypi.lab.service import Lab

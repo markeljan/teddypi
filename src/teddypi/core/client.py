@@ -27,12 +27,16 @@ import json
 import socket
 import time
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
 
 from teddypi.core import bus
 from teddypi.core.feed import BodyFeed, BodyState, Eye
 from teddypi.core.paths import run_dir
 from teddypi.motion import usual
 from teddypi.teddyd.client import TeddydClient, TeddydError
+
+if TYPE_CHECKING:
+    from teddypi.motion.beat import Ears
 
 BodyError = TeddydError
 EYE_AGE_S = {"head": 2.0}  # other eyes come over the network, seconds late
@@ -253,6 +257,14 @@ class BodyClient:
         """The newest frame of an eye as JPEG, or None when there is no recent one."""
         frame = Eye(eye).latest(max_age=EYE_AGE_S.get(eye, 10.0))
         return None if frame is None else frame.jpeg(max_side=max_side)
+
+    def dance(self, ears: Ears, enough_s: float = 45.0) -> dict:
+        """To the music that he hears, in time with it: one of his dances after the other, until it is over, until somebody
+        wants something else, or when it has been enough_s. ears: motion/beat.py. He plays no tune to it. {"danced": which,
+        "a_minute": how quick the music is, "why": what ended it}. BodyError when he hears no beat."""
+        from teddypi.motion.dancing import dance
+
+        return dance(self, ears, enough_s)
 
     def look_around(self) -> dict:
         """The room in one wide picture with a scale in degrees. His head turns to the left, to the right and back, about

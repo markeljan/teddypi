@@ -36,6 +36,7 @@ from teddypi.core.files import keep
 from teddypi.home.album import app as album
 from teddypi.mind.accounts_page import app as accounts
 from teddypi.motion import usual
+from teddypi.motion.beat import Beat
 from teddypi.workshop.page import app as made
 
 from . import lab_sock, practice
@@ -524,6 +525,8 @@ def brain_app(lab) -> Starlette:
         "try": lambda b: lab.try_move(b.get("move"), b.get("name"), execute=b.get("run") is True),
         "frames": lambda b: lab.simulate_frames(**b),
         "run": lambda b: lab.run_move(b["name"], b.get("wait") is not False),
+        "tries_dance": lambda b: lab.tries_dance(b["period_s"], b["beats"], b.get("first") is True),
+        "dance": lambda b: lab.run_report(b["report_id"], Beat(b["period_s"], b["at"])),
         "save": lambda b: lab.save_move(b["move"], note=str(b.get("note", ""))),
         "vary": lambda b: lab.vary(b["name"], Changes(**{k: b[k] for k in CHANGES if b.get(k) is not None}),
                                    b.get("usually") is True),

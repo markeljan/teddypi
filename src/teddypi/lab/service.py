@@ -4,8 +4,10 @@ call these methods, so every path to the body goes through the same simulate, ju
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
+import random
 import re
 import threading
 import time
@@ -20,6 +22,8 @@ from teddypi.core.feed import BodyFeed
 from teddypi.core.paths import user_dir
 from teddypi.mind.pictures import keep
 from teddypi.motion import usual
+from teddypi.motion.beat import Beat
+from teddypi.motion.dancing import in_time
 from teddypi.motion.gait import MOVES as WALKS
 from teddypi.teddyd.studio import parse_frames
 
@@ -74,6 +78,7 @@ class Lab:
         self.fit_samples: list[dict] = []
         self._body_lock, self._practice_lock = threading.Lock(), threading.Lock()
         self.practice: Practice | None = None
+        self._danced: list[str] = []  # to music, the last one last
         self.show_dreams = True
         self._ear = bus.subscribe("dream.scene", *TOLD, on_event=self._heard) if live else None
         if live:
@@ -363,8 +368,9 @@ class Lab:
         if self.practice and self.practice is not threading.current_thread():
             self.practice.give_way()
 
-    def run_report(self, report_id: str) -> dict:
-        """Run a passed simulation on the body (re-checked right before submission). If it began in the stand, so does he."""
+    def run_report(self, report_id: str, beat: Beat | None = None) -> dict:
+        """Run a passed simulation on the body (re-checked right before submission). If it began in the stand, so does he.
+        beat: he begins on one of this music."""
         self._take_over()
         report = self.library.report(report_id)
         if not self.robot.available:
@@ -376,7 +382,7 @@ class Lab:
             self.emit("body", move=name, phase="start", report=report_id)
             if report["start_source"] == IN_THE_STAND:
                 self._gets_ready()
-            trial = gate.run_on_body(self.robot, report["compiled"], report, self.cal)
+            trial = gate.run_on_body(self.robot, report["compiled"], report, self.cal, beat)
         except Exception as e:
             self.emit("body", phase="refused", error=str(e), report=report_id)
             raise
@@ -504,6 +510,28 @@ class Lab:
             got = self.run_move(name)
             return got["body"] if got["executed"] else {"job": None, "why": got["simulation"]["verdict"]}
         return {"job": self.robot.act(name, count)}
+
+    def tries_dance(self, period_s: float, beats: float = math.inf, first: bool = False) -> dict:
+        """So many beats of one of his dances, in time with such music (motion/dancing.py): the one that he has not danced for
+        the longest time, if it holds up. From the stand, and first: he gets there meanwhile. `run_report` does it."""
+        with ThreadPoolExecutor(1) as helper:
+            if first:
+                self._take_over()
+                ready = helper.submit(self.robot.act, "ready", label="lab")
+                with contextlib.suppress(TimeoutError):  # when he may not move, he says so at once
+                    ready.result(AT_ONCE_S)
+            for name in self._dances():
+                sim = self.simulate(in_time(self.library.get(name)["move"], period_s, beats), start="stand")
+                if sim["passed"]:
+                    self._danced = [d for d in self._danced if d != name] + [name]
+                    return {"dance": name, "report_id": sim["report_id"], "seconds": sim["duration_s"]}
+        raise LabError(f"no dance of his goes with this music: {sim['verdict']}")
+
+    def _dances(self) -> list[str]:
+        """Those without a song of their own, in the order in which he would rather do them."""
+        his = [r["name"] for r in self.library.own() if re.fullmatch(r"dance_\d+", r["name"]) and not r["like"]]
+        return sorted(random.sample(his := [*his, "dance_disco"], len(his)),
+                      key=lambda d: self._danced.index(d) if d in self._danced else -1)
 
     def look_around(self) -> dict:
         """He turns left and right, and what he saw is one wide picture among his others (`photo`, its name there)."""
