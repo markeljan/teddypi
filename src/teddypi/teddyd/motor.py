@@ -23,6 +23,10 @@ CATCH_UP_MS = 1.2  # told again, to go there with about 200 degrees a second (th
 CAUGHT_COUNTS, CAUGHT_S = 62, 0.2  # this far off (15 degrees), this long after it should have arrived ...
 CLOSER_COUNTS, CAUGHT_READINGS = 3, 3  # ... and no closer than at the reading before, so many times in a row: caught
 LET_GO_S, LET_GO_TIMES, AGAIN_MS = 0.2, 2, 300  # it goes limp this long, at most so often in a job, then tries again
+# At rest an arm stands 3 to 5 counts short of its target: its own friction (0.4 N m) holds it there, and its servo pushes
+# against that for nothing. Each degree of it warms the servo by 9.5 C a minute more (1,920 rests in his recordings of
+# 2026-12-24 to 29). So it is told to be where it is. His legs are not: it is no friction that they push against, but him.
+RESTS_S, RESTS_COUNTS, REST_MS = 0.3, (2, 7), 20  # so long after it should have arrived, this far off: more is a load
 
 
 class Motor:
@@ -36,6 +40,8 @@ class Motor:
         self.caught: dict[int, int] = {}  # in this job: joint -> how often it was let go
         self.may_let_go: Callable[[int], bool] = lambda sid: True
         self.on_caught: Callable[[int, int, int], None] = lambda sid, at, goal: None
+        self.may_rest: Callable[[int], bool] = lambda sid: False
+        self.rests: dict[int, int] = {}  # joints that were told to be where they are, beside their target: raw counts
         self._due: dict[int, float] = {}  # when each joint should have arrived
         self._late: dict[int, tuple[float, int, int]] = {}  # last reading: when, how far off, stuck so often in a row
         self._loose: dict[int, float] = {}  # let go until then
@@ -83,9 +89,11 @@ class Motor:
         known = {i: p for i, p in raw.items() if self._holding.get(i) == p and at.get(i) is not None}
         if news := {i: p for i, p in raw.items() if i not in known and i not in self._loose}:
             self.board.move(ms, news, limp=any(i not in self._holding for i in news))
+            self.rests = {i: p for i, p in self.rests.items() if i not in news}
         for i, p in known.items():
             if (off := abs(at[i] - p)) > FAR_COUNTS and now > self._due.get(i, 0.0) + LATE_S and i not in self._loose:
                 self.board.move(round(CATCH_UP_MS * off), {i: p})
+                self.rests.pop(i, None)
 
     def send(self, ms: int, targets: dict[int, int]) -> bool:
         with self._lock:
@@ -100,7 +108,7 @@ class Motor:
         return True
 
     def _free(self, now: float) -> None:
-        """Let go of a joint that is caught, and tell it again a moment later."""
+        """Let go of a joint that is caught, and tell it again a moment later. One that is at rest pushes no more."""
         with self._lock:
             if self._halted.is_set() or self.senses is None:
                 return
@@ -119,9 +127,14 @@ class Motor:
                     self._loose[i] = now + LET_GO_S
                     self.caught[i] = self.caught.get(i, 0) + 1
                     self.on_caught(i, at, goal)
+                elif (off == was_off and off <= RESTS_COUNTS[1] and abs(at - self.rests.get(i, goal)) >= RESTS_COUNTS[0]
+                      and t > self._due.get(i, now) + RESTS_S and self.may_rest(i)):
+                    self.board.move(REST_MS, {i: at})
+                    self.rests[i] = at
 
     def _again(self, i: int, now: float) -> None:
         del self._loose[i]
+        self.rests.pop(i, None)
         self.board.move(AGAIN_MS, {i: self._holding[i]}, limp=True)
         self._due[i] = now + AGAIN_MS / 1000
 

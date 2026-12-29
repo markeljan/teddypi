@@ -618,6 +618,43 @@ def test_a_slow_joint_is_not_a_caught_one():
     assert let_go == [[8]]
 
 
+def test_an_arm_at_rest_does_not_push_against_its_own_friction(everyday):
+    from teddypi.teddyd.motor import REST_MS, RESTS_S, Motor
+
+    sent, raw, raw_t = [], {8: 500, 2: 500}, {8: 0.0, 2: 0.0}
+    board = SimpleNamespace(move=lambda ms, pos, limp=False: sent.append((ms, dict(pos))), stop=lambda ids: None,
+                            torque=lambda ids, on: None)
+    robot, _ = everyday
+    robot.senses.tilt = 5
+    motor = Motor(board, SimpleNamespace(raw=raw, raw_t=raw_t, moving=False))
+    motor.may_rest = robot._may_rest
+
+    def told(at, sends=True):
+        """All that he is told while both joints stand there for a while."""
+        sent.clear()
+        assert not sends or motor.send(400, {8: 700, 2: 700})
+        for n in range(4):
+            for i in raw:
+                raw[i], raw_t[i] = at, motor._due[i] + RESTS_S + 0.01 + n * 0.05
+            motor._free(raw_t[8])
+        return [row for row in sent if row[0] == REST_MS]
+
+    guarded(robot)
+    assert told(696) == [(REST_MS, {8: 696})]  # his ankle carries him
+    assert told(696) == [] and motor.goals[8] == 700  # the same again: it stays where it is, and he knows where it belongs
+    assert told(694, sends=False) == [(REST_MS, {8: 694})]  # it has slipped a little
+    assert told(690, sends=False) == []  # so far off something pushes it
+    motor.send(400, {8: 600, 2: 600})
+    assert told(699) == []
+    robot._guard.feels = True  # what he holds he feels by how far his arms are off
+    assert told(696) == []
+    guarded(robot, everyday=False)  # somebody measures him
+    assert told(696) == []
+    guarded(robot)
+    robot.senses.tilt = 60  # he lies on it
+    assert told(696) == []
+
+
 @pytest.mark.parametrize("age", [0.4, None])
 @pytest.mark.first
 def test_a_lost_sense_of_balance_ends_guarded_moves(everyday, age):

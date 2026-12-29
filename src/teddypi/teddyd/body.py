@@ -66,6 +66,7 @@ class Guard:
     ids: tuple[int, ...]
     tilt: float | None  # degrees; None = nothing reacts to tilt
     everyday: bool
+    feels: bool = False  # his arms feel for something between his hands, or hold it
     over: int = 0
     falling: int = 0
     tight: bool = False  # his cables end here: he is putting his feet together
@@ -90,6 +91,7 @@ class Body:
         self.motor.tick = self._check_imu
         self.motor.may_let_go = lambda sid: sid in ARMS or self.lying()  # legs carry him, and a loaded one may lag
         self.motor.on_caught = self._caught
+        self.motor.may_rest = self._may_rest
         self.book = MoveBook(self.studio, self.joints, kneels=lambda: self.posture() == "kneeling")
         self.legs = Legs(self.senses, self.book.degrees, lambda: self.rising)
         self.cancelled = threading.Event()
@@ -214,6 +216,11 @@ class Body:
         if reason == "tilt":
             self.notify("falling", tilt=round(self.senses.tilt or 0, 1), ahead=round(self.senses.ahead, 1), move=during)
 
+    def _may_rest(self, sid: int) -> bool:
+        """An arm that carries neither him nor what he holds, which he feels by how far it stands off (motion/grip.py)."""
+        g = self._guard
+        return sid in ARMS and g is not None and g.everyday and not g.feels and (self.senses.tilt or 0) < UPRIGHT_DEG
+
     def _caught(self, sid: int, at: int, goal: int) -> None:
         log.warning("servo %d (%s) is caught at %d on its way to %d: letting go for a moment", sid, JOINT_NAMES[sid], at, goal)
         self.notify("caught", servo=sid, joint=JOINT_NAMES[sid], at=at, goal=goal, times=self.motor.caught[sid])
@@ -290,6 +297,7 @@ class Body:
                 log.info("motion %s", m.name)
                 self.notify("moving", job=self.job, move=m.name, to_floor=self.book.near_the_floor(m.name),
                             **(m.plan if isinstance(m, Steered) else {"frames": [[f.ms, f.pos] for f in m.frames]}))
+                guard.feels = isinstance(m, Steered) and m.tells is not None
                 steer = functools.partial(self._steer, m, guard, say)
                 if not (self.motor.control(m.name, steer) if isinstance(m, Steered) else self.motor.play(m)):
                     break

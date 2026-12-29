@@ -223,6 +223,10 @@ No brain is needed for these and none can switch them off:
 - **A joint that is caught**: more than 15° from where it should have arrived a while ago (three readings in a row), it goes
   limp for 0.2 s and is told again, at most twice in a job. Arms at any time, legs only while he lies. The job's record
   counts it (`params.caught`).
+- **An arm at rest pushes no more** (`Motor.rests`): its own friction keeps it 3 to 5 counts short of its goal, and pushing
+  against that warms its servo by 9.5 °C a minute for each degree. 0.3 s after it has arrived it is told to be where it is.
+  Not his legs, nor while he lies, holds something between his hands or somebody measures him (raw jobs). `goals` and every
+  comparison with them stay as the move wants them.
 - **Limits**: hot servos, an empty battery, a silent IMU, changed servo settings, the charger's cable. A refusal is the
   reason in his own words, for a voice to pass on: "my battery is down to 10.80 V, and below 10.9 V I don't move". One that
   began with "tethered:" had him tell people that his cable had stopped him, whatever came after it.
