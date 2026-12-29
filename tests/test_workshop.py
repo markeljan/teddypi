@@ -70,8 +70,8 @@ class World:
         """What the agent does each time it is asked: files, or a function of the folder; then what it says at the end."""
         todo = iter(turns)
 
-        def work(task, cwd, **how):
-            self.told.append((task, how))
+        def work(task, cwd, job="code", **how):
+            self.told.append((task, how | {"job": job}))
             files, says = next(todo)
             done = agents.Done(task, str(cwd), route=models.Route("codex", "gpt", "low"), session="s1", ok=True, steps=["wrote it"])
             if callable(files):
@@ -143,6 +143,7 @@ def test_from_a_wish_to_a_new_ability_that_is_live_and_public(teddy):
     task, how = teddy.told[0]
     assert "Whistle when I come in" in task and "human: can you whistle?" in task and how["body"] is False
     assert "src/teddypi/abilities/" in how["system"] and str(teddy.his) in how["system"] and "{repo}" not in how["system"]
+    assert "- src/teddypi/abilities/__init__.py:1: " in task  # where to look first
     until(lambda: shop.load("whistle-come")["state"] == "kept")
     assert teddy.public("src/teddypi/abilities/whistle.py") and teddy.git("log", "-1", "--format=%an %s", "main", cwd=teddy.github) == "Teddy Whistles"
     assert "I can whistle now." in workshop.status()
@@ -163,6 +164,9 @@ def test_after_three_tries_he_says_so_and_is_as_he_was(teddy):
     workshop.start("a new bus")
     ev = teddy.built.get(30).data
     assert not ev["ok"] and "again and again" in ev["why"] and teddy.git("rev-parse", "HEAD") == before and not teddy.started
+    # the last time the best one there is, with fresh eyes
+    assert [(how["job"], how["resume"] and str(how["resume"].route)) for _, how in teddy.told] == [
+        ("code", None), ("code", "codex:gpt:low"), ("hard", "None")]
     assert "did not work out" in workshop.status()
 
 
@@ -247,7 +251,9 @@ def test_a_change_of_what_everybody_has_gets_there_too(teddy):
     assert shop.load("whistle")["why"] == "I have one mouth" and "sad" in teddy.public(where)
     workshop.undo()
     until(lambda: "happy" in teddy.public(where) and state() == "kept")
-    workshop.undo()
+    with pytest.raises(ValueError, match="the last change of my whistle is out already. Only if they want more of it out: name='whistle'"):
+        workshop.undo()
+    workshop.undo("whistle")
     until(lambda: teddy.public(where) is None and state() == "undone")
     assert not teddy.has(where)
 
@@ -305,6 +311,17 @@ def test_another_word_while_he_is_at_it_and_after(teddy):
     assert "happy" in (teddy.his / "src/teddypi/abilities/whistle.py").read_text()
 
 
+def test_he_clears_away_what_nobody_goes_on_with(teddy):
+    for name, state in (("taken-back", "undone"), ("failed", "failed"), ("forgotten", "")):
+        teddy.git("worktree", "add", "-q", "-B", f"teddy/{name}", str(shop.folder() / "trees" / name))
+        if state:
+            shop.write(shop.file(name), {"name": name, "wish": name, "state": state, "t": 0, "live": [], "words": []})
+    teddy.git("branch", "own/123")
+    builder.tidy()
+    assert [p.name for p in (shop.folder() / "trees").iterdir()] == ["failed"]
+    assert teddy.git("branch", "--format=%(refname:short)").splitlines() == ["main", "own/123", "teddy/failed"]
+
+
 def test_which_one_they_mean(teddy, monkeypatch):
     monkeypatch.setattr(builder, "KEEP_S", 9)
     go = threading.Event()
@@ -316,11 +333,69 @@ def test_which_one_they_mean(teddy, monkeypatch):
     assert teddy.built.get(20).data["what"] == "my hum" and "at work on \"whistle\"" in workshop.status()
     assert workshop.undo() == "I take it back."  # what they have just seen, and not what he is at
     assert teddy.built.get(20).data["says"] == "I have taken my hum back." and not teddy.has("src/teddypi/abilities/hum.py")
-    assert workshop.undo() == "I have stopped, and I am as I was."
+    with pytest.raises(ValueError, match="my hum is out already. Only if they want \"whistle\" out as well: name='whistle'"):
+        workshop.undo()  # said twice, and meant once
+    assert workshop.undo("whistle") == "I have stopped, and I am as I was."
     go.set()
     until(lambda: shop.load("whistle")["state"] == "stopped")
     with pytest.raises(ValueError, match="nothing of that kind"):
         workshop.undo()
+
+
+def clear_away(name: str) -> None:
+    """Some time later, when he builds something else."""
+    until(lambda: shop.lock(name, wait=False).__enter__())
+    shop.update(name, spawned=0)
+    builder.tidy()
+    assert not (shop.folder() / "trees" / name).exists()
+
+
+def test_in_again_what_was_taken_back(teddy, monkeypatch):
+    file, before = "src/teddypi/abilities/whistle.py", teddy.git("rev-parse", "HEAD")
+    with pytest.raises(ValueError, match="nothing of that kind"):
+        workshop.redo()
+    teddy.agent(({file: WHISTLE}, SAYS), (lambda folder, how: (folder / file).write_text(WHISTLE.replace("happy", "sad")) > 0, SAYS))
+    monkeypatch.setattr(builder, "KEEP_S", 9)
+    workshop.start("whistle")
+    teddy.built.get(20)
+    workshop.undo()
+    assert teddy.built.get(20).data["undone"] and not teddy.has(file) and teddy.git("rev-parse", "HEAD") == before
+    assert workshop.redo() == "I put it back in."
+    ev = teddy.built.get(20).data
+    assert ev["ok"] and ev["says"] == "My whistle is back in me." and teddy.has(file) and len(teddy.told) == 1  # nobody builds it again
+    workshop.keep()
+    until(lambda: shop.load("whistle")["state"] == "kept")
+    assert teddy.public(file) and teddy.git("log", "-1", "--format=%s") == "Whistles"
+    workshop.undo()  # also from GitHub, and once more in again, and there too
+    assert teddy.built.get(20).data["undone"] and not teddy.has(file)
+    until(lambda: teddy.public(file) is None)
+    clear_away("whistle")
+    assert workshop.more("but a sad one") == "Good, I change that."  # they want it after all, in another form
+    assert teddy.built.get(20).data["ok"] and '"sad"' in (teddy.his / file).read_text()
+    assert "It was taken back, and is in your folder again. His human says to that: but a sad one" in teddy.told[1][0]
+    workshop.keep()
+    until(lambda: '"sad"' in (teddy.public(file) or ""))
+
+
+def test_in_again_where_his_code_has_changed_meanwhile(teddy, monkeypatch):
+    monkeypatch.setattr(builder, "KEEP_S", 1.0)
+    file, code = "src/teddypi/mind/soul.py", (teddy.his / "src/teddypi/mind/soul.py").read_text()
+
+    def bring_together(folder, how):
+        assert "<<<<" not in (folder / file).read_text()
+        (folder / file).write_text(code + "\nA = 1\nB = 2\n")
+    teddy.agent(({file: code + "\nA = 1\n"}, SAYS), (bring_together, SAYS))
+    workshop.start("another soul")
+    teddy.built.get(20)
+    workshop.undo()
+    teddy.built.get(20)
+    teddy.commit("somebody else", **{file: code + "\nB = 2\n"})
+    teddy.git("push", "-q", "origin", "main")
+    clear_away("another-soul")
+    workshop.redo()
+    assert teddy.built.get(20).data["ok"] and (teddy.his / file).read_text().endswith("A = 1\nB = 2\n")
+    assert "His code has changed meanwhile in the same places" in teddy.told[1][0]
+    until(lambda: (teddy.public(file) or "").endswith("A = 1\nB = 2"))
 
 
 def test_stop(teddy):
@@ -405,6 +480,10 @@ def test_what_one_of_his_minds_has_changed_by_hand(teddy):
     assert "No module named 'nothing_of_that_name'" in workshop.wait(workshop.start("Whistles better", by_hand=True)["name"], 20)
     assert "nothing_of_that_name" in (teddy.his / "src/teddypi/abilities/whistle.py").read_text()  # it is still there to go on with
     assert teddy.built.get(0.1) is None  # whoever has changed it knows how it went
+    teddy.git("checkout", "-q", "--", ".")
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE + "# softer\n"}, SAYS))
+    workshop.more("softer", name)  # from here on an agent goes on with it
+    assert teddy.built.get(20).data["ok"] and "one of his own minds has written it" in teddy.told[0][0] and "softer" in teddy.told[0][0]
 
 
 def test_what_was_changed_by_hand_and_breaks_him_waits_on_its_branch(teddy, monkeypatch):
@@ -569,6 +648,10 @@ def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
     ev = teddy.built.get(20).data
     assert ev["undone"] and "back to what I was" in ev["says"] and not teddy.has("walk")
     assert teddy.git("branch", "--show-current") == "main" and teddy.git("rev-parse", "HEAD") == main
+    with pytest.raises(ValueError, match="nothing of that kind"):
+        workshop.more("quicker")  # a branch is nothing that he has built just now
+    assert "gone for a moment" in workshop.redo() and teddy.built.get(20).data["ok"] and teddy.has("walk")
+    assert workshop.keep() == "It stays."
 
     assert goes("new lab")["says"] == "I run the branch new-lab now, but something is wrong with my lab."
     assert goes("main")["says"] == "I run my newest version now."

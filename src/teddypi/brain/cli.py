@@ -21,7 +21,7 @@
   teddy unset [NAME]                             take the last change back, or the last one of NAME
   teddy do [NAME [ARG=VALUE ...]]                something he has taught himself; without a name: all of it
   teddy build WISH                               a coding agent builds it into him: on a branch, tried, live, published
-  teddy build --status | --more TEXT | --keep | --undo | --show | --branch BRANCH   [--name WHICH, if not the latest]
+  teddy build --status | --more TEXT | --keep | --undo | --redo | --show | --branch BRANCH   [--name WHICH, if not the latest]
   teddy live WHAT                                what you have just changed by hand in his running code: tries it, puts it to
                                                 work, takes it back when it breaks him, commits and publishes it
   teddy search QUESTION                          the web, in a few seconds: two or three sentences and where they are from
@@ -289,8 +289,8 @@ def cmd_build(args) -> int:
         print(workshop.more(args.more, args.name))
     elif args.keep:
         print(workshop.keep(args.name, sure=sys.stdin.isatty()))
-    elif args.undo or args.show:
-        print((workshop.undo if args.undo else workshop.show)(args.name))
+    elif args.undo or args.redo or args.show:
+        print((workshop.undo if args.undo else workshop.redo if args.redo else workshop.show)(args.name))
     elif args.status or not args.wish:
         print(workshop.status(args.name))
     else:
@@ -392,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
     do.add_argument("given", nargs="*")
     bu = sub.add_parser("build", help="a coding agent builds something into him")
     bu.add_argument("wish", nargs="*")
-    for flag in ("status", "keep", "undo", "show"):
+    for flag in ("status", "keep", "undo", "redo", "show"):
         bu.add_argument(f"--{flag}", action="store_true")
     for flag in ("more", "branch", "name"):
         bu.add_argument(f"--{flag}", default="")

@@ -6,6 +6,7 @@
     workshop.status()     # "I have been at work on my whistle for two minutes. Right now I am making the tune."
     workshop.keep()       # it stays (or: yes, when he has asked something)
     workshop.undo()       # as he was before
+    workshop.redo()       # and in again
 
 Every build has a branch (`teddy/<name>`) and a copy of his code (a Git worktree), so what runs is not touched until the new
 thing works. builder.py does it, in a service of its own, because his voice may start anew meanwhile. When it is live, has a
@@ -37,6 +38,7 @@ BUSY = ("waiting", "building", "testing", "starting")
 KEEPS = 60  # builds he remembers
 AGAIN = 2  # so often he goes on with something after he was switched off in the middle of it
 YES_S = 0.3  # nobody has heard his question and said yes to it within this time
+JUST_S = 600  # "take that back", said twice within this time, is about the same thing
 EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
     its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
     want was we what when where which while who will with would you your yourself add build able learn always time""".split())
@@ -142,10 +144,14 @@ def wait(name: str, seconds: float = 600) -> str:
 
 
 def more(what: str, name: str = "") -> str:
-    """A further word on something he is building or has just built: a correction, a detail."""
-    b = _which(name, (*BUSY, "asks", "live", "kept", "failed", "stopped"))
+    """A further word on something he is building or has built, also when it was taken back: a correction, a detail."""
+    b = _which(name, (*BUSY, "asks", "live", "kept", "failed", "stopped", "undone"), branches=False)
     with lock("files"):
         b = load(b["name"])
+        if b.get("by_hand") and (was := b["live"] or [*filter(None, [b.get("taken")])]):
+            # one of his own minds has begun it, and from here an agent goes on
+            b |= {"by_hand": False, "task": "This is in the code already, one of his own minds has written it, and it is to be different: "
+                                            f"{b['wish']} (`git log -p {was[0][0][:9]}..{was[-1][1][:9]}`)."}
         write(file(b["name"]), b | {"words": [*b["words"], " ".join(what.split())]})
     if b["state"] in BUSY and alive(b):
         return "Good, I build it like that."
@@ -172,13 +178,17 @@ def keep(name: str = "", sure: bool = False) -> str:
             ev.t > b["asked"] + YES_S and ev.data.get("to_me", True)
             for ev in bus.recent("heard", n=5, max_age_s=time.time() - b["asked"] + 1)):
         raise ValueError(f"nobody has answered yet: {b['ask']}")
-    spawn("keep", b["name"])
+    if not b.get("branch"):
+        spawn("keep", b["name"])
     return "Then I use it from now on." if b["state"] == "asks" else "It stays."
 
 
 def undo(name: str = "") -> str:
     """Take the last change back, also when it has been on GitHub for long. While he is still at it: stop."""
-    b = _which(name, (*BUSY, "asks", "live", "kept"))
+    b, out = _which(name, (*BUSY, "asks", "live", "kept")), [b for b in builds() if b.get("undone_at", 0) > time.time() - JUST_S]
+    if not name and out and (last := max(out, key=_when))["undone_at"] >= _when(b):
+        raise ValueError((f"the last change of {called(b)} is out already. Only if they want more of it out" if last["name"] == b["name"]
+                          else f"{called(last)} is out already. Only if they want {called(b)} out as well") + f": name={b['name']!r}")
     if b["state"] in BUSY and alive(b):
         _flag(b["name"], "stop").touch()
         return "I have stopped, and I am as I was."
@@ -187,6 +197,16 @@ def undo(name: str = "") -> str:
         return "Then I leave it, and I am as I was."
     spawn("undo", b["name"])
     return "I take it back."
+
+
+def redo(name: str = "") -> str:
+    """In again what was taken back last, as it was."""
+    b = _which(name, taken=True)
+    if b.get("branch"):
+        return branch(b["branch"])["says"]
+    update(b["name"], redo=True, by_hand=False)
+    spawn("run", b["name"])
+    return "I put it back in."
 
 
 def branch(name: str = "main") -> dict:
@@ -263,19 +283,26 @@ def _name(what: str) -> str:
     return name
 
 
-def _which(name: str = "", states: tuple[str, ...] = ()) -> dict:
+def _when(b: dict) -> float:
+    """Something happened with it last."""
+    return max(b["t"], *(b.get(when, 0) for when in ("begun", "asked", "live_at", "undone_at")))
+
+
+def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, branches: bool = True) -> dict:
     """The one of that name. Without a name what he is at now, or, of those in one of these states, the one that something
-    happened with last: that is what "take that back" is about, also while he is at work on something else."""
-    all_ = builds()
+    happened with last: that is what "take that back" is about, also while he is at work on something else. taken: only what
+    was taken back."""
+    all_ = [b for b in builds() if (b.get("taken") or not taken) and (branches or not b.get("branch"))]
     if name:
         words = set(re.findall(r"[a-z0-9]+", name.lower())) - EMPTY
-        for b in all_:
-            if name == b["name"] or words and words <= set(re.findall(r"[a-z0-9]+", f"{b['name']} {called(b)} {b['wish']}".lower())):
-                return b
-        raise ValueError(f"I have built nothing called {name}")
-    if states:
-        all_ = [b for b in all_ if b["state"] in states and (b["state"] not in BUSY or alive(b))]
-        all_.sort(key=lambda b: max(b["t"], *(b.get(when, 0) for when in ("begun", "asked", "live_at"))), reverse=True)
+        found = [b for b in all_ if b["name"] == name] or [
+            b for b in all_ if words and words <= set(re.findall(r"[a-z0-9]+", f"{b['name']} {called(b)} {b['wish']}".lower()))]
+        if not found:
+            raise ValueError(f"I have built nothing called {name}")
+        return found[0]
+    if states or taken:
+        all_ = [b for b in all_ if not states or b["state"] in states and (b["state"] not in BUSY or alive(b))]
+        all_.sort(key=_when, reverse=True)
     elif now := [b for b in all_ if b["state"] in BUSY and alive(b)]:
         all_ = now
     if not all_:

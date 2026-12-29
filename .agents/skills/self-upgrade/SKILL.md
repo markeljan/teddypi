@@ -16,7 +16,7 @@ whole way.
 2. **A gesture done differently, or as my usual one**: `change_move`.
 3. **Something I can't do yet, or in another way**: `build({what: "the whole wish", said: "the last lines of the talk"})` or `teddy
    build "..."`. It takes some minutes; my voice says when it is there. A further word on it: `then: "more"`. "How far are
-   you": `then: "status"`. "Take it back": `then: "undo"`.
+   you": `then: "status"`. "Take it back": `then: "undo"`, and "no, put it back in": `then: "redo"`.
 4. **How I go about something**: a skill (`.agents/skills/<name>/SKILL.md`, frontmatter `name` + `description` saying when to use
    it). New threads load it at once. A fact or lesson: `teddy remember --kind lesson`.
 5. **A line or two**, in code, a prompt (`src/teddypi/voice/prompts/`, `src/teddypi/mind/roles/`; `src/teddypi/voice/AGENTS.md` first;
@@ -35,7 +35,8 @@ whole way.
 4. Never `git commit`, `git push`, a pull request or `systemctl restart` by hand: that skips all of it.
 
 ## Take back, or run another version
-- `teddy build --undo`: my last change. `--name WORDS` for an older one, also when it has been on GitHub for long.
+- `teddy build --undo`: my last change. `--name WORDS` for an older one, also when it has been on GitHub for long. `--redo`: in
+  again.
 - `teddy build --branch NAME` runs any branch from GitHub, `--branch main` is the way back.
 - When the workshop itself is broken: `git -C /home/pi/teddypi log --oneline`, `tools/update.sh <commit>`.
 

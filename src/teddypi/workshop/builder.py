@@ -7,7 +7,8 @@
     ->  ten minutes later to GitHub's main, if nobody has taken it back
 
 Tests come first only for what moves his joints, protects him or hears a stop, and for that he asks before it goes to work.
-What is wrong goes back to the agent, twice at most. What breaks him he takes back by himself.
+What is wrong goes back to the agent, and when that has not helped, once to the best one there is. What breaks him he takes back
+by himself.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from pathlib import Path
 from teddypi.core import bus
 from teddypi.core.files import keep as write
 from teddypi.core.files import kept
-from teddypi.mind import agents, models
+from teddypi.mind import agents, models, myself
 from teddypi.workshop import parts, shop
 from teddypi.workshop.parts import NotNow, run
 
@@ -187,6 +188,7 @@ class Build:
     # ---- the whole way ----------------------------------------------------------------------------------------------
 
     def run(self) -> None:
+        tidy()
         with self._watched():
             if self._round("", False):
                 self.finish(KEEP_S)
@@ -262,17 +264,18 @@ class Build:
     def _build(self, task: str, quiet: bool) -> bool:
         with _place(self.over):
             self.update(state="building", begun=time.time(), now="")
-            self._tree()
-            files = self._make(task or ("" if self.b.get("by_hand") else self._task()))
+            there = self._first_by_hand() or self.b.get("redo")
+            files = self._make(self._tree() or task or ("" if there else self._task()))
         while True:
             if question := self._question(files):
                 self.update(state="asks", ask=question, asked=time.time())
                 self._tell(True, asks=True, says=question)
                 return False
             if not (task := self._put_right_by(self._go_live()) or self._more()):
-                self.update(state="live", live_at=time.time())
+                again = {"says": f"{shop.called(self.b)} is back in me."} if self.b.get("redo") else {}
+                self.update(state="live", live_at=time.time(), redo=False)
                 if not quiet:
-                    self._tell(True)
+                    self._tell(True, **again)
                 return True
             with _place(self.over):
                 self.update(state="building")
@@ -289,7 +292,8 @@ class Build:
                 self.update(title=str(got.get("title") or self.b.get("title") or "")[:60], says=str(got.get("says") or "")[:400],
                             show=got["show"] if isinstance(got.get("show"), dict) else None)
             self.update(state="testing", tested=False)
-            said = got.get("commit") or (self.b["wish"] if self._first_by_hand() else self.b.get("title")) or "Something new"
+            said = got.get("commit") or (self.b["wish"] if self._first_by_hand() else git("log", "-1", "--format=%s", self.branch)
+                                         if self.b.get("redo") else self.b.get("title")) or "Something new"
             files = [] if (wrong := self._commit(str(said))) else self._files()
             careful = any(f.startswith(tuple(CAREFUL)) for f in files)
             wrong = wrong or self._wrong(files) or (self._tests(files) if careful else "")
@@ -305,7 +309,7 @@ class Build:
         if not wrong:
             return ""
         log.warning("%s: %s", self.name, wrong)
-        if self.b.get("by_hand"):
+        if self._first_by_hand():
             raise Failed(wrong)
         self.tries -= 1
         if self.tries <= 0:
@@ -320,22 +324,32 @@ class Build:
         self.given = len(self.b["words"])
         words = "".join(f"\nLater they said: {w}" for w in self.b["words"])
         talk = f"\n\n<talk>\nHow it came up, the latest at the end:\n{self.b['said']}\n</talk>" if self.b["said"] else ""
-        return f"{self.b.get('task') or 'Build this into him: ' + self.b['wish']}{words}{talk}"
+        return f"{self.b.get('task') or 'Build this into him: ' + self.b['wish']}{words}{talk}{self._perhaps()}"
+
+    def _perhaps(self) -> str:
+        """Where to look first, which saves the agent some searching: what his papers and his code say in the words of the wish."""
+        if self.b.get("task") or not (found := myself.find(self.b["wish"], 6, code=True)):
+            return ""
+        return ("\n\n<perhaps>\nFound by the words of the wish alone, so it may be beside the point:\n"
+                + "\n".join(f"- {p.where}: {p.text[:140]}" for p in found) + "\n</perhaps>")
 
     def _more(self) -> str:
         """What somebody has added that the agent does not know yet."""
         new = shop.load(self.name)["words"][self.given:]
         self.given += len(new)
-        return f"His human says to that: {' '.join(new)}\n\nChange it accordingly, and end as before." if new else ""
+        out = "It was taken back, and is in your folder again. " if self.b.get("taken") and not self.b["live"] else ""
+        return f"{out}His human says to that: {' '.join(new)}\n\nChange it accordingly, and end as before." if new else ""
 
     def _work(self, task: str) -> dict:
-        end, before = time.monotonic() + BUILD_S, None
+        end, before, job = time.monotonic() + BUILD_S, None, "code"
         if was := self.b.get("agent"):
             before = agents.Done(was["task"], str(self.tree), route=models._routes(was["route"])[0], session=was["session"],
                                  steps=was["steps"])
+            if self.tries == 1:  # it has not found it, twice: the best one there is looks at it with fresh eyes
+                before.route, job = None, "hard"
         while True:
             self.agent.clear()
-            done = agents.work(task, self.tree, system=self._guide(), on_step=self._step, stop=self.agent, resume=before,
+            done = agents.work(task, self.tree, job, system=self._guide(), on_step=self._step, stop=self.agent, resume=before,
                                timeout=max(60.0, end - time.monotonic()), env=self._env(), body=False)
             self.update(given=self.given, agent={"task": self.b["wish"], "route": str(done.route), "session": done.session,
                                                  "steps": [*(before.steps if before else []), *done.steps][-agents.KEEPS:]})
@@ -366,11 +380,12 @@ class Build:
 
     # ---- the copy ---------------------------------------------------------------------------------------------------
 
-    def _tree(self) -> None:
-        """A copy of his code as it runs now, or the one in which the work was broken off."""
+    def _tree(self) -> str:
+        """A copy of his code as it runs now, or the one in which the work was broken off. What was taken back is in it again
+        when it is to come back; what keeps it from there."""
         done = self._put_right()
         if self.tree.exists() and not self.b["live"] and git("status", cwd=self.tree, check=False):
-            return
+            return ""
         self._remove()
         self.tree.parent.mkdir(parents=True, exist_ok=True)
         git("worktree", "add", "-q", "-B", self.branch, str(self.tree), done or "HEAD")
@@ -381,6 +396,14 @@ class Build:
                     shutil.copy2(at, self.tree / f)
                 else:
                     (self.tree / f).unlink(missing_ok=True)
+        elif (was := self.b.get("taken")) and (self.b.get("redo") or not self.b["live"]):
+            try:
+                git("cherry-pick", f"{was[0]}..{was[1]}", cwd=self.tree)
+            except RuntimeError as e:
+                git("cherry-pick", "--abort", cwd=self.tree, check=False)
+                return (f"This was in him, was taken back, and is to come back: {self.b['wish']}. His code has changed meanwhile in the same "
+                        f"places. Run `git cherry-pick {was[0]}..{was[1]}` in your folder, bring both together and finish it:\n{e}")
+        return ""
 
     def _put_right(self) -> str:
         """He was switched off while this was put into him: out again, and then once more as a whole. The commit with it."""
@@ -394,7 +417,7 @@ class Build:
 
     def _first_by_hand(self) -> bool:
         """Is it what somebody has changed in his running code, and not a commit yet?"""
-        return bool(self.b.get("by_hand")) and not self.b["live"]
+        return bool(self.b.get("by_hand")) and not self.b["live"] and not self.b.get("taken")
 
     def _remove(self) -> None:
         git("worktree", "remove", "--force", str(self.tree), check=False)
@@ -512,7 +535,7 @@ class Build:
                 self.update(merging=None)
                 return wrong + (f"\n\nHe is without it again. What you had changed is on the branch {self.branch}: "
                                 f"`git cherry-pick -n {self.branch}` brings it back." if by_hand else "")
-        self.update(live=[*self.b["live"], self.b["merging"]], merging=None)
+        self.update(live=[*self.b["live"], self.b["merging"]], merging=None, taken=None)
         return ""
 
     def _tell(self, ok: bool, **more) -> None:
@@ -551,6 +574,16 @@ def by_hand() -> list[str]:
     new = git("ls-files", "--others", "--exclude-standard").splitlines()
     return [*git("diff", "--name-only", "--no-renames", "HEAD").splitlines(),
             *(f for f in new if f.startswith(("src/", "tests/", "docs/", "data/", "tools/", ".agents/")))]
+
+
+def tidy() -> None:
+    """The copy and the branch of what he has taken back, or does not remember any more."""
+    trees, known = shop.folder() / "trees", {b["name"]: b for b in shop.builds()}
+    branches = git("for-each-ref", "--format=%(refname:lstrip=3)", "refs/heads/teddy", check=False).splitlines()
+    for name in {p.name for p in trees.glob("[!.]*")} | set(branches):
+        if not (b := known.get(name)) or b["state"] == "undone" and not shop.alive(b):
+            git("worktree", "remove", "--force", str(trees / name), check=False)
+            git("branch", "-q", "-D", f"teddy/{name}", check=False)
 
 
 def put_away(files: list[str]) -> None:
@@ -654,7 +687,7 @@ def undo(name: str) -> None:
                     git("revert", "--abort", check=False)
                     return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was "
                                       "built later stays") and None
-            it.update(live=left, published=min(b.get("published", 0), len(left)), agent=b.get("agent") if left else None)
+            it.update(live=left, published=min(b.get("published", 0), len(left)), taken=[before, after], undone_at=time.time())
             it.update(state=it._stays("undone"))
         with parts.alone(who):
             wrong = into_work(files, who, parts.pids())
@@ -695,10 +728,10 @@ def change_over(name: str, want: str, back: bool = False) -> None:
         says = "I am back to what I was before" if back else f"I run {shop.called(it.b)} now"
         if ill:
             says += f", but something is wrong with my {' and my '.join(ill)}"
-        if not back and not (parts.REPO / "src/teddypi/workshop").exists():
+        if not back and not any((parts.REPO / "src").glob("*/workshop/builder.py")):  # whatever he was called then
             says += ". It is from before I could change myself, so tell me to update myself when I shall come back"
         it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
-                  was=was, published=1, says=f"{says}.")
+                  was=was, published=1, says=f"{says}.", taken=back or None, **({"undone_at": time.time()} if back else {}))
         it._tell(True, undone=back)
 
 

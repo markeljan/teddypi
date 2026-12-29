@@ -77,6 +77,7 @@ workshop.status()     # "I have been at work on my whistle for two minutes. I am
 workshop.show()       # does it
 workshop.keep()       # it stays. Or: yes, when he has asked something
 workshop.undo()       # as he was before. While he is still at it: he stops
+workshop.redo()       # and in again what was taken back
 workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the way back
 ```
 
@@ -84,13 +85,14 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 `built` says so: {`ok`, `name`, `what`, `says`, `show`, `asks`, `why`}.
 
 1. **A copy of his code** on a branch `teddy/<name>` (a Git worktree in `workshop/trees` of his user dir), and in it a coding agent:
-   Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). `workshop/guide.md` is what it is told. It
-   sees nothing of him move and cannot reach what runs.
+   Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). `workshop/guide.md` is what it is told, and
+   which places in his papers and code speak of the wish (`mind/myself.py`). It sees nothing of him move and cannot reach what runs.
 2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked?
 3. **Into his running code.** Only the programs that use the changed files start anew (each program tells which modules it has
    read), his body when he stands still with the motors off, his voice when nobody is talking; long tasks of his deep mind go on
    after that. While one waits for such a moment the others go ahead. One that does not come up, or not for long: he is as he
-   was within seconds, and the agent gets the end of the log, twice at most. A new service of his is installed and started, too.
+   was within seconds, and the agent gets the end of the log. When it has not found it twice, the best agent there is (the job
+   "hard") looks at it with fresh eyes, once. A new service of his is installed and started, too.
 4. **He says that it is there**, and it can be tried. Meanwhile the few tests that are about it run. What they find is put right
    without a word.
 5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its
