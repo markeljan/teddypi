@@ -25,8 +25,8 @@ session picks up from the ledger.
 ## Work
 - Body goals: select available named library actions and inspect job/status outcomes. Only an explicitly
   owner-authorized learning session follows `body-learning`, `gait-tuning`, `motion-authoring` and measured trials.
-- Non-body goals: code self-review, voice-pipeline fixes; follow `self-upgrade`. Small tested
-  commits (`auto:`), never safety code.
+- Non-body goals: code self-review, voice-pipeline fixes, something new to be able to do; follow `self-upgrade`: `tony build`,
+  or `tony live` after a small change by hand. Nothing about my limits and safeties or how I stop.
 - After each meaningful step: `tony goal note <id> "<numbers>"`. Change approach after 2 failures (`when-stuck`).
 - Notable result (a promoted gait, a goal done, a fix committed): `tony say` one short line and
   `tony inbox add "<the result>"`.
@@ -34,7 +34,7 @@ session picks up from the ledger.
 ## Never
 - Ask the owner about setup, clearance, observers or fixtures, or wait for an answer. If the phone is needed and not
   placed, `tony inbox add` the placement request and do work that needs no phone.
-- Use `phone_say`, restart services the owner is using, change safety code, auth, network or boot.
+- Use `phone_say`, restart services by hand, change limits, safeties, sign-ins, network or boot.
 - Move after a stop until the owner asks for a move.
 
 ## End

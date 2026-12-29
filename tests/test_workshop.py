@@ -205,6 +205,14 @@ def test_a_part_that_breaks_off_is_seen_at_once(tony, monkeypatch):
     assert "tonypi-voice does not come up with this code" in parts.started(["voice"], dict(tony.up)) and time.monotonic() - t0 < 2
 
 
+def test_nobody_is_working_on_his_body_while_it_starts_anew(tony, monkeypatch, tmp_path):
+    monkeypatch.setenv("TONYPI_ROBOT_LOCK", str(tmp_path / "robot.lock"))
+    with parts.alone(["tonyd"]) as mine, parts.alone(["tonyd"], wait_s=0) as again, parts.alone(["voice"], wait_s=0) as other:
+        assert mine and not again and other
+    with parts.alone(["tonyd"], wait_s=0) as mine:
+        assert mine
+
+
 def test_undo_at_once_and_when_everybody_has_it(tony, monkeypatch):
     monkeypatch.setattr(builder, "KEEP_S", 1.0)
     before = tony.git("rev-parse", "HEAD")

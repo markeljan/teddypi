@@ -429,14 +429,17 @@ class Build:
                 self.update(waits_for="")
             if self.over.is_set():
                 raise Stopped
-            before = parts.pids()
-            if self._first_by_hand():  # it comes back in a moment, as a commit
-                put_away(files)
-            git("merge", "-q", "--ff-only", self.branch)
-            if wrong := into_work(files, who, before):
-                git("reset", "-q", "--keep", head)
-                into_work(files, who, parts.pids())
-                return wrong
+            by_hand = self._first_by_hand()
+            with parts.alone(who):
+                before = parts.pids()
+                if by_hand:  # it comes back in a moment, as a commit
+                    put_away(files)
+                git("merge", "-q", "--ff-only", self.branch)
+                if wrong := into_work(files, who, before):
+                    git("reset", "-q", "--keep", head)
+                    into_work(files, who, parts.pids())
+                    return wrong + (f"\n\nHe is without it again. What you had changed is on the branch {self.branch}: "
+                                    f"`git cherry-pick -n {self.branch}` brings it back." if by_hand else "")
             self.update(live=[*self.b["live"], [head, git("rev-parse", "HEAD")]])
         return ""
 
@@ -551,7 +554,6 @@ def undo(name: str) -> None:
         files = git("diff", "--name-only", "--no-renames", before, after).splitlines()
         who = parts.who(files)
         parts.wait_until_free(who)
-        pids = parts.pids()
         if git("rev-parse", "HEAD") == after and b["state"] == "live":
             git("reset", "-q", "--keep", before)
         else:
@@ -561,7 +563,8 @@ def undo(name: str) -> None:
                 git("revert", "--abort", check=False)
                 return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was built "
                                   "later stays") and None
-        wrong = into_work(files, who, pids)
+        with parts.alone(who):
+            wrong = into_work(files, who, parts.pids())
         left = b["live"][:-1]
         it.update(live=left, state="undone" if not left else b["state"], agent=None if not left else b.get("agent"))
     it._tell(not wrong, undone=True, says=f"I have taken {shop.called(b)} back.", show=None, why=wrong[:600])

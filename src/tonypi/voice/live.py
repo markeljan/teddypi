@@ -45,6 +45,7 @@ from tonypi.voice import eleven
 from tonypi.voice.audio import NEVER
 from tonypi.voice.codex import VOICE, Codex
 from tonypi.voice.talk import NUMBERS, OFFER, Talk, clock, part_of
+from tonypi.workshop.builder import by_hand
 
 log = logging.getLogger("tonypi.voice.live")
 
@@ -173,9 +174,8 @@ DYNAMIC_TOOLS = [
     _fn("tony_switch_brain", "Switch Tony to the offline local agent (LFM3 on the Pi; it stops this voice service). "
         "The voice service announces it and switches; reply only with a [COMMENTARY] line afterwards.",
         {"name": {"type": "string", "enum": ["local"]}}, ["name"]),
-    _fn("tony_restart_voice", "Restart Tony's voice service (which also runs this Codex app-server) to load changed "
-        "voice code, prompts or Codex config. Commit first. It runs checks (imports, voice tests) and restarts after "
-        "your current turn ends; this thread is resumed (or replaced if Tony's tools changed).",
+    _fn("tony_restart_voice", "Start your voice service anew (this Codex app-server runs in it), after your current turn; "
+        "this thread is resumed. What you have changed by hand is for `tony live \"what it is\"`, which does that by itself.",
         {"reason": {"type": "string"},
          "force": {"type": "boolean", "description": "restart even though background tasks are running (they are lost)"}},
         ["reason"]),
@@ -1294,18 +1294,16 @@ class LiveBrain(Codex):
             last = self._load_state().get("last_restart", 0)
             if time.time() - last < 90:
                 return "refused: the voice restarted less than 90 s ago"
+            if new := [f for f in await asyncio.to_thread(by_hand) if f.startswith("src/")]:
+                return (f"refused: nobody has tried {', '.join(new[:5])} yet. `tony live \"what it is\"` does, and starts the "
+                        "voice anew by itself")
             check = await asyncio.to_thread(subprocess.run, [
                 f"{REPO}/.venv/bin/python", "-c", "import tonypi.voice.service, tonypi.voice.live; "
                 "tonypi.voice.live.live_prompt()"], capture_output=True, text=True, timeout=60, cwd=REPO)
             if check.returncode:
-                return f"refused: the new code doesn't import: {check.stderr.strip()[-600:]}"
-            tests = await asyncio.to_thread(subprocess.run, [
-                f"{REPO}/.venv/bin/python", "-m", "pytest", "-q", "tests/test_voice.py", "tests/test_voice_talk.py",
-                "tests/test_voice_audio.py"], capture_output=True, text=True, timeout=300, cwd=REPO)
-            if tests.returncode:
-                return f"refused: the voice tests fail: {tests.stdout.strip()[-800:]}"
+                return f"refused: it does not start: {check.stderr.strip()[-600:]}"
             self.restart_after_turn = str(a.get("reason", ""))
-            return "checks passed; the voice restarts when this turn ends"
+            return "the voice starts anew when this turn ends"
         raise ValueError(f"unknown tool {name}")
 
     async def _do_restart(self) -> None:

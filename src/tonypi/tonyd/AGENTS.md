@@ -5,7 +5,9 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 `/run/tonypi/tonyd.sock` (JSON lines; `client.TonydClient`, or `core.client.BodyClient` for a brain).
 
 ## Rules for changing this directory
-- This is safety code. Changing or restarting it needs the owner's yes first. Then run
+- This is safety code. Limits are settings (`tony settings`), and the owner may change every one of them. New code here goes
+  through the workshop (docs/SELF.md), which runs the tests first, asks the owner and waits until Tony is idle. Whoever does
+  it by hand has the owner's yes and runs
   `uv run pytest -q tests/test_tonyd.py tests/test_motion_runtime.py tests/test_emulator.py` (a simulated board, no robot)
   and `uv run python tools/endurance.py` (a simulated Tony lives through four rough minutes, which finds what no test asks
   for), and restart only when both are fine and Tony is idle in a stable pose (sitting or lying):

@@ -8,6 +8,7 @@ motors off, his voice when nobody is talking. That takes each of them a few seco
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import fnmatch
 import logging
 import os
@@ -15,10 +16,12 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from tonypi import abilities
 from tonypi.core import overlay
+from tonypi.core.paths import robot_lock
 
 log = logging.getLogger("tonypi.workshop")
 REPO = Path(os.environ.get("TONYPI_REPO") or Path(__file__).resolve().parents[3])  # his running code
@@ -27,7 +30,7 @@ ONCE = {  # files that are read when a program starts
     "src/tonypi/config/robot.yaml": ("tonyd", "lab", "dream", "mcp", "voice"),
     "src/tonypi/voice/prompts/*.md": ("voice",), "data/camera_calibration.npz": ("tonyd",),
     "provision/files/codex-live.config.toml": ("voice",)}
-FREE_S = 600  # so long he waits for a moment in which nobody needs that part
+FREE_S = 1800  # so long he waits for a moment in which nobody needs that part
 QUIET_S = 6.0  # nobody has said anything for so long
 UP_S, STEADY_S = 45.0, 6.0  # a part answers so soon after a new start, and is still the same process so long after that
 
@@ -106,14 +109,38 @@ def _free(part: str) -> bool:
         if part == "tonyd":
             from tonypi.tonyd.client import TonydClient
 
-            s = TonydClient().state()
-            return not s["busy"] and not s["torque_on"]
+            with alone(["tonyd"], wait_s=0) as mine:  # between two moves somebody may be at work on him all the same
+                s = TonydClient().state()
+                return mine and not s["busy"] and not s["torque_on"]
         if part == "voice":
             from tonypi.voice.client import VoiceClient
 
             s = VoiceClient(timeout=3).status()
             return not s["busy"] and (s["session"] != "on" or (s["idle_s"] or 0) >= QUIET_S)
     return True
+
+
+@contextlib.contextmanager
+def alone(parts: list[str], wait_s: float = 20) -> Iterator[bool]:
+    """Nobody makes him move meanwhile: whoever works on his body holds this lock (tests, the lab, a round of trials)."""
+    try:
+        f = open(robot_lock(), "a") if "tonyd" in parts else None  # noqa: SIM115
+    except OSError:
+        f = None
+    if f is None:
+        yield True
+        return
+    with f:
+        end, mine = time.monotonic() + wait_s, False
+        while not mine:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                mine = True
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    break
+                time.sleep(0.1)
+        yield mine
 
 
 def busy(parts: list[str]) -> list[str]:
@@ -128,12 +155,18 @@ def wait_until_free(parts: list[str], stop: threading.Event | None = None) -> No
         if stop and stop.is_set():
             return
         if time.monotonic() > end:
-            raise NotNow("it is ready, but my body has been busy all the time" if at_work == ["tonyd"] else
-                         "it is ready, but somebody has been talking to me all the time")
+            raise NotNow(f"it is ready, but {'my body' if at_work == ['tonyd'] else 'I'} did not have a quiet moment for it")
         time.sleep(0.3)
 
 
 def restart(parts: list[str]) -> None:
+    if "voice" in parts:  # whoever is with him shall not wonder why he falls silent
+        from tonypi.voice.client import VoiceClient
+
+        with contextlib.suppress(Exception):
+            voice = VoiceClient(timeout=8)
+            if voice.status()["session"] == "on" and voice.say("One moment, I am putting something new into my head."):
+                time.sleep(0.5)
     for part in parts:
         log.info("%s starts anew", part)
         systemctl("reset-failed", service(part), check=False)

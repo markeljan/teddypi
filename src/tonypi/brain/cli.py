@@ -24,6 +24,7 @@
   tony build --status | --more TEXT | --keep | --undo | --show | --branch BRANCH   [--name WHICH, if not the latest]
   tony live WHAT                                what you have just changed by hand in his running code: tries it, puts it to
                                                 work, takes it back when it breaks him, commits and publishes it
+  tony search QUESTION                          the web, in a few seconds: two or three sentences and where they are from
   tony models                                   which model does which job, and what is missing
   tony accounts                                 what is left of the plans and credits they run on
   tony credit NAME USD [--day N]                the owner's word: so many free dollars a month come with this API key, new
@@ -396,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("more", "branch", "name"):
         bu.add_argument(f"--{flag}", default="")
     sub.add_parser("live", help="what was changed by hand in his running code goes to work").add_argument("what", nargs="+")
+    sub.add_parser("search", help="look something up on the web").add_argument("question", nargs="+")
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
     lo = sub.add_parser("login", help="sign in with a provider")
@@ -441,6 +443,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_settings(args)
         elif args.cmd == "do":
             return cmd_do(args)
+        elif args.cmd == "search":
+            from tonypi.mind.models import search
+
+            print(search(" ".join(args.question)))
         elif args.cmd in ("build", "live"):
             return cmd_build(args)
         elif args.cmd == "diary":

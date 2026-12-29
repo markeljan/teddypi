@@ -39,14 +39,14 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
 - Procedures belong in skills (`.agents/skills/`), not in prompts.
 
 ## Changing it safely
-- Edits to `soul.md` and `roles/voice.md` count from the next conversation. Everything else loads after a restart. From
-  L: run `uv run pytest -q tests/test_voice.py tests/test_voice_talk.py tests/test_live_speed.py`, commit (`live:`),
-  then `tony_restart_voice(reason)`. It checks imports, the prompt and the tests, and refuses within 90 s of the last
-  restart or while tasks run. Never `systemctl restart tonypi-voice` from inside the voice.
+- Edits to `soul.md` and `roles/voice.md` count from the next conversation. Everything else needs a new start of the voice:
+  `tony live "what it is"` sees to that when nobody is talking, and takes the change back when the voice does not come up
+  (docs/SELF.md). `tony_restart_voice(reason)` only starts it anew. Never `systemctl restart tonypi-voice` from inside it.
 - Changing a `tony_*` tool definition (DYNAMIC_TOOLS) starts a new L thread at the next restart, seeded with a
   continuity note. Changing a tool in `talk.py` changes the agent at ElevenLabs at the next start by itself.
 - Stop handling is safety code: the companion engine (`src/tonypi/companion/engine.py`, `attention.py`) and
-  `stop_body` / `unlatch` in `service.py`. Changing it needs the owner's yes. Stop never waits for a model.
+  `stop_body` / `unlatch` in `service.py`. Changing it needs the owner's yes, and the workshop asks for it. Stop never waits
+  for a model.
 - No wake word: the companion engine hears every mic chunk and wakes the voice when someone starts talking; it sleeps
   after 3 min of quiet (GPT-Live: 60 s; docs/COMPANION.md). What must be heard while it sleeps goes through `say()`,
   which wakes it and tells whether he could say it: claim, remember or report nothing as said without that.

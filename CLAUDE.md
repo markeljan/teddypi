@@ -10,6 +10,11 @@ indexes the nested `AGENTS.md` files, `docs/MIND.md` (soul, voice, models, memor
 is the full hardware/service reference for Claude Code and for Teddy when he needs a detail.
 
 ## Hard rules
+- **He changes himself** (owner's direction, 2026-12-28; docs/SELF.md): whoever lives with him may see, change and remove every
+  setting, limit and safety of his, live and at once, with one question back where it can hurt him. What he is asked for and
+  can't do he builds by himself, tests, makes live, publishes to main and takes back; nobody reviews it, no pull requests. Settings
+  go through `core/settings.py` (`tony settings`, `tony set`), new things through `src/tonypi/abilities/` and his workshop (`tony build`),
+  a change by hand on the robot through `tony live "what it is"`.
 - **One process owns `/dev/ttyAMA0`: `tonyd`** (`tonypi.hal.board.Board` opens it exclusively; a second open fails with EBUSY). tonyd also owns the camera. Everything else acts through its socket (`core.client.BodyClient`) or the MCP server, and reads the body, the camera and events from shared memory (docs/CORE.md).
 - **Library motions first** (owner's direction, 2026-10-31): everyday agents choose validated named motions and
   composites through `move`, `turn`, `go`, `posture`, `get_up`, `gesture`, `look`, `look_around`, `perceive`, `say`, `stop`,
@@ -30,9 +35,9 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
   learning ("it is built to fall on its own and won't be damaged"); recovery is `get_up`, then continue. Trials use
   `guard_tilt_deg` (gaits 40, balance/new poses 30). Never ask the owner about setup, clearance, observers or fixtures:
   verify with sensors (IMU tilt/yaw, joints, head camera at tilt −40, phone). Real limits: stop reflex + latch, servo
-  temperature (pause body work at ≥70 °C), battery < 10.9 V = no body work, the irreversible list (reboot, EEPROM
-  `servo_calibrate`, deleting user data, auth, network/boot) and safety code (`src/tonypi/tonyd/`, the voice stop
-  reflex) need the owner's yes.
+  temperature (pause body work at ≥70 °C), battery < 10.9 V = no body work (both are settings the owner may change), the
+  irreversible list (reboot, EEPROM `servo_calibrate`, deleting user data, auth, network/boot) and new code in safety code
+  (`src/tonypi/tonyd/`, the voice stop reflex) need the owner's yes.
 - Servo **temperature**: limit is 85 °C (servo self-protects). Measured up to 80 °C after ~1 h of holding a pose on 2026-10-28 (elbows 6/14 hottest at 78–80, right leg 66–76). **Torque is off whenever idle** (any pose, standing included: it carries no load and holds the pose limp); a thermal stop unloads instead of standing.
 - **Memory** (8 GB, 2 GB zram, no PSI): the Pi froze once (2026-10-29) with llama-server + several Claude Code sessions
   + harness Node/Hermes jobs. `earlyoom` (`provision/files/earlyoom.default`) kills dev/harness jobs first, then the
@@ -106,6 +111,8 @@ lab        the one simulator (MuJoCo): gate for self-made moves, twin beside eve
 dreamer    tries out moves in the simulator on idle time and keeps what works (tonypi-dream.service)
 mcp        the robot's MCP server (:8765), thin: tonyd, the lab, home
 voice      ears, mouth and the quick half of the mind; behind it the deep half (docs/MIND.md, docs/BRAIN.md)
+abilities  what he has taught himself: a file there is something he can do, within a second (docs/SELF.md)
+workshop   builds new things into him: a process per build, only while there is one (docs/SELF.md)
 mind       who he is (soul.md), which model does which job, and the memory: for every part of Tony
 ```
 Try anything on a simulated Tony first: `TONYPI_RUN_DIR=/tmp/tonypi-sim uv run python -m tonypi.tonyd.server --sim` is the
@@ -152,8 +159,8 @@ before `tools/bench.py`** or anything else that opens the board.
 - Every finished job is appended to `~/.local/share/tonypi/jobs.jsonl` (wall-clock times, tilt, yaw, temps, battery);
   op `job {id}` reads one (last 200 in memory); `trace: true` writes an IMU trace to `~/.local/share/tonypi/traces/`.
 - MCP: `tonypi-mcp.service` → `http://127.0.0.1:8765/mcp` (Streamable HTTP, localhost by default).
-  Everyday surface: `move, turn, go, posture, get_up, gesture, look, look_around, perceive, say, stop, status, run_skill`, the
-  lab's `lab_*`, the home's tools and `update_myself`. It is thin: the simulator runs in the lab's process only.
+  Everyday surface: `move, turn, go, posture, get_up, gesture, look, look_around, perceive, say, stop, status, run_skill,
+  change_move`, `settings`, `ability`, `build`, the lab's `lab_*`, the home's tools and `update_myself`. It is thin: the simulator runs in the lab's process only.
   The explicit learning profile (`TONYPI_MCP_PROFILE=learning`) retains joint/frame/torque tools, calibration,
   measured trials and simulation. It is a server of its own (stdio, or `sudo systemctl start tonypi-mcp-learning` →
   :8768 for RoboHarness; it never starts by itself). Never connect that profile to the everyday brain by default.
@@ -177,7 +184,7 @@ before `tools/bench.py`** or anything else that opens the board.
   that was heard, said, seen, felt and done; notes are what he knows, each with its source and how long it was true. A
   small model writes notes minutes after a talk, a big one tidies up at night, and none is asked when he remembers.
   `recall`, `remember`, `forget` in MCP and in every voice; the `tony` CLI (`memory recall remember forget history diary
-  goal inbox say autonomy models accounts credit login sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
+  goal inbox say autonomy settings set unset do build live search models accounts credit login sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
   The repository is public: nothing about the owner goes into it, only into the memory.
 
 ## Voice (`tonypi-voice.service`, enabled at boot): his ears + mouth
@@ -207,7 +214,7 @@ when stalled) and mic (arecord) reopen themselves after a USB drop.
 Architecture, data files and runbook: **docs/BRAIN.md** (docs/LIVE_MODE_SPEC.md is the older spec; BRAIN.md wins).
 `src/tonypi/voice/live.py`: what the voice hands on with `think` goes to thread L of a Codex app-server (gpt-6.2-sol, effort
 low, fast tier, `danger-full-access`, approval never, CODEX_HOME `~/.config/tonypi/codex-live`, config =
-provision/files/codex-live.config.toml, keep both identical): shell, file edits incl. its own code, live web search,
+provision/files/codex-live.config.toml, keep both identical): shell, file edits, live web search,
 images, subagents (`.codex/agents/`), skills (`.agents/skills/`), the robot MCP and the phone MCP. L reads root `AGENTS.md`
 + `soul.md` + `prompts/codex_developer.md` + what he knows; it is persistent (`~/.local/share/tonypi/live/state.json`),
 compacts at 80k tokens and rotates after 20 h. Its `[FINAL]` messages are spoken. Tools `tony_*`: speak now, background tasks
@@ -315,6 +322,7 @@ starts and doesn't retry: if the bridge was down then, `sudo systemctl restart t
 ## Status / next steps
 See `docs/ROADMAP.md`. Provisioning: `sudo provision/provision.sh` (idempotent; runs once automatically on first boot via
 `tonypi-provision.service`, log in `/var/log/tonypi-provision.log`).
+What he has built himself comes to main by itself, ten minutes after it is live (author Teddy): fetch and rebase before a push.
 A new version on the robot: "Teddy, update yourself" (MCP `update_myself`; it needs neither a key to him nor his ChatGPT
 sign-in, and he says afterwards how it went) or `tools/update.sh [branch or commit]` (refuses while he moves, keeps masked units masked, says
 how to go back; from another computer `ssh pi@tonypi.local bash -s < tools/update.sh`). `tools/health.py` checks every
