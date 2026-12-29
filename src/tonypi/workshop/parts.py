@@ -120,6 +120,24 @@ def _free(part: str) -> bool:
     return True
 
 
+def answers(part: str, wait_s: float = 0) -> bool:
+    """Is his body, or his voice, there?"""
+    from tonypi.tonyd.client import TonydClient
+    from tonypi.voice.client import VoiceClient
+
+    end = time.monotonic() + wait_s
+    while True:
+        with contextlib.suppress(OSError, RuntimeError):
+            if part == "voice":
+                VoiceClient(timeout=5).call("ping")
+            else:
+                TonydClient().state()
+            return True
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.5)
+
+
 @contextlib.contextmanager
 def alone(parts: list[str], wait_s: float = 20) -> Iterator[bool]:
     """Nobody makes him move meanwhile: whoever works on his body holds this lock (tests, the lab, a round of trials)."""

@@ -1,4 +1,5 @@
-"""What shop.spawn starts: `python -m tonypi.workshop run|keep|finish|undo|branch|publish [NAME]`."""
+"""What shop.spawn starts: `python -m tonypi.workshop run|keep|finish|undo|branch|publish [NAME]`. And what tools/update.sh asks
+for when something that he had built himself does not fit the new version: `python -m tonypi.workshop bring_back BRANCH`."""
 
 import logging
 import sys
@@ -16,6 +17,8 @@ def main() -> None:
             builder.change_over(*name, shop.load(*name)["branch"])
         case "publish":
             builder.publish_due()
+        case "bring_back":
+            print(shop.bring_back(*name)["says"])
         case "keep" | "finish" | "undo":
             getattr(builder, what)(*name)
 

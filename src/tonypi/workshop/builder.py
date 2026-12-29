@@ -40,6 +40,8 @@ TRIES = 3
 BUILD_S = 7200  # the longest that he works on one thing
 LOOK_S, TESTS_S = 90, 300  # what a check may take: whether it starts, and its tests
 TESTS_AT_ONCE = 3
+WELL_S = 30  # every part of him works so soon after all of them have been started anew
+NEEDS = {"body": "tonyd", "voice": "voice"}  # without one of these he can neither come back nor be told to
 KEEP_S = 600  # so long after it is live it goes to GitHub's main: until then somebody has said "no, not like that"
 AS_HIM = ("-c", "user.name=Teddy", "-c", "user.email=teddy@robot.invalid")
 SIGNS = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")  # the same for the Git of an agent
@@ -51,6 +53,8 @@ CAREFUL = {"src/tonypi/tonyd/": ("tests/test_tonyd.py", "tests/test_emulator.py"
            "src/tonypi/companion/engine.py": ("tests/test_companion.py",)}
 HEARS_STOP = ("src/tonypi/tonyd/", "src/tonypi/companion/", "src/tonypi/voice/service.py")
 STOPS = re.compile(r"^[+-](?![+-]).*(?:\bstop|latch|\bshout)", re.I | re.M)
+LOCKED, LOCKED_TRIES = re.compile(r"Unable to create '([^']+\.lock)': File exists"), 40
+UP = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)  # it runs since he was switched on
 TOO_BIG = 20_000_000  # bytes: GitHub takes no file above 100 MB, and he downloads a model when he first needs it
 KEYS = re.compile(r"\b(?:sk-[\w-]{20,}|sk_[0-9a-f]{40,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AIza[\w-]{30,}|xox[abp]-[\w-]{20,}|"
                   r"AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
@@ -91,7 +95,23 @@ class Failed(Exception):
 
 
 def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:
-    return run("git", *AS_HIM, *args, cwd=cwd or parts.REPO, check=check)
+    """What it says; "" when it fails and nobody minds. It waits while another Git is at work in there, and takes away the lock
+    of one that was switched off in the middle of it."""
+    for left in range(LOCKED_TRIES, -1, -1):
+        try:
+            return run("git", *AS_HIM, *args, cwd=cwd or parts.REPO)
+        except RuntimeError as e:
+            if left and (m := LOCKED.search(str(e))):
+                with contextlib.suppress(OSError):
+                    if (lock := Path(m[1])).stat().st_mtime < time.time() - time.clock_gettime(UP):  # from before he was switched on
+                        lock.unlink()
+                        continue
+                time.sleep(0.25)
+            elif check:
+                raise
+            else:
+                return ""
+    return ""
 
 
 def answer(text: str) -> dict:
@@ -170,6 +190,8 @@ class Build:
         with self._watched():
             if self._round("", False):
                 self.finish(KEEP_S)
+            elif self.b["state"] == "live":  # a change of it came to nothing, and what he has of it still goes to everybody
+                shop.spawn("finish", self.name)
 
     def finish(self, wait_s: float) -> None:
         """It is live, and somebody may be trying it already. Now the tests that are about it, and then it goes to everybody."""
@@ -187,11 +209,12 @@ class Build:
     @contextlib.contextmanager
     def _watched(self) -> Iterator[None]:
         self.scratch = Path(tempfile.mkdtemp(prefix="teddy-"))  # short: the names of sockets may have 100 letters
-        threading.Thread(target=self._watch, daemon=True).start()
+        (watcher := threading.Thread(target=self._watch, daemon=True)).start()
         try:
             yield
         finally:
             self.over.set()
+            watcher.join(5)
             shutil.rmtree(self.scratch, ignore_errors=True)
 
     def _round(self, task: str, quiet: bool) -> bool:
@@ -203,13 +226,17 @@ class Build:
                     self._tree()
                     return self._build(task, quiet)
             except Stopped:
-                self.update(state="live" if self.b["live"] else "stopped")
+                self.update(state=self._stays("stopped"))
             except (Failed, NotNow, models.NoModel) as e:
                 self._failed(str(e), quiet)
             except Exception as e:
                 log.exception("%s", self.name)
                 self._failed(f"something in my workshop broke: {type(e).__name__}: {str(e)[:200]}", quiet)
         return False
+
+    def _stays(self, nothing: str) -> str:
+        """Where it stands when he leaves it: what is in him of it stays there."""
+        return nothing if not self.b["live"] else "kept" if shop.public(self.b) else "live"
 
     def _watch(self) -> None:
         """Hears whoever says stop, or has another word for the agent."""
@@ -282,7 +309,7 @@ class Build:
         self.given = len(self.b["words"])
         words = "".join(f"\nLater they said: {w}" for w in self.b["words"])
         talk = f"\n\n<talk>\nHow it came up, the latest at the end:\n{self.b['said']}\n</talk>" if self.b["said"] else ""
-        return f"Build this into him: {self.b['wish']}{words}{talk}"
+        return f"{self.b.get('task') or 'Build this into him: ' + self.b['wish']}{words}{talk}"
 
     def _more(self) -> str:
         """What somebody has added that the agent does not know yet."""
@@ -456,7 +483,9 @@ class Build:
                 if by_hand:  # it comes back in a moment, as a commit
                     put_away(files)
                 self.update(merging=[head, git("rev-parse", self.branch)])
+                os.sync()  # he may be switched off at any moment, and Git leaves what it writes in memory for half a minute
                 git("merge", "-q", "--ff-only", self.branch)
+                os.sync()
                 if wrong := into_work(files, who, before):
                     git("reset", "-q", "--keep", head)
                     into_work(files, who, parts.pids())
@@ -475,7 +504,7 @@ class Build:
 
     def _failed(self, why: str, quiet: bool = False) -> None:
         log.warning("%s: %s", self.name, why)
-        self.update(state="live" if self.b["live"] else "failed", why=_short(why))
+        self.update(state=self._stays("failed"), why=_short(why))
         if not quiet:
             it = shop.called(self.b)
             self._tell(False, says=f"I could not change that. {it} is as it was." if self.b["live"] else f"{it} did not work out.",
@@ -594,42 +623,100 @@ def undo(name: str) -> None:
         files = git("diff", "--name-only", "--no-renames", before, after).splitlines()
         who = parts.who(files)
         parts.wait_until_free(who)
-        if git("rev-parse", "HEAD") == after and b["state"] == "live":
-            git("reset", "-q", "--keep", before)
-        else:
-            try:
-                git("revert", "--no-edit", f"{before}..{after}")
-            except RuntimeError:
-                git("revert", "--abort", check=False)
-                return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was built "
-                                  "later stays") and None
+        with shop.lock("push"):  # is it on its way to GitHub just now? Then it goes back from there too
+            b = shop.load(name)
+            public, left = shop.public(b), b["live"][:-1]
+            if git("rev-parse", "HEAD") == after and not public:
+                git("reset", "-q", "--keep", before)
+            else:
+                try:
+                    git("revert", "--no-edit", f"{before}..{after}")
+                except RuntimeError:
+                    git("revert", "--abort", check=False)
+                    return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was "
+                                      "built later stays") and None
+            it.update(live=left, published=min(b.get("published", 0), len(left)), agent=b.get("agent") if left else None)
+            it.update(state=it._stays("undone"))
         with parts.alone(who):
             wrong = into_work(files, who, parts.pids())
-        left = b["live"][:-1]
-        it.update(live=left, state="undone" if not left else b["state"], agent=None if not left else b.get("agent"))
+        os.sync()
         git("push", "-q", "origin", "--delete", it.branch, check=False)
     it._tell(not wrong, undone=True, says=f"I have taken {shop.called(b)} back.", show=None, why=wrong[:600])
-    if b["state"] == "kept":
+    if public:
         push(git("rev-list", "--reverse", f"{after}..HEAD").splitlines()[-len(git("rev-list", f"{before}..{after}").splitlines()):])
 
 
+# ---- another version of all of him ----------------------------------------------------------------------------------
+
+
 def change_over(name: str, want: str, back: bool = False) -> None:
-    """Another version of all of him: tools/update.sh does it, and checks every part."""
+    """tools/update.sh brings him there. A version that leaves him without his voice or his body he leaves again by himself."""
     it = Build(name)
     with shop.lock(name), shop.lock("live"):
         it.update(state="starting", begun=time.time())
+        was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
         try:
             git("fetch", "-q", "origin", check=False)
-            want = want if back else which_branch(want)
-            before = git("rev-parse", "HEAD")
-            parts.wait_until_free(["tonyd", "voice"])
-            said = run(str(parts.REPO / "tools/update.sh"), want, timeout=1200, env={"TONYPI_LIVE": "1"})
-            log.info("%s", said)
+            if not back and (want := which_branch(want)) != "main":
+                it.update(title=f"the branch {want.rpartition('/')[2]}")
+            had, ill = [n for n, part in NEEDS.items() if parts.answers(part)], _ill()
+            parts.wait_until_free([*NEEDS.values()])
+            _version(want, was, before)
+            gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
+            ill = [] if gone else [part for part in _ill(WELL_S) if part not in ill]
+            if gone := gone or [n for n in NEEDS if n in ill]:
+                _version(before, was, before)
+                _onto(was)
+                raise RuntimeError(f"my {gone[0]} does not come up with it")
         except (RuntimeError, NotNow, subprocess.SubprocessError) as e:
-            return it._failed(str(e)[-400:])
+            return it._failed(str(e))
+        if back:
+            _onto(it.b.get("was", ""))
+        says = "I am back to what I was before" if back else f"I run {shop.called(it.b)} now"
+        if ill:
+            says += f", but something is wrong with my {' and my '.join(ill)}"
+        if not back and not (parts.REPO / "src/tonypi/workshop").exists():
+            says += ". It is from before I could change myself, so tell me to update myself when I shall come back"
         it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
-                  says="I am back to what I was before." if back else f"I run {shop.called(it.b)} now.", published=True)
+                  was=was, published=1, says=f"{says}.")
         it._tell(True, undone=back)
+
+
+def _version(want: str, was: str, before: str) -> None:
+    """tools/update.sh, until it has started all of him anew: he looks for himself what is wrong then. RuntimeError when it broke
+    off, and he is on the branch he `was` on, as `before`."""
+    running, said = parts.pids(), []
+    p = subprocess.Popen([str(parts.REPO / "tools/update.sh"), want], cwd=parts.REPO, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True,
+                         env=os.environ | {"TONYPI_LIVE": "1"})
+    (late := threading.Timer(BUILD_S, os.killpg, (p.pid, 9))).start()
+    try:
+        for line in p.stdout:
+            log.info("%s", line.rstrip())
+            said.append(line)
+            if "To go back:" in line:
+                return os.sync()
+    finally:
+        late.cancel()
+        with contextlib.suppress(OSError):
+            os.killpg(p.pid, 15)
+        p.wait()
+    if git("rev-parse", "HEAD") != before:
+        git("switch", "-q", *([was] if was else ["--detach", before]))
+        git("reset", "-q", "--keep", before)
+        parts.restart([part for part, pid in parts.pids().items() if pid != running.get(part)])
+    raise RuntimeError("".join(said).strip()[-400:] or f"tools/update.sh: exit code {p.returncode}")
+
+
+def _ill(wait_s: float = 0) -> list[str]:
+    """The parts of him in which tools/health.py finds something wrong."""
+    return re.findall(r"^WRONG (\w+)", run(_python(), "tools/health.py", f"--wait={wait_s}", check=False), re.M)
+
+
+def _onto(branch: str) -> None:
+    """tools/update.sh leaves him on a bare commit when it is told a commit. On his branch again, when it is where he is."""
+    if branch and git("rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False) == git("rev-parse", "HEAD"):
+        git("switch", "-q", branch)
 
 
 def which_branch(want: str) -> str:
@@ -650,23 +737,24 @@ def which_branch(want: str) -> str:
 def publish_due(after_s: float = KEEP_S) -> None:
     """Everything that has been live for so long, also what he did not get to before he was switched off."""
     for b in reversed(shop.builds()):
-        if (b["state"] == "live" and not b.get("published") and b.get("tested", True)
+        if (b["state"] == "live" and not shop.public(b) and b.get("tested", True)
                 and time.time() - b.get("live_at", 0) >= after_s - 1):
             publish(b["name"])
 
 
 def publish(name: str) -> None:
     b = shop.load(name)
-    if b.get("published"):
-        shop.update(name, state="kept")
-        return
-    commits = [c for before, after in b["live"] for c in git("rev-list", "--reverse", f"{before}..{after}").splitlines()]
-    why = push(commits)
-    shop.update(name, **({"unpublished": _short(why)} if why else {"state": "kept", "published": True, "unpublished": ""}))
-    if not why:
+    commits = [c for before, after in b["live"][b.get("published", 0):]
+               for c in git("rev-list", "--reverse", f"{before}..{after}").splitlines()]
+    if not (why := push(commits, b)):
+        if (now := shop.update(name, unpublished=""))["state"] == "live" and shop.public(now):
+            shop.update(name, state="kept")
         git("push", "-q", "origin", "--delete", f"teddy/{name}", check=False)
-        git("branch", "-q", "-D", f"teddy/{name}", check=False)
+        with shop.lock(name, wait=False) as mine:
+            if mine:  # nobody has another word on it just now
+                git("branch", "-q", "-D", f"teddy/{name}", check=False)
         return
+    shop.update(name, unpublished=_short(why))
     log.warning("%s stays with him: %s", name, why)
     told = shop.folder() / ".shut-out"
     if SHUT_OUT.search(why) and time.time() - kept(told, {"t": 0})["t"] > 86400:
@@ -675,11 +763,20 @@ def publish(name: str) -> None:
                                                        "sign me in there again."}, src="workshop")
 
 
-def push(commits: list[str]) -> str:
+def push(commits: list[str], b: dict | None = None) -> str:
     """These commits on top of GitHub's main. What kept them from there. His own checkout stays as it is; the next update
-    (tools/update.sh) brings both together."""
-    if not commits:
+    (tools/update.sh) brings both together. b: the build they are from, which somebody may take back meanwhile."""
+    def through() -> str:
+        if b and shop.load(b["name"])["live"][:len(b["live"])] != b["live"]:
+            return "it has been taken back"
+        if commits:
+            git("push", "-q", "origin", "HEAD:main", cwd=tree)
+        if b:
+            shop.update(b["name"], published=len(b["live"]))
         return ""
+
+    if not commits:
+        return through()
     tree = shop.folder() / "trees" / ".publish"
     with shop.lock("publish"):
         why = "main goes on and on"
@@ -697,8 +794,8 @@ def push(commits: list[str]) -> str:
                     except RuntimeError:
                         if why := _bring_together(tree, c):
                             return why
-                git("push", "-q", "origin", "HEAD:main", cwd=tree)
-                return ""
+                with shop.lock("push"):
+                    return through()
             except RuntimeError as e:
                 why = str(e)
                 if not re.search(r"rejected|fetch first|non-fast-forward", why):

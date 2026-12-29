@@ -99,6 +99,10 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
   tests run before, and it goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
 - **What one of his minds has changed by hand** in the running code: `tony live "what it is"` takes it from there. The same way,
   without the agent.
+- **Any branch of his** ("run the branch with the new walk", "back to main"): `tools/update.sh` brings him there, and he says what
+  is wrong with it that was right before. Is his voice or his body gone with it, he goes back by himself.
+- **What he has built himself and what does not fit a new version** waits on a branch `own/...` (`tools/update.sh`), and he brings
+  both together himself: `workshop.bring_back`, a build like any other. It was in him before, so he does not ask again.
 - He works on two things at a time, each in a process of its own (`tonypi-workshop-<name>`), so nothing is lost when his voice
   starts anew. Switched off in the middle of it he goes on a minute after he is up again (`shop.catch_up`). `workshop/<name>.json` in
   the user dir has all about it, `journalctl -u 'tonypi-workshop-*'` what happened.

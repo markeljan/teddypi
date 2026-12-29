@@ -29,7 +29,7 @@ from tonypi.core import bus
 from tonypi.core.files import keep as write
 from tonypi.core.files import kept
 from tonypi.core.paths import run_dir, user_dir
-from tonypi.workshop.parts import REPO
+from tonypi.workshop.parts import REPO, run
 
 BUSY = ("waiting", "building", "testing", "starting")
 KEEPS = 60  # builds he remembers
@@ -69,6 +69,11 @@ def builds() -> list[dict]:
 
 def running() -> list[dict]:
     return [b for b in builds() if b["state"] in BUSY and alive(b)]
+
+
+def public(b: dict) -> bool:
+    """Does GitHub's main have all of it? So many of its changes ("live") are there."""
+    return len(b["live"]) <= b.get("published", 0)
 
 
 def alive(b: dict) -> bool:
@@ -184,10 +189,27 @@ def undo(name: str = "") -> str:
 def branch(name: str = "main") -> dict:
     """Run any branch of his, from GitHub or his own: "main" is the way back. Told and taken back like a build."""
     it = f"branch-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[-30:]}-{int(time.time())}"
-    write(file(it), {"name": it, "wish": f"Run the branch {name}", "title": f"the branch {name.rpartition('/')[2]}", "branch": name,
-                     "said": "", "state": "waiting", "t": time.time(), "live": [], "words": []})
+    write(file(it), {"name": it, "wish": f"Run the branch {name}", "branch": name, "said": "", "state": "waiting", "t": time.time(),
+                     "title": "my newest version" if name == "main" else f"the branch {name.rpartition('/')[2]}", "live": [], "words": []})
     spawn("branch", it)
     return {"name": it, "says": "I change over, and I am gone for a moment."}
+
+
+def bring_back(branch: str) -> dict:
+    """What he had built himself and what does not fit a new version (tools/update.sh leaves it on this branch): he brings both
+    together, as a build like any other. It has been in him before, so he does not ask once more."""
+    had = run("git", "log", "--reverse", "--format=%h %s", f"HEAD..{branch}").splitlines()
+    if not had:
+        raise ValueError(f"there is nothing on {branch} that I don't have")
+    name = _name(f"again {branch.rpartition('/')[2]}")
+    write(file(name), {"name": name, "state": "waiting", "t": time.time(), "live": [], "words": [], "yes": True, "said": "",
+                       "wish": "what I had built myself before my new version came: " + "; ".join(h.partition(" ")[2] for h in had),
+                       "task": f"He had built this himself, and then a new version of him came, which it does not fit. It waits on "
+                               f"the branch {branch}, the oldest first:\n\n" + "\n".join(had) + "\n\nBring it back: `git cherry-pick` "
+                               "one after the other, and where both have changed the same places make one of both, so that each still "
+                               "does what it is for. What the new version already has in another form stays as it is there."})
+    spawn("run", name)
+    return {"name": name, "says": "I bring back what I had built."}
 
 
 def catch_up() -> None:
@@ -195,9 +217,9 @@ def catch_up() -> None:
     for b in builds():
         if alive(b) or b.get("branch") or b.get("again", 0) >= AGAIN or time.time() - b["t"] > 2 * 86400:
             continue
-        if b["state"] in BUSY or b["state"] == "live" and not b.get("published"):
+        if b["state"] in BUSY or b["state"] == "live" and not public(b):
             update(b["name"], again=b.get("again", 0) + 1)
-            spawn("finish" if b["state"] == "live" else "keep" if b.get("yes") else "run", b["name"])
+            spawn("finish" if b["state"] == "live" else "keep" if b.get("yes") and b["state"] == "starting" else "run", b["name"])
 
 
 def show(name: str = "") -> str:
