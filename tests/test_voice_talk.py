@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import wave
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
@@ -29,7 +30,7 @@ from teddypi.brain import cli, store
 from teddypi.companion.hearing import Hearing
 from teddypi.companion.sight import Percept
 from teddypi.core import bus, settings
-from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.client import WAYS, BodyClient, BodyError
 from teddypi.core.feed import EyeWriter
 from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
@@ -46,19 +47,20 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, Audio, Speaker
-from teddypi.voice.changes import changes, further
+from teddypi.voice.changes import changes, further, how_many, strides
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
     ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_HIS_BEST, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT,
-    BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL,
-    HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO,
-    NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, READY, REST,
-    REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
-    SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH,
-    WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text, sentences, spelled, turned, values)
+    BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG,
+    HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING,
+    LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY,
+    PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW,
+    SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE,
+    TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text,
+    sentences, spelled, turned, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2757,7 +2759,7 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
         talk.loop = asyncio.get_running_loop()
         talk.body = SimpleNamespace(
             teddyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
-            moves=lambda: [{"name": n} for n in ("squat", "bow", "lie_down", "push_ups", "walk_forward")] + [
+            moves=lambda: [{"name": n} for n in ("squat", "bow", "lie_down", "push_ups", "walk_forward", "step_in_place")] + [
                 {"name": "crouch_3cm", "source": "self-made"}],
             call_tool=lambda tool, args: (asked.append((args["move"], args.get("count", 1))), {
                 "ok": True, "job": len(asked), "doing": args["move"], "takes_about_s": 3.0 * args.get("count", 1)})[1])
@@ -2813,6 +2815,8 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
         asked.clear()
         assert in_goes("push_ups 24", set()) == ["push_ups 10", "push_ups 10", "push_ups 4"] and in_goes("push_ups", set()) == [
             "push_ups 3"]
+        assert in_goes("step_in_place", set()) == ["step_in_place 8"] and talk._act("step_in_place", 5, [])["ok"]
+        assert asked.pop() == ("step_in_place", 3)  # "March five steps": two of them are one for his body
         assert talk._act("push_ups", 4, [], aloud=True)["you_count"] == COUNTS and asked == [("push_ups", 4)]
         assert 4 < beat("push_ups")[0] < 6 and 1 < beat("push_ups")[1] < 2
         monkeypatch.setattr("teddypi.voice.talk.beat", lambda move: (0.05, 0.02))
@@ -4113,7 +4117,7 @@ def test_too_slow_for_them_he_looks_for_a_better_way(house, monkeypatch):
     asyncio.run(run())
 
 
-def test_his_own_way_to_walk_is_how_he_walks(house, tmp_path):
+def test_his_own_way_to_walk_is_how_he_walks(house, monkeypatch, tmp_path):
     """It has won on his carpet, so he is not learning it. "Walk like before", and he does, until they want it back."""
     from teddypi.core.files import keep
     from teddypi.lab.moves import file_digest, read_file
@@ -4123,6 +4127,10 @@ def test_his_own_way_to_walk_is_how_he_walks(house, tmp_path):
         for folder in user_dir(), tmp_path / "user":  # his body program has its own in tests
             keep(path := folder / "moves" / f"{name}.json", row)
             keep(path, row | {"verified": row["verified"] | {"digest": file_digest(path)}})
+
+    def vary(move, **how):
+        assert (move, how) == ("walk_forward", {"tempo": 1.4})
+        raise BodyError("his steps get no longer than that")
 
     async def run():
         found("my_walk_forward", "walk ahead my own way, 1.5 times as quickly as I was made to")
@@ -4142,8 +4150,9 @@ def test_his_own_way_to_walk_is_how_he_walks(house, tmp_path):
             await soon(lambda: not h.hub.body_now().busy, 30)
             await ask(h, "No, your own way is better.", partial(set_to, to="my_walk_forward"))
             assert got[-1]["usual walk_forward"] == "my_walk_forward" == usual.of("walk_forward")
+            monkeypatch.setattr(h.hub.live.talk.body, "vary", vary)
             await ask(h, "Always walk quickly from now on.", partial(set_to, to="walk_fast"))
-            assert not got[-1]["ok"] and '`daydream` about "walk" now' in got[-1]["now"]
+            assert not got[-1]["ok"] and '`daydream` about "walk" now' in got[-1]["why"]  # his steps get no longer
             await ask(h, "Like you did in your dream.", partial(set_to, to="new_walk_forward"))  # his carpet decides that
             assert usual.of("walk_forward") == "my_walk_forward"
             usual.change("walk_forward")
@@ -4151,6 +4160,160 @@ def test_his_own_way_to_walk_is_how_he_walks(house, tmp_path):
             assert got[-1]["usual walk_forward"] == "my_walk_forward" == usual.of("walk_forward")
             await ask(h, "Walk like you used to.", lambda e: e.calls("settings", to="default"))  # which one he leaves out
             assert usual.of("walk_forward") == "walk_forward"
+    asyncio.run(run())
+
+
+@pytest.fixture
+def stretched(monkeypatch, tmp_path):
+    """Longer and shorter steps as the lab makes them, in a moment and without a check. What it was asked for."""
+    from teddypi.lab.moves import file_digest, read_file
+
+    def vary(move, **how):
+        asked.append((move, how))
+        time.sleep(0.3)
+        plain, was = re.fullmatch(r"(\D+?)(?:_(\d+))?", move).groups()
+        stride = round(min(1.6, int(was or 100) / 100 * [*how.values()][0]), 1)
+        if was == f"{100 * stride:.0f}":
+            raise BodyError("his steps get no longer than that")
+        name = plain if stride == 1 else f"{plain}_{100 * stride:.0f}"
+        row = read_file(usual.MOVES / f"{plain}.json") | {"numbers": {"stride": stride}, "description": "Walk another way."}
+        row["like"] = {"move": plain} | ({"tempo": stride, "size": stride} if stride != 1 else {})
+        for folder in (user_dir(), tmp_path / "user") * (stride != 1):  # his body program has its own in tests
+            keep(path := folder / "moves" / f"{name}.json", row)
+            keep(path, row | {"verified": row["verified"] | {"digest": file_digest(path)}})
+        bus.publish("skill_saved", {"name": name})
+        return {"move": name, "description": "Walk with other steps.", "seconds": 1, "like": row["like"]}
+    asked = []
+    monkeypatch.setattr(BodyClient, "vary", lambda self, move, **how: vary(move, **how))
+    return asked
+
+
+@pytest.fixture
+def walks(house, stretched):
+    """He is told to walk, and this is what his body did: `await go(line, "walk_forward_140", move=...)`. Only the first walk
+    is a real one of his simulated body, because that takes some seconds."""
+    @asynccontextmanager
+    async def talking():
+        async with house() as h:
+            def pretends(move, count=1):
+                done = {"job": next(jobs), "move": move, "result": "done"}
+                threading.Timer(0.1, bus.publish, ["moved", done]).start()
+                return {"id": done["job"]}
+
+            async def go(line, *does, tool="act", **args):
+                went.clear()
+                stretched.clear()
+                args = args if tool != "act" else {"move": "walk_forward"} | args
+                got = (await ask(h, line, lambda e: e.calls(tool, **args)))["result"]
+                assert await soon(lambda: went[len(does) - 1:] or not does, 20) and went == [*does], line
+                talk = h.hub.live.talk
+                talk.body.act, talk._gives_up = pretends, lambda *a: ""
+                return got
+            went, jobs = [], iter(range(9000, 9999))
+            moved = bus.subscribe("moved", on_event=lambda ev: went.append(ev.data["move"]))
+            await ask(h, "Teddy, are you there?", lambda e: e.speaks("Yes."))
+            h.hub.live.talk.body.teddyd.call("tether", on=False)
+            yield SimpleNamespace(h=h, go=go, talk=h.hub.live.talk, went=went)
+            moved.close()
+    return talking
+
+
+@pytest.mark.parametrize("heard, wants", [
+    ("Take bigger steps.", {"size": 1.4}), ("Not such big steps.", {"size": 0.71}), ("Ten tiny steps, please.", {"size": 0.5}),
+    ("Take a tiny bit bigger steps.", {"size": 1.25}), ("Turn left, and then walk two steps, small ones.", {"size": 0.71}),
+    ("Can you take a giant step?", {"size": 2.0}), ("Walk to me with long strides.", {"size": 1.4}),
+    ("Slower!", {"tempo": 0.71}), ("Walk a bit faster.", {"tempo": 1.25}), ("Walk slowly.", {}), ("Take three steps.", {}),
+    ("Take a small step back.", {}), ("Walk a bit longer.", {}), ("Take a short walk.", {}), ("No more big steps.", {})])
+def test_which_steps_they_want(heard, wants):
+    assert strides("", heard) == wants
+
+
+@pytest.mark.parametrize("heard, n", [
+    ("Two big steps to the left.", 2), ("Can you take a giant step?", 1), ("In two minutes, take three steps.", 3),
+    ("March twelve steps on the spot.", 12), ("Take a few steps.", 0), ("Take two steps back, no, three steps.", 0)])
+def test_how_many_steps_they_name(heard, n):
+    assert how_many(heard) == n
+
+
+def test_he_knows_how_long_his_steps_get():
+    from teddypi.lab.steps import KINDS
+    assert {m: k.longest for k in KINDS.values() for m in k.moves if m in WAYS} == MOST_STRIDE
+
+
+def test_he_takes_bigger_steps_and_goes_on_so(walks, stretched):
+    """Of a walk only how long his steps are can change. He tries them in his head first, and that takes some seconds."""
+    async def run():
+        async with walks() as w:
+            def told(words):
+                return [m for m in w.h.eleven.got if words in m.get("text", "")]
+            await w.go("Walk slowly, one step.", "walk_forward", count=1, how="slowly")  # so he always walks
+            assert not stretched
+            got = await w.go("Take bigger steps.", "walk_forward_140", count=1, how="bigger steps")
+            assert got["doing"] == "walk forward, bigger steps" and "in your head first" in got["now"]
+            assert stretched == [("walk_forward", {"size": 1.4})] and told("call `settings` with about \"usual walk_forward\"")
+            await w.go("One more like that.", "walk_forward_140", count=1, how="bigger steps")  # he says it only once more
+            assert not stretched
+            await w.go("Bigger still!", "walk_forward_160", count=1, how="even bigger")
+            assert stretched == [("walk_forward_140", {"size": 1.4})]
+            got = await w.go("And even bigger!", count=1, how="even bigger")
+            assert "now" not in got or "in your head first" not in got["now"]  # that far he has gone already
+            assert await soon(lambda: told("your steps get no longer"), 5)
+            got = await w.go("Slower!", "walk_forward_110", count=1)  # and how he leaves out
+            assert stretched == [("walk_forward_160", {"tempo": 0.71})] and "You try shorter steps in your head" in got["now"]
+            await w.go("Bow, and then walk normally, one step.", "bow", "walk_forward", move="bow", then=["walk_forward 1"])
+            assert not stretched and not w.talk.strides
+            await w.go("Bow, and then take one big step.", "bow", "walk_forward_140", move="bow", then=["walk_forward 6"],
+                       how="big steps")
+            assert stretched == [("walk_forward", {"size": 1.4})] and w.talk.walked[2] == 1 and not told("Now comes")
+            await w.go("Bow, and then take two tiny steps.", "bow", "walk_forward_50", move="bow", then=["walk_forward"])
+            assert w.talk.walked[2] == 2 and told("Now comes: walk forward, smaller steps. You try such steps in your head")
+            await w.go("Not such tiny ones.", "walk_forward_70", count=1, how="not so tiny, a little shorter than usual")
+            await w.go("Walk quickly, one step.", "walk_fast", count=1)
+            await w.go("Take one big step.", "walk_forward_140", how="one big step")  # not one more of the quick ones
+            assert "but" not in await w.go("Walk normally again.", "walk_forward", count=1, how="normally, as you were made to")
+            await w.go("Now one with smaller steps.", "walk_forward_70", move="walk_forward_80", count=1)  # no such walk
+            await w.go("Two big steps to the left.", "step_left_140", move="step_left", count=10)
+            assert w.talk.walked == ("step_left", "step_left_140", 2)
+            await w.go("And back.", "step_right", move="step_right", count=30)
+            assert w.talk.walked[1:] in (("step_right", 2), ("step_right", 3))
+            got = await w.go("Can you take a giant step?", "walk_forward_160", tool="daydream", about="walk")
+            assert got["doing"] == "walk forward, bigger steps"
+            await w.go("Now walk normally. One step.", "walk_forward", count=3)
+            await w.go("Can you take a giant step?", "walk_forward_160", move="step_left")  # nobody has said to the left
+            assert "walk_forward_140" not in moves_text(w.talk.body, {}) and "walk_forward (" in moves_text(w.talk.body, {})
+    asyncio.run(run())
+
+
+def test_he_always_takes_such_steps_when_they_say_so(walks, stretched):
+    """... and else he does so until they want it otherwise."""
+    async def run():
+        async with walks() as w:
+            sets = partial(w.go, tool="settings", about="usual walk_forward")
+            got = await sets("Walk a bit slower, please.", "walk_forward_80", to="a bit slower")
+            assert "from_now_on" not in got and usual.of("walk_forward") == "walk_forward"
+            got = await sets("Always walk like that.", to="default")  # that was no word of theirs
+            assert got["usual walk_forward"] == "walk_forward_80" == usual.of("walk_forward") and "you_show_it" not in got
+            got = await sets("Back to normal.", "walk_forward", to="default")
+            assert usual.of("walk_forward") == "walk_forward" and not w.talk.strides
+            got = await sets("From now on take small steps.", "walk_forward_70", to="default")  # nor was that
+            assert got["from_now_on"] == "always" and "in your head first" in got["now"]
+            assert usual.of("walk_forward") == "walk_forward_70"
+            back = await sets("Undo that.", "walk_forward", about="", undo=True)
+            assert back["usual walk_forward"] == "walk_forward" == usual.of("walk_forward") and not w.talk.strides
+            got = await w.go("Always take big steps from now on.", "walk_forward_140", how="big steps")
+            assert got["from_now_on"] == "always" and usual.of("walk_forward") == "walk_forward_140"
+            await sets("Always take small steps from now on.", "walk_forward_70", to="walk_forward_140")
+            assert usual.of("walk_forward") == "walk_forward_70"
+            await sets("Walk like you used to.", "walk_forward", to="default")
+            await w.go("Walk quickly, one step.", "walk_fast", count=1)
+            got = await sets("Walk like you used to.", "walk_forward", to="default")  # he had not set anything
+            assert got["now"] == NOW_SET
+            w.talk.wished = "long strides"  # as he should have come to them
+            w.talk.they_said.append("From now on walk like that.")
+            assert w.talk._usual_walk("walk_forward", "default", {"walk_forward_140"}) == ("", "long strides")
+            assert not w.talk._has_made("walk_backward", {"size": 1.4})
+            keep(user_dir() / "lab" / "strides" / "walk_backward_140.json", {})  # what he has tried on idle time
+            assert w.talk._has_made("walk_backward", {"size": 1.4})
     asyncio.run(run())
 
 

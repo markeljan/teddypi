@@ -7,6 +7,7 @@ memory, speaks a reminder when its time comes, and calls the observer when nobod
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -38,7 +39,7 @@ def describe(topic: str, d: dict) -> str:
     """An event as a sentence."""
     if d.get("text"):
         return str(d["text"])
-    move = str(d.get("move") or "").replace("_", " ")
+    move = re.sub(r"_\d+$", "", str(d.get("move") or "")).replace("_", " ")  # walk_forward_140 are not 140 steps
     if topic == "moved" and move:
         if d.get("result") != "done":
             return f"{move}: {d.get('result') or 'failed'}. {d.get('error') or ''}".strip()

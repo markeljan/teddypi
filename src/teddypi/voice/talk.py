@@ -34,13 +34,25 @@ from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
 from teddypi.core.client import LOOKS, WAYS, BodyClient, BodyError
 from teddypi.core.feed import BodyState
+from teddypi.core.paths import user_dir
 from teddypi.home import desk
 from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import WHICH_TOWN, Tool, for_the_web
 from teddypi.motion import gait, neck, usual
-from teddypi.motion.around import NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels, sides, turns_quickly
+from teddypi.motion.around import (
+    NEAR_DEG,
+    QUIET_S,
+    SIDE_DEG,
+    Ended,
+    Turning,
+    bearing,
+    measured,
+    pixels,
+    sides,
+    turns_quickly,
+)
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
@@ -49,6 +61,8 @@ from teddypi.voice.changes import (
     AS_EVER,
     COMPARED,
     FURTHER,
+    LONGER,
+    PACES,
     PARTS,
     QUICK,
     TO_ITS_END,
@@ -56,7 +70,9 @@ from teddypi.voice.changes import (
     angle,
     changes,
     further,
+    how_many,
     quicker,
+    strides,
 )
 from teddypi.voice.hands import Hands
 from teddypi.voice.songs import SONGS
@@ -74,8 +90,11 @@ WORD_S, SOUND_S = 0.4, 2.0  # his last word takes so long, and the next piece of
 WORDS_COME_S = 1.5  # after a call he goes on writing within this time, or he has nothing to say
 FEELS_S = 0.2  # before he walks he stands still and feels how he leans (motion/gait.py)
 AT_ONCE, MOST = 5, 20  # so often his body does a move at one go, and so often he may be asked to
-IN_ONE_PIECE = {"push_ups": 10}  # ... but of these so many, once down to the floor for all of them (`again` in its file)
-A_FEW, ONLY_ONE = {"push_ups": 3}, re.compile(r"\b(?:an?|one|single) push", re.I)  # "do push-ups": one would be a joke
+MARCH = "step_in_place"  # two steps of it are one for his body, and nobody else counts like that
+# ... but of these so many, once down to the floor for all of them (`again` in its file)
+IN_ONE_PIECE = {"push_ups": 10, MARCH: 2 * AT_ONCE}
+# "Do push-ups": one would be a joke. "March!": two steps are over before anybody has seen them
+A_FEW, ONLY_ONE = {"push_ups": 3, MARCH: 8}, re.compile(r"\b(?:an?|one|single) (?:push|step)", re.I)
 NUMBERS = [f"{when.number(n).capitalize()}." for n in range(1, MOST + 1)]  # what he says when he counts
 AROUND, ASIDE = "looking around", "looking to your"  # his head goes to both sides and back, or to one of them
 FACE, FACING = "face_human", "turning to your human"  # a move for `act`: he turns until he looks at whoever is there
@@ -200,7 +219,9 @@ AS_DEFAULT = re.compile(r"^(?!.*\bto (?:(?:your|the|its|my) )?(?:old |original )
                         r".*\b(?:default|(?:in|into|to) your (?:own )?(?:code|programs?))\b", re.I | re.S)
 # "Make that permanent", "eleven volts, for good": the value lasts without that, but he calls for a new default then, and
 # believes that it is in his code now, 9 of 9 times, whatever the answer says (2026-12-29). So that is what he gets
-LASTS = re.compile(r"\b(?:permanent(?:ly)?|for good|for ?ever|always|from now on)\b", re.I)
+LASTS = re.compile(r"\b(?:permanent(?:ly)?|for good|for ?ever|(?<!you )always|from (?:now|here) on|in (?:the )?future)\b", re.I)
+LIKE_THAT = re.compile(r"^(?!.*(?:n['’]t|\b(?:not|never|stop|before))\b).*"  # but not "I like that"
+                       r"(?:(?<!\bi )(?<!['’]d )(?<!would )\blike (?:that|this)|\bthat way)\b", re.I | re.S)
 MADE_SO = "Tell them what it is now, and what you know about your default, in one or two short sentences."
 NOT_LIKE_THAT = "If they want something that this setting cannot do, `build` it now, with all they have said about it."
 AS_BEFORE = "It was that already, so nothing is different now. " + NOT_LIKE_THAT
@@ -251,7 +272,25 @@ MADE = ("What you do now is a new move of yours, `{0}`: {1}. If they want it alw
 NO_FURTHER = "It is no different from before: your joints go no further than that, and no quicker. Say so"
 NO_WAY = ("in a moment you can make a move slower, quicker, bigger or smaller, go to and fro so many times, or take the other "
           "hand. If another move of yours is like that, `act` with it, and if none is, `build` it")
+# Of a walk only how long his steps are can change, and with such steps he goes on
+WALKS_SO = ("So you walk now, until they want it otherwise: {}. If they want it always like that, call `settings` with "
+            "about \"usual {}\" and to \"{}\".")
+ALWAYS_SO = "So you always walk from now on: {}."
+FIRST_TRIES = ("You try {} steps in your head first, for some seconds, and then you walk. Say so in a few words, and "
+               "nothing else.")
+AS_ALWAYS = re.compile(r"\b(?:normal(?:ly)?|usual(?:ly)?|regular(?:ly)?|(?:like|as) (?:before|always)|used to|were made)\b",
+                       re.I)
+EVEN = re.compile(r"\b(?:even|still)\b", re.I)  # bigger than those that he has just taken
+# ... and "three more big steps" are not
+THAN_THESE = re.compile(r"\b(?:bigg|larg|long|wid|high|small|short|tini|slow|fast|quick)er\b|\b(?:even|still|too|less)\b"
+                        r"|(?:\bnot|n['’]t)\b.*\b(?:so|such|that|as)\b", re.I)
+SHOWS_STEPS = 3  # when nobody says how many
+MOST_STRIDE = dict.fromkeys(WAYS, 1.8) | {"walk_forward": 1.6, "walk_fast": 1}  # `longest` in lab/steps.py
+THERE_AND_BACK = {"forward", "back"}, {"left", "right"}
+SIDEWAYS = re.compile(r"\b(?:left|right|side\w*|aside|over|way|room)\b", re.I)
+USUAL_STEPS = "on your way there you take your usual steps, no longer and no shorter ones. Tell them so"
 ONE_WAY = "this one you can do only as you always do. Tell them so"
+LONGEST = "longer steps than those of your quick walk you do not have. Tell them so"
 AT_HIS_BEST = "that is as quick as you go. Tell them so"
 SAME_DEG = 2.0  # nobody sees a difference
 ASIDE_S = 120  # after so long, where he looks is ahead
@@ -643,6 +682,7 @@ TRY_THEM = ("`practise` does it with your real body: the new way and your usual 
 THEN_TRY = {True: TRY_THEM + "They have asked for that, so do it now", False: TRY_THEM + "Ask them whether you shall"}
 TRY_IT = re.compile(r"\b(?:show|see(?! (?:if|whether|what|how)\b)|test|practi[sc]e|carpet|body|learn"
                     r"|get(?:ting)? (?:\w+ )?better|tr(?:y|ies|ying)(?! to (?:find|think|come|dream|work|figure)\b))\b", re.I)
+LOOK_FOR = re.compile(r"\b(?:(?:day)?dream|find|figure|invent|think|work(?:ing)? out|look(?:ing)? for|come up)\b", re.I)
 LOOKS_ON = ". In your head you go on looking for better steps whenever nobody needs you"
 # "Over the knee was no better than what I do already", and he was still building that (2026-12-29)
 NOT_THEIRS = ". What they have told you about how it might go was no part of it: that is what you build"
@@ -660,6 +700,7 @@ AN_IDEA = re.compile(r"\b(?:knees?|arms?|hands?|elbows?|heels?|toes?|hips?|waist
 THEIR_IDEA = ("they have told you how it might go, and in a daydream you only try your own steps in other measures. So call "
               "`build` as well, now, with all that they have said about it, and tell them that you do both")
 ON_CARPET = "your new way to {} and your usual one, by turns, four times each"
+STRETCHED = re.compile(rf"({'|'.join(WAYS)})_\d+")  # walk_forward_140: the same walk with longer steps
 OF_HIS = re.compile(r"(my|new)_((?:walk|step|turn|quick)_\w+)")  # steps that he has found himself: his by now, or on trial
 GO_ONS = 6  # so often for one story: whatever else he says is over when it is over, and more he would have to make up
 MAKERS_NOTE = re.compile(r"\s*(\((?:[^()]|\([^()]*\))*\)|;.*|\.$)")  # in a move's description, not for him
@@ -925,7 +966,8 @@ def moves_text(body: BodyClient, noises: Mapping[str, tuple[str, np.ndarray]]) -
     learns = learning(rows)
     now = {m["usual"] for m in rows if "usual" in m}  # his own way to walk is there as "walk_forward". A new one he practises
     rows = [m | {"learns": m["name"] in learns} for m in rows
-            if not (his := OF_HIS.fullmatch(m["name"])) or his[1] == "my" and m["name"] not in now]
+            if not STRETCHED.fullmatch(m["name"]) and (
+                not (his := OF_HIS.fullmatch(m["name"])) or his[1] == "my" and m["name"] not in now)]
     goes = [{"name": go, "description": text, "learns": go in learns,
              "ok": all(m.get("ok") for m in rows if m["name"] in TAKES[go])} for go, text in (
                  (FACE, "turn to whoever is there"), (COME, "walk up to whoever is there and stop in front of them"),
@@ -1072,8 +1114,13 @@ class Talk:
         self.taught: dict[str, dict] = {}  # what he has taught himself (abilities/), by name
         self.given: dict[str, list[dict | str]] = {}  # ... and what he does each of them with, the next time and after that
         self.at_work: dict[str, float] = {}  # those that he has begun and that take a while, and since when
-        self.others: list[tuple[str, str, dict, int]] = []  # moves to do another way: which, how, that in numbers, how often
+        # Moves to do another way: which, how, that in numbers, how often, and is it so from now on?
+        self.others: list[tuple[str, str, dict, int, bool]] = []
         self.made: dict[str, tuple[dict, float]] = {}  # what he has made last out of "wave", and when
+        self.strides: dict[str, str] = {}  # the walk that he takes for "walk_forward" because they wanted other steps
+        self.strided = "", ""  # with which words they did, and what he was doing while he tried them in his head
+        self.wished = ""  # which steps they have wanted on his way to somebody
+        self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
         # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
         self.practises_until = self.films_until = NEVER
@@ -1662,7 +1709,7 @@ class Talk:
             # "Shrug, and then roll a die": between them he was to "say something", and the die came 13 s later (2026-12-29)
             steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s and (
                 s != "say something" or TO_SAY.search(self.request))] or [""]
-            move, *then = [spelled(s, POINTS) or s for s in self._gives(steps, bool(args.get("after")))]
+            move, *then = [self._walk(spelled(s, POINTS) or s) for s in self._gives(steps, bool(args.get("after")))]
             if self.unasked == "told" and move_of(move) in LEADS:
                 return {"ok": False, "why": NOT_ASKED}
             if COME not in (move, *then) and UP_TO_ME.search(self.request) and not TO_HIS_PLACE.search(self.request):
@@ -1678,12 +1725,27 @@ class Talk:
                                             "somewhere else. Do it only when your human asks for it again", "now": SAID}
             if RISKY.search(self.request) and HANDS.keys() & map(move_of, (move, *then)):
                 return NOT_IN_HANDS
-            if move in A_FEW and not args.get("count") and not ONLY_ONE.search(self.request):
+            if move in ("step_left", "step_right") and move != self.walked[0] and not SIDEWAYS.search(self.request) and (
+                    "size" in strides("", self.request)):
+                move = "walk_forward"  # "Can you take a giant step?" He took it to the left, 1 of 2 times (2026-12-29)
+            args["count"], then = self._as_many(move, int(args.get("count") or 0), then)
+            if move in A_FEW and not args["count"] and not ONLY_ONE.search(self.request):
                 args["count"] = A_FEW[move]
-            (move, *then), how, as_ever = *self._at_their_pace([move, *then], str(args.get("how") or "")), False
+            how, as_ever, always = str(args.get("how") or ""), False, args.get("always")
+            if always is None and move in WAYS and not then and LASTS.search(self.request):  # that is to be his usual walk
+                plain, fast = ("walk_forward", "faster") if move == QUICK["walk_forward"] else (move, "")
+                if how := how or fast or "like that" * bool(LIKE_THAT.search(self.request)):
+                    return self._settings(f"usual {plain}", how, False)
+            if not always:
+                (move, *then), how = self._at_their_pace([move, *then], how)
             if move == "clap" and args.get("count") and not how and not args.get("aloud"):  # three claps, not all of it thrice
                 how = f"{args['count']} times"
-            if how and not AS_EVER.search(how) and not (as_ever := move not in {*usual.WORDS, *usual.gestures()}):
+            if move in WAYS and self.strided == (self.request, self.row[1]):
+                return begun(self.row[1], self.row[2])  # he is just trying that in his head
+            (move, *then), how = self._at_their_stride([move, *then], how, int(args.get("count") or 0), bool(always))
+            if move_of(move) == ANOTHER:
+                move, args["count"] = ANOTHER, len(self.others)
+            elif how and not AS_EVER.search(how) and not (as_ever := move not in {*usual.WORDS, *usual.gestures()}):
                 again = COMPARED.search(f"{how} {self.request}") or "swings" in changes(how)
                 (base, made), count = self._lately(move) if again else (move, ""), int(args.get("count") or 0)
                 what = changes(how, made or usual.gestures().get(usual.stands_for(move), {}).get("says", ""))
@@ -1692,7 +1754,7 @@ class Talk:
                 if not what and not self._is_that_anyway(move, how):
                     return {"ok": False, "why": NO_WAY} | ({"and_all_the_same": ", ".join(then)} if then else {})
                 if what:
-                    self.others.append((base, how, what, 0 if count == what.get("swings") else count))
+                    self.others.append((base, how, what, 0 if count == what.get("swings") else count, False))
                     move, args["count"] = ANOTHER, len(self.others)
             # turned to them he looks at them, and once more takes 3 s
             then = [s for before, s in itertools.pairwise((move, *then)) if s != LOOK_AT or move_of(before) not in (FACE, COME)]
@@ -1744,7 +1806,10 @@ class Talk:
             if got["ok"] and move in HANDS and self.row[1] == move:
                 got["now"] = f"{HANDS[move]} {got['now']}"
             if got["ok"] and as_ever:
-                got["but"] = got.get("but", AT_HIS_BEST if self.at_his_best else ONE_WAY)
+                sized = "size" in strides(how, self.request)
+                self.wished = how if (goes := move in (COME, HOME)) and sized else self.wished
+                got["but"] = got.get("but", AT_HIS_BEST if self.at_his_best else USUAL_STEPS if goes and sized else LONGEST if (
+                    move == QUICK["walk_forward"] and sized) else ONE_WAY)
             if got["ok"] and now and self.n_said < LONG:
                 got["now"] = f"{got['now'].removesuffix(SAID).removesuffix(AND_THEN)} {SAY_NOW.format(', '.join(now))}".strip()
             return got
@@ -1817,6 +1882,11 @@ class Talk:
                                "save it again: their hands may have moved you by then."}
             except BodyError as e:
                 return {"ok": False, "why": str(e)}
+        if name == "daydream" and "size" in strides("", self.request) and not LOOK_FOR.search(self.request):
+            # "Can you take a giant step?" He can, some seconds later, but he dreamed of a quicker walk, 2 of 2 times
+            side = re.search(r"\b(?:left|right)\b", self.request, re.I)
+            return self._do("act", {"move": f"step_{side[0].lower()}" if side else (
+                "walk_backward" if dream_of(self.request, WAY_TO) == "walk_back" else "walk_forward")})
         if name == "daydream" and (dream := self.body.tools().get(name)):
             about, kinds = str(args.get("about")), dream.properties["about"]["enum"]
             kind, means = dream_of(about, kinds), dream_of(self.request, WAY_TO)
@@ -1902,6 +1972,9 @@ class Talk:
             looks.start()
             looks.join(LEFT_S)
             return {"ok": True, "is_left": accounts.says(), "now": IS_SET}
+        if about.lower().partition("usual ")[2].replace(" ", "_") in (COME, HOME):
+            about = "usual walk_forward"  # there he walks as always. Told that he has no such setting he wanted to build one
+        seen = False  # what they want from now on he has just done
         try:
             if undo:
                 got = settings.undo()
@@ -1924,6 +1997,11 @@ class Talk:
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
                 known = {*usual.WORDS, *usual.gestures(), *usual.walks()}
                 its = word.replace(" ", "_")
+                if its in WAYS:
+                    to, how = self._usual_walk(its, str(to), known)
+                    if how:  # "a bit slower, please" is not for good
+                        return self._do("act", {"move": its, "how": how, "always": bool(LASTS.search(self.request))})
+                    seen = to in self.strides.values()
                 if str(to).startswith("new_") and OF_HIS.fullmatch(str(to)):  # his carpet decides that
                     return self._do("practise", {})
                 if word and not settings.AS_MADE.match(str(to)) and not spelled(str(to), known):
@@ -1942,8 +2020,11 @@ class Talk:
         if ask := got.get("ask"):
             return {"ok": False, "why": ask, "now": ASK_THEM.format(name, to)}
         self.set_t, self.last_set = time.monotonic(), got["name"]
+        walk, walked = got["name"].partition("usual ")[2], False
+        if walk in WAYS:  # and other steps, or a quick walk, are over with that
+            walked, self.strides, self.pace = bool(self.strides or self._walks_fast()), {}, Pace()
         now, was = (settings.spoken(got[k], got.get("unit", "")) for k in ("is", "was"))
-        shows, show = {}, str(got.get("show") or "") if now != was else ""
+        shows, show = {}, "" if seen else str(got.get("show") or "") if now != was else walk * walked
         if show in HEAD_MOVES:  # to its new end, on the side where they want to see it. And if it is there, back
             side = [self.looked, *WAY.findall(self.request.lower())][-1]
             shows = self._do("act", {"move": mirrored(show) if side == "right" else show, "count": MOST_DEG})
@@ -1952,9 +2033,38 @@ class Talk:
             shows = self._do("act", {"move": show})
         made_so = {"about_your_default": got["default"]} if got.get("default") else {}
         return {"ok": True, got["name"]: now, "it_was": was, **made_so, "now": MADE_SO if made_so else STAYS if KEEP_IT.search(
-            self.request) else NOW_SET if now != was else AS_BEFORE} | (
+            self.request) else NOW_SET if now != was or walked else AS_BEFORE} | (
             {"you_show_it": ", ".join(filter(None, map(shows.get, ("doing", "how_far"))))} if shows.get("doing") else {}) | (
             {"but_only_after_a_new_start_of": got["after"]} if got.get("after") else {})
+
+    def _walks_fast(self) -> bool:
+        return self.pace.quick and not self.pace.turns and time.monotonic() - self.pace.t < LATELY_S
+
+    def _usual_walk(self, its: str, to: str, known: set[str]) -> tuple[str, str]:
+        """Which walk is to be his usual one, when it is one that he has. Else how they want it, in words. "Always take small
+        steps": he wrote "default" for it, or a walk with longer ones, 4 of 4 times (2026-12-29), so their words come first."""
+        walk, theirs = self.strides.get(its, its), not AS_ALWAYS.search(self.request) and strides("", self.request)
+        if not theirs and (to == "like that" or LIKE_THAT.search(self.request) and (to == its or to not in known)):
+            if self.wished or walk == its == "walk_forward" and self._walks_fast():
+                return "", self.wished or "faster"
+            return (walk if walk != its else usual.of(its)), ""
+        if to == QUICK.get(its):  # that is another walk, and cannot take its place
+            to = "faster"
+        steps = STRETCHED.fullmatch(to)
+        how = "" if steps or theirs and settings.AS_MADE.match(to) else to
+        by = next(iter((theirs or strides(how, self.request)).values()), quicker(how))
+
+        def fits(name: str) -> bool:
+            return bool(m := STRETCHED.fullmatch(name)) and (by > 1) == (int(name.rpartition("_")[2]) > 100) and m[1] == its
+
+        if not theirs and (settings.AS_MADE.match(to) or not steps and spelled(to, known)) or steps and to in known and (
+                not theirs or fits(to)):
+            return to, ""
+        if not by:
+            return to, ""  # "your own way"
+        if fits(walk) and not EVEN.search(self.request):
+            return walk, ""  # such steps he has just taken
+        return "", how or ("bigger" if by > 1 else "smaller") + " steps"
 
     def _as_it_is(self, about: str) -> object:
         """"Make eighty your default": the number that they have said. "Make that your default": what it is now."""
@@ -2426,22 +2536,24 @@ class Talk:
             return self._turns(SWINGS[move], then, partial(self._head_swings, move, count))
         self.row, self.felt = (None, "", []), ""
         s = self.body.now()
-        name = move if move != ARMS_DOWN else "kneel" if s and s.kneeling else "sit_down" if s and s.sitting else "stand"
+        name = self.strides.get(move, move) if move != ARMS_DOWN else (
+            "kneel" if s and s.kneeling else "sit_down" if s and s.sitting else "stand")
         again = self._again(move, max(1, count), then)
         self.asking.append(name)
         try:
-            got = self.body.call_tool("act", {"move": name, **({"count": count} if count else {})})
+            got = self.body.call_tool("act", {"move": name, **({"count": -(-count // (1 + (move == MARCH)))} if count else {})})
             if got["ok"] and (why := self._gives_up(got.get("job"), s and s.goals)):
                 got = {"ok": False, "why": why}
             if got["ok"]:
                 self.jobs.add(got.get("job"))
                 self.row = (got.get("job"), move, then)
+                self.walked = (move, name, again.n if again else 1) if move in WAYS else self.walked
             else:
                 self.repeats = None
         finally:
             self.asking.remove(name)
         if got["ok"]:
-            doing = got["doing"] if name == move else "letting both arms hang"
+            doing = "letting both arms hang" if move == ARMS_DOWN else move
             if s and (s.lying and not name.startswith("lie_down") or s.sitting and name != "sit_down"):
                 # that takes him 5 to 16 s, and he said "Up." when he had only begun (2026-12-23)
                 got.pop("takes_about_s", None)
@@ -2460,11 +2572,12 @@ class Talk:
         names, last, self.at_his_best = [move_of(s) for s in steps], self.pace, False
         if not (goes := {*names} & {*QUICK, *QUICK.values(), *QUICKLY}):
             return steps, how
-        others = stems(" ".join({*names} - goes))  # "wave quickly, and then turn left"
-        there = ", ".join(part for part in re.split(PARTS, self.request) if not stems(part) & others)
+        there = self._without({*names} - goes)  # "wave quickly, and then turn left"
         pace, first = names[0] in goes and quicker(how) or quicker(there), next(i for i, m in enumerate(names) if m in goes)
         turns = names[first] in {*QUICKLY, *TURNS}
         lately, by_himself = last.turns == turns and time.monotonic() - last.t < LATELY_S, turns and turns_quickly()
+        if not pace and "size" in strides(how, there) and not THAN_THESE.search(f"{how} {there}"):
+            lately = False  # "Take one big step": he took one more of his quick ones and said that he could not
         self.hurries = pace > 1 if pace else None
         self.at_his_best = bool(self.hurries) and lately and last.quick
         if goes <= QUICKLY.keys():
@@ -2481,8 +2594,72 @@ class Talk:
         self.pace = Pace(turns, quick, self.hurries, moves, time.monotonic())
         if pace and names[0] in goes:
             still = lately and quick == last.quick and STILL.search(there)
-            how = how or "at another pace" if still or quick != (pace > 1) else ""
+            if not (turns or quick or lately and last.quick):  # he walks slowly as it is, but not "a bit slower"
+                still = still or strides(how, there)
+            how = how or PACES[pace] if still or quick != (pace > 1) else ""
         return steps, how
+
+    def _without(self, moves: set[str]) -> str:
+        """What they have said, but for the parts about these moves."""
+        others = stems(" ".join(moves))
+        return ", ".join(part for part in re.split(PARTS, self.request) if not stems(part) & others)
+
+    def _as_many(self, move: str, count: int, then: list[str]) -> tuple[int, list[str]]:
+        """As many steps as they have named: "two big steps" were ten to him, "three" six and "one" two, 3 of 22 times
+        (2026-12-29). And for "and back" as many as take him to where he has come from, where he asked for one, or for 30."""
+        steps = [f"{move} {count}" if count else move, *then]
+        walks = [i for i, s in enumerate(steps) if move_of(s) in {*WAYS, MARCH}]
+        if len(walks) != 1:
+            return count, then
+        its, (there, was, gone) = move_of(steps[walks[0]]), self.walked
+        n = how_many(self.request)
+        if not n and gone and its != MARCH and {WAYS[there], WAYS[its]} in THERE_AND_BACK and (
+                WHERE_HE_WAS.search(self.request) and not re.search(r"\bsteps?\b", self.request, re.I)):
+            with suppress(OSError, KeyError):
+                gone = max(1, round(gone * measured(was) / measured(self.strides.get(its, its))))
+            n = min(gone, MOST)
+        if n and not walks[0]:
+            return n, then
+        return count, [f"{its} {n}" if n and i == walks[0] else s for i, s in enumerate(steps)][1:]
+
+    def _at_their_stride(self, steps: list[str], how: str, count: int, always: bool) -> tuple[list[str], str]:
+        """"Take bigger steps", "wave, and then take three big steps": that walk with such steps, and what is left of `how`.
+        When they want any other pace, or that he walks as always, he forgets the steps that they have wanted before."""
+        at = next((i for i, s in enumerate(steps) if move_of(s) in WAYS), None)
+        if at is None:
+            return steps, how
+        (move, _, many), there = steps[at].partition(" "), self._without({*map(move_of, steps)} - WAYS.keys())
+        self.wished = ""
+        if len(there.split()) < 5 and not re.search(r"\b(?:steps?|strides?|walk|go|keep)\b", there, re.I):
+            there = f"{re.sub(r'[,.!?]', ' ', there)} steps"  # "Not such big ones." To him they were longer than before
+        rest, how = ("", how) if not at or "size" in strides(how) else (how, "")  # for the wave, or for these steps?
+        what = strides(how, there) or ({"tempo": quicker(how)} if always else {})
+        if "tempo" in what and (at or not how and move in {*QUICK, *QUICK.values()}):
+            what = {}  # `_at_their_pace` has seen to that
+        if not what and (quicker(there) or AS_ALWAYS.search(f"{how}, {there}")):
+            self.strides.clear()
+            how = "" if AS_ALWAYS.search(how) else how  # "normally, like you were made to" is no way that he does not know
+        elif self.strided[0] is self.request or what and move in self.strides and not EVEN.search(how) and (
+                not strides(there) or LONGER.search(there)):
+            return steps, rest  # "Three more like that." He goes on so, and says once more what they had wanted before
+        elif what and move == QUICK["walk_forward"] and move not in self.strides and max(what.values()) > 1:
+            what = {}  # of these he has the longest already
+        if not what:
+            return steps, rest or how * (not at)
+        by, words = max(what.values()), there if strides("", there) else f"{how} {there}"
+        base = self.strides.get(move, move) if THAN_THESE.search(words) else move
+        how = how or (PACES[by] if "tempo" in what else ("bigger" if by > 1 else "smaller") + " steps")
+        self.others.append((base, how, what, int(many or 0) if at else count, always))
+        return [*steps[:at], f"{ANOTHER} {len(self.others)}", *steps[at + 1:]], rest
+
+    def _walk(self, step: str) -> str:
+        """"walk_forward_140 3" is walk_forward, three times and with such steps (`_act`), if he has ever taken any."""
+        name, _, count = step.partition(" ")
+        if not (walk := STRETCHED.fullmatch(name)):
+            return step
+        if name in usual.walks():
+            self.strides[walk[1]] = name
+        return f"{walk[1]} {count}".strip()
 
     def _is_that_anyway(self, move: str, how: str) -> bool:
         """His drums, but "a drum roll": there is one in it. He refused, built one, and left out the bow that was to come after
@@ -2497,17 +2674,23 @@ class Talk:
         made, t = self.made.get(like["move"], ({}, NEVER))
         return (made["move"], made["description"]) if time.monotonic() - t < LATELY_S else (move, "")
 
-    def _make(self, move: str, how: str, what: dict, times: int, then: list[str]) -> dict:
-        """He makes a new move out of one that he has, in about a second, and does it."""
-        doing = f"{re.sub(r'_[0-9]+$', '', move).replace('_', ' ')}, {how}"
+    def _make(self, move: str, how: str, what: dict, times: int, always: bool, then: list[str]) -> dict:
+        """He makes a new move out of one that he has, in about a second, and does it. For a walk he tries many worlds."""
+        plain, words = re.sub(r"_[0-9]+$", "", move), self.request
+        doing = f"{plain.replace('_', ' ')}, {how}"
 
         def make() -> tuple[bool, str]:
             before = next((m for m in self.body.moves() if m["name"] == usual.stands_for(move)), {}).get("like") or {}
             try:
                 got = self.body.vary(move, **what)
+                if always and (other := mirrored(move)) != move:
+                    self.body.vary(other, **what)  # to the other side he is to go like that, too
             except BodyError as e:
                 if what.keys() != {"swings"}:
-                    return False, re.sub(r"\bhe\b", "you", re.sub(r"\bhis\b", "your", str(e)))
+                    why = re.sub(r"\bhe\b", "you", re.sub(r"\bhis\b", "your", str(e)))
+                    if plain in WAYS and what.get("tempo", 1) > 1 and "long" in why:  # but there are other ways to be quicker
+                        why += f". To be quicker than that, {IN_HIS_HEAD}".format(dream_of(plain, WAY_TO))
+                    return False, why
                 new, text = in_goes(f"{move} {what['swings']}", set()), ""  # nothing goes to and fro in it: all of it, then
             else:
                 like, new = got["like"], [got["move"]] * max(1, times)
@@ -2517,10 +2700,27 @@ class Talk:
                 kinds = usual.gestures().get(like["move"], {}).get("tags", ())
                 word = next((w for w in usual.WORDS if w in kinds), like["move"])  # "always wave like that": any wave
                 text = MADE.format(got["move"], got["description"], word.replace("_", " "))
+                if plain in WAYS:
+                    self.strides[plain], new = got["move"], in_goes(f"{plain} {times or SHOWS_STEPS}", set())
+                    text = (ALWAYS_SO if always else WALKS_SO).format(got["description"].rstrip("."), plain, got["move"])
+                    if always:
+                        self.last_set = settings.change(f"usual {plain}", got["move"], why=words, by="voice")["name"]
+                        self.pace = Pace()  # or "walk two steps" are quick ones, as before
             if self.row[1] == doing:
                 self.row = (*self.row[:2], [*new, *self.row[2]])
             return True, text
-        return self._turns(doing, then, make)
+        self.strided = (words, doing) if plain in WAYS else self.strided
+        kind = ("shorter" if what["tempo"] < 1 else "longer") if "tempo" in what else "such"
+        waits = {"now": FIRST_TRIES.format(kind)} if plain in WAYS and not self._has_made(move, what) else {}
+        return self._turns(doing, then, make, **waits, **({"from_now_on": "always"} if always else {}))
+
+    def _has_made(self, move: str, what: dict) -> bool:
+        """Does he know such steps already? The likely ones he tries on idle time (lab/by_heart.py)."""
+        sizes = {m["name"]: (m.get("like") or {}).get("size", 1.0) for m in self.body.moves()}
+        was, plain = sizes.get(usual.stands_for(move), 1.0), re.sub(r"_[0-9]+$", "", move)
+        goal = round(min(max(was, MOST_STRIDE.get(plain, was)), max(0.5, was * next(iter(what.values())))), 1)  # lab/steps.py
+        name = f"{plain}_{100 * goal:.0f}"
+        return goal == 1 or name in sizes or (user_dir() / "lab" / "strides" / f"{name}.json").exists()
 
     def says_first(self, after: bool) -> int:
         """He has written so much before he asked for a move that so many words of his are to be heard first: a joke and then a
@@ -2610,7 +2810,7 @@ class Talk:
                 again.fell = False
                 if "gait" in ev.data:
                     how = gait.made(ev.data).walking  # he may have found a quicker way
-                    self.go(self._counts_along(again, job, FEELS_S + how.rock * how.period, how.period))
+                    self.go(self._counts_along(again, job, FEELS_S + how.rock * how.period, how.period / (1 + (part == MARCH))))
                 elif part in IN_ONE_PIECE:
                     with suppress(OSError, KeyError):  # he has made that move otherwise
                         self.go(self._counts_along(again, job, *beat(part)))
@@ -3053,6 +3253,8 @@ class Talk:
         if not (job == mine if mine else move in (name, usual.of(name))):  # the lab does not tell the number of the job
             return "", []
         self.went = result
+        if name in WAYS and result != "done":
+            self.walked = "", "", 0  # nobody knows how far he has come
         if result == "cancelled":
             self.gestures.clear()
             t, left = self.undone
@@ -3127,6 +3329,8 @@ class Talk:
         self.by_itself.add(name)  # told what he saw he bowed once more, and he was just bowing, 1 of 5 times (2026-12-25)
         self._goes_on_to(name)
         got = await asyncio.to_thread(self._begin, name, int(count or 0), then)
+        if got["ok"] and "in your head first" in str(got.get("now")):  # after a wave it was quiet for 7 s, 4 of 4 times
+            await self.news(f"Now comes: {got['doing']}. {got['now']}")
         if got.get("came_of_it"):
             await self.news(CAME_OF_IT.format(name, got["came_of_it"]))
         if not got["ok"] and got["why"].startswith(THERE):  # as good as done
