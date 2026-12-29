@@ -1,12 +1,14 @@
-"""Is the lens of his camera described rightly (data/camera_calibration.npz), and how far does his head really go for each
-degree it is told (`motion/neck.py` US_PER_DEG)? For a new neck servo, another camera, or when the two don't agree.
+"""His camera's lens, how the camera sits on his head, and how far his neck really goes for each degree it is told: from a few
+small looks at the room. For another camera, a new neck servo, or when camera and neck don't agree.
 
 When only the head turns, how a point goes through the picture depends on where in the picture it is, and how much so depends on
-the lens alone. So a few small looks at the room settle both, and nothing has to be measured or held before the camera. In drawn
-rooms it finds an error of a tenth or a quarter in either to one percent. Keeps no picture, only where the points were in it.
+the lens alone. And while he looks to the side, everything turns around the axis of his neck: that is how the camera is found to
+sit on it. So nothing has to be measured or held before the camera. In drawn rooms with near and far things in them it finds the
+lens to half a percent and the seat of the camera to half a degree. No picture is kept, only where the points were in it.
 
-    .venv/bin/python tools/neck_lens.py look FILE.npz      looks around in steps of 10 degrees, about half a minute
-    .venv/bin/python tools/neck_lens.py settle FILE.npz    works it out, a minute or two; moves nothing
+    .venv/bin/python tools/neck_lens.py look FILE.npz              looks around in steps of 10 degrees, half a minute
+    .venv/bin/python tools/neck_lens.py settle FILE.npz [--write]  works it out in a minute or two; moves nothing
+                                                                   --write: into data/camera_calibration.npz
 """
 
 from __future__ import annotations
@@ -22,47 +24,62 @@ import numpy as np
 from teddypi.core.client import BodyClient
 from teddypi.core.feed import Eye
 from teddypi.lab.robot import robot_lock
-from teddypi.motion.neck import CALIBRATION, axes, pan_tilt
+from teddypi.motion.neck import CALIBRATION, axes
 
 EYE = np.array([0.0, -0.013, 0.028])  # his lens, from where the axes of his neck cross (right, down, ahead: place.py)
-RIM = 300.0  # pixels from the middle of the picture
-HELD = .8, .9, .95, 1.05, 1.1, 1.25  # how much worse is it with f so many times as large?
+RIM, NEAR = 300.0, 3.0  # pixels from the middle of the picture; nothing is nearer to him than one metre through this
 LOOKS = [(0, -25), (0, -15), (0, -5), (0, 5), (10, 5), (10, -5), (0, -5), (-10, -5), (-10, 5), (0, 5), (0, 0)]
+OWN, SEAT = 5, 3  # numbers that describe the lens (f, a1, a2, and the middle of the picture), and how the camera sits
+SMALL = np.r_[1e-2, 1e-5, 1e-5, 1e-2, 1e-2, np.full(SEAT, 1e-5)]  # the step by which each of them is tried
 
 
 def rot(v):
     return cv2.Rodrigues(np.asarray(v, float))[0]
 
 
-def rays(px, lens, mid):
-    """Pixels -> directions, for a lens that is told as: so many radians out for so many pixels out."""
-    f, a1, a2 = lens
-    d = px - mid
-    r = np.maximum(1e-9, np.hypot(d[:, 0], d[:, 1]))
+def turned_out(lens, r):
+    """How far out (radians) something lies that is seen r pixels from the middle."""
     s = (r / RIM) ** 2
-    out = r / f * (1 + a1 * s + a2 * s * s)
+    return r / lens[0] * (1 + lens[1] * s + lens[2] * s * s)
+
+
+def rays(px, lens):
+    """Pixels -> directions in the camera (right, down, ahead)."""
+    d = px - lens[3:5]
+    r = np.maximum(1e-9, np.hypot(d[:, 0], d[:, 1]))
+    out = turned_out(lens, r)
     return np.c_[np.sin(out)[:, None] * d / r[:, None], np.cos(out)]
 
 
-def out_deg(lens, r):
-    s = (r / RIM) ** 2
-    return math.degrees(r / lens[0] * (1 + lens[1] * s + lens[2] * s * s))
-
-
-def as_kept(matrix, dist):
-    """The stored lens data told in the same way (fitted up to 330 pixels from the middle), and how well that fits."""
+def as_told(matrix, dist):
+    """A lens of OpenCV's described in this way, as far as 330 pixels from its middle."""
     turn = np.linspace(0, 2 * np.pi, 48, endpoint=False)
-    px = np.concatenate([np.c_[r * np.cos(turn), r * np.sin(turn)] for r in np.arange(10, 331, 10)]) + matrix[:2, 2]
+    d = np.concatenate([np.c_[r * np.cos(turn), r * np.sin(turn)] for r in np.arange(10, 331, 10)])
     many = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 200, 1e-10)
-    flat = cv2.undistortPoints(px.reshape(-1, 1, 2), matrix, dist, None, None, None, many).reshape(-1, 2)
-    d = px - matrix[:2, 2]
+    flat = cv2.undistortPoints((d + matrix[:2, 2]).reshape(-1, 1, 2), matrix, dist, None, None, None, many).reshape(-1, 2)
     r, a = np.hypot(*d.T), np.arctan(np.hypot(*flat.T))
     ok = np.isfinite(a) & (a < math.radians(60))
     r, a = r[ok], a[ok]
     s = (r / RIM) ** 2
-    x, *_ = np.linalg.lstsq(np.c_[r, r * s, r * s * s], a, rcond=None)
-    lens = np.array([1 / x[0], x[1] / x[0], x[2] / x[0]])
-    return lens, float(np.degrees(np.abs(r / lens[0] * (1 + lens[1] * s + lens[2] * s * s) - a)).max())
+    x = np.linalg.lstsq(np.c_[r, r * s, r * s * s], a, rcond=None)[0]
+    return np.r_[1 / x[0], x[1] / x[0], x[2] / x[0], matrix[:2, 2]]
+
+
+def for_opencv(lens, far_deg=55.0):
+    """The way back: matrix, distortion (eight numbers), and by how many pixels at most they put a point elsewhere."""
+    r = np.arange(4.0, 640.0, 4.0)
+    out = turned_out(lens, r)
+    end = np.argmax((out > math.radians(far_deg)) | (np.gradient(out) <= 0)) or len(r)
+    r, t = r[:end], np.tan(out[:end])
+    s, w = t**2, np.ones(end)
+    for _ in range(20):  # r (1 + k4 s + k5 s2 + k6 s3) = f t (1 + k1 s + k2 s2 + k3 s3), each as heavy as it counts in pixels
+        both = np.c_[t, t * s, t * s**2, t * s**3, -r * s, -r * s**2, -r * s**3]
+        x = np.linalg.lstsq(both * w[:, None], r * w, rcond=None)[0]
+        w = 1 / (1 + x[4] * s + x[5] * s**2 + x[6] * s**3)
+    matrix = np.array([[x[0], 0, lens[3]], [0, x[0], lens[4]], [0, 0, 1.0]])
+    dist = np.array([[x[1] / x[0], x[2] / x[0], 0, 0, x[3] / x[0], *x[4:]]])
+    back = cv2.projectPoints(np.c_[t, 0 * t, 0 * t + 1], np.zeros(3), np.zeros(3), matrix, dist)[0].reshape(-1, 2)
+    return matrix, dist, float(np.abs(back[:, 0] - lens[3] - r).max())
 
 
 def follow(a, b):
@@ -92,98 +109,133 @@ def together(frames, told):
     return pairs
 
 
-def misses(par, pairs, mid, fixed=None, near=3.0):
-    """For every point of every pair by how many pixels it is not where a turn alone puts it. How near a thing is doesn't
-    count: the lens sits 3 cm from the axes of the neck, so what is near moves a little more."""
-    lens = fixed if fixed is not None else par[:3]
-    own = 0 if fixed is not None else len(par) % 3 + 3  # f, a1, a2, and the middle of the picture if that is free too
-    if own == 5:
-        mid = par[3:5]
-    turns = [np.eye(3)] + [rot(v) for v in par[own:].reshape(-1, 3)]
-    out = []
-    for i, j, p, q in pairs:
-        a, b = rays(p, lens, mid), rays(q, lens, mid)
-        there = a @ (turns[i].T @ turns[j])  # where the point should be if it were far away
-        shift = turns[j].T @ (turns[i] @ EYE - turns[j] @ EYE)
-        side = shift - (there @ shift)[:, None] * there
-        miss = b - there
-        much = np.clip((miss * side).sum(1) / np.maximum(1e-12, (side * side).sum(1)), 0, near)
-        out.append(lens[0] * (miss - much[:, None] * side))
-    return np.concatenate(out)
+def linked(pairs, looks):
+    """Whether these looks hang together, each by what it shares with another."""
+    got = {looks[0]}
+    for _ in looks:
+        got |= {j for i, j, *_ in pairs if i in got} | {i for i, j, *_ in pairs if j in got}
+    return got >= set(looks)
 
 
-def fit(par, pairs, mid, fixed=None, hold_f=None, soft=1.0, rounds=40):
-    """The least misses, where a point that is off by far more than a pixel hardly counts."""
-    def run(x):
-        full = np.r_[hold_f, x] if hold_f is not None else x
-        return misses(full, pairs, mid, fixed)
+class Puzzle:
+    """x: the lens, how the camera sits on the head (a small turn about right, down and ahead), then where the head points in
+    each look (pan and tilt, degrees)."""
 
-    x = par[1:] if hold_f is not None else par
-    lam, e = 1e-3, run(x)
-    cost = np.log1p((e**2).sum(1) / soft**2).sum()
-    for _ in range(rounds):
-        w = 1 / (1 + (e**2).sum(1) / soft**2)
-        J = np.empty((e.size, len(x)))
-        for k in range(len(x)):
-            h = 1e-3 if hold_f is None and fixed is None and (k == 0 or len(x) % 3 == 2 and k in (3, 4)) else 1e-6
-            y = x.copy()
-            y[k] += h
-            J[:, k] = ((run(y) - e) / h).ravel()
-        W = np.repeat(w, 3)
-        A, g = J.T @ (J * W[:, None]), J.T @ (e.ravel() * W)
-        for _ in range(8):
-            y = x - np.linalg.solve(A + lam * np.diag(np.diag(A)), g)
-            e2 = run(y)
-            cost2 = np.log1p((e2**2).sum(1) / soft**2).sum()
-            if cost2 < cost:
-                done = cost - cost2 < 1e-7 * cost
-                x, e, cost, lam = y, e2, cost2, lam / 5
+    def __init__(self, pairs, told):
+        self.pairs, self.told = pairs, np.asarray(told, float)
+        self.n = sum(len(p) for *_, p, _ in pairs)
+
+    def misses(self, x):
+        """For every point by how many pixels it is not where the turn of the head puts it. How near a thing is doesn't
+        count: the lens sits 3 cm from the axes of the neck, so what is near moves a little more."""
+        lens, seat = x[:OWN], rot(x[OWN:OWN + SEAT])
+        heads = [axes(*h) for h in x[OWN + SEAT:].reshape(-1, 2)]
+        out = []
+        for i, j, p, q in self.pairs:
+            to = (heads[j] @ seat).T
+            there = rays(p, lens) @ (to @ heads[i] @ seat).T  # where the point should be if it were far away
+            shift = to @ (heads[i] @ EYE - heads[j] @ EYE)
+            side = shift - (there @ shift)[:, None] * there
+            miss = rays(q, lens) - there
+            much = np.clip((miss * side).sum(1) / np.maximum(1e-12, (side * side).sum(1)), 0, NEAR)
+            out.append(lens[0] * (miss - much[:, None] * side))
+        return np.concatenate(out)
+
+    def fit(self, x, free, soft=1.0, rounds=40):
+        """The least misses, where a point that is off by far more than a pixel hardly counts. free: the first number of x that
+        may change (0: all, OWN: the lens stays as it is). Nothing here says which way is ahead, so the head points on the
+        whole to where it was told to."""
+        x, step = x.copy(), np.r_[SMALL, np.full(len(x) - len(SMALL), 1e-3)]
+        which = np.arange(free, len(x))
+        hold = np.zeros((2, len(x)))
+        hold[0, OWN + SEAT::2] = hold[1, OWN + SEAT + 1::2] = 10.0
+        ahead = hold[:, OWN + SEAT:] @ self.told.ravel()
+
+        def cost(e, x):
+            return np.log1p((e**2).sum(1) / soft**2).sum() + ((hold @ x - ahead) ** 2).sum()
+
+        e, lam = self.misses(x), 1e-3
+        best = cost(e, x)
+        for _ in range(rounds):
+            J = np.empty((e.size, len(which)))
+            for k, i in enumerate(which):
+                y = x.copy()
+                y[i] += step[i]
+                J[:, k] = ((self.misses(y) - e) / step[i]).ravel()
+            W, H = np.repeat(1 / (1 + (e**2).sum(1) / soft**2), 3) / soft**2, hold[:, which]
+            A = J.T @ (J * W[:, None]) + H.T @ H
+            g = J.T @ (e.ravel() * W) + H.T @ (hold @ x - ahead)
+            for _ in range(8):
+                y = x.copy()
+                y[which] -= np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-9), g)
+                e2 = self.misses(y)
+                if (new := cost(e2, y)) < best:
+                    break
+                lam *= 5
+            else:
+                return x, e, best / self.n
+            done, x, e, best, lam = best - new < 1e-7 * best, y, e2, new, lam / 5
+            if done:
                 break
-            lam *= 5
-        else:
-            break
-        if done:
-            break
-    return (np.r_[hold_f, x] if hold_f is not None else x), e, cost
+        return x, e, best / self.n
+
+
+def says(e, cost):
+    d = np.linalg.norm(e, axis=1)
+    return f"half of all points within {np.median(d):.2f} px, {100 * np.mean(d < 1):.0f} % within one, cost {cost:.3f}"
 
 
 def settle(pairs, told, matrix, dist):
-    """told: (pan, tilt) of each look."""
-    mid, (kept, off), linked = np.array(matrix[:2, 2]), as_kept(matrix, dist), {0}
-    for _ in told:
-        linked |= {j for i, j, *_ in pairs if i in linked} | {i for i, j, *_ in pairs if j in linked}
-    if len(linked) < len(told):
-        sys.exit(f"only {len(linked)} of {len(told)} looks hang together: more light, or a room with more in it")
-    n, found = sum(len(p) for *_, p, _ in pairs), {}
-    print(f"{len(pairs)} pairs of looks, {n} points; the stored lens: f {kept[0]:.0f}, told in my way within {off:.2f} degrees")
-    start = np.concatenate([cv2.Rodrigues(axes(*told[0]).T @ axes(*t))[0].ravel() for t in told[1:]])
+    """told: (pan, tilt) of each look. Returns the lens, and how the camera sits on his head."""
+    if not linked(pairs, range(len(told))):
+        sys.exit("these looks don't hang together: more light, or a room with more in it")
+    puzzle, stored = Puzzle(pairs, told), as_told(matrix, dist)
+    print(f"{len(told)} looks, {len(pairs)} pairs of them, {puzzle.n} points")
+    x = np.r_[stored, np.zeros(SEAT), puzzle.told.ravel()]
+    for soft in (30.0, 6.0, 1.0):  # at first the lens may be far off
+        x, e, cost = puzzle.fit(x, OWN, soft)
+    print(f"with the lens as stored (f {stored[0]:.0f}, middle {stored[3]:.0f} {stored[4]:.0f}): {says(e, cost)}")
+    for soft in (30.0, 6.0, 1.0):
+        x, e, cost = puzzle.fit(x, 0, soft)
+    print(f"with mine (f {x[0]:.1f}, middle {x[3]:.1f} {x[4]:.1f}): {says(e, cost)}")
+    for r in (100, 200, 300, 400):
+        mine, was = (math.degrees(turned_out(lens, r)) for lens in (x, stored))
+        print(f"   {r} px from the middle: {mine:.2f} degrees" + (f", stored {was:.2f}: {mine / was:.3f}" if r < 330 else ""))
+    print("on his head the camera looks {:+.2f} degrees up, {:+.2f} to the right and is rolled by {:+.2f} (its right side "
+          "down)".format(*np.degrees(x[OWN:OWN + SEAT])))
+    at = x[OWN + SEAT:].reshape(-1, 2)
+    for k, axis in enumerate(("pan", "tilt")):
+        way, last = [], 0
+        for a, b, p, q in zip(puzzle.told[:, k], puzzle.told[1:, k], at[:, k], at[1:, k]):
+            if abs(b - a) > 1:
+                way.append(f"{b - a:+.1f} -> {q - p:+.2f}" + ("" if (b - a) * last > 0 else " (turned back)"))
+                last = b - a
+        print(f"{axis}, told -> went: " + "  ".join(way))
+    print("where he looked, told -> really: " + "  ".join(
+        f"{a:.0f} {b:.0f} -> {c:.1f} {d:.1f}" for (a, b), (c, d) in zip(told, at)))
+    surely(pairs, told, x)
+    return x[:OWN], x[OWN:OWN + SEAT]
 
-    def how(e, cost):
-        d = np.linalg.norm(e, axis=1)
-        return f"half of all points within {np.median(d):.2f} px, {100 * np.mean(d < 1):.0f} % within one, cost {cost / n:.3f}"
 
-    def against(lens):
-        return ", ".join(f"{r} px {out_deg(lens, r):.1f}/{out_deg(kept, r):.1f} = {out_deg(lens, r) / out_deg(kept, r):.3f}"
-                         for r in (100, 200, 300))
+def surely(pairs, told, x):
+    """How much the result hangs on single looks: the same without each of them."""
+    got = []
+    for out in range(len(told)):
+        rest = [p for p in pairs if out not in p[:2]]
+        if linked(rest, [i for i in range(len(told)) if i != out]):
+            got.append(Puzzle(rest, told).fit(x, 0, rounds=8)[0][:OWN + SEAT])
+    off = np.abs(np.array(got) - x[:OWN + SEAT]).max(0)
+    print(f"without any one of {len(got)} looks: f within {off[0]:.1f}, the middle within {off[3]:.1f} and {off[4]:.1f} px, "
+          "how the camera sits within {:.2f}, {:.2f} and {:.2f} degrees".format(*np.degrees(off[OWN:])))
 
-    for name, times in (("the lens as stored", 1.0), ("if every angle were 0.8 of that", 0.8), ("if 1.25 of that", 1.25)):
-        x, lens = start, kept / (times, 1, 1)
-        for soft in (30.0, 6.0, 1.0):  # the head may have gone a third further than it was told: first the turns alone
-            x, e, cost = fit(x, pairs, mid, fixed=lens, soft=soft)
-        found[times] = np.r_[lens, x]
-        print(f"{name}: {how(e, cost)}")
-    x, e, cost = min((fit(found[t], pairs, mid) for t in (1.0, 0.8)), key=lambda f: f[2])
-    print(f"as I find it: f {x[0]:.0f}, {how(e, cost)}; degrees from the middle, mine/stored: {against(x)}")
-    y, e, cost = fit(np.r_[x[:3], mid, x[3:]], pairs, mid)
-    print(f"with another middle of the picture, {y[3]:.0f} {y[4]:.0f} (stored {mid[0]:.0f} {mid[1]:.0f}): f {y[0]:.0f}, "
-          f"{how(e, cost)}; {against(y)}")
-    held = [(f, fit(np.r_[f, x[1:]], pairs, mid, hold_f=f, rounds=12)[2] / n) for f in x[0] * np.array(HELD)]
-    print("how sure that is, the cost with f held at " + ", ".join(f"{f:.0f}: {c:.3f}" for f, c in held))
-    for name, turns in (("the lens as I find it", x[3:]), ("the lens as stored", found[1.0][3:])):
-        at = [told[0]] + [pan_tilt(axes(*told[0]) @ rot(v)) for v in turns.reshape(-1, 3)]
-        went = [(axis, t1[k] - t0[k], a1[k] - a0[k]) for t0, t1, a0, a1 in zip(told, told[1:], at, at[1:])
-                for k, axis in enumerate(("pan", "tilt")) if abs(t1[k] - t0[k]) > 3]
-        print(f"with {name}, told -> went: " + "  ".join(f"{axis} {t:+.1f} -> {w:+.1f} ({w / t:.2f})" for axis, t, w in went))
+
+def write(lens, seat, path):
+    matrix, dist, off = for_opencv(lens)
+    print(f"as OpenCV has it, at most {off:.2f} px off:", json.dumps(
+        {"mtx_array": matrix.tolist(), "dist_array": dist.tolist(), "seat_array": rot(seat).tolist()}))
+    if path:
+        np.savez(path, mtx_array=matrix, dist_array=dist, seat_array=rot(seat))
+        print("written to", path)
 
 
 def look(to):
@@ -237,4 +289,5 @@ if __name__ == "__main__":
             look(sys.argv[2])
     else:
         with np.load(CALIBRATION) as kept:
-            settle(*read(sys.argv[2]), kept["mtx_array"], kept["dist_array"])
+            found = settle(*read(sys.argv[2]), kept["mtx_array"], kept["dist_array"])
+        write(*found, CALIBRATION if "--write" in sys.argv else None)
