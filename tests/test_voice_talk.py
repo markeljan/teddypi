@@ -42,25 +42,26 @@ from teddypi.mind import accounts, models, pictures, when
 from teddypi.mind.memory import memory
 from teddypi.mind.models import Route
 from teddypi.motion import usual
+from teddypi.motion.beat import Beat
 from teddypi.motion.grip import TOLD
 from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
-from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, Audio, Speaker
+from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
 from teddypi.voice.changes import changes, further, how_many, strides
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_HIS_BEST, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT,
-    BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG,
-    HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING,
-    LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY,
-    PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW,
-    SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE,
-    THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text,
-    sentences, spelled, turned, values)
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AS_IT_PLAYS, AT_HIS_BEST, AT_IT, AT_THAT, BEGUN, BROKEN,
+    BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DANCE_ENDS, DANCING, DID, ENOUGH, FINISH,
+    FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET,
+    JUST_COUNT, KEEP_IT, LEARNING, LISTENING, LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM,
+    NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, PROMISED, READY, REST, REST_OF_IT,
+    RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT,
+    STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING,
+    WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text, sentences, spelled, turned, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2951,6 +2952,55 @@ def test_what_they_want_to_hear_after_a_move_he_says_then(house):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("words_first", [False, True])
+def test_he_does_not_say_twice_what_he_is_doing(house, words_first):
+    """The first words were on their way when he was told that nobody had heard any."""
+    async def run():
+        async with house() as h:
+            for rest, heard in (("Shrugging now. I am moving my shoulders.", "Shrugging, then."),
+                                ("Brown, like a bear.", "Shrugging, then. Brown, like a bear.")):
+                async def says(e, rest=rest):
+                    await e.calls("act", move="shrug")
+                    e.words_first = words_first
+                    await e.speaks(f"Shrugging, then.\n\n{rest}", 2.0)
+                await h.somebody_says("Teddy, shrug" + ", and what colour do you like best?" * ("Brown" in rest), says)
+                await soon(lambda heard=heard: said() and said()[-1] == heard, 5)
+                await soon(lambda: not h.hub.body_now().busy and not h.hub.live.talk.row[1], 8)
+    asyncio.run(run())
+
+
+def test_nor_what_he_has_said_before_he_did_it(house):
+    """ "Smaller ones, then." He asked his body for them, and said: "There. Smaller." (2026-12-29)"""
+    async def run():
+        async with house() as h:
+            for first, after in ("Up they go, then.", "There. Up they go."), ("My shoulders it is.", "And I like brown best."):
+                async def says(e, first=first, after=after):
+                    e.words_first = True
+                    await e.speaks(first, 0.6)
+                    await e.calls("act", move="shrug")
+                    await e.speaks(after, 0.6)
+                await h.somebody_says("Teddy, shrug.", says)
+                await soon(lambda: h.hub.body_now().move == "shrug" and h.hub.body_now().busy)
+                await soon(lambda: not h.hub.body_now().busy, 8)
+                await asyncio.sleep(1.8)
+            assert said() == ["Up they go, then.", "My shoulders it is.", "And I like brown best."]
+    asyncio.run(run())
+
+
+def test_a_question_beside_a_move_does_not_wait_for_its_end(house):
+    """He put the answer behind the turn, 3 of 8 times, and they waited 6 s for it (2026-12-29)."""
+    async def run():
+        async with house() as h:
+            async def asks(text, then):
+                return await ask(h, text, lambda e: e.calls("act", move="shrug", then=then))
+            got = await asks("Shrug. What's your favourite colour?", ["say the answer"])
+            assert "then" not in got["result"] and "say the answer" in got["result"]["now"]
+            await soon(lambda: not h.hub.body_now().busy, 8)
+            got = await asks("Shrug, and then tell me what your favourite colour is.", ["say the colour"])
+            assert got["result"]["then"] == ["say the colour"]
+    asyncio.run(run())
+
+
 def test_what_he_says_first_comes_before_the_move(house):
     async def run():
         async with house() as h:
@@ -3703,6 +3753,174 @@ def test_what_he_plays_lasts_until_it_is_over_or_somebody_says_stop(house, monke
     asyncio.run(run())
 
 
+def test_he_dances_to_the_music_in_the_room(house, monkeypatch):
+    """When he hears its beat, or when they speak of it. Else to a tune of his own, and nothing waits (2026-12-29)."""
+    began, over, plays = [], threading.Event(), {"beat": None, "why": "the music is over"}
+
+    def dance(self, ears, enough_s=45.0):
+        began.append(enough_s)
+        while not over.wait(0.02):
+            ears.beat()  # he would do another one only if this hears something
+        if plays["why"] == "none":
+            time.sleep(0.3)
+            raise BodyError("I hear no music with a beat")
+        return {"danced": ["dance_5_in_time", "dance_disco_in_time", "dance_5_in_time"], "a_minute": 118, "why": plays["why"]}
+    monkeypatch.setattr(BodyClient, "dance", dance)
+
+    async def run():
+        async with house() as h:
+            try:
+                await dances(h)
+            finally:
+                over.set()  # or his thread would never end
+
+    async def dances(h):
+        monkeypatch.setattr(h.hub.music, "beat", lambda: plays["beat"])
+
+        def told(words):
+            return [m for m in h.eleven.got if words in m.get("text", "")]
+
+        async def asks(text, tool="act", **args):
+            got = {}
+
+            async def does(e):
+                got.update((await e.calls(tool, **args or {"move": "dance"}))["result"])
+                await e.speaks("All right.", 0.2)
+            await ask(h, text, does)
+            return got
+
+        def lasts():
+            return talk.dances_until - time.monotonic()
+        await soon(lambda: h.hub.music.loud() > 0)  # the microphone feeds his ears
+
+        # "I can't yet, my body is still learning that. I can build it": to him it was something that he has not (2026-12-29)
+        got = await asks("Dance to this!", "build", what="Dance in time with the music that is playing in the room.")
+        talk = h.hub.live.talk
+        assert got["doing"] == LISTENING and "listen for the beat" in got["now"] and "to dance to music" in got["now"]
+        got = await asks("For two minutes, and then bow.", move="dance", then=["bow"])
+        assert got["doing"] == LISTENING and got["then"] == ["bow"] and len(began) == 1  # he goes on listening
+        plays["beat"] = Beat(0.5, 0.0)
+        await soon(lambda: talk.row[1] == DANCING)
+        assert 115 < lasts() < 125
+        over.set()
+        await soon(lambda: h.hub.body_now().move == "bow")
+        assert not [m for m in told("You have danced") if m["type"] == "user_message"]  # the bow comes first
+        await soon(lambda: not h.hub.body_now().busy and not talk.row[1], 10)
+
+        over.clear()
+        got = await asks("Dance!", move="dance_5")
+        assert got["doing"] == DANCING and len(began) == 2 and 40 < lasts() < 46
+        over.set()
+        await soon(lambda: len(told("You have danced to the music, 118 beats a minute: dance 5, dance disco.")) == 2)
+        note = told("You have danced")[1]
+        assert note["type"] == "contextual_update" and "the music was over" in note["text"]
+
+        over.clear()
+        got = await asks("Dance for ten seconds.", move="dance_to_music", how="for ten seconds")
+        assert got["doing"] == DANCING and len(began) == 3 and 5 < lasts() < 11 and "but" not in got
+        got = await asks("Faster, and don't stop!", move="dance_to_music", how="faster")
+        assert got["doing"] == DANCING and len(began) == 3 and lasts() > 590 and got["but"] == AS_IT_PLAYS
+        assert (await asks("Now wave.", move="wave", after=True))["but"] == DANCE_ENDS  # not when it is over
+        await soon(lambda: h.hub.body_now().move == "wave_right")
+        await asyncio.sleep(0.2)
+        assert not told("something else came first") and talk.row[1] == "wave"  # and he dances no further
+        await soon(lambda: not h.hub.body_now().busy, 10)
+
+        plays.update(beat=None, why="none")
+        over.set()
+        await asks("Dance to that song!")
+        note, = await soon(lambda: told("hear no music with a beat"))
+        assert note["type"] == "user_message"  # that he says
+        for text, move in ("Dance with me.", "dance"), ("Show me how you dance.", "dance_to_music"), (
+                "Dance to your own music.", "dance"):
+            assert (await asks(text, move=move))["doing"] == "dance"
+        assert (await asks("Can you dance to music?", "build", what="Hear music and dance to its beat."))["doing"] == "dance"
+        plays["beat"] = Beat(0.5, 0.0)
+        assert (await asks("Dance the disco.", move="dance_disco"))["doing"] == "dance_disco"  # that one they have named
+        assert len(began) == 4
+    asyncio.run(run())
+
+
+def test_he_knows_whether_music_plays(house, monkeypatch):
+    """ "Do you hear the music?" He looked for it with his eyes, and said that there is none. And when it was over he said that
+    he still hears it (2026-12-29)."""
+    plays = {"beat": Beat(0.5, 0.0), "loud": 1.0}
+    monkeypatch.setattr("teddypi.voice.talk.HEARS_S", (60.0, 0.0))
+    monkeypatch.setattr("teddypi.voice.talk.MUSIC_S", 0.05)
+
+    async def run():
+        async with house() as h:
+            for name, does in {"beat": lambda: plays["beat"], "loud": lambda lately_s=0: plays["loud"],
+                               "forget": lambda: plays.update(beat=None)}.items():
+                monkeypatch.setattr(h.hub.music, name, does)
+
+            def told():
+                return [m["text"] for m in h.eleven.got if m["type"] == "contextual_update" and "music" in m["text"]]
+            await ask(h, "Do you hear the music?", lambda e: e.speaks("Hm.", 0.2))
+            assert "You hear music in the room, about 120 beats a minute." in h.eleven.prompt
+            plays["beat"] = Beat(0.51, 0.0)
+            await asyncio.sleep(1)
+            assert not told()
+            plays["beat"] = Beat(0.7, 0.0)
+            await soon(told)
+            plays["beat"] = None  # he has just talked himself: that says nothing
+            await asyncio.sleep(0.5)
+            talk = h.hub.live.talk
+            talk.they_said.append("Dance with me.")
+            assert talk._to_what(["dance"]) == ["dance_to_music"]
+            plays.update(beat=Beat(0.7, 0.0), loud=0.2)  # what he has heard before still has a beat
+            await soon(lambda: len(told()) == 2)
+            assert "about 86 beats a minute" in told()[0] and told()[1] == "<senses>You hear no music any more.</senses>"
+            await asyncio.sleep(0.3)
+            assert len(told()) == 2 and talk._to_what(["dance"]) == ["dance"]
+            for text, told_ in ("But I'll dance alongside you.", PROMISED), ("I'll dance when the music is on.", ""):
+                assert talk._leaves_it(text) == told_
+            talk.they_said.append("Can you dance to music?")
+            assert talk._leaves_it("I can try. It leads, and I follow.") == ""
+            assert "`dance_to_music`" in talk._leaves_it("Not yet. I could build it.")
+    asyncio.run(run())
+
+
+def test_he_dances_to_his_own_music_box(house, monkeypatch):
+    heard = []
+
+    def dance(self, ears, enough_s=45.0):
+        heard.append((ears.beat(), ears.loud(0.4)))
+        while beat := ears.beat():
+            time.sleep(0.02)
+        heard.append((beat, ears.loud(0.4)))
+        return {"danced": ["dance_5_in_time"], "a_minute": 184, "why": "the music is over"}
+    monkeypatch.setattr(BodyClient, "dance", dance)
+
+    async def run():
+        async with house() as h:
+            async def plays(e):  # "And the dance goes with it", he said, and stood there (2026-12-29)
+                got = (await e.calls("act", move="play_jingle_bells"))["result"]
+                assert got["then"] == ["dance_to_music"]
+                await e.speaks("Bells.", 0.2)
+            await ask(h, "Play Jingle Bells and dance.", plays)
+            await soon(lambda: heard)
+            beat, loud = heard[0]
+            assert beat.period_s == pytest.approx(60 / 184) and loud == 1 and h.hub.sound
+            assert abs(beat.off(h.hub.sound[1] + SPEAKER_S)) < 1e-6 and not h.teddy.moves()
+            h.hub._end_sound()  # "stop"
+            assert await soon(lambda: heard[1:]) == [(None, 0.0)]
+
+            for i, (text, args) in enumerate([
+                    ("Put on a song and dance with me.", {"move": "dance"}),  # and the song came after the dance
+                    ("Now play something else, and dance to that.", {"move": "dance_little", "then": ["play_tune"]})], 1):
+                async def puts_on(e, args=args):
+                    got = (await e.calls("act", **args))["result"]
+                    assert got["doing"].startswith("playing") and got["then"] == ["dance_to_music"]
+                    await e.speaks("There.", 0.2)
+                await ask(h, text, puts_on)
+                await soon(lambda i=i: heard[2 * i:])
+                assert heard[2 * i][0] and h.hub.box.plays()
+                h.hub._end_sound()
+                await soon(lambda i=i: heard[2 * i + 1:])
+    asyncio.run(run())
+
+
 def test_he_plays_a_tune_without_the_dance(house, monkeypatch):
     async def run():
         async with house() as h:
@@ -4446,6 +4664,54 @@ def test_he_says_what_his_steps_cannot_do_and_shows_a_setting_once(walks, stretc
         e.words_first = True
         await e.speaks("Not backward, I have only the one speed for that. But I can try it with longer steps.", 1.5)
         return (await e.calls("act", move="walk_backward", count=1, how="faster", after=True))["result"]
+    asyncio.run(run())
+
+
+def test_steps_that_he_has_he_does_not_build(walks, stretched):
+    """Whatever he picks for it: he wanted to dream about them, to build them, or to look for a setting (2026-12-29)."""
+    async def run():
+        async with walks() as w:
+            def told(words):
+                return [m for m in w.h.eleven.got if words in m.get("text", "")]
+
+            async def both_ways(e):
+                await e.calls("act", move="walk_forward", count=2, then=["walk_backward 2"])
+                await e.speaks("Two ahead. Then back.", 0.3)
+
+            async def refuses(e):
+                await e.speaks("I can't change how long my steps are.", 0.3)
+            await w.go("Take one step to the left.", "step_left", move="step_left", count=1)
+            got = await w.go("Not such big ones.", "step_left_70", tool="settings", about="steps at once")
+            assert got["doing"] == "step left, smaller steps"
+            got = await w.go("Two steps backward, with longer steps.", "walk_backward_140", tool="build", what="Longer steps.")
+            assert got["doing"] == "walk backward, bigger steps" and w.talk.walked[2] == 2
+            got = await w.go("Take a giant step.", "walk_forward_160", tool="build", what="One very long step forward.")
+            assert got["now"].startswith("You try such steps in your head first")
+            await w.go("Walk normally again.", "walk_forward", count=1)
+            got = await w.go("Can you take a giant step?", "walk_forward_160", tool="daydream", about="walk")
+            assert got["now"] == NO_NEED + IF_SILENT[SAID] and w.talk.walked[2] == 1
+            await w.go("Walk normally, one step to the right.", "step_right", move="step_right", count=1)
+            got = await w.go("And now a giant step.", "walk_forward_160", move="step_right", how="as big as you can", count=1)
+            assert got["doing"].startswith("walk forward")  # to the side he has none
+            await w.go("Walk normally, one step.", "walk_forward", count=1)
+            got = await w.go("Smaller steps, please.", "walk_forward_70", tool="think", task="Take smaller steps.")
+            assert got["doing"] == "walk forward, smaller steps"
+            got = await w.go("Take a big step, and show me your neck limit.", tool="settings", about="neck sideways")
+            assert got["settings"] and "doing" not in got  # the step he has yet to ask for
+            for words in "How big are your steps?", "Could you tell me how big your steps are?":
+                got = await w.go(words, tool="settings", about="usual walk_forward")
+                assert got["settings"] and "doing" not in got
+            await ask(w.h, "Can you take bigger steps?", refuses)
+            assert await soon(lambda: told("You can do that: call `act`"), 5) and not told("`build` it now")
+            await w.go("Walk normally, one step.", "walk_forward", count=1)
+            got = await w.go("From now on, walk faster.", "walk_forward_140", tool="settings", about="usual walk",
+                             to="walk_fast")
+            assert got["from_now_on"] == "always" and usual.of("walk_forward") == "walk_forward_140"
+            w.went.clear()
+            await ask(w.h, "Take two steps ahead, and then two steps back.", both_ways)
+            assert await soon(lambda: w.went == ["walk_forward_140", "walk_backward"], 5), w.went
+            await asyncio.sleep(1.2)
+            assert not told("you have used no tool")
     asyncio.run(run())
 
 

@@ -36,7 +36,7 @@ from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.hands import SIGNS, about_signs
-from teddypi.voice.talk import LONG, TOOLS, Talk, part_of, stems
+from teddypi.voice.talk import LONG, TO_SAY, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -62,6 +62,9 @@ FIRST = re.compile(r"\s*(.*?(?:[.!?…](?=\s)|$))\s*(.*)", re.S)  # a sentence, 
 THOUGHT = re.compile(rf"`(?:{'|'.join([*TOOLS, 'then', 'after', 'skip_turn'])})`")
 LOOKS = re.compile(r"\b(?:look(?:s|ing|ed)?|moment|still|waiting|turning|I (?:can )?see)\b", re.I)
 SEEN = re.compile(r"[^.!?…]*\bI (?:(?:can|could|only|still|now) )*see\b", re.I)  # a sentence of what he sees, up to there
+AFTER_CALL_S = 3.0  # so soon after a call he may say once more what he has said before it
+STILL_AT_IT = stems("now still am was say go on begin start move take try do done here there under way will can t m s re ll ve "
+                    "nothing add more else")
 EMOJI = re.compile("[\u2600-\u27bf\u2b00-\u2bff\u200d\ufe0f\U0001f000-\U0001faff]+\\s*")  # the voice leaves them out by itself
 DOUBT = "<senses>The words you hear now are not for you: people talk to each other. Then call `skip_turn`.</senses>"
 TRUST = "<senses>The words you hear now are for you after all. Answer them.</senses>"
@@ -493,15 +496,26 @@ class ElevenTalk(Talk):
         # "Looking.", then he asked how he felt, and with that he told them how far it is to the moon, before he had found it
         ahead = self.searching and self.n_said and not (self.tells or self.has_news) and (
             LOOKS.search(text) or stems(text) & stems(" ".join(self.searching)))
-        if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text) or ahead:
+        # "Smaller ones, then.", the call, and "There. Smaller.": 6 of 9 times that he spoke before it (2026-12-29)
+        again = not rest and not self.has_news and self._repeats(self.has_said, first, 0)
+        if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text) or ahead or again:
             first = ""
         elif yet and (seen := SEEN.search(first)):  # "Waving. I can only see somebody in a grey coat.", and nobody was there
             first = first[:seen.start()]
-        elif not rest or not self.comes_later:
+        elif not self._repeats(first, rest, len(first.split())) and (not rest or not self.comes_later):
             return text
         self.enough = len(first.split())
         self._no_further()
         return first
+
+    def _repeats(self, said: str, rest: str, n: int) -> bool:
+        """ "Five to the right.", an empty line, and "Five to the right. I am moving now.": 4 of 51 answers (2026-12-29). The
+        first words were on their way when he was told that nobody has heard any yet. n: before the rest come so many words."""
+        more = stems(rest)
+        return bool(said and more) and self.called and len(rest.split()) < 2 * LONG and (
+            not TO_SAY.search(self.request) and time.monotonic() - self.called_t < AFTER_CALL_S) and len(
+            more & (STILL_AT_IT | stems(f"{said} {self.row[1]}"))) >= 0.6 * len(more) and (
+            len(self.words) <= n or self.words[n][1] > time.monotonic())  # else they are hearing it already
 
     def _no_further(self) -> None:
         if len(self.words) > self.enough and self.unsaid != self.newest:

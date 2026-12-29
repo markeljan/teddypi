@@ -327,7 +327,8 @@ address is what goes on the page, and Google wants the whole of it again after s
   (`ElevenTalk._for_now`), and when its turn has come he is told that they have not heard a word of it (`ANEW`): once his
   story had no beginning. "Do five squats and tell me a story meanwhile" is not such a row, but he put the story behind
   the squats, 3 of 6 times. With "meanwhile" or "while you do" in their words it stays out of the row, and he is told to
-  begin with it now (`SAY_NOW`).
+  begin with it now (`SAY_NOW`). So does a question that has nothing to do with the move: "Turn left. What's your
+  favourite colour?" had its answer only after the turn, 3 of 8 times (2026-12-29).
 - **Look when you are there.** "Turn around, and tell me what you see" are two calls in one breath, and "sit down, and
   then describe the room" may be, too. For looking around he stands, so he would have got up again before he sat. A look
   that is asked for together with a move is a step of the same row (`Talk._sees_then`): the picture of what is ahead is
@@ -438,12 +439,30 @@ address is what goes on the page, and Google wants the whole of it again after s
   far as he has come, not as many steps: after 20 cm with big ones he had gone 26 back. Only "always" or "from now on"
   makes a setting of it, whatever tool he takes: he had kept "a bit slower, please" for good, and "always take small steps
   from now on" he had promised and not kept, 4 of 4 times, because he wrote "default" for it. When he sets it for two of
-  his walks at once, "undo that" is about both.
+  his walks at once, "undo that" is about both. Now and then he takes the workshop, a daydream or a look at his settings
+  for it, and builds what he has. Then the code makes the walk of it that they have asked for (`Talk._such_steps`).
+- **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
+  microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
+  conversation is open he looks every two seconds whether a beat has come or gone, and is told so
+  (`Talk._listens_for_music`): asked whether he hears the music he had looked for it with his eyes, for up to 11 s, and
+  said no, 3 of 3 times, and once he still heard it when it was over (2026-12-29). A dance is one to that music when he
+  knows that it plays, or when they speak of it (`Talk._to_what`): right after his own words he hears no beat for a while.
+  If there is none yet he says that he listens for it and is quiet. "Play Jingle Bells and dance to it" and "put on a song
+  and dance" are his own music box, whose beat he knows: he had played the song and stood still, danced without one, or
+  danced first and played it then, 4 of 12 times. Without any music he does his usual dance at once, to its own tune, and
+  a dance that they name is that one. It goes on for 45 s, for as long as they have said, or until they say stop. "Don't
+  stop" makes it longer without a break, and whatever else he is to do ends it at once. As long as it stood among the
+  moves that he is still learning he took it for something that he cannot do yet, and wanted to build it, 3 of 6 times.
+  Now it is one that he can do and that is new to him. In the last six talks he danced 15 of 15 times when music played,
+  all of it in a pretended room: no real music has been tried yet.
 - **A word as he begins.** When he had once begun to move or to look without a word, he did so for the rest of the
   conversation: 14 of 73 answers, 10 of them in 2 of 9 conversations, with up to 18 s of silence (2026-12-25). Since the
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76
-  answers. That nobody was there he kept to himself, 2 of 9 times: when he says nothing about what he has seen for 4 s, he
-  is told once that they are waiting for it (`Talk._keeps_it_to_himself`).
+  answers. Now and then his words were on their way by then, and he said them twice, in a second paragraph ("Five to the
+  right.", an empty line, "Five to the right. I am moving now.", 4 of 51 answers, 2026-12-29). One that says nothing new
+  is not heard (`ElevenTalk._repeats`), nor is one after the call that only repeats what he said before it. That nobody
+  was there he kept to himself, 2 of 9 times: when he says nothing about what he has seen for 4 s, he is told once that
+  they are waiting for it (`Talk._keeps_it_to_himself`).
 - **Quiet until he has seen it.** Told that he had begun, he asked for the same look once more, in 1 of 8 conversations
   three times a second and up to 150 times, and meanwhile he said that he could not sit down. And until he saw something
   he filled the time: "Still looking. One moment.", 25 of 85 times (2026-12-25). So a call that he repeats, and a look for

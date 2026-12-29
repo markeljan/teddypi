@@ -3,12 +3,15 @@ somebody asks for it. The tunes of his dances are made elsewhere (motion/tunes.p
 
 from __future__ import annotations
 
+import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 
 import numpy as np
 
+from teddypi.motion.beat import Beat
 from teddypi.motion.tunes import LOUDEST, RATE
 
 BELL = {1: 1.0, 2: 0.25, 3: 0.3, 5.4: 0.12}  # overtones of a music box: how high, how loud
@@ -58,9 +61,34 @@ SONGS = {
 CHRISTMAS = ("jingle_bells", "silent_night", "merry_christmas")  # nobody wants to hear them in July
 
 
+@dataclass(frozen=True)
+class Box:
+    """His music box while it plays, for him to dance to: his microphone hears nothing then (like `motion.beat.Ears`)."""
+    rhythm: Beat
+    plays: Callable[[], bool]
+
+    def beat(self) -> Beat | None:
+        return self.rhythm if self.plays() else None
+
+    def loud(self, _lately_s: float = 0) -> float:
+        return float(self.plays())
+
+    def forget(self) -> None:
+        """Nothing to forget: whatever he plays next has a box of its own."""
+
+
 def lately() -> list[str]:
     """What he plays when nobody says what, in this order. "Happy birthday" he keeps for whoever asks for it."""
     return [*(CHRISTMAS if time.localtime().tm_mon == 12 else ()), "ode_to_joy", "twinkle", "lullaby"]
+
+
+def named_in(text: str) -> str:
+    return next((name for name in SONGS if name.replace("_", " ") in text.lower()), "")
+
+
+def to_dance_to() -> str:
+    """When nobody says to which: one that is no waltz."""
+    return random.choice([name for name in lately() if SONGS[name].bar != 3])
 
 
 def notes(melody: str) -> list[tuple[int, float]]:

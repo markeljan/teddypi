@@ -178,6 +178,8 @@ class Brain:
         self.last_stop_t, self.over, self.last_lines = NEVER, "", []
         self.dream = voice_talk.Dream()
         self.convo = SimpleNamespace(tail=lambda n: [])
+        self.live = SimpleNamespace(talk=None)
+        self.music = SimpleNamespace(beat=lambda: None, loud=lambda lately_s=0: 0.0, forget=lambda: None)  # none in the room
         self.now: dict = {}
 
     def on_words(self, text: str, final: bool) -> None:
@@ -204,6 +206,9 @@ class Brain:
 
     def play_music(self, name: str = "") -> tuple[float, str]:
         return 20.0, name or "a tune"
+
+    def what_plays(self) -> SimpleNamespace:
+        return self.music
 
     async def think(self, task: str) -> dict:
         return {"ok": True, "started": True}

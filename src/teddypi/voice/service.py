@@ -62,6 +62,7 @@ from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
 from teddypi.mind.tools import LOOKS_UP, for_the_web
 from teddypi.motion import usual
+from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
 from teddypi.teddyd.pulse import cut_off
@@ -219,6 +220,8 @@ class Hub:
         self.played = 0  # so many without the dance
         self.sound: tuple[np.ndarray, float, str] | None = None  # what he played last without a dance, since when, its name
         self.ears_until = NEVER  # ... and so long the second pair of ears is needed for it
+        self.music = Ears()  # what plays in the room, for its beat
+        self.box: songs.Box | None = None  # ... or he plays himself
         self.new_dance = asyncio.Event()  # he has made one up
         self.in_silence: bus.Event | None = None  # the move that he is at, when it has no tune, or none yet
         self.dreamed = ""  # what he tried out in his head lately
@@ -929,6 +932,7 @@ class Hub:
     def start_senses(self) -> None:
         """Ears, touch and sight, all the time."""
         self.audio.open_listeners.append(self._hear)
+        self.audio.mic_listeners.append(self.music.hear)
         self.senses = True
         loop = self._loop = asyncio.get_running_loop()
         bus.subscribe("felt", "moving", "moved", "stopped", "fell", "recovered", "dreamed", "dreaming", "practised",
@@ -1099,7 +1103,15 @@ class Hub:
         if not self._second_ears(len(notes) / OUT_RATE):
             return 0.0, ""
         self._plays(notes, what)
+        if name in songs.SONGS:
+            sound, began, _ = self.sound
+            self.box = songs.Box(Beat(60 / songs.SONGS[name].a_minute, began + SPEAKER_S),
+                                 lambda: bool(self.sound) and self.sound[0] is sound and len(self._still_plays()) > 0)
         return len(notes) / OUT_RATE, what
+
+    def what_plays(self) -> Ears | songs.Box:
+        """For him to dance to: the song of his own music box, or whatever is to be heard in the room."""
+        return self.box if self.box and self.box.plays() else self.music
 
     def _make_noises(self) -> None:
         from teddypi.abilities import sounds  # he may change that file while he talks, and his voice has to do without it then
