@@ -497,6 +497,36 @@ servo is at its limit there for more than a quarter of a second.
 
 None of this has been tried with real music in a real room yet.
 
+### The pose of somebody in front of him
+
+"Teddy, copy my pose", "do what I do" (`abilities/copying.py`, `motion/copying.py`). He looks up at them, takes their pose with
+his arms, like a mirror, and holds it. As a game he goes on with each new pose, until somebody says stop or nothing new comes
+for twelve seconds.
+
+- **What he sees.** A model says where in his picture their shoulders, elbows and wrists are, and whether each part of an arm
+  points towards him, half towards him, away from him or neither. Everything else is reckoned: how high he holds his eyes says in
+  which direction a spot lies, and how far apart their shoulders look says how far away they are. The word is needed because
+  an arm that is stretched out towards somebody so small looks to him as if it were raised.
+- **What his arms make of it.** His shoulder turns the whole arm ahead and up, and the upper arm and the elbow move in
+  the plane that is left. So he can do nearly every pose with a straight arm or one that is bent in one plane, and comes
+  within nine degrees in eight of ten others. A forearm that points ahead from a hanging upper arm is none of his: there
+  he puts the whole arm where the hand is.
+- **On his feet.** Each pose is a move that he has made up, so it is tried in the simulator and by the gate first. Of 60 drawn
+  poses 58 passed at once. In the other two his hand would have gone through his hip, and he takes that arm aside by eight
+  degrees at a time.
+- **How well he reads them.** `tools/pose_eval.py` draws people of whom every angle is known. Of 32 of their arms Claude Opus put
+  half of his hands within 13 degrees of where they should be and eight of ten within 22, in 2.4 s a look. Sonnet, which
+  reads the floor for him, came within 16 and 24 degrees, in 4.4 s, and Haiku within 20 and 26. Two arms went quite wrong
+  with Opus: a forearm that points straight at him, and a salute. More weight for the lengths of an arm, less for the
+  word, or a limit for the elbow made nothing better.
+- **How quickly.** He has a pose about six seconds after he looks: 2.4 for the model, 1.5 to 3 for the simulator and his
+  arms. The whole simulated Teddy copied six poses of a drawn person in 45 seconds, with 3.6 for the model. When somebody
+  changes their pose he sees it by the picture alone, and asks as soon as they hold still again.
+
+Nobody has stood in front of the real one for it yet.
+
+### How steady gestures are
+
 **If they fall, they fall backward**, in the moment when he straightens up. In the typical world that hardly ever happens.
 But his real joints give way more, and his weight sits about 5 mm further back: his own lab believes that after 115 real
 moves, and six real walks say so, too. In worlds like that `thank_you` fell in 30 of 96, `yes_fist` in 27, `kung_fu` in 19

@@ -136,6 +136,7 @@ def he(monkeypatch):
         him = SimpleNamespace(body=body, act=body.act, _seen=body._seen, glance=lambda tilt: body._seen())
         monkeypatch.setattr(copying, "Turning", lambda _: him)
         monkeypatch.setattr(copying, "ask", ask)
+        monkeypatch.setattr(copying, "ready", lambda job: None)
         monkeypatch.setattr(copying, "HOLD_S", 0.0)
         monkeypatch.setattr(copying, "TICK_S", 0.01)
         monkeypatch.setattr(copying, "PATIENT_S", 0.3)

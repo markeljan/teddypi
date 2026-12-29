@@ -16,6 +16,7 @@ gate, like any move that a brain makes up.
 from __future__ import annotations
 
 import math
+import threading
 import time
 from collections.abc import Callable
 from contextlib import suppress
@@ -23,7 +24,7 @@ from contextlib import suppress
 import numpy as np
 
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.mind.models import NoModel, ask
+from teddypi.mind.models import NoModel, ask, ready
 from teddypi.motion import gait, neck
 from teddypi.motion.around import Ended, Turning, View, _jpeg
 
@@ -77,6 +78,7 @@ class Nobody(BodyError):
 def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: False) -> int:
     """How many poses of theirs he has taken when he has done so many, they stop or go away, or it is `over`. BodyError: it
     does not work (`Nobody`: there is no one to begin with). Ended: somebody wants something else of him."""
+    threading.Thread(target=ready, args=("arms",), daemon=True).start()
     him, now, done = Turning(body), {}, 0
     try:
         while not over():
@@ -157,7 +159,7 @@ def look(him: Turning) -> tuple[View, Arms]:
 def asked(view: View) -> dict:
     """What a model sees of them (SEEN)."""
     try:
-        return ask(WHERE, [_jpeg(view)], SEEN, job="look", timeout=15)
+        return ask(WHERE, [_jpeg(view)], SEEN, job="arms", timeout=15)
     except NoModel as e:
         raise BodyError(f"I can't tell what I see right now: {e}") from e
 

@@ -32,6 +32,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -100,6 +101,10 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     # terms forbid using it as a mere way to the model
     "look": "claude:claude-sonnet-5-6:low, gemini:gemini-helium:low, codex:gpt-6.2-sol:low, "
             "anthropic:claude-haiku-5-5:low",
+    # how does somebody hold their arms (motion/copying.py)? They stand there and hold them like that. Of 32 drawn arms opus read
+    # half within 13 degrees, in 2.4 s, sonnet within 16 in 4.4 s, haiku within 20 (tools/pose_eval.py)
+    "arms": "claude:claude-opus-5-6:low, claude:claude-sonnet-5-6:low, gemini:gemini-helium:low, codex:gpt-6.2-sol:low, "
+            "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
     # what does the web say? Somebody stands there and waits for it (`search`). Google's key has it in 3 s, for a fifth of a cent, and
@@ -122,7 +127,7 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
 EVEN = ("hard", "code", "judge", "note", "sleep")  # nobody waits for these, so what the plans have left decides who does it
 PUBLIC = ("hard", "code", "small", "search")  # his code and questions for the web. All else is his home, and what is said there
 GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
-AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
+AT_ONCE = ("look", "arms")  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
 DECIDES = "gemini-decision"  # Google's models that write nothing and only say how likely
 SHARP = "medium"  # how closely `decide` looks at a picture: low (266 tokens), medium (540), high (1064), ultra_high
@@ -291,7 +296,7 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
     images = list(images)
 
     def one(r: Route, left: float):
-        run = _at_once if job in AT_ONCE and r.via == "claude" and not tools else RUNNERS[r.via]
+        run = partial(_at_once, job) if job in AT_ONCE and r.via == "claude" and not tools else RUNNERS[r.via]
         answer = run(r, prompt, system or PLAIN, schema, images, left, tools)
         if schema is not None and not isinstance(answer, dict):
             raise ValueError("the answer is not a JSON object")
@@ -494,10 +499,11 @@ def ready(job: str = "look") -> None:
         _Next.waiting[r] = _Next(r)
 
 
-def _at_once(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
+def _at_once(job: str, r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float,
+             tools: bool | str):
     """Like _claude, by the one that is running already. It was not told what the answer has to look like, so the question says it."""
     said = _Next.take(r).ask(_claude_line(_wants(prompt if system == PLAIN else f"{system}\n\n{prompt}", schema), images), timeout)
-    threading.Thread(target=ready, daemon=True).start()
+    threading.Thread(target=ready, args=(job,), daemon=True).start()
     return _got(said, schema)
 
 

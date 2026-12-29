@@ -3,8 +3,8 @@ drawn people, of whom every angle is known, through his own lens.
 
     uv run python tools/pose_eval.py                 # 16 people, half a minute; needs the simulator (docs/MOTION_LAB.md)
     uv run python tools/pose_eval.py --first 16      # 16 others, to see that a change was not made for the first ones
-    uv run python tools/pose_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
-    TEDDYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/pose_eval.py    # another model
+    uv run python tools/pose_eval.py --out FOLDER    # keeps pictures and answers there; with --draw it asks nobody
+    TEDDYPI_MODEL_ARMS=claude:claude-haiku-5-5:low uv run python tools/pose_eval.py    # another model
 
 "Off" is the angle between where their hand is, seen from their shoulder, and where his is then, in the mirror. "At best"
 is what his arms would do if he had read everything rightly: they have fewer joints than ours.
@@ -13,6 +13,7 @@ is what his arms would do if he had read everything rightly: they have fewer joi
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 import time
@@ -169,15 +170,19 @@ def main() -> int:
     if args.draw:
         return 0
 
-    def look(view: View) -> tuple[copying.Arms | None | str, float]:
+    def look(seed: int, view: View) -> tuple[copying.Arms | None | str, float]:
         began = time.monotonic()
         try:
-            return copying.read(copying.asked(view), view), time.monotonic() - began
+            said = copying.asked(view)
         except BodyError as e:
             return str(e), 0.0
+        took = time.monotonic() - began
+        if args.out:
+            (args.out / f"{seed:02}.json").write_text(json.dumps(said))
+        return copying.read(said, view), took
 
     with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
-        said = list(pool.map(look, views))
+        said = list(pool.map(look, seeds, views))
     all_, best, took = [], [], []
     for seed, person, (arms, seconds) in zip(seeds, people, said):
         wanted = person.mirrored()

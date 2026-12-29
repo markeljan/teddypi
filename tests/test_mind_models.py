@@ -229,6 +229,10 @@ sys.stdin.read()  # it stays until it is sent away
     assert models.ask("And now?", job="look").startswith("And now?")  # then it takes as long as the program needs to start
     until(lambda: r in models._Next.waiting)
     models._Next.waiting[r].left_alone(r)
+    other = models.pick("arms")
+    assert models.ask("How do they hold their arms?", job="arms").startswith("How do they") and other != r
+    until(lambda: other in models._Next.waiting)  # and then the one for that kind of question is there
+    models._Next.waiting[other].left_alone(other)
 
 
 def test_a_job_can_be_left_undone(monkeypatch):
