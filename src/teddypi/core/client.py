@@ -303,8 +303,8 @@ class BodyClient:
         return _plain(face(self, _who, x, quick=quick))
 
     def come(self, x: float | None = None, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
-        """Up to them, and he stops 70 cm in front of them: up to two minutes. While his cables hold him, he first looks at
-        the floor before his feet and walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
+        """Up to them, and he stops 70 cm in front of them: up to two minutes. First he looks at the floor before his feet,
+        and he walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
         from teddypi.motion.going import TURN, come
 
         return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick, walks))
@@ -325,15 +325,17 @@ class BodyClient:
 
     def room_ahead(self, turning=None, seen=lambda: None):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
-        seen: see `way.ahead`."""
+        Without cables he may leave his place, and where he cannot see the floor he walks all the same. seen: see
+        `way.ahead`."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
-        if not self.teddyd.state()["tether"]["on"]:
-            return way.Free()
+        on_cables = self.teddyd.state()["tether"]["on"]
         try:
-            return way.ahead(turning or Turning(self), seen=seen)
+            return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen)
         except BodyError as e:
+            if not on_cables:
+                return way.Free()
             try:
                 self._may_go("walk_forward")
             except BodyError as desk:
