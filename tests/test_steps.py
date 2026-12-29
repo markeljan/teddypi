@@ -205,6 +205,14 @@ def test_who_takes_the_new_steps_without_waiting_keeps_them(dreams):
     assert usual.of("walk_forward") == "walk_forward" and HIS("my_walk_forward").exists()
 
 
+def test_steps_that_somebody_has_written_down_for_him_wait_for_the_carpet_too(dreams):
+    list(checked({"new_walk_forward": {"gait": "walk_forward", "numbers": {"stride": 1.2}}}))
+    assert steps.waiting() == ["walk"] and Steps.found("walk") is None  # nothing that he has dreamed up
+    assert Contest("walk", body=SimpleNamespace()).names[True] == ["new_walk_forward"]
+    found = through(dreams, "walk")  # and he may still know better ones
+    assert found["name"] == "new_walk_forward" and read_file(HIS("new_walk_forward"))["numbers"]["stride"] > 1.3
+
+
 # ---- on the carpet ------------------------------------------------------------------------------------------------------
 
 

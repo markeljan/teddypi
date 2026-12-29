@@ -325,9 +325,8 @@ class Steps:
         kind = KINDS[about]
         if not (how := (yield from self._meet(kind, numbers, MEET_SEED + 100 * seed))):
             return None
-        if about in waiting():  # better than the last one, which was better than his usual steps
-            last = read_file(best(kind.moves[0]))["found"]["quicker"]
-            how["quicker"] = round((1 + how["quicker"] / 100) * (100 + last)) - 100
+        if last := read_file(best(kind.moves[0])).get("found") if about in waiting() else None:
+            how["quicker"] = round((1 + how["quicker"] / 100) * (100 + last["quicker"])) - 100  # than his usual steps
         row = {"numbers": numbers, "author": "dream", "found": how | {"made": made},
                "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
         if not (yield from self._checked({f"{NEW}_{m}": {"gait": read_file(best(m))["gait"]} | row for m in kind.moves})):
@@ -396,12 +395,12 @@ class Steps:
 
     @staticmethod
     def found(about: str) -> dict | None:
-        """He tells (`dreamed`) what better steps of this kind he has found that his body has not tried, if he has."""
-        if about not in waiting():
-            return None
+        """He tells (`dreamed`) what better steps of this kind he has found that his body has not tried, if he has. Those
+        that somebody has written down for him wait for his carpet as well, but they are no find of his."""
         kind = KINDS[about]
         name, says = f"{NEW}_{kind.moves[0]}", f"a better way to {kind.says}"
-        how = read_file(usual.file(name))["found"]
+        if about not in waiting() or not (how := read_file(usual.file(name)).get("found")):
+            return None
         was, now = how["falls"]
         why = (f"{how['quicker']} percent quicker, and in my head it throws me no more often" if how["quicker"] > 2 else
                f"in my head it throws me {now} times in {how['of']} instead of {was}")
