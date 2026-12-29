@@ -12,7 +12,7 @@ RuntimeDirectory=tonypi
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 Environment=PYTHONUNBUFFERED=1 TONYPI_BRAIN_PROVIDER=auto TONYPI_VISION_PROVIDER=auto
-# Optional Gemini credentials: when GEMINI_API_KEY is set, uses Gemini 4 Hydrogen brain +
+# Optional Gemini credentials: with GEMINI_API_KEY and free credit for it (tony credit gemini 10), uses Gemini 4 Hydrogen brain +
 # Gemini Robotics ER 2 vision automatically; falls back cleanly to local LFM3 / Piper offline
 EnvironmentFile=-/etc/tonypi/gemini.env
 # API keys (gitignored, chmod 600; see .env.example)

@@ -33,7 +33,7 @@ from tonypi.home import desk
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.dream import GIVEN
 from tonypi.lab.moves import standing
-from tonypi.mind import models, pictures, when
+from tonypi.mind import accounts, models, pictures, when
 from tonypi.mind.memory import memory
 from tonypi.mind.models import Route
 from tonypi.motion.grip import TOLD
@@ -388,7 +388,7 @@ class FakeGemini:
         self.messages.put_nowait(types.LiveServerMessage(server_content=types.LiveServerContent(**content)))
 
 
-def test_googles_voice_hears_acts_and_answers(tony):
+def test_googles_voice_hears_acts_and_answers(tony, monkeypatch):
     async def run():
         g, b = FakeGemini(), Brain()
         t = GeminiTalk(b, Route("gemini", "gemini-live-1"), client=g)
@@ -414,6 +414,10 @@ def test_googles_voice_hears_acts_and_answers(tony):
         g.says(output_transcription=types.Transcription(text="I waved."))
         g.says(turn_complete=True)
         await soon(lambda: ("said", "There. I waved.") in b.log)
+        monkeypatch.setattr(accounts, "spend", lambda *a: b.log.append(a))  # it goes off the free credit
+        g.messages.put_nowait(types.LiveServerMessage(usage_metadata=types.UsageMetadata(prompt_token_count=900,
+                                                                                       response_token_count=40)))
+        await soon(lambda: ("gemini", "gemini-live-1", 900, 40) in b.log)
 
         g.says(model_turn=sound, output_transcription=types.Transcription(text="And another"))  # talked over
         g.says(interrupted=True)
@@ -2643,6 +2647,22 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             await ask(h, "Then teach yourself to whistle.", builds)
             assert len(begun) == 1 and "whistle a tune" in begun[0] and "live" in begun[0]
             await soon(lambda: "I am building it." in said())
+            await ask(h, "Can you whistle now?", lambda e: e.speaks("Not yet. I am still building it.", 0.4))
+            await soon(lambda: "Not yet. I am still building it." in said())
+
+            async def looks_it_up(e):  # that is no work yet
+                assert (await e.calls("settings", about="get up"))["result"]["ok"]
+                await e.speaks("I will build myself a quicker way up.", 0.4)
+            await ask(h, "Get up quicker after a fall.", looks_it_up)
+            assert await soon(lambda: told("I will build myself a quicker way up."))
+
+            async def asks(e):  # he waits for their yes
+                assert not (await e.calls("settings", about="neck", to="90"))["result"]["ok"]
+                await e.speaks("Really? I can't feel when it is stuck.", 0.4)
+            await ask(h, "Could you turn your neck further?", asks)
+            await soon(lambda: any("feel when it is stuck" in t for t in said()))
+            await asyncio.sleep(1)
+            assert len(told("`build` it now")) == 1
 
             bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": "shrug"}, src="workshop")
             assert await soon(lambda: told("I can whistle now."))

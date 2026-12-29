@@ -28,6 +28,7 @@ from tonypi.agent.gemini_brain import (
     make_beta_client,
     make_v1_client,
 )
+from tonypi.mind import accounts, models
 
 
 class _FakeInteractions:
@@ -87,6 +88,29 @@ def test_dual_clients_api_version_split() -> None:
     beta = make_beta_client("dummy-key")
     assert v1._api_client._http_options.api_version == "v1"
     assert beta._api_client._http_options.api_version == "v1beta"
+
+
+def test_his_own_key_only_within_the_free_credit(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path))
+    monkeypatch.setenv("GEMINI_API_KEY", "made-up")
+    monkeypatch.setenv("TONYPI_BRAIN_PROVIDER", "auto")
+    monkeypatch.setenv("TONYPI_VISION_PROVIDER", "auto")
+    for make in (make_v1_client, make_beta_client):
+        with pytest.raises(models.NoModel, match="no free credit is set"):
+            make()
+    assert not brain.Brain()._use_gemini() and not vision._should_use_gemini() and describe_image_gemini(b"jpeg") is None
+
+    accounts.allow("gemini", 10)
+    assert brain.Brain()._use_gemini() and vision._should_use_gemini()
+    used = SimpleNamespace(total_input_tokens=1_000_000, total_output_tokens=100_000, total_thought_tokens=None)
+    fake = _FakeClient(interaction_responses=[SimpleNamespace(output_text='{"actions": []}', usage=used)] * 2)
+    monkeypatch.setattr(gemini_brain, "make_v1_client", lambda key: fake)
+    his = GeminiBrain()
+    his.plan("wave")
+    assert accounts.left("gemini") == pytest.approx(10 - 2.25)
+    accounts.spend("gemini", "gemini-4-hydrogen", 0, 0, usd=8)
+    with pytest.raises(models.NoModel, match="free credit is used up"):
+        his.plan("wave")
 
 
 @pytest.mark.parametrize("level", ["low", "medium", "high", "xhigh"])

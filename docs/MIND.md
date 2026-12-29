@@ -570,7 +570,7 @@ models`. `tony --help` has the rest.
 | ElevenLabs API key (Agents, Voices, Text to Speech and Speech to Text allowed) | `ELEVENLABS_API_KEY` in `/home/pi/tonypi/.env` |
 | Claude plan | `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
 | ChatGPT plan | as before (docs/BRAIN.md) |
-| Google API key, for `look` and `point` | `GEMINI_API_KEY` |
+| Google API key, for `point` and as a second pair of eyes, within its free credit | `GEMINI_API_KEY` |
 
 Without the ElevenLabs key he talks with ChatGPT's voice or Google's. Nothing of this runs a model on the robot.
 

@@ -15,6 +15,8 @@ import os
 import re
 from typing import Any, Final
 
+from tonypi.mind import accounts, models
+
 GEMINI_BRAIN_MODEL: Final[str] = os.environ.get("TONYPI_GEMINI_BRAIN_MODEL", "gemini-4-hydrogen")
 GEMINI_VISION_MODEL: Final[str] = os.environ.get(
     "TONYPI_GEMINI_VISION_MODEL", "gemini-robotics-er-2-preview"
@@ -79,10 +81,24 @@ def resolve_api_key(api_key: str | None = None) -> str | None:
     return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 
+def _allowed(api_key: str | None) -> None:
+    """His own key he uses only within the free credit that the owner has told him of (mind/accounts.py)."""
+    if not api_key and (why := models.missing("gemini") or accounts.resting("gemini")):
+        raise models.NoModel(f"Google's API: {why}")
+
+
+def _counted(got: Any, model: str) -> Any:
+    if used := _get_field(got, "usage"):
+        accounts.spend("gemini", model, _get_field(used, "total_input_tokens") or 0,
+                       (_get_field(used, "total_output_tokens") or 0) + (_get_field(used, "total_thought_tokens") or 0))
+    return got
+
+
 def make_v1_client(api_key: str | None = None) -> Any:
     """Create a stable ``v1`` ``google-genai`` client (NO ``v1beta``)."""
     from google import genai
 
+    _allowed(api_key)
     return genai.Client(api_key=resolve_api_key(api_key))
 
 
@@ -90,6 +106,7 @@ def make_beta_client(api_key: str | None = None) -> Any:
     """Create an explicit ``v1beta`` ``google-genai`` client for preview & Decisions APIs."""
     from google import genai
 
+    _allowed(api_key)
     return genai.Client(
         api_key=resolve_api_key(api_key),
         http_options={"api_version": "v1beta"},
@@ -233,11 +250,13 @@ class GeminiBrain:
         self.thinking_level = thinking_level
         # Validate thinking level eagerly so misconfiguration fails fast.
         build_gemini4_generation_config(self.thinking_level)
-        self._client = client
+        self._client, self._own = client, False
 
     def _get_client(self) -> Any:
         if self._client is None:
-            self._client = make_v1_client(self.api_key)
+            self._client, self._own = make_v1_client(self.api_key), True
+        elif self._own:  # the credit may be used up by now
+            _allowed(self.api_key)
         return self._client
 
     def plan_raw(
@@ -287,7 +306,7 @@ class GeminiBrain:
             )
         input_parts.append({"type": "text", "text": prompt_text})
 
-        interaction = self._get_client().interactions.create(
+        interaction = _counted(self._get_client().interactions.create(
             model=self.model,
             system_instruction=system,
             input=input_parts,
@@ -297,7 +316,7 @@ class GeminiBrain:
                 "mime_type": "application/json",
                 "schema": schema,
             },
-        )
+        ), self.model)
         raw_text = extract_interaction_text(interaction)
         cleaned = extract_json_text(raw_text)
         parsed = json.loads(cleaned)
@@ -327,13 +346,13 @@ def describe_image_gemini(
     """Describe a robot camera JPEG using ``gemini-robotics-er-2-preview`` on ``v1beta``."""
     if not image_bytes:
         return None
-    if beta_client is None and not resolve_api_key(api_key):
+    if beta_client is None and not api_key and models.missing("gemini"):
         return None
 
     client = beta_client if beta_client is not None else make_beta_client(api_key)
     vision_model = model or os.environ.get("TONYPI_GEMINI_VISION_MODEL", GEMINI_VISION_MODEL)
 
-    interaction = client.interactions.create(
+    interaction = _counted(client.interactions.create(
         model=vision_model,
         input=[
             {
@@ -347,7 +366,7 @@ def describe_image_gemini(
             },
         ],
         generation_config=build_gemini4_generation_config("medium"),
-    )
+    ), vision_model)
     raw_text = extract_interaction_text(interaction)
     cleaned = re.sub(r"[*_#`]", "", raw_text or "").strip()
     return cleaned or None
@@ -382,11 +401,11 @@ def check_action_safety_decision(
         }
     }
 
-    result = client.decisions.create(
+    result = _counted(client.decisions.create(
         model=decision_model,
         input=[{"type": "text", "text": json.dumps(payload, sort_keys=True)}],
         questions=questions,
-    )
+    ), decision_model)
     answers = _get_field(result, "answers") or {}
     ans = answers["is_safe"] if isinstance(answers, dict) else answers.is_safe
 

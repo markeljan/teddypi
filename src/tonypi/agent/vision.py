@@ -11,6 +11,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from tonypi.mind import models
+
 log = logging.getLogger("tonypi.agent.vision")
 
 MM_URL = os.environ.get("TONYPI_MM_URL", "http://127.0.0.1:8080/v1/chat/completions")
@@ -31,7 +33,7 @@ def _should_use_gemini() -> bool:
         return True
     if MM_URL != _DEFAULT_MM_URL or urllib.request.urlopen is not _ORIG_URLOPEN:
         return False
-    return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    return not models.missing("gemini")  # a key, and free credit for it
 
 
 def describe(image: Path, cancelled: threading.Event) -> str | None:
