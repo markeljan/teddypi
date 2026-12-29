@@ -104,7 +104,7 @@ def test_every_brain_can_turn_him_call_him_and_send_him_back(client, monkeypatch
     monkeypatch.setattr(around, "face", lambda body, look, x, quick: around.Faced(True, 38.4, None, somebody))
     monkeypatch.setattr(going, "come", lambda body, look, x, turn, ahead, quick, walks: going.Went(
         False, 17.6, "my cables", somebody))
-    monkeypatch.setattr(going, "go_back", lambda body, quick, walks: going.Went(True, 13.2 + len(walks)))
+    monkeypatch.setattr(going, "go_back", lambda body, quick, walks, ahead: going.Went(True, 13.2 + len(walks)))
     monkeypatch.setattr(going, "go_to", lambda body, ahead, left, look, quick, walks: going.Went(True, 100 * (ahead + left)))
     assert client.turn(-90) == {"turned_deg": -86.0, "why": None}
     assert client.turn(90, quick=True)["turned_deg"] == 96

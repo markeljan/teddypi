@@ -110,6 +110,21 @@ def test_whoever_is_near_already_only_gets_looked_at():
     assert got.there and got.walked_cm == 0 and {move for move, _ in body.did} == {"quick_left"}
 
 
+def test_he_comes_from_the_other_end_of_the_room_too():
+    body = Body()
+    got = come(body, who := Somebody(body, 4.0, -2.0))
+    assert got.there and got.why is None and NEAR_M - 0.05 < who.far() < THERE_M + 0.05 and got.walked_cm > 350
+
+
+def test_he_gives_up_when_he_comes_no_nearer():
+    body = Body()
+    got = come(body, Somebody(body, 9.0, 0.0, lambda m: 3.0))  # they walk ahead of him
+    assert not got.there and "still not near" in got.why and 2 < body.x < 3
+    body.steps = 0.0  # and here he marches on the spot
+    got = go_to(body, 0.0, 0.0)
+    assert not got.there and "still not there" in got.why
+
+
 def test_nobody_says_how_far_so_he_comes_half_a_metre():
     body = Body()
     got = come(body, Somebody(body, 3.0, 0.0, lambda m: None))
@@ -371,6 +386,21 @@ def test_he_finds_his_way_back(ahead, left, turned):
     got = go_back(body)
     assert got.there and got.why is None and abs(body.turned) < 12
     assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+
+
+@pytest.mark.parametrize("ahead, left, turned", [(3.0, -1.5, 120), (-0.4, 2.5, 0), (3.5, 0.0, -10)])
+def test_from_afar_he_turns_to_his_place_and_walks_there(ahead, left, turned):
+    looks, body = [], Body(ahead, left, turned)
+
+    def floor(turning, seen=None):
+        looks.append(body.turned)
+        return Free(100)
+
+    got = go_back(body, ahead=floor)
+    assert got.there and got.why is None and abs(body.turned) < 12 and looks
+    assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+    others = sum(n for move, n in body.did if move in (BACK, LEFT, RIGHT))
+    assert others <= 8 and max(math.hypot(ahead, left) / WAY[AHEAD][0], 0) < 1.3 * sum(n for move, n in body.did if move == AHEAD)
 
 
 @pytest.mark.parametrize("on_cables", [True, False])

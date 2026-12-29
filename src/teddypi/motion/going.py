@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -42,11 +42,13 @@ SHARE = 0.8  # of the way that is left at once: how far away somebody is he can 
 UNKNOWN_M = 1.2  # so far away is who comes without a guess
 ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on
 MOST = 5  # steps at once, then he looks
-LOOKS, ROUNDS = 12, 12
+TRIES = 12  # so many looks, turns and walks in a row may bring him no nearer, then he gives up
+NEARER_M = 0.05  # that is nearer: one step
 CLOSE_CM = 4.5  # about one step
 SPOT_CM = 7  # so near to a spot on the floor he is there
 AWRY_DEG = 25.0  # so far round he turns back before he walks to his place, and else when he is there: steps turn him, too
 BEHIND_CM = 20  # what is no further behind him or beside him he reaches without turning round
+FAR_CM = 60  # from further away, which no cable allows, he turns to his place and walks there, and turns again
 CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little to spare. Beyond that he goes backwards
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
 FAST_SPARE_CM = 20  # ... when he walks fast: that takes him a third further or less far than he means to
@@ -79,9 +81,9 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     faced = find(turning, look, x)
     out, free = Went(person=faced.person, why=faced.why or (None if faced.found else "I don't see anybody")), None
     them = faced.person and (_guess(faced.person, out), 0.0)  # metres away, degrees to his left; None = he has to look
-    turned = False
+    turned, far = False, None
     try:
-        for _ in range(0 if out.why else LOOKS):
+        for _ in () if out.why else _nearer(lambda: far):
             went = 0.0
             if them and them[0] <= NEAR_M + ABOUT_M:
                 out.there = True
@@ -139,11 +141,19 @@ def _guess(person: dict, out: Went) -> float:
 
 
 def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None,
-            walks: dict[str, str] = {}) -> Went:
+            walks: dict[str, str] = {}, ahead: Callable[..., Free] = lambda turning, seen: Free()) -> Went:
     """Back to where his cables were laid out or somebody set him down, looking the way he did there. He knows that from
     the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
-    made, so about. quick and walks: see `come`."""
+    made, so about. quick, walks and, from further away, ahead: see `come`."""
+    from_afar, there = None, _to(0.0, 0.0, ahead)
+
     def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
+        nonlocal from_afar
+        if from_afar is None:
+            from_afar = not at["on"] and math.hypot(at["ahead_cm"], at["left_cm"]) > FAR_CM
+        if from_afar and not there(at, turning, walk):
+            return False
+        from_afar = False
         ahead, left = _from_him(at, 0.0, 0.0)
         if abs(at["turned_deg"]) >= AWRY_DEG or max(abs(ahead), abs(left)) <= CLOSE_CM and (
                 abs(at["turned_deg"]) >= turning.near):
@@ -156,7 +166,7 @@ def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None,
             return True
         return False
 
-    return _on_his_way(body, step, may_go, quick, walks)
+    return _on_his_way(body, step, lambda at: math.hypot(at["ahead_cm"], at["left_cm"]) / 100, may_go, quick, walks)
 
 
 def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., Free] = lambda turning, seen: Free(),
@@ -164,6 +174,14 @@ def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., 
     """To a spot on the floor, so far ahead of his place and to the left of it, as `now().place` and his maps count. He turns
     to it and walks; what is close beside or behind him, or where his cables let him turn no further, he reaches with side
     steps or backwards. ahead, quick and walks: see `come`."""
+    def far(at: dict) -> float:
+        return math.hypot(ahead_m - at["ahead_cm"] / 100, left_m - at["left_cm"] / 100)
+
+    return _on_his_way(body, _to(ahead_m, left_m, ahead), far, quick=quick, walks=walks)
+
+
+def _to(ahead_m: float, left_m: float, ahead: Callable[..., Free]) -> Callable[[dict, Turning, Callable[..., float]], bool]:
+    """The `step` of `_on_his_way` that takes him to this spot."""
     free: Free | None = None
 
     def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
@@ -196,7 +214,7 @@ def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., 
             free = _on(free, walk(AHEAD, far, free))
         return False
 
-    return _on_his_way(body, step, quick=quick, walks=walks)
+    return step
 
 
 def _from_him(at: dict, ahead_cm: float, left_cm: float) -> tuple[float, float]:
@@ -209,10 +227,21 @@ def _wrap(deg: float) -> float:
     return (deg + 180) % 360 - 180
 
 
-def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., float]], bool],
+def _nearer(far: Callable[[], float | None]) -> Iterator[None]:
+    """One turn or walk after the other, as long as they take him nearer. far: how many metres he still has to go."""
+    nearest, tries = math.inf, 0
+    while tries < TRIES:
+        yield
+        tries += 1
+        if (left := far()) is not None and left < nearest - NEARER_M:
+            nearest, tries = left, 0
+
+
+def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., float]], bool], far: Callable[[dict], float],
                 may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None,
                 walks: dict[str, str] = {}) -> Went:
-    """One turn or walk after the other, each by where he is by then, until `step` says that he is there."""
+    """One turn or walk after the other, each by where he is by then, until `step` says that he is there. far: how many
+    metres it still is from where he is."""
     out, turning, walks = Went(), Turning(body, lambda: may_go(TURN), quick), walks or (FAST if quick else {})
     up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
 
@@ -226,8 +255,9 @@ def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., f
         if up is not None:
             with suppress(BodyError):
                 turning.glance(tilt=LOW_DEG)
-        for _ in range(ROUNDS):
-            if step(_where(body), turning, walk):
+        at: dict = {}
+        for _ in _nearer(lambda: far(at)):
+            if step(at := _where(body), turning, walk):
                 out.there = True
                 break
         else:

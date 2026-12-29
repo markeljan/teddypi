@@ -310,11 +310,11 @@ class BodyClient:
         return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick, walks))
 
     def go_back(self, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
-        """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it.
-        Answers like `come`."""
+        """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it. From
+        the other end of the room he looks at the floor before he walks. Answers like `come`."""
         from teddypi.motion.going import go_back
 
-        return _plain(go_back(self, quick=quick, walks=walks))
+        return _plain(go_back(self, quick=quick, walks=walks, ahead=self.room_ahead))
 
     def go_to(self, ahead_m: float, left_m: float, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
         """To a spot on the floor: metres ahead of where his cables were laid out or somebody set him down, and to the left of

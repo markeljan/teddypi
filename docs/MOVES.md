@@ -881,7 +881,8 @@ He walks up at most five steps at a time, stops 8 cm before whatever is in his w
 their feet in the picture he knows how far away they are and keeps his head down until he is there; without them he goes
 0.8 of the way that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer
 steps he makes those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in
-front of me".
+front of me". Without cables he comes from the other end of the room, too: he goes on as long as he gets nearer, and gives
+up after twelve looks, turns and walks in a row that brought him no nearer, because they walk ahead of him, for instance.
 
 On a simulated Teddy in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
@@ -900,10 +901,12 @@ walk he would have to break off nearly every time, before the answer is there, a
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
 the way he did there. He walks back or ahead, then sideways, and turns last, because walking turns him a little, too; only
-when he faces more than 25 degrees another way he turns first. teddyd says where he is (`ahead_cm` and
-`left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at the carpet and puts that right
-(docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Teddy he ended 1 to 6 cm from his place.
-Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals, after coming to somebody.
+when he faces more than 25 degrees another way he turns first. From further away than 60 cm, which no cable allows, he
+turns to his place and walks there as to any other spot, with a look at the floor, and turns round there. teddyd says
+where he is (`ahead_cm` and `left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at
+the carpet and puts that right (docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Teddy he
+ended 1 to 6 cm from his place. Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals,
+after coming to somebody.
 
 `BodyClient().come()` and the tool `go` (docs/MOTION_LAYER.md) ask the desk camera only where he cannot see the floor
 himself, because his neck is locked or his camera is out, say, and before a turn only what it saw a while ago: that he
