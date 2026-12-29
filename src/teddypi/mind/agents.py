@@ -47,6 +47,7 @@ SPEAKS = {"teddypi": ["say", "update_myself", "sign_in", "build"], "phone": ["ph
 MOVES = ["move", "turn", "go", "posture", "get_up", "gesture", "run_skill", "stop", "look", "look_around", "scan", "video",
          "play_frames", "set_pose", "set_torque", "trial", "compare", "body_sweep", "servo_calibrate", "calibration",
          "lab_try", "lab_save", "lab_run", "lab_practise", "change_move", "ability", "settings",
+         "remember", "forget",  # a reminder makes him speak or move later, and what he knows is not for who builds something
          "see_myself", "home_camera", "home_set", "home_scan", "home_setup"]  # the last five: a room people live in, and what is in it
 ALONE = ("Nobody can answer you or allow anything while you work: decide yourself, and finish what you were asked. Your last "
          "message is all that is read of you. End what you have started (servers, watchers) before you write it.")

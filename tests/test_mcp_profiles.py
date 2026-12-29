@@ -37,6 +37,15 @@ def test_a_session_without_a_body_gets_no_tool_that_moves_it():
     assert server.EVERYDAY_TOOLS - set(BODY_TOOLS) == {'perceive', 'stop', 'status', 'lab_moves', 'lab_dream'}
 
 
+def test_who_builds_something_gets_none_that_moves_him_speaks_or_changes_what_he_knows():
+    """A new tool belongs in agents.MOVES, or in this list when it only tells something."""
+    from teddypi.mind.agents import MOVES, SPEAKS
+
+    everyday = server.EVERYDAY_TOOLS | server.HOME_TOOLS | server.MIND_TOOLS | server.SELF_TOOLS
+    assert everyday - {*MOVES, *SPEAKS['teddypi']} == {'home_devices', 'how_i_work', 'lab_dream', 'lab_moves', 'perceive', 'recall',
+                                                       'status'}
+
+
 def test_he_updates_himself_when_he_stands_still(monkeypatch):
     call = lambda: json.loads(asyncio.run(server.mcp.call_tool('update_myself', {})).content[0].text)  # noqa: E731
     now = {'busy': False, 'torque_on': 0}
