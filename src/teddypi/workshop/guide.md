@@ -40,9 +40,10 @@ tests that fail since then. (An ability needs no second turn: nothing else speak
   or open the camera on the desk.
 - What moves him you try on a simulated one: `python -m teddypi.teddyd.server --sim &` in your shell, and a second later
   `BodyClient()` there is his own body program with a body in the simulator (without a camera). End it when you are through.
-- What uses his eyes you try in a drawn room: `python tools/model_eval/playroom.py 3 &`. A few seconds later it says what stands
-  where, and then `BodyClient()`, `Eye("head")` and `look_around` in your shell are a Teddy who stands, looks, turns and walks in that
-  room, through his own lens, every step over at once. `ask` shows the pictures to his real models. Hold what comes out against what it
+- What uses his eyes you try in a drawn room, not with pictures of theirs: `python tools/model_eval/playroom.py 3 &`. A few seconds
+  later it says what stands where, and then `BodyClient()`, `Eye("head")` and `look_around` in your shell are a Teddy who stands,
+  looks, turns and walks in that room, through his own lens, every step over at once. `ask` shows the pictures to his real models.
+  Another number is another room, and with `--at X Y DEG` somebody sets him down elsewhere in it. Hold what comes out against what it
   said: what is missing, too low, turned round? What he makes to look at (a page), look at it yourself.
 - A new package: `uv add NAME`, and `uv pip install NAME` to have it here at once. It has to run on his computer (ARM, 8 GB, no
   GPU). Models that need a GPU run at a provider: `teddypi.mind.models.ask`. A program that only the system has: `sudo apt-get

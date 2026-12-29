@@ -14,6 +14,7 @@ For other programs, an ability that looks around for example, it is his body pro
 
     export TEDDYPI_RUN_DIR=/tmp/playroom; python tools/model_eval/playroom.py 3 &       # says what stands where
     python -c "from teddypi.abilities import things; print(things.find_thing('the blue book'))"
+    kill %1; python tools/model_eval/playroom.py 5 --at 0.3 -0.2 90 &                   # carried into another room
 """
 
 from __future__ import annotations
@@ -53,6 +54,7 @@ COLOURS = {"red": (0.80, 0.07, 0.07), "blue": (0.06, 0.18, 0.75), "green": (0.07
            "orange": (0.95, 0.42, 0.03), "white": (0.93, 0.93, 0.91), "black": (0.05, 0.05, 0.06), "purple": (0.42, 0.12, 0.60)}
 BROWN, GREY, WOOD, LEAF = (0.62, 0.45, 0.28), (0.55, 0.56, 0.58), (0.45, 0.28, 0.14), (0.13, 0.42, 0.12)
 SMALL, BIG = ("ball", "cube", "cup", "bottle", "book", "toy car", "slipper"), ("cardboard box", "plant", "chair", "lamp", "bin")
+SIDES = {"n": 0.0, "e": math.pi / 2, "s": math.pi, "w": -math.pi / 2}  # of the room: where each wall is from its middle
 WAYS = {"walk_forward": (1, 0), "walk_fast": (1, 0), "walk_backward": (-1, 0), "step_left": (0, 1), "step_right": (0, -1)}
 
 
@@ -132,6 +134,12 @@ def _parts(kind: str, rgb: tuple) -> tuple[float, list]:
     raise ValueError(kind)
 
 
+def _top(kind: str, size: tuple, at: tuple, turned: tuple, *_) -> float:
+    """How high above the floor a piece of a thing reaches."""
+    upright = abs(math.cos(turned[0]) * math.cos(turned[1]))
+    return at[2] + {"capsule": size[0] + size[-1] * upright, "cylinder": size[-1] * upright + size[0] * (1 - upright)}.get(kind, size[-1])
+
+
 def called(kind: str, colour: str) -> str:
     return f"the {colour} {kind}".replace("  ", " ")
 
@@ -164,10 +172,19 @@ class Room:
     def named(self, name: str) -> Thing:
         return next(t for t in self.things if t.name == name)
 
-    def far(self, thing: Thing, at: tuple[float, float, float]) -> tuple[float, float]:
-        """From somebody there to the thing's middle: metres, and degrees to the left of where they look."""
-        x, y = thing.x - at[0], thing.y - at[1]
+    def far(self, thing: Thing | tuple[float, float], at: tuple[float, float, float]) -> tuple[float, float]:
+        """From somebody there to the thing's middle, or to a place: metres, and degrees to the left of where they look."""
+        x, y = (thing.x, thing.y) if isinstance(thing, Thing) else thing
+        x, y = x - at[0], y - at[1]
         return math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
+
+    def all_of_it(self) -> list[tuple[str, tuple[float, float], float]]:
+        """What stands or hangs there: its name, the place of its middle, and how high its upper edge is."""
+        out = [(t.name, (t.x, t.y), max(itertools.starmap(_top, t.parts))) for t in self.things]
+        for side, a in SIDES.items():
+            along, high, name = (0.5, 2.0, "the door") if side == self.door else (-0.4, 1.72, "a picture on the wall")
+            out.append((name, (WALLS * math.cos(a) - along * math.sin(a), WALLS * math.sin(a) + along * math.cos(a)), high))
+        return out
 
     def blocked(self, x: float, y: float) -> Thing | str | None:
         """What he would stand on, or walk into, with his middle there."""
@@ -200,8 +217,7 @@ class Eyes:
             spec.add_material(name=name, texrepeat=[3, 3], texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = name
         world.add_geom(type=types["plane"], size=[6, 6, 0.1], material="wood", pos=[0, 0, -0.001])
         world.add_geom(type=types["box"], size=[CARPET, CARPET, 0.0005], material="carpet", **off)
-        turn = {"n": 0.0, "e": math.pi / 2, "s": math.pi, "w": -math.pi / 2}
-        for side, a in turn.items():
+        for side, a in SIDES.items():
             frame = world.add_body(name=f"wall_{side}", quat=[math.cos(a / 2), 0, 0, math.sin(a / 2)])
             frame.add_geom(type=types["box"], size=[0.02, WALLS + 0.02, 1.25], pos=[WALLS + 0.02, 0, 1.25], rgba=[*room.wall, 1], **off)
             frame.add_geom(type=types["box"], size=[0.008, WALLS, 0.04], pos=[WALLS - 0.008, 0, 0.04], rgba=[0.93, 0.93, 0.92, 1], **off)
@@ -344,8 +360,14 @@ class He(BodyClient):
         self._films.join()
         self._drawer.shutdown()
 
+    def _place(self) -> tuple[float, float, float]:
+        """Reckoned from where he was set down, which is all that his legs and his gyro know."""
+        (x0, y0, turned), (x, y, heading) = self.room.start, self.at
+        c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))
+        return (x - x0) * c + (y - y0) * s, (y - y0) * c - (x - x0) * s, heading - turned
+
     def now(self) -> BodyState:
-        return BodyState(t=time.time(), mono=time.monotonic(), heading=self.at[2], place=(self.at[0], self.at[1], self.at[2]),
+        return BodyState(t=time.time(), mono=time.monotonic(), heading=self.at[2], place=self._place(),
                          head=(self.head["pan"], self.head["tilt"]), battery_mv=12000, temps=(35,) * 16, joint_age=(0.0,) * 16)
 
     def sees(self) -> np.ndarray:
@@ -428,9 +450,16 @@ class _Asks(socketserver.StreamRequestHandler):
 def main() -> None:
     ap = argparse.ArgumentParser(description="His body program and his camera in a drawn room, for whatever sees or walks.")
     ap.add_argument("room", nargs="?", type=int, default=3, help="the same number is the same room")
-    room = Room(ap.parse_args().room)
+    ap.add_argument("--at", nargs=3, type=float, metavar=("X", "Y", "DEG"), help="somebody sets him down there: metres from the "
+                                                                                 "middle of the room, and which way he looks")
+    args = ap.parse_args()
     if not os.environ.get("TEDDYPI_RUN_DIR"):
         ap.error("it needs a folder of its own: export TEDDYPI_RUN_DIR=/tmp/playroom")
+    room = Room(args.room)
+    if args.at:
+        room.start = tuple(args.at)
+        if there := room.blocked(*args.at[:2]):
+            ap.error(f"{getattr(there, 'name', there)} is there")
     run_dir().mkdir(parents=True, exist_ok=True)
     he = He(room)
     he.can += sorted({p.stem for p in (REPO_DATA_DIR / "moves").glob("*.json")} - set(he.can))
@@ -438,12 +467,18 @@ def main() -> None:
     asks = socketserver.ThreadingUnixStreamServer(sock_path(), _Asks)
     asks.he, asks.daemon_threads = he, True
     threading.Thread(target=asks.serve_forever, daemon=True).start()
-    print(f"He stands in a room of {2 * WALLS:.1f} m by {2 * WALLS:.1f} m. From there, to the middle of each thing:")
-    for t in room.things:
-        far, left = room.far(t, he.at)
-        print(f"  {t.name}: {far:.2f} m, {abs(left):.0f} degrees to his {'left' if left > 0 else 'right'}")
-    print("There is one door, and a picture on each of the other walls.", flush=True)
     feels = BodyFeedWriter()
+    feels.write(he.now())
+    print(f"He stands in a room with four walls, {2 * WALLS:.1f} m long each. What is there, from where he stands to its middle:")
+    for name, place, high in room.all_of_it():
+        far, left = room.far(place, he.at)
+        print(f"  {name}: {far:.2f} m, {abs(left):.0f} degrees to his {'left' if left > 0 else 'right'}, up to {high:.2f} m above the floor")
+    for a in SIDES.values():  # the place of each wall that is nearest to him
+        ahead = WALLS - he.at[0] * math.cos(a) - he.at[1] * math.sin(a)
+        left = room.far((he.at[0] + ahead * math.cos(a), he.at[1] + ahead * math.sin(a)), he.at)[1]
+        print(f"  a wall: {ahead:.2f} m, {abs(left):.0f} degrees to his {'left' if left > 0 else 'right'}, all of it")
+    print("That is all.", flush=True)
+    bus.publish("felt.set_down", {"text": "I've been put down and I'm still again."}, src="teddyd")
     try:
         while True:
             feels.write(he.now())

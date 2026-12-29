@@ -3,6 +3,7 @@
 import asyncio
 import subprocess
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import questions
 import streaming
 from google.genai import types
 
+from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion.around import look_around
 
@@ -77,11 +79,15 @@ def test_whoever_builds_him_something_with_eyes_tries_it_in_that_room():
     """workshop/guide.md: his body program and his camera there, for any other program."""
     room = subprocess.Popen([sys.executable, playroom.__file__, "3"], stdout=subprocess.PIPE, text=True)
     try:
-        assert "the chair: 1.28 m, 177 degrees to his right" in "".join(room.stdout.readline() for _ in range(8))
+        assert "the chair: 1.28 m, 177 degrees to his right, up to 0.90 m" in "".join(iter(room.stdout.readline, "That is all.\n"))
         him = BodyClient()
         views = look_around(him, (0, 150)).views
         assert [round(v.heading / 150) for v in views] == [0, 1] and views[0].bgr.std() > 10 < np.abs(views[0].bgr.astype(int) - views[1].bgr).mean()
-        assert him.act("wave", wait=True)["state"] == "done" and him.act("walk_forward", 2)["went_cm"][0] > 5
+        assert him.act("wave", wait=True)["state"] == "done" and bus.recent("felt.set_down", n=1)
+        him.turn(-him.now().place[2])
+        was, went = him.now().place, him.act("walk_forward", 3)["went_cm"][0] / 100
+        time.sleep(0.1)
+        assert abs(was[2]) < 15 and him.now().place[0] - was[0] == pytest.approx(went, abs=0.02)  # as he was set down is ahead
         with pytest.raises(BodyError, match="unknown move fly"):
             him.act("fly")
     finally:
