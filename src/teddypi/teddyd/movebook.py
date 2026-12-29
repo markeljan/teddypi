@@ -36,7 +36,8 @@ from teddypi.teddyd.stance import Stance
 
 log = logging.getLogger(__name__)
 SHIPPED = REPO_DATA_DIR / "moves"
-MAX_COUNT = 5
+MAX_COUNT = 5  # steps of a walk, or whole moves, in one request
+MOST_AGAIN = 10  # push-ups: what a move repeats of itself (`again`) goes on in one piece
 ARMS = (6, 7, 8, 14, 15, 16)
 READY = "ready"
 SOON_MS, THERE_MS = 100, 40  # that close to the stand, and to his stance, is in it
@@ -344,8 +345,8 @@ class MoveBook:
 
     def resolve(self, name: str, count: int = 1, aside: bool = False) -> list[Motion | Later]:
         """The segments to play. aside: by the way. ValueError says why a move is not available."""
-        if type(count) is not int or not 1 <= count <= MAX_COUNT:
-            raise ValueError("count must be an integer from 1 to 5")
+        if type(count) is not int or not 1 <= count <= self.most(name):
+            raise ValueError(f"count must be an integer from 1 to {self.most(name)}")
         if (path := self._own(name)) is None:
             raise ValueError(f"I don't know a move called {name!r}")
         if not self._checked(path):
@@ -365,6 +366,10 @@ class MoveBook:
             ms = round(1000 * row["verified"].get("seconds", 0))
             return [Later("stand", self._to_stand), Later(row["hands"], lambda: self._handling(row["hands"]), ms)]
         if "sequence" not in row:
+            from teddypi.lab.moves import counted
+
+            if "again" in row["move"]:  # in one go, however often
+                row, count = row | {"move": counted(row["move"], count)}, 1
             m = row["move"]
             ms = sum(k["ms"] + k.get("hold_ms", 0) for k in m["keyframes"]) + m.get("return_ms", 900) * bool(m.get("return_to_start"))
             if m.get("balance"):  # a get-up begins with its frames on the floor, everything else standing
@@ -395,6 +400,14 @@ class MoveBook:
     def near_the_floor(self, name: str) -> bool:
         """On the way down or up he leans as far as it takes: that is no fall."""
         return bool((self._row(name).get("move") or {}).get("limits", {}).get("objective"))
+
+    def repeats(self, name: str) -> bool:
+        """A count of more than one repeats a part of this move, and not all of it: ten push-ups."""
+        return "again" in (self._row(name).get("move") or {})
+
+    def most(self, name: str) -> int:
+        """So often he does it at once."""
+        return MOST_AGAIN if self.repeats(name) else MAX_COUNT
 
     def _tags(self, name: str) -> list[str]:
         return (self._row(name).get("move") or {}).get("tags") or []

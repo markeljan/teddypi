@@ -38,12 +38,14 @@ def everyday(tmp_path):
     robot.legs = SimpleNamespace(at=At(), lost_t=0.0)
     robot._eeprom_t = time.monotonic()  # just checked
     robot._sleep = lambda s: not robot.cancelled.is_set()
-    names = {"walk_forward": ["start", "step", "end"]}
+    names = {"walk_forward": ["start", "step", "end"], "push_ups": ["push_ups"]}  # these in one go, however often
     motion = lambda n: Motion(n, [Frame(20, {1: 500})])  # noqa: E731
     ends = {"lie_down": "lying", "push_ups": "lying", "kneel": "kneeling"}
     segments = lambda name, count=1, aside=False: [motion(n) for n in names.get(name, [name] * count)]  # noqa: E731
     robot.book = SimpleNamespace(resolve=segments, ends=lambda name: ends.get(name, "standing"),
                                  is_way_down=lambda name: name in ("lie_down", "kneel"),
+                                 repeats=lambda name: name == "push_ups",
+                                 most=lambda name: 10 if name == "push_ups" else 5,
                                  is_aside=lambda name: name == "wave", degrees=lambda raw: robot.senses.joints,
                                  step=lambda name: Step(0.05) if name == "walk_forward" else None,
                                  recovery=lambda state: ["get_up_front" if state.up[2] > 0 else "get_up_back"]
@@ -396,9 +398,13 @@ def test_temperature_rise_at_fall_prevents_get_up(everyday):
 
 
 @pytest.mark.parametrize("count", [True, False, 0, 6, -1, 1.5, "2", None])
-def test_everyday_submit_rejects_invalid_count_before_touching_body(count):
+def test_everyday_submit_rejects_invalid_count_before_touching_body(everyday, count):
+    robot, _ = everyday
+    daemon = Teddyd.__new__(Teddyd)
+    daemon.body = robot
     with pytest.raises(ValueError, match="count"):
-        Teddyd.__new__(Teddyd).submit("walk_forward", count, everyday=True)
+        daemon.submit("walk_forward", count, everyday=True)
+    assert not robot.cancelled.is_set()
 
 
 def test_everyday_submit_rejects_custom_frames_before_touching_body():

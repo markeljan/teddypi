@@ -378,8 +378,9 @@ class BodyClient:
             Tool("act", "Do something with your body, now. It starts at once and takes over from what you were doing. "
                  f"Your moves: {known}", {
                      "move": {"type": "string", "enum": sorted(can) or ["none"]},
-                     "count": {"type": "integer", "minimum": 1, "maximum": 5,
-                               "description": "Steps or repeats of walking and turning moves."}}, ("move",)),
+                     "count": {"type": "integer", "minimum": 1, "maximum": 10,
+                               "description": "How often: steps of a walk or a turn, 5 at most, or push-ups, 10 at most."}},
+                 ("move",)),
             Tool("stop", "Stand still at once and do not move again until your human asks you to.", {}, ()),
             Tool("look", "Turn your head.", {"to": {"type": "string", "enum": list(LOOKS)}}, ("to",)),
             Tool("see", "Take a look: the newest picture from one of your eyes.", {

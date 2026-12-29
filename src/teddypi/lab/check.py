@@ -32,8 +32,8 @@ from teddypi.motion.recovery import TRIES, recovery
 from . import gate
 from .calibration import Calibration
 from .joints import JOINTS
-from .moves import (MoveError, compile_move, file_digest, from_anywhere, objective_of, read_file, standing, steering,
-                    validate)
+from .moves import (MoveError, compile_move, counted, file_digest, from_anywhere, objective_of, read_file, standing,
+                    steering, validate)
 from .physics import SIDS, Program, Variant
 from .sim import World, controller, radians
 from .things import FOR, RIGHT, Handling
@@ -82,7 +82,7 @@ def parts(path: Path) -> list[dict]:
     """The moves a file stands for, in the order they are played."""
     row, out = read_file(path), []
     if "move" in row:
-        return [row["move"]]
+        return [counted(row["move"], STEPS)]
     if not row:
         raise MoveError(f"there is no move in {path}")
     for name in row["sequence"]:

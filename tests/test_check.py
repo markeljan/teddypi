@@ -10,7 +10,8 @@ from test_lab import needs_model
 from teddypi.lab import things
 from teddypi.lab.calibration import Calibration
 from teddypi.lab.check import ITS_WAY, _its_way, check, from_recording, get_ups, on_his_body, parts, simulator
-from teddypi.lab.moves import ends, file_digest, read_file, standing
+from teddypi.lab.moves import (MoveError, compile_move, counted, ends, file_digest, move_digest, read_file, standing,
+                                validate)
 from teddypi.lab.physics import SIDS
 from teddypi.lab.worlds import FIELDS, Belief, sample
 from teddypi.motion import gait
@@ -48,6 +49,25 @@ def test_a_good_move_is_marked_with_what_it_is_and_a_bad_one_is_not(world, tmp_p
     before = file_digest(twice)
     write(good, {"left_shoulder_pitch": -65})  # a sequence is what its parts are
     assert file_digest(twice) != before
+
+
+def test_a_move_says_which_part_of_it_a_count_repeats(tmp_path):
+    file = write(tmp_path / "nod.json", {"left_elbow": -20})
+    row = json.loads(file.read_text())
+    row["keyframes"] = [{"ms": 300 + n, "pose": {"left_elbow": -20 - 5 * n}} for n in range(4)]
+    file.write_text(json.dumps(row | {"again": [1, 2]}))
+    move = read_file(file)["move"]
+    often = lambda n: [k["ms"] - 300 for k in counted(move, n)["keyframes"]]  # noqa: E731
+    assert often(1) == [0, 1, 2, 3] and often(3) == [0, 1, 2, 1, 2, 1, 2, 3] and counted(row, 3) == row
+    assert [k["ms"] - 300 for k in parts(file)[0]["keyframes"]] == often(3)  # it is checked with three
+    longer = sum(f["ms"] for f in compile_move(counted(move, 3), Calibration(), standing())["frames_deg"])
+    assert longer == sum(f["ms"] for f in compile_move(move, Calibration(), standing())["frames_deg"]) + 2 * (301 + 302)
+    assert move_digest(move) not in (move_digest(row), move_digest(move | {"again": [1, 1]}))
+    for wrong in ([2, 1], [1, 4], [1], 2, [True, 2], [-1, 2]):
+        with pytest.raises(MoveError, match="again"):
+            validate(move | {"again": wrong})
+    with pytest.raises(MoveError, match="balance"):
+        validate(move | {"balance": "both"})
 
 
 @needs_model

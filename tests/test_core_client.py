@@ -20,6 +20,7 @@ from teddypi.mind.models import NoModel
 from teddypi.motion import around, gait, going, usual, way
 from teddypi.motion.library import REPO_DATA_DIR, Frame
 from teddypi.motion.neck import Look
+from teddypi.teddyd.leash import older
 
 ARM_UP = {"name": "arm_up", "description": "raise the left arm", "return_to_start": True, "return_ms": 400,
           "keyframes": [{"ms": 400, "pose": {"left_shoulder_pitch": -40}, "ease": "linear"}]}
@@ -287,6 +288,24 @@ def test_arms_that_are_far_away_come_home_first(teddy):
         played = book.resolve(name)[0].make().frames
         home = next(i for i, f in enumerate(played) if f.pos == STANDING)
         assert 500 < sum(f.ms for f in played[:home + 1]) < 3000 and (name == "stand" or len(played) > home + 1)
+
+
+def test_ten_push_ups_are_ten_in_one_go(teddy):
+    """Once into the plank, down and up as often as he was asked to, and once out of it. That takes him no further."""
+    book = teddy.body.book
+    one, three, ten = (book.resolve("push_ups", n) for n in (1, 3, 10))
+    assert len(one) == len(ten) == 1 and one[0].duration_ms < 13_000
+    each = (three[0].duration_ms - one[0].duration_ms) / 2
+    assert 1000 < each < 2000 and ten[0].duration_ms == one[0].duration_ms + 9 * each
+    with pytest.raises(ValueError, match="from 1 to 10"):
+        book.resolve("push_ups", 11)
+    with pytest.raises(ValueError, match="from 1 to 5"):
+        book.resolve("squat", 6)
+    leash = teddy.d.leash
+    leash.x = -0.35  # one push-up takes his feet back by 12 cm, and so do ten
+    leash.check(older("push_ups"), 10)
+    leash.moved(older("push_ups"), 10, 26.0, True, 0.0)
+    assert leash.x == pytest.approx(-0.47)
 
 
 def test_a_model_can_use_the_body(client, teddy):

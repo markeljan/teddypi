@@ -1,6 +1,6 @@
 {
  "name": "push_ups",
- "description": "three push-ups, and then he stays down on his front",
+ "description": "push-ups, as many as the count says (three are a good number), and then he stays down on his front",
  "keyframes": [
   {
    "ms": 1200,
@@ -97,60 +97,6 @@
    }
   },
   {
-   "ms": 700,
-   "pose": {
-    "left_shoulder_pitch": -82,
-    "left_shoulder_roll": 62,
-    "left_elbow": -60,
-    "left_hip_roll": 0,
-    "left_hip_pitch": 1.4,
-    "left_knee": 0,
-    "left_ankle_pitch": 3,
-    "left_ankle_roll": 0
-   }
-  },
-  {
-   "ms": 600,
-   "hold_ms": 120,
-   "pose": {
-    "left_shoulder_pitch": -80,
-    "left_shoulder_roll": 20,
-    "left_elbow": -8,
-    "left_hip_roll": 0,
-    "left_hip_pitch": 1.4,
-    "left_knee": 0,
-    "left_ankle_pitch": 3,
-    "left_ankle_roll": 0
-   }
-  },
-  {
-   "ms": 700,
-   "pose": {
-    "left_shoulder_pitch": -82,
-    "left_shoulder_roll": 62,
-    "left_elbow": -60,
-    "left_hip_roll": 0,
-    "left_hip_pitch": 1.4,
-    "left_knee": 0,
-    "left_ankle_pitch": 3,
-    "left_ankle_roll": 0
-   }
-  },
-  {
-   "ms": 600,
-   "hold_ms": 120,
-   "pose": {
-    "left_shoulder_pitch": -80,
-    "left_shoulder_roll": 20,
-    "left_elbow": -8,
-    "left_hip_roll": 0,
-    "left_hip_pitch": 1.4,
-    "left_knee": 0,
-    "left_ankle_pitch": 3,
-    "left_ankle_roll": 0
-   }
-  },
-  {
    "ms": 1000,
    "pose": {
     "left_shoulder_pitch": -80,
@@ -203,6 +149,10 @@
    }
   }
  ],
+ "again": [
+  5,
+  6
+ ],
  "symmetric": true,
  "limits": {
   "objective": "lie_down"
@@ -212,7 +162,7 @@
   "fun"
  ],
  "verified": {
-  "digest": "51dd496c4d2e1d485925",
+  "digest": "72099b2e3958e2fcbd89",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 93.2,

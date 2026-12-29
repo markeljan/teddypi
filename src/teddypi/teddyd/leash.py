@@ -42,6 +42,10 @@ class Step(NamedTuple):
     turn_deg: float = 0.0
     seconds: float = 1.0
     sways_s: float = 0.0  # before the first one and after the last, together: once in a walk, however many there are
+    once: bool = False  # it takes him this far in its first `seconds`, and a count of more than one no further
+
+    def times(self, count: float) -> float:
+        return 1 if self.once else count
 
     @property
     def walks(self) -> bool:
@@ -83,7 +87,7 @@ class At(NamedTuple):
 
 # What `verified` does not say: push-ups, where his feet slide back into the plank (with the get-up he then stands 11 cm
 # ahead), and the older skills of the learning tools, which nobody has measured.
-OLDER = {"push_ups": Step(-0.12, seconds=13),
+OLDER = {"push_ups": Step(-0.12, seconds=5, once=True),
          "walk_forward": Step(STEP_M), "walk_backward": Step(-STEP_M), "step_left": Step(0, 0.03), "step_right": Step(0, -0.03),
          "turn_left": Step(turn_deg=15), "turn_right": Step(turn_deg=-15)}
 
@@ -162,7 +166,7 @@ class Leash:
         """ValueError when these steps would lead too far."""
         if not self.set["on"]:
             return
-        x, y = self._after(step, count)
+        x, y = self._after(step, count := step.times(count))
         far = math.hypot(x, y)
         doubt = DOUBT_M * (self.walked + count * step.doubts)
         if step.walks and far > math.hypot(self.x, self.y) and far + doubt > self.reach:
@@ -185,7 +189,7 @@ class Leash:
         """A move is over: it ran for so long, and he turned so far. rose: getting up in between took him so far ahead
         (`risen`), turned so far by then. way: how far his steps took him, as his legs say. Says where he is now, seen from
         where it began."""
-        start = self.at
+        start, count = self.at, step.times(count)
         share = 1.0 if done else min(1.0, max(0.0, seconds - step.sways_s / 2) / (step.seconds * count))
         if step.goes:
             self.x, self.y = self.at.then(way)[:2] if way else self._after(step, count * share, turn_deg / 2)
