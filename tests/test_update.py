@@ -110,10 +110,14 @@ def test_what_he_has_put_on_github_himself_does_not_come_twice(teddy):
     teddy.commit(teddy.source, "more notes", notes=notes + "e\nf\ng\nh\n")
     teddy.env["GIT_AUTHOR_DATE"] = made
     teddy.commit(teddy.source, "A harder kick", notes=notes + "e\nf\ng\nh\n\nkick\n")
-    del teddy.env["GIT_AUTHOR_DATE"]
     code, said = teddy.update()
     assert code == 0 and teddy.has("notes").count("kick") == 1 and "own changes" not in said
     assert teddy.git(teddy.his, "rev-parse", "HEAD") == teddy.git(teddy.source, "rev-parse", "HEAD") and teddy.on() == "main"
+    teddy.commit(teddy.his, "A harder kick", notes=teddy.has("notes") + "\nkick\n")  # an update before this one has left it twice
+    del teddy.env["GIT_AUTHOR_DATE"]
+    teddy.commit(teddy.source, "turns further", walk="round\n")
+    code, said = teddy.update()
+    assert code == 0 and teddy.has("notes").count("kick") == 1 and "own changes" not in said and teddy.has("walk") == "round\n"
     teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")  # and what is not there yet stays his
     teddy.commit(teddy.source, "faster", walk="fast\n")
     assert "live: says good morning" in teddy.update()[1] and teddy.has("talk") == "good morning\n"

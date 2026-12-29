@@ -97,8 +97,8 @@ PY
   fi
   for own in "${mine[@]}"; do
     # What his workshop has put on GitHub is in the new version. Git knows it again only while the lines around it are the same,
-    # and otherwise he would have it twice: when he wrote it and what he called it stay the same
-    there=$(git log --format='%at %s' "$own..$goal")
+    # and otherwise he would have it twice, or has had since the last update: when he wrote it and what he called it stay the same
+    there=$(git log --format='%at %s' "$goal")
     leaves=$(git log --format='%H %at %s' "$goal..$own" | while read -r commit name; do
       if grep -qxFe "$name" <<< "$there"; then echo "/^pick $commit/d"; fi
     done)
