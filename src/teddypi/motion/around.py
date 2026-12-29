@@ -175,7 +175,7 @@ class Turning:
         him."""
         self._still_mine()
         asked = {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
-        if self._head not in (None, self.body.teddyd.state()["head"]["goal_deg"]):
+        if self._head and self._elsewhere(self.body.teddyd.state()["head"]["goal_deg"]):
             raise Ended("I was told to look somewhere else")
         self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
         with bus.subscribe("looked") as ends:
@@ -189,6 +189,10 @@ class Turning:
             self._head = None  # it stays where it got to
             raise BodyError(why or "my head did not get there")
         return self._seen()
+
+    def _elsewhere(self, goal: dict[str, float]) -> bool:
+        """Whether somebody else has had a wish for his head since his last look."""
+        return goal != self._head
 
     def straighten(self) -> None:
         """Somebody asked him to look aside a moment ago, or he has looked at the floor: who turns with his body looks

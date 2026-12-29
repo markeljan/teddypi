@@ -107,11 +107,8 @@ class Eyes(Turning):
                 self.glance(0.0)
         super().to(goal)
 
-    def glance(self, pan: float | None = None, tilt: float | None = None) -> View:
-        now = self.body.teddyd.state()["head"]["goal_deg"]
-        if self._head and now == self._head | {"pan": 0.0}:  # his neck comes back from far aside by itself: nobody else wanted that
-            self._head = now
-        return super().glance(pan, tilt)
+    def _elsewhere(self, goal: dict[str, float]) -> bool:
+        return super()._elsewhere(goal) and goal != self._head | {"pan": 0.0}  # his neck comes back from far aside by itself
 
     def off(self, seen: Seen) -> float:
         """How far to his left it is now, degrees."""
@@ -253,7 +250,8 @@ def _says(eyes: Eyes, seen: Seen) -> dict:
 def find_thing(what: str) -> dict:
     """Look for something that somebody names and look at it: "where is the red ball?", "do you see my cup?", "find my keys".
     what: the thing in their words, with everything they said about it ("the small blue box next to the sofa"). You turn your
-    head, and once around if need be, 3 to 60 seconds, and get to know where it is and how far away."""
+    head, and then all of you if need be, and get to know where it is and how far away. In front of you that takes some seconds,
+    behind you a minute or two."""
     eyes = _begin()
     seen = _find(eyes, what)
     try:

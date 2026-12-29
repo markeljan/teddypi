@@ -203,6 +203,15 @@ def test_his_neck_comes_back_by_itself(he, monkeypatch):
     eyes.level = things.LEVEL
     looks = things._looks(eyes)
     assert [round(next(looks).pan) for _ in range(2)] == [0, 60]
+    state = him.teddyd.state
+
+    def just_then():
+        was = state()
+        comes_back()
+        return was
+    monkeypatch.setattr(him.teddyd, "state", just_then)  # in the very moment in which he wants to know where it is
+    assert eyes.glance(-60.0).pan == -60 * neck.GOES
+    monkeypatch.setattr(him.teddyd, "state", state)
     comes_back(things.LEVEL + 5)  # but this is
     with pytest.raises(around.Ended, match="somewhere else"):
         next(looks)
