@@ -8,6 +8,7 @@ replies are matched to requests by (id, cmd), and moves are one batched frame.
 from __future__ import annotations
 
 import collections
+import contextlib
 import fcntl
 import logging
 import os
@@ -25,6 +26,9 @@ from . import proto
 from .proto import BusCmd, Func, PwmCmd
 
 log = logging.getLogger(__name__)
+# On 2026-12-28 the board went deaf to all 16 servos in the very moment their motors got power for a move, 10 ms after a
+# read, and stayed so until he was switched off. So nobody asks a servo from then until all of them have set out.
+READ_ENDS_S, SET_OUT_S = 0.005, 0.06
 
 
 @dataclass
@@ -66,6 +70,7 @@ class Board:
         self._pending: dict[tuple[int, int, int], _Pending] = {}
         self._plock = threading.Lock()
         self._bus_lock = threading.Lock()  # the board answers one bus read at a time
+        self._ask_from = 0.0  # nobody asks a servo before
 
         self.imu: ImuSample | None = None
         self.imu_count = 0
@@ -164,6 +169,8 @@ class Board:
         fmt = proto.BUS_READ_FORMATS[cmd]
         with self._bus_lock:
             for _ in range(retries + 1):
+                if (wait := self._ask_from - time.monotonic()) > 0:
+                    time.sleep(wait)
                 payload = self._request(Func.BUS_SERVO, cmd, sid, timeout)
                 if payload is None:
                     continue
@@ -179,17 +186,31 @@ class Board:
     def read_positions(self, ids, timeout: float = 0.05) -> dict[int, int | None]:
         return {sid: self.read_position(sid, timeout) for sid in ids}
 
-    def move(self, duration_ms: int, positions: dict[int, int]) -> None:
+    @contextlib.contextmanager
+    def _power(self):
+        """The motors get power now: the answer that is on its way comes in first, and then nobody asks for a moment."""
+        ended = self._bus_lock.acquire(timeout=READ_ENDS_S)
+        try:
+            self._ask_from = time.monotonic() + SET_OUT_S
+            yield
+        finally:
+            if ended:
+                self._bus_lock.release()
+
+    def move(self, duration_ms: int, positions: dict[int, int], limp: bool = False) -> None:
+        """limp: the motors have been off, or some of them."""
         if positions:
-            self.send(Func.BUS_SERVO, proto.bus_move(duration_ms, positions))
+            with self._power() if limp else contextlib.nullcontext():
+                self.send(Func.BUS_SERVO, proto.bus_move(duration_ms, positions))
 
     def stop(self, ids) -> None:
         self.send(Func.BUS_SERVO, proto.bus_stop(list(ids)))
 
     def torque(self, ids, on: bool) -> None:
         """Torque on/off. Off = the joint goes limp (fine unloaded, it holds its pose). Any move() turns it back on."""
-        for sid in ids:
-            self.send(Func.BUS_SERVO, proto.bus_simple(BusCmd.LOAD if on else BusCmd.UNLOAD, sid))
+        with self._power() if on else contextlib.nullcontext():
+            for sid in ids:
+                self.send(Func.BUS_SERVO, proto.bus_simple(BusCmd.LOAD if on else BusCmd.UNLOAD, sid))
 
     def set_offset(self, sid: int, offset: int, save: bool = False) -> None:
         offset = max(-125, min(125, int(offset)))

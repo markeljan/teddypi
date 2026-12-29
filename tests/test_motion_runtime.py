@@ -555,7 +555,7 @@ def test_a_servo_is_told_only_what_is_new():
     from teddypi.teddyd.motor import FAR_COUNTS, Motor
 
     sent, at = [], {1: 500, 2: 500}
-    board = SimpleNamespace(move=lambda ms, pos: sent.append((ms, dict(pos))), stop=lambda ids: None,
+    board = SimpleNamespace(move=lambda ms, pos, limp=False: sent.append((ms, dict(pos))), stop=lambda ids: None,
                             torque=lambda ids, on: None)
     motor = Motor(board, SimpleNamespace(raw=at, moving=False))
 
@@ -585,7 +585,8 @@ def test_a_slow_joint_is_not_a_caught_one():
     from teddypi.teddyd.motor import CAUGHT_READINGS, CAUGHT_S, Motor
 
     let_go, raw, raw_t = [], {8: 500}, {8: 0.0}
-    board = SimpleNamespace(move=lambda ms, pos: None, stop=lambda ids: None, torque=lambda ids, on: let_go.append(ids))
+    board = SimpleNamespace(move=lambda ms, pos, limp=False: None, stop=lambda ids: None,
+                            torque=lambda ids, on: let_go.append(ids))
     motor = Motor(board, SimpleNamespace(raw=raw, raw_t=raw_t, moving=False))
     assert motor.send(20, {8: 900})
     late = motor._due[8] + CAUGHT_S + 0.01

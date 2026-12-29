@@ -20,6 +20,8 @@ from teddypi.agent.brain import ACTIONS
 from teddypi.core import bus
 from teddypi.core.feed import BodyFeed
 from teddypi.core.paths import run_dir
+from teddypi.hal.board import SET_OUT_S
+from teddypi.hal.emulator import MOVE_S, READ_S
 from teddypi.hal.proto import ACC_Z0
 from teddypi.lab.calibration import Calibration
 from teddypi.lab.moves import standing
@@ -84,6 +86,20 @@ def test_a_command_and_a_stop_reach_the_servos_at_once(teddy):
     where = teddy.puppet.pos[8]
     time.sleep(0.2)
     assert 500 < where < 900 and teddy.puppet.pos[8] == where  # it stands still halfway, it does not finish the frame
+
+
+def test_nobody_asks_a_servo_while_the_motors_get_power(teddy):
+    """2026-12-28: a read in that very moment, and his board stayed deaf to all 16 until he was switched off."""
+    for _ in range(3):
+        until(lambda: not teddy.torque(), 5)
+        time.sleep(0.3)  # he makes sure that they are off
+        t = time.monotonic()
+        teddy.c.play(frames(900, 500, ms=150), wait=False)
+        sent = until(lambda: next((at for at, kind, _ in list(teddy.board.log) if kind == "move" and at > t), None)) - MOVE_S
+        assert sent - t < 0.03
+        time.sleep(0.2)
+        after = [at for at in list(teddy.board.asked) if at > sent - READ_S]
+        assert SET_OUT_S - 0.01 < min(after) - sent < 0.1 and len(after) > 20  # and then he feels his joints as before
 
 
 def catch(puppet, sid: int, at: float, times: int):

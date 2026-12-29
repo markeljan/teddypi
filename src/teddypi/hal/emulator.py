@@ -228,6 +228,7 @@ class Emulator:
         self.acc_z0 = ACC_Z0  # g
         self._head = {1: (1500, 1500, 0.0, 0.0), 2: (1500, 1500, 0.0, 0.0)}  # from which pulse to which, since when, how long
         self.log: collections.deque[tuple[float, str, object]] = collections.deque(maxlen=20_000)
+        self.asked: collections.deque[float] = collections.deque(maxlen=1000)  # when a servo was asked something
         self._fd, self._slave = pty.openpty()
         tty.setraw(self._slave)
         os.set_blocking(self._fd, False)
@@ -363,6 +364,7 @@ class Emulator:
             self._bus_free = t + SHORT_S
         elif cmd in proto.BUS_READ_FORMATS:
             self._bus_free = t + READ_S
+            self.asked.append(arrived)
             if p[1] in servos.goal and p[1] not in self.mute:
                 self._replies.append((self._bus_free, self._answer(cmd, p[1])))
         else:  # EEPROM writes

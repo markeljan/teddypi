@@ -82,7 +82,7 @@ class Motor:
         at = self.senses.raw if self.senses is not None else {}
         known = {i: p for i, p in raw.items() if self._holding.get(i) == p and at.get(i) is not None}
         if news := {i: p for i, p in raw.items() if i not in known and i not in self._loose}:
-            self.board.move(ms, news)
+            self.board.move(ms, news, limp=any(i not in self._holding for i in news))
         for i, p in known.items():
             if (off := abs(at[i] - p)) > FAR_COUNTS and now > self._due.get(i, 0.0) + LATE_S and i not in self._loose:
                 self.board.move(round(CATCH_UP_MS * off), {i: p})
@@ -122,7 +122,7 @@ class Motor:
 
     def _again(self, i: int, now: float) -> None:
         del self._loose[i]
-        self.board.move(AGAIN_MS, {i: self._holding[i]})
+        self.board.move(AGAIN_MS, {i: self._holding[i]}, limp=True)
         self._due[i] = now + AGAIN_MS / 1000
 
     def _wait(self, until: float) -> bool:
