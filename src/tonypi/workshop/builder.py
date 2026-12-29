@@ -221,10 +221,7 @@ class Build:
         """From the wish, or what was wrong, to where it is live. False when it is not."""
         with shop.lock(self.name):
             try:
-                with _place(self.over):
-                    self.update(state="building", begun=time.time(), now="")
-                    self._tree()
-                    return self._build(task, quiet)
+                return self._build(task, quiet)
             except Stopped:
                 self.update(state=self._stays("stopped"))
             except (Failed, NotNow, models.NoModel) as e:
@@ -263,10 +260,28 @@ class Build:
         return wrong if self.tries > 0 else ""
 
     def _build(self, task: str, quiet: bool) -> bool:
+        with _place(self.over):
+            self.update(state="building", begun=time.time(), now="")
+            self._tree()
+            files = self._make(task or ("" if self.b.get("by_hand") else self._task()))
+        while True:
+            if question := self._question(files):
+                self.update(state="asks", ask=question, asked=time.time())
+                self._tell(True, asks=True, says=question)
+                return False
+            if not (task := self._put_right_by(self._go_live()) or self._more()):
+                self.update(state="live", live_at=time.time())
+                if not quiet:
+                    self._tell(True)
+                return True
+            with _place(self.over):
+                self.update(state="building")
+                files = self._make(task)
+
+    def _make(self, task: str) -> list[str]:
+        """The agent is at it until a quick look finds nothing wrong any more. The files it has changed. No task: they are there."""
         got = {}
-        if not task and not self.b.get("by_hand"):
-            task = self._task()
-        while self.tries > 0:
+        while True:
             if task:
                 got = self._work(task)
                 if got.get("ok") is False:
@@ -280,26 +295,22 @@ class Build:
             wrong = wrong or self._wrong(files) or (self._tests(files) if careful else "")
             if self.over.is_set():
                 raise Stopped
-            if not wrong and not (task := self._more()):
+            if not (task := self._put_right_by(wrong) or self._more()):
                 self.update(tested=careful or not files)
-                if question := self._question(files):
-                    self.update(state="asks", ask=question, asked=time.time())
-                    self._tell(True, asks=True, says=question)
-                    return False
-                wrong = self._go_live()
-                if not wrong and not (task := self._more()):
-                    self.update(state="live", live_at=time.time())
-                    if not quiet:
-                        self._tell(True)
-                    return True
-            if wrong:
-                log.warning("%s: %s", self.name, wrong)
-                if self.b.get("by_hand"):
-                    raise Failed(wrong)
-                self.tries -= 1
-                task = f"He has looked at it, and it does not work yet:\n\n{wrong}\n\nPut that right, and end as before."
+                return files
             self.update(state="building")
-        raise Failed("I have tried it again and again, and it does not work yet")
+
+    def _put_right_by(self, wrong: str) -> str:
+        """What the agent is told when something is wrong. "": nothing is."""
+        if not wrong:
+            return ""
+        log.warning("%s: %s", self.name, wrong)
+        if self.b.get("by_hand"):
+            raise Failed(wrong)
+        self.tries -= 1
+        if self.tries <= 0:
+            raise Failed("I have tried it again and again, and it does not work yet")
+        return f"He has looked at it, and it does not work yet:\n\n{wrong}\n\nPut that right, and end as before."
 
     # ---- the agent --------------------------------------------------------------------------------------------------
 
@@ -445,7 +456,7 @@ class Build:
         """What he asks before it goes to work, because it is about what protects him. "": nothing to ask."""
         if self.b.get("yes"):
             return ""
-        it = shop.called(self.b)
+        it = shop.sentence(shop.called(self.b))
         stops = [f for f in files if f.startswith(HEARS_STOP)]
         if stops and STOPS.search(git("diff", "-U0", self._base(), self.branch, "--", *stops)):
             return f"{it} is ready, but it changes how I stop. Shall I use it?"
@@ -458,55 +469,65 @@ class Build:
     def _go_live(self) -> str:
         """Into his running code. What is wrong with it there; then it is out again."""
         self.update(state="starting")
-        with shop.lock("live"):
-            head = git("rev-parse", "HEAD")
-            if head != self._base():  # he has gone on meanwhile
-                try:
-                    git("rebase", "-q", head, cwd=self.tree)
-                except RuntimeError as e:
-                    git("rebase", "--abort", cwd=self.tree, check=False)
-                    return (f"His code has changed meanwhile in the same places. Run `git rebase {head}` in your folder, bring both "
-                            f"together and finish the rebase:\n{e}")
-                if wrong := self._wrong(self._files()):
-                    return wrong
-            files = self._files()
-            who = parts.who(files)
+        while True:
+            who = parts.who(self._files())
             if busy := parts.busy(who):
                 self.update(waits_for={"tonyd": "body"}.get(busy[0], busy[0]))
                 parts.wait_until_free(who, self.over)
                 self.update(waits_for="")
             if self.over.is_set():
                 raise Stopped
-            by_hand = self._first_by_hand()
-            with parts.alone(who):
-                before = parts.pids()
-                if by_hand:  # it comes back in a moment, as a commit
-                    put_away(files)
-                self.update(merging=[head, git("rev-parse", self.branch)])
-                os.sync()  # he may be switched off at any moment, and Git leaves what it writes in memory for half a minute
-                git("merge", "-q", "--ff-only", self.branch)
-                os.sync()
-                if wrong := into_work(files, who, before):
-                    git("reset", "-q", "--keep", head)
-                    into_work(files, who, parts.pids())
-                    self.update(merging=None)
-                    return wrong + (f"\n\nHe is without it again. What you had changed is on the branch {self.branch}: "
-                                    f"`git cherry-pick -n {self.branch}` brings it back." if by_hand else "")
-            self.update(live=[*self.b["live"], self.b["merging"]], merging=None)
+            with shop.lock("live"):
+                if wrong := self._on_top_of(head := git("rev-parse", "HEAD")):
+                    return wrong
+                files = self._files()
+                if not parts.busy(who := parts.who(files)):  # else somebody has begun to talk just now
+                    return self._put_in(files, who, head)
+
+    def _on_top_of(self, head: str) -> str:
+        """He has gone on meanwhile: it goes on top of what he is now. What is wrong with it there."""
+        if head == self._base():
+            return ""
+        try:
+            git("rebase", "-q", head, cwd=self.tree)
+        except RuntimeError as e:
+            git("rebase", "--abort", cwd=self.tree, check=False)
+            return (f"His code has changed meanwhile in the same places. Run `git rebase {head}` in your folder, bring both "
+                    f"together and finish the rebase:\n{e}")
+        return self._wrong(self._files())
+
+    def _put_in(self, files: list[str], who: list[str], head: str) -> str:
+        by_hand = self._first_by_hand()
+        with parts.alone(who):
+            before = parts.pids()
+            if by_hand:  # it comes back in a moment, as a commit
+                put_away(files)
+            self.update(merging=[head, git("rev-parse", self.branch)])
+            os.sync()  # he may be switched off at any moment, and Git leaves what it writes in memory for half a minute
+            git("merge", "-q", "--ff-only", self.branch)
+            os.sync()
+            if wrong := into_work(files, who, before):
+                git("reset", "-q", "--keep", head)
+                into_work(files, who, parts.pids())
+                self.update(merging=None)
+                return wrong + (f"\n\nHe is without it again. What you had changed is on the branch {self.branch}: "
+                                f"`git cherry-pick -n {self.branch}` brings it back." if by_hand else "")
+        self.update(live=[*self.b["live"], self.b["merging"]], merging=None)
         return ""
 
     def _tell(self, ok: bool, **more) -> None:
         if self.b.get("by_hand") and not shop.load(self.name).get("left") and "undone" not in more:
             return  # whoever has changed it is waiting for it, and knows
-        bus.publish("built", {"ok": ok, "name": self.name, "what": shop.called(self.b),
-                              "says": self.b.get("says") or "What I have changed in myself is at work now.",
-                              "show": self.b.get("show"), "asks": False, "why": ""} | more, src="workshop")
+        told = {"ok": ok, "name": self.name, "what": shop.called(self.b),
+                "says": self.b.get("says") or "What I have changed in myself is at work now.",
+                "show": self.b.get("show"), "asks": False, "why": ""} | more
+        bus.publish("built", told | {"says": shop.sentence(told["says"])}, src="workshop")
 
     def _failed(self, why: str, quiet: bool = False) -> None:
         log.warning("%s: %s", self.name, why)
         self.update(state=self._stays("failed"), why=_short(why))
         if not quiet:
-            it = shop.called(self.b)
+            it = shop.sentence(shop.called(self.b))
             self._tell(False, says=f"I could not change that. {it} is as it was." if self.b["live"] else f"{it} did not work out.",
                        why=why.partition("\n")[0][:300].rstrip(" :"))
 
@@ -617,12 +638,10 @@ def undo(name: str) -> None:
     b = shop.load(name)
     if b.get("branch"):
         return change_over(name, b["live"][-1][0], back=True)
-    it = Build(name)
+    it, (before, after) = Build(name), b["live"][-1]
+    files = git("diff", "--name-only", "--no-renames", before, after).splitlines()
+    parts.wait_until_free(who := parts.who(files))
     with shop.lock("live"):
-        before, after = b["live"][-1]
-        files = git("diff", "--name-only", "--no-renames", before, after).splitlines()
-        who = parts.who(files)
-        parts.wait_until_free(who)
         with shop.lock("push"):  # is it on its way to GitHub just now? Then it goes back from there too
             b = shop.load(name)
             public, left = shop.public(b), b["live"][:-1]
@@ -652,26 +671,27 @@ def undo(name: str) -> None:
 def change_over(name: str, want: str, back: bool = False) -> None:
     """tools/update.sh brings him there. A version that leaves him without his voice or his body he leaves again by himself."""
     it = Build(name)
-    with shop.lock(name), shop.lock("live"):
+    with shop.lock(name):
         it.update(state="starting", begun=time.time())
-        was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
         try:
             git("fetch", "-q", "origin", check=False)
             if not back and (want := which_branch(want)) != "main":
                 it.update(title=f"the branch {want.rpartition('/')[2]}")
             had, ill = [n for n, part in NEEDS.items() if parts.answers(part)], _ill()
             parts.wait_until_free([*NEEDS.values()])
-            _version(want, was, before)
-            gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
-            ill = [] if gone else [part for part in _ill(WELL_S) if part not in ill]
-            if gone := gone or [n for n in NEEDS if n in ill]:
-                _version(before, was, before)
-                _onto(was)
-                raise RuntimeError(f"my {gone[0]} does not come up with it")
+            with shop.lock("live"):
+                was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
+                _version(want, was, before)
+                gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
+                ill = [] if gone else [part for part in _ill(WELL_S) if part not in ill]
+                if gone := gone or [n for n in NEEDS if n in ill]:
+                    _version(before, was, before)
+                    _onto(was)
+                    raise RuntimeError(f"my {gone[0]} does not come up with it")
+                if back:
+                    _onto(it.b.get("was", ""))
         except (RuntimeError, NotNow, subprocess.SubprocessError) as e:
             return it._failed(str(e))
-        if back:
-            _onto(it.b.get("was", ""))
         says = "I am back to what I was before" if back else f"I run {shop.called(it.b)} now"
         if ill:
             says += f", but something is wrong with my {' and my '.join(ill)}"

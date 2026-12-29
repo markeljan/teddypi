@@ -72,10 +72,11 @@ addressed to him; an identical delegation within 10 s of one Codex took is not b
 sol or astra, `goal` = measurable success criteria set as the thread's Codex goal. Result: status
 done|partial|failed|blocked, spoken_sentence (spoken once), details, lesson, commits, needs_voice_restart, question
 (owner-only decisions). Each task is an event in the memory (`tony history`); its lesson becomes a note.
-Task ids persist across restarts (`1030-t7`).
+Task ids persist across restarts (`1030-t7`), and so do the tasks: when the voice starts anew, or he was switched off, their
+threads are resumed and go on where they broke off (`_take_up_tasks`; one that needs his body only if he was not switched off).
 Worker goals have no per-task token budget: `thread/goal/set` omits `tokenBudget`, which creates a goal with
 `tokenBudget: null` on both new and forked threads. Usage is still recorded. This applies to workers created after
-the voice reloads; existing goals keep their stored budgets. From L, use `tony_restart_voice` once all tasks finish;
+the voice reloads; existing goals keep their stored budgets. From L, use `tony_restart_voice`;
 background workers report `needs_voice_restart: true` instead of restarting the service themselves.
 
 ## Autonomy (`src/tonypi/voice/autonomy.py`)
@@ -138,7 +139,7 @@ Fall recovery/resume belongs in tonyd and cannot override a stop latch. No shell
 - How fast he answers: `uv run python tools/voice_check.py` (the real voice, no robot).
 - Quiet please: `tony autonomy pause 120` (or say "pause your own work"). Body only: `tony autonomy body-pause 60`.
 - Keep deliberately muted voice stopped during motion-layer deployment; prompt changes load when the owner next starts
-  it. Restart the voice: `sudo systemctl restart tonypi-voice` (L is resumed; tasks are lost). From L itself only via
+  it. Restart the voice: `sudo systemctl restart tonypi-voice` (L and its tasks are resumed). From L itself only via
   `tony_restart_voice`.
 - Offline: say "switch to local" (or `sudo systemctl start tonypi-agent`; it stops the voice). Back: "switch to live"
   (or `sudo systemctl start tonypi-voice`).

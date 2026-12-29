@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import logging
 import os
 import re
 import shutil
@@ -31,6 +32,7 @@ from tonypi.core.files import kept
 from tonypi.core.paths import run_dir, user_dir
 from tonypi.workshop.parts import REPO, run
 
+log = logging.getLogger("tonypi.workshop")
 BUSY = ("waiting", "building", "testing", "starting")
 KEEPS = 60  # builds he remembers
 AGAIN = 2  # so often he goes on with something after he was switched off in the middle of it
@@ -141,7 +143,7 @@ def wait(name: str, seconds: float = 600) -> str:
 
 def more(what: str, name: str = "") -> str:
     """A further word on something he is building or has just built: a correction, a detail."""
-    b = _which(name)
+    b = _which(name, (*BUSY, "asks", "live", "kept", "failed", "stopped"))
     with lock("files"):
         b = load(b["name"])
         write(file(b["name"]), b | {"words": [*b["words"], " ".join(what.split())]})
@@ -164,7 +166,8 @@ def status(name: str = "") -> str:
 def keep(name: str = "", sure: bool = False) -> str:
     """Yes: it goes to work, when he has asked whether it may, or it stays and goes to GitHub at once. A yes to a question
     counts only when somebody has said something since, or typed it (`sure`): no mind of his answers for them."""
-    b = _which(name, ("asks", "live"))
+    asks = not name and any(b["state"] == "asks" for b in builds())
+    b = _which(name, ("asks",) if asks else ("asks", "live"))
     if b["state"] == "asks" and not sure and not any(
             ev.t > b["asked"] + YES_S and ev.data.get("to_me", True)
             for ev in bus.recent("heard", n=5, max_age_s=time.time() - b["asked"] + 1)):
@@ -246,6 +249,10 @@ def called(b: dict) -> str:
     return b.get("title") or f"\"{b['wish'][:60]}\""
 
 
+def sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _name(what: str) -> str:
     words = [w for w in re.findall(r"[a-z0-9]+", what.lower()) if w not in EMPTY][:4] or ["something"]
     name = base = "-".join(words)[:32].strip("-")
@@ -257,7 +264,8 @@ def _name(what: str) -> str:
 
 
 def _which(name: str = "", states: tuple[str, ...] = ()) -> dict:
-    """The one of that name, or the latest in one of these states."""
+    """The one of that name. Without a name what he is at now, or, of those in one of these states, the one that something
+    happened with last: that is what "take that back" is about, also while he is at work on something else."""
     all_ = builds()
     if name:
         words = set(re.findall(r"[a-z0-9]+", name.lower())) - EMPTY
@@ -265,13 +273,14 @@ def _which(name: str = "", states: tuple[str, ...] = ()) -> dict:
             if name == b["name"] or words and words <= set(re.findall(r"[a-z0-9]+", f"{b['name']} {called(b)} {b['wish']}".lower())):
                 return b
         raise ValueError(f"I have built nothing called {name}")
-    for b in all_:
-        if b["state"] in BUSY and alive(b) and (not states or b["state"] in states):
-            return b
-    for b in all_:
-        if b["state"] not in BUSY and (not states or b["state"] in states) or not states:
-            return b
-    raise ValueError("there is nothing of that kind")
+    if states:
+        all_ = [b for b in all_ if b["state"] in states and (b["state"] not in BUSY or alive(b))]
+        all_.sort(key=lambda b: max(b["t"], *(b.get(when, 0) for when in ("begun", "asked", "live_at"))), reverse=True)
+    elif now := [b for b in all_ if b["state"] in BUSY and alive(b)]:
+        all_ = now
+    if not all_:
+        raise ValueError("there is nothing of that kind")
+    return all_[0]
 
 
 def _how_far(b: dict) -> str:
@@ -279,14 +288,15 @@ def _how_far(b: dict) -> str:
     since = f"for {minutes:.0f} minutes" if minutes >= 1.5 else "for a minute" if minutes > 0.7 else "since a moment ago"
     if b["state"] in BUSY and not alive(b):
         return f"My work on {it} broke off in the middle. Tell me to go on, and I do."
-    return {"waiting": f"{it} is next.",
-            "building": f"I have been at work on {it} {since}." + (f" {b['now']}" if b.get("now") else ""),
-            "testing": f"{it} is written, and I am testing it.",
-            "starting": f"{it} works. I am just putting it into me.",
-            "asks": b.get("ask", ""),
-            "live": f"{it} is in me: {b.get('says') or 'it works.'}", "kept": f"{it} is in me: {b.get('says') or 'it works.'}",
-            "failed": f"{it} did not work out. {b.get('why', '')}",
-            "undone": f"I have taken {it} back."}.get(b["state"], f"I have stopped work on {it}.")
+    return sentence({
+        "waiting": f"{it} is next.",
+        "building": f"I have been at work on {it} {since}." + (f" {b['now']}" if b.get("now") else ""),
+        "testing": f"{it} is written, and I am testing it.",
+        "starting": f"{it} works. I am just putting it into me.",
+        "asks": b.get("ask", ""),
+        "live": f"{it} is in me: {b.get('says') or 'it works.'}", "kept": f"{it} is in me: {b.get('says') or 'it works.'}",
+        "failed": f"{it} did not work out. {b.get('why', '')}",
+        "undone": f"I have taken {it} back."}.get(b["state"], f"I have stopped work on {it}."))
 
 
 def spawn(what: str, name: str) -> None:
@@ -295,11 +305,14 @@ def spawn(what: str, name: str) -> None:
     _flag(name, "stop").unlink(missing_ok=True)
     cmd = [sys.executable, "-m", "tonypi.workshop", what, name]
     if "TONYPI_RUN_DIR" not in os.environ and Path("/run/systemd/system").is_dir() and shutil.which("systemd-run"):
-        subprocess.run(["sudo", "systemd-run", "--collect", "--quiet", f"--unit=tonypi-workshop-{name}-{int(time.time())}", "--uid=pi",
-                        f"--working-directory={REPO}", "-p", "OOMScoreAdjust=300", "-p", "Nice=5",
-                        "-p", "EnvironmentFile=-/etc/tonypi/gemini.env", "-p", f"EnvironmentFile=-{REPO}/.env",
-                        f"--setenv=HOME={Path.home()}", "--setenv=PYTHONUNBUFFERED=1", *cmd],
-                       check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
-        return
+        got = subprocess.run([
+            "sudo", "systemd-run", "--collect", "--quiet", f"--unit=tonypi-workshop-{name}-{int(time.time())}", "--uid=pi",
+            f"--working-directory={REPO}", "-p", "OOMScoreAdjust=300", "-p", "Nice=5",
+            "-p", "EnvironmentFile=-/etc/tonypi/gemini.env", "-p", f"EnvironmentFile=-{REPO}/.env",
+            f"--setenv=HOME={Path.home()}", "--setenv=PYTHONUNBUFFERED=1", *cmd],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20)
+        if got.returncode == 0:
+            return
+        log.error("no service for %s, so it ends with whoever has asked for it: %s", name, got.stderr.strip()[-300:])
     with open(folder() / f"{name}.log", "a") as out:
         subprocess.Popen(cmd, cwd=REPO, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)

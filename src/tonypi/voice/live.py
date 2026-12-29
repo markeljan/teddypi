@@ -65,6 +65,7 @@ AUTONOMY_EFFORT = "medium"
 # Codex calls Fast mode "fast" in config and sends it as the priority service tier.
 SERVICE_TIER = os.environ.get("TONYPI_LIVE_SERVICE_TIER", "fast")
 MAX_WORKERS = 3
+TASK_OLD_S, TASK_AGAIN = 86400, 3  # a background task that broke off goes on: not one from long ago, and not again and again
 L_MAX_AGE_S = 20 * 3600  # rotate L to a new thread when older than this ...
 L_MAX_INPUT_TOKENS = 90_000  # ... or when its last request sent more input tokens than this
 STUCK_S = 30  # a turn without a sign of life for this long is stuck ...
@@ -95,6 +96,13 @@ NOT_A_MOVE = re.compile(r"\b(don'?t|do not|doesn'?t|no|not|never|stop|stay|still
 SAY_ANSWER_S = 4  # whoever asks him to say something hears by then how it went (the MCP server waits 5 s)
 START_S = {"eleven": 6, "gemini": 6, "codex": 15}  # a voice that is not there by then is not coming
 GPT_LIVE_REPLAY = {"lead": 25, "speed": 1.5}  # its first moments of audio can go unheard, and 2x was too fast for it
+
+
+def _boot() -> str:
+    """Another one each time he is switched on."""
+    with contextlib.suppress(OSError):
+        return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    return ""
 
 
 def live_prompt() -> str:
@@ -175,10 +183,8 @@ DYNAMIC_TOOLS = [
         "The voice service announces it and switches; reply only with a [COMMENTARY] line afterwards.",
         {"name": {"type": "string", "enum": ["local"]}}, ["name"]),
     _fn("tony_restart_voice", "Start your voice service anew (this Codex app-server runs in it), after your current turn; "
-        "this thread is resumed. What you have changed by hand is for `tony live \"what it is\"`, which does that by itself.",
-        {"reason": {"type": "string"},
-         "force": {"type": "boolean", "description": "restart even though background tasks are running (they are lost)"}},
-        ["reason"]),
+        "this thread is resumed, and background tasks go on. What you have changed by hand is for `tony live \"what it is\"`, "
+        "which does that by itself.", {"reason": {"type": "string"}}, ["reason"]),
 ]
 TOOLS_HASH = hashlib.sha256(json.dumps(DYNAMIC_TOOLS, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -356,6 +362,7 @@ class LiveBrain(Codex):
         self.login = sign_in()
         await super().start_brain()
         self.brain_up.set()
+        asyncio.create_task(self._take_up_tasks())
 
     async def watch_login(self) -> None:
         """ChatGPT may end his sign-in long before its time, on 2026-12-24 after two days of ten. Every turn of L fails then,
@@ -893,9 +900,11 @@ class LiveBrain(Codex):
     def busy(self) -> bool:
         """The voice stays awake while somebody waits for an answer, he practises or thinks about a new move, or a background
         task runs (its result is spoken). An autonomy session doesn't count: that is Tony's own work."""
-        until = max(self.talk.practises_until, self.talk.dreams_until) if self.talk else NEVER
-        return (self.answering() or time.monotonic() < until
-                or any(w["status"] == "running" for w in self.workers.values()))
+        return self.engaged() or any(w["status"] == "running" for w in self.workers.values())
+
+    def engaged(self) -> bool:
+        """Would a new start of his voice break something off? A background task goes on after it."""
+        return self.answering() or bool(self.talk) and time.monotonic() < max(self.talk.practises_until, self.talk.dreams_until)
 
     def answering(self) -> bool:
         """L works, he uses a tool, or a spoken request may still be bridged."""
@@ -1288,9 +1297,6 @@ class LiveBrain(Codex):
             self.hub.switch_brain("local")
             return "switch requested; the voice service announces it"
         if name == "tony_restart_voice":
-            running = [k for k, w in self.workers.items() if w["status"] == "running"]
-            if running and not a.get("force"):
-                return f"refused: background tasks still running ({', '.join(running)}); cancel them or pass force"
             last = self._load_state().get("last_restart", 0)
             if time.time() - last < 90:
                 return "refused: the voice restarted less than 90 s ago"
@@ -1326,15 +1332,13 @@ class LiveBrain(Codex):
         tier = a.get("tier") if a.get("tier") in TIERS else "sol"
         effort = a.get("effort") or TIERS[tier].effort or "low"
         goal = str(a.get("goal") or "").strip()
-        cfg = {"model_reasoning_effort": effort, "model_reasoning_summary": "concise",
-               "features.multi_agent": False, "service_tier": SERVICE_TIER}
-        common = {"model": TIERS[tier].model, "serviceTier": SERVICE_TIER, "sandbox": "danger-full-access",
-                  "approvalPolicy": "never", "ephemeral": False,  # persistent: rollouts stay, native goals work
-                  "developerInstructions": _instructions("codex_worker.md", None), "config": cfg}
+        common = self._worker_settings(tier, effort)
         if a.get("full_context"):
-            r = await self._rpc("thread/fork", {"threadId": self.tid, "excludeTurns": True, **common}, timeout=60)
+            r = await self._rpc("thread/fork", {"threadId": self.tid, "excludeTurns": True, "ephemeral": False, **common},
+                                timeout=60)
         else:
-            r = await self._rpc("thread/start", {"cwd": REPO, "serviceName": "tonypi-task", **common}, timeout=60)
+            r = await self._rpc("thread/start", {"cwd": REPO, "serviceName": "tonypi-task", "ephemeral": False, **common},
+                                timeout=60)
         thread = r["thread"]["id"]
         source = "owner" if time.monotonic() - max(self.last_user_speech_t, self.last_input_t) < 180 else "self"
         self.workers[task_id] = {"thread": thread, "turn": None, "title": a.get("title", ""),
@@ -1363,9 +1367,55 @@ class LiveBrain(Codex):
         w = self.workers[task_id]
         if w["turn"] is None and "idle_t" not in w and not w.get("done"):  # unless turn/started already came
             w["turn"] = (t.get("turn") or {}).get("id")
+        self._keep_tasks()
         log.info("task %s started (%s %s, body=%s, goal=%s): %s", task_id, tier, effort, uses_body, bool(goal),
                  a.get("title"))
         return f"started {task_id}; its result will be spoken and put into this thread when done"
+
+    @staticmethod
+    def _worker_settings(tier: str, effort: str) -> dict:
+        return {"model": TIERS[tier].model, "serviceTier": SERVICE_TIER, "sandbox": "danger-full-access", "approvalPolicy": "never",
+                "developerInstructions": _instructions("codex_worker.md", None),
+                "config": {"model_reasoning_effort": effort, "model_reasoning_summary": "concise", "features.multi_agent": False,
+                           "service_tier": SERVICE_TIER}}
+
+    def _keep_tasks(self) -> None:
+        """What runs in the background, for when his voice starts anew in the middle of it. Their threads are on the disk."""
+        if self.closed.is_set():
+            return  # Codex has gone away, and they go on with the next one
+        self._save_state(tasks={k: {f: v for f, v in w.items() if f not in ("turn", "started", "idle_t")} | {"boot": _boot()}
+                                for k, w in self.workers.items() if w["status"] == "running"})
+
+    async def _take_up_tasks(self) -> None:
+        """His voice has started anew, or he was switched off, while something ran in the background: that goes on now. What
+        needs his body does so only when he was not switched off, for who knows where he is by now."""
+        for task_id, was in (self._load_state().get("tasks") or {}).items():
+            again, age = was.get("again", 0) + 1, time.time() - was["t_start"]
+            lost = ("that was too long ago" if age > TASK_OLD_S else "it broke off again and again" if again > TASK_AGAIN else
+                    "it needs the body, and you were switched off meanwhile" if was["uses_body"] and was["boot"] != _boot() else "")
+            if not lost:
+                try:
+                    await self._rpc("thread/resume", {"threadId": was["thread"], "excludeTurns": True,
+                                                      **self._worker_settings(was["tier"], was["effort"])}, timeout=60)
+                    self.workers[task_id] = w = was | {"turn": None, "again": again, "started": time.monotonic() - age}
+                    self.by_thread[was["thread"]] = task_id
+                    turn = {"threadId": was["thread"], "effort": was["effort"], "input": [{"type": "text", "text": (
+                        f"[{time.strftime('%H:%M')}] Your voice service started anew and broke this task off in the middle. Look at "
+                        "how far it has got (files, `git status`, the ledger), then go on from there.")}]}
+                    if not was["goal"] or was.get("reporting"):
+                        turn["outputSchema"] = WORKER_SCHEMA
+                    t = await self._rpc("turn/start", turn, timeout=60)
+                    if w["turn"] is None and "idle_t" not in w and not w.get("done"):
+                        w["turn"] = (t.get("turn") or {}).get("id")
+                    log.info("task %s goes on: %s", task_id, was["title"])
+                    continue
+                except Exception as e:
+                    lost = str(e)[:200]
+                    self.workers.pop(task_id, None)
+            log.warning("task %s does not go on: %s", task_id, lost)
+            await self._inject(self.tid, f"Background task {task_id} '{was['title']}' broke off when your voice service started anew, "
+                                         f"and it does not go on: {lost}. Nobody has been told.")
+        self._keep_tasks()
 
     async def _cancel(self, task_id: str) -> str:
         w = self.workers.get(task_id)
@@ -1385,6 +1435,7 @@ class LiveBrain(Codex):
         else:
             w["status"] = "interrupted"
             asyncio.create_task(self._worker_done(task_id, {"status": "interrupted"}))
+        self._keep_tasks()
         return f"{task_id}: interrupted"
 
     async def _worker_turn_done(self, task_id: str, turn: dict) -> None:
@@ -1431,6 +1482,7 @@ class LiveBrain(Codex):
                 "finished." if w["status"] == "completed" else "was stopped."),
             "details": raw[:1500], "lesson": None, "commits": [], "needs_voice_restart": False, "question": None}
         w["result"] = res
+        self._keep_tasks()
         sentence = res.get("spoken_sentence") or f"{w['title']} is done."
         if res.get("status") == "blocked" and res.get("question"):
             sentence += " " + res["question"]

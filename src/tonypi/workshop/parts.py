@@ -30,7 +30,7 @@ ONCE = {  # files that are read when a program starts
     "src/tonypi/config/robot.yaml": ("tonyd", "lab", "dream", "mcp", "voice"),
     "src/tonypi/voice/prompts/*.md": ("voice",), "data/camera_calibration.npz": ("tonyd",),
     "provision/files/codex-live.config.toml": ("voice",)}
-FREE_S = 1800  # so long he waits for a moment in which nobody needs that part
+FREE_S = 6 * 3600  # so long he waits for a moment in which nobody needs that part
 QUIET_S = 6.0  # nobody has said anything for so long
 UP_S, STEADY_S = 45.0, 6.0  # a part answers so soon after a new start, and is still the same process so long after that
 
@@ -93,14 +93,30 @@ def prepare(files: list[str]) -> None:
     """What new code may need beside itself: packages, a service file, the settings of his deep mind."""
     if {"pyproject.toml", "uv.lock"} & set(files) and shutil.which("uv"):
         run("uv", "sync", "-q", "--all-extras", timeout=900)
-    units = [REPO / f for f in files if f.startswith("provision/systemd/") and (REPO / f).exists()]
-    for unit in units:
-        run("sudo", "install", "-m", "0644", str(unit), f"{os.environ.get('TONYPI_UNITS', '/etc/systemd/system')}/{unit.name}")
-    if units:
-        systemctl("daemon-reload")
+    if units := [REPO / f for f in files if f.startswith("provision/systemd/")]:
+        _services(units)
     config = Path.home() / ".config/tonypi/codex-live/config.toml"
     if "provision/files/codex-live.config.toml" in files and config.exists():
         shutil.copyfile(REPO / "provision/files/codex-live.config.toml", config)
+
+
+def _services(units: list[Path]) -> None:
+    """A new service of his starts now and whenever he is switched on, if it has an [Install]. One that is gone stops."""
+    new, where = [], Path(os.environ.get("TONYPI_UNITS", "/etc/systemd/system"))
+    for unit in units:
+        at = where / unit.name
+        if at.is_symlink():
+            continue  # masked: somebody wants it to stay off
+        if unit.exists():
+            if not at.exists() and "[Install]" in unit.read_text():
+                new.append(unit.name)
+            run("sudo", "install", "-m", "0644", str(unit), str(at))
+        elif at.exists():
+            systemctl("disable", "--now", unit.name, check=False)
+            run("sudo", "rm", "-f", str(at))
+    systemctl("daemon-reload")
+    if new:
+        systemctl("enable", "--now", *new)
 
 
 def _free(part: str) -> bool:
@@ -116,7 +132,7 @@ def _free(part: str) -> bool:
             from tonypi.voice.client import VoiceClient
 
             s = VoiceClient(timeout=3).status()
-            return not s["busy"] and (s["session"] != "on" or (s["idle_s"] or 0) >= QUIET_S)
+            return not s.get("engaged", s["busy"]) and (s["session"] != "on" or (s["idle_s"] or 0) >= QUIET_S)
     return True
 
 

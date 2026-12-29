@@ -88,8 +88,9 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    sees nothing of him move and cannot reach what runs.
 2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked?
 3. **Into his running code.** Only the programs that use the changed files start anew (each program tells which modules it has
-   read), his body when he stands still with the motors off, his voice when nobody is talking. One that does not come up, or not
-   for long: he is as he was within seconds, and the agent gets the end of the log, twice at most.
+   read), his body when he stands still with the motors off, his voice when nobody is talking; long tasks of his deep mind go on
+   after that. While one waits for such a moment the others go ahead. One that does not come up, or not for long: he is as he
+   was within seconds, and the agent gets the end of the log, twice at most. A new service of his is installed and started, too.
 4. **He says that it is there**, and it can be tried. Meanwhile the few tests that are about it run. What they find is put right
    without a word.
 5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its

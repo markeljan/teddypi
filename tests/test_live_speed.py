@@ -66,6 +66,7 @@ def test_workers_use_fast_settings_and_preserve_effort_override(monkeypatch, for
     brain.last_user_speech_t = brain.last_input_t = -1e9  # never (0.0 is "just now" on a freshly booted machine)
     brain.convo = type("Convo", (), {"tail": lambda self, n: []})()
     monkeypatch.setattr(brain, "_next_task_id", lambda: "1030-t1")
+    monkeypatch.setattr(brain, "_keep_tasks", lambda: None)
     calls = []
 
     async def rpc(method, params, **kw):

@@ -305,6 +305,24 @@ def test_another_word_while_he_is_at_it_and_after(tony):
     assert "happy" in (tony.his / "src/tonypi/abilities/whistle.py").read_text()
 
 
+def test_which_one_they_mean(tony, monkeypatch):
+    monkeypatch.setattr(builder, "KEEP_S", 9)
+    go = threading.Event()
+    tony.agent((lambda folder, how: go.wait(10), SAYS), ({"src/tonypi/abilities/hum.py": WHISTLE.replace("whistle", "hum")},
+                                                       {**SAYS, "title": "my hum"}))
+    workshop.start("whistle")
+    until(lambda: tony.told)
+    workshop.start("hum")
+    assert tony.built.get(20).data["what"] == "my hum" and "at work on \"whistle\"" in workshop.status()
+    assert workshop.undo() == "I take it back."  # what they have just seen, and not what he is at
+    assert tony.built.get(20).data["says"] == "I have taken my hum back." and not tony.has("src/tonypi/abilities/hum.py")
+    assert workshop.undo() == "I have stopped, and I am as I was."
+    go.set()
+    until(lambda: shop.load("whistle")["state"] == "stopped")
+    with pytest.raises(ValueError, match="nothing of that kind"):
+        workshop.undo()
+
+
 def test_stop(tony):
     tony.agent((lambda folder, how: not how["stop"].wait(10), ""))
     workshop.start("whistle")
@@ -328,6 +346,24 @@ def test_two_at_a_time(tony):
     go.set()
     for _ in range(3):
         assert tony.built.get(20).data["ok"]  # nothing has changed, and that may be right: a setting did it
+
+
+def test_one_that_waits_for_a_quiet_moment_does_not_keep_the_others(tony, monkeypatch):
+    tony.uses["voice"], neck = {"motion.neck"}, "src/tonypi/motion/neck.py"
+    talks = [True]
+    monkeypatch.setattr(parts, "_free", lambda part: part != "voice" or not talks)
+    monkeypatch.setattr(parts, "started", lambda who, before: "")
+    monkeypatch.setattr(builder, "AT_ONCE", 1)
+    code = (tony.his / neck).read_text()
+    tony.agent(({neck: code + "\nLONG = 1\n"}, {**SAYS, "title": "my neck"}), ({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("a longer neck")
+    until(lambda: shop.file("longer-neck").exists() and shop.load("longer-neck").get("waits_for"))
+    assert workshop.wait("longer-neck") == "My neck works. I am just putting it into me. It is only waiting for my voice to be free."
+    workshop.start("whistle")
+    assert tony.built.get(20).data["what"] == "my whistle" and (tony.his / neck).read_text() == code
+    talks.clear()
+    assert tony.built.get(20).data["what"] == "my neck" and "LONG" in (tony.his / neck).read_text()
+    assert tony.has("src/tonypi/abilities/whistle.py") and tony.started == ["tonypi-voice"]
 
 
 def test_he_has_gone_on_meanwhile(tony):
@@ -563,6 +599,24 @@ def test_what_did_not_fit_a_new_version_comes_back_by_itself(tony):
     with pytest.raises(ValueError, match="nothing on own/abc"):
         tony.git("branch", "-f", "own/abc", "main")
         workshop.bring_back("own/abc")
+
+
+def test_a_service_of_his_own(tony, monkeypatch, tmp_path):
+    (units := tmp_path / "units").mkdir()
+    monkeypatch.setenv("TONYPI_UNITS", str(units))
+    did = []
+    monkeypatch.setattr(parts, "systemctl", lambda *a, check=True: did.append(" ".join(a)))
+    monkeypatch.setattr(parts, "run", lambda sudo, *cmd: subprocess.run(cmd, check=True))
+    (units / "tonypi-llm.service").symlink_to("/dev/null")
+    names = [f"provision/systemd/tonypi-{n}.service" for n in ("map", "once", "llm")]
+    tony.commit("services", **dict(zip(names, ("[Service]\n[Install]\n", "[Service]\n", "[Install]\n"), strict=True)))
+    parts.prepare(names)
+    assert did == ["daemon-reload", "enable --now tonypi-map.service"] and (units / "tonypi-llm.service").is_symlink()
+    did.clear()
+    parts.prepare(names)  # changed, and it runs already
+    (tony.his / names[0]).unlink()
+    parts.prepare(names[:1])
+    assert did == ["daemon-reload", "disable --now tonypi-map.service", "daemon-reload"] and not (units / "tonypi-map.service").exists()
 
 
 def test_which_programs_start_anew(tony):

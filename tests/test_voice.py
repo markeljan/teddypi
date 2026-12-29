@@ -451,6 +451,39 @@ def test_goal_worker_keeps_going_then_reports_without_token_cap(mk, fork):
     asyncio.run(go())
 
 
+def test_background_tasks_go_on_after_a_new_start(mk, monkeypatch):
+    async def go():
+        brain = mk()
+        for title, more in (("Map the rooms", {}), ("Practise the walk", {"uses_body": True, "goal": "3/3 without falling"}),
+                            ("Tidy up", {})):
+            await brain._start_task({"title": title, "brief": "...", **more})
+        rooms, walk, tidy = brain.workers
+        await brain._cancel(tidy)
+        await brain._start_task({"title": "Read about cats", "brief": "..."})
+        await brain._worker_done([*brain.workers][-1], {})
+        assert brain.busy() and not brain.engaged()  # his workshop need not wait for them
+        brain.closed.set()  # Codex goes away with the voice
+        await brain._worker_done(rooms, {"status": "interrupted"})
+
+        again = mk()
+        await again._take_up_tasks()
+        assert list(again.workers) == [rooms, walk] and again.workers[rooms]["title"] == "Map the rooms" and again.busy()
+        (resume, settings), (start, turn), *_ = again.calls
+        assert (resume, start) == ("thread/resume", "turn/start") and settings["threadId"] == turn["threadId"] == "thread1"
+        assert "broke this task off" in turn["input"][0]["text"] and turn["outputSchema"] is live.WORKER_SCHEMA
+        assert "outputSchema" not in again.calls[3][1]  # it has a goal, and Codex goes on with that by itself
+        again.last_message["thread1"] = json.dumps({"status": "done", "spoken_sentence": "I know four rooms."})
+        again.on_notification("turn/completed", {"threadId": "thread1", "turn": {"id": "x", "status": "completed"}})
+        await asyncio.sleep(0.05)
+        assert again.spoken == ["I know four rooms."]
+
+        monkeypatch.setattr(live, "_boot", lambda: "switched on again")
+        later = mk()
+        await later._take_up_tasks()
+        assert not later.workers and "you were switched off" in json.dumps(later.calls[-1]) and not later._load_state()["tasks"]
+    asyncio.run(go())
+
+
 def test_autonomy_host_session_lifecycle(mk, monkeypatch):
     brain = mk()
     stopped = []

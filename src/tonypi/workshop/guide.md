@@ -28,7 +28,10 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 - `python`, `pytest` and `tony` in your shell use this copy, with a run and data folder of their own that are empty. His real
   senses and memory, to read: `env -u TONYPI_RUN_DIR -u TONYPI_USER_DIR python ...`. Nothing you do may move him.
 - A new package: `uv add NAME`, and `uv pip install NAME` to have it here at once. It has to run on his computer (ARM, 8 GB, no
-  GPU). Models that need a GPU run at a provider: `tonypi.mind.models.ask`.
+  GPU). Models that need a GPU run at a provider: `tonypi.mind.models.ask`. A program that only the system has: `sudo apt-get
+  install -y --no-install-recommends NAME`, and its name into `provision/provision.sh`, so that he has it after a new installation.
+- A program of its own is rarely needed: an ability runs in the background too. If it is, its service file in
+  `provision/systemd/tonypi-NAME.service`, with an `[Install]`, is installed and started when it goes live.
 - Search the web for whatever may have changed since you learned it.
 - docs/HOW_I_WORK.md says in plain words how he works, and he answers people from it. When you make a sentence there wrong, put it
   right, and add a question for a new part of him. Not for an ability: he knows those by themselves.

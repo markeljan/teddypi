@@ -1102,6 +1102,7 @@ class Hub:
         return {"mode": self.mode, "session": self.voice, "asleep_since": self.asleep or None, "voice": live.voice_name,
                 "deep_brain": live.up,
                 "idle_s": round(self.voice_idle_s(), 1) if self.voice == "on" else None, "busy": live.busy(),
+                "engaged": live.engaged(),  # his workshop waits for that alone: background tasks go on after a new start
                 "wakes": self.wakes, "held_s": round(len(a.hold or ()) * CHUNK_S, 1),
                 "replay": {k: (round(v, 1) if isinstance(v, float) else v) for k, v in a.replay.items()},
                 "mic_peaks": [int(np.abs(np.frombuffer(b, np.int16)).max(initial=0)) for b in list(a.ring)[-50::5]],
