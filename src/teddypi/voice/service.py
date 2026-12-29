@@ -101,7 +101,7 @@ EARS_STAY_S = 10  # the second pair of ears goes this long after it was last nee
 EARS_COME_S = 2.0  # ... and is there within this time, when a conversation begins
 SHORT_S = 3.0  # a sound that long he plays whoever listens
 LONG_S = 15.0  # ... and beside one that is longer he goes on with whatever he was to do after it
-READ_LATE_S = 0.6  # ... and has read every word this long after it was said
+WORD_READ_S, READ_LATE_S = 0.35, 0.6  # ... and has read most words so long after they were said, and the others then
 WORD_ALONE_S = 0.6  # after "Wait." and nothing new from the second pair of ears for so long, nobody says more
 SAID_ALL_S = 0.4  # ... and so long after the pause behind a whole sentence, 0.9 s after its last word
 NOT_TAKEN_S, NOT_TOLD_S = 0.7, 2.5  # ... and so long after it was told so (or not) his agent has it, or never will
@@ -184,7 +184,7 @@ class Hub:
         self.unanswered = False  # ... and he has not said anything since then
         self.word_over, self.word_over_t = [], NEVER  # somebody said a word while he talked
         self.read_t = 0.0  # when the second pair of ears had the first word of what is being said, 0: nothing is
-        self.words_t = NEVER  # ... and its newest one
+        self.words_t = self.word_t = NEVER  # ... and its newest one, and the newest one of all
         self.read: list[tuple[float, str]] = []  # ... and all that it has read since he was last told what somebody said
         self.opened_t = NEVER  # when his own were opened later than usual
         self.over: list[str] = []  # somebody talks over him: what they have said so far, pause by pause
@@ -302,7 +302,10 @@ class Hub:
         if self.unanswered and audio.voice_t > self.last_heard_t:
             self.unanswered = False
             if now - self.last_heard_t < 5:  # else it is no answer
-                log.info("he answers %.2f s after the last word", now - self.engine.hearing.speech_t)
+                over_t, read_t = self.engine.hearing.speech_t, self.word_t - WORD_READ_S
+                if read_t > self.last_heard_t - 3:  # what is loud after that is his motors, the television or the street
+                    over_t = min(over_t, read_t)
+                log.info("he answers %.2f s after the last word", now - over_t)
         if not audio.sounds or self.over or not self.live.talk:
             return
         audio.whirrs = self._whirrs()
@@ -339,7 +342,7 @@ class Hub:
         if self.live.own_words(text, paused):
             return
         self.read = [*(r for r in self.read[-9:] if r[0] != first_t), (first_t, text)]
-        self.words_t = NEVER if paused else now
+        self.words_t, self.word_t = (NEVER, self.word_t) if paused else (now, now)
         whole = FINISHED.search(text)
         short = whole and len(text.split()) < 3
         if self.over:

@@ -720,6 +720,22 @@ def _voice_hub(monkeypatch, idle=0.3):
     return hub
 
 
+@pytest.mark.parametrize("loud, read, seconds", [
+    (0.7, 0.2, "0.7"),  # a quiet room, and the last word was read a little late
+    (0.0, 0.4, "0.8"),  # his motors run, and are loud until he begins
+    (0.0, None, "0.0")])  # nobody has read the words: there is no other way to tell
+def test_how_soon_he_answers_counts_from_the_last_word(loud, read, seconds, monkeypatch, caplog):
+    caplog.set_level("INFO")
+    hub, now = _voice_hub(monkeypatch), time.monotonic()
+    hub.unanswered, hub.last_heard_t, hub.audio.voice_t = True, now - 0.1, now
+    hub.engine.hearing.speech_t = now - loud
+    if read is not None:
+        hub.word_t = now - read - 0.05
+    hub._hear(bytes(MIC_CHUNK))
+    said, = (m for m in caplog.messages if m.endswith("after the last word"))
+    assert f"{float(said.split()[2]):.1f}" == seconds and not hub.unanswered
+
+
 def test_voice_disconnects_when_idle_and_someone_talking_brings_it_back(monkeypatch):
     async def run():
         hub = _voice_hub(monkeypatch)
