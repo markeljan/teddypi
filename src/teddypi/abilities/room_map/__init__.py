@@ -1,16 +1,18 @@
-"""The map of the room: what stands and hangs where, how far away and how big, seen with his own camera and kept until he maps
+"""The maps of his rooms: what stands and hangs where, how far away and how big, seen with his own camera and kept until he maps
 again.
 
 Each way he looks low and high, and lays both pictures on top of each other (walls.py). In that one a model draws a box around
 whatever is there and points at the floor under it, another one shows the edges of the walls. How far away a thing is follows
 from how high he holds his eyes, or from the wall it hangs on; only where neither helps the model guesses, and the map says so.
 Everything is kept in metres from where his cables were laid out, which is how he always knows where he stands himself. When
-somebody sets him down elsewhere that begins anew, and then the map only knows what is beside what.
+somebody sets him down elsewhere that begins anew: then he looks around, knows by what is there which of his rooms it is
+(rooms.py), and turns its map to where he stands now. A room that he does not know gets a map of its own.
 """
 
 from __future__ import annotations
 
 import math
+import shutil
 import time
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -18,18 +20,20 @@ from contextlib import suppress
 from pathlib import Path
 
 from teddypi.abilities import AbilityError, ability, folder, on, page, stopped
+from teddypi.abilities.room_map.rooms import MOST, plain, shifted, which
 from teddypi.abilities.room_map.walls import LEFT, RIGHT, Look, hit, look, room
 from teddypi.abilities.things import HIGH, LEVEL, _back, _begin, _looks, _same
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import keep, kept
 from teddypi.mind.models import NoModel, ask
-from teddypi.motion.around import UPRIGHT_DEG, Ended, View, _jpeg, wide
+from teddypi.motion.around import Ended, View, _jpeg, wide
 
 FAR_M = 6.0  # further away than this nothing is measured from so low down
 FLAT_DEG = 3.0  # and nothing on the floor that is so little below the horizon
 COVERED_DEG = 35.0  # so far to each side of a look the old map is replaced by what he sees now
 BESIDE_M = 1.2  # what is no further from a thing than this tells where it is
+AGAIN_M = 0.5  # a thing of the same name so near to where it was is the same one
 CUT_DEG = 1.5  # so near to the upper end of what he sees a thing goes on above it
 KINDS = ["door", "window", "furniture", "thing"]
 
@@ -179,11 +183,8 @@ def _still(old: list[dict], looks: list[float], at: tuple[float, float, float]) 
     return [t for t in old if all(off(t, look) > COVERED_DEG for look in looks)]
 
 
-@ability
-def map_room() -> dict:
-    """Look all around and make (or renew) your map of the room in 3D: what stands where, how far away, how big. When somebody says
-    "map the room", "look around and remember where things are", "make your map new". You turn your head, up too, and then all of you, one
-    to three minutes. Afterwards `where_in_room` answers from it at once and `show_map` shows it."""
+def _look_round() -> tuple[list[dict], list[Look], str]:
+    """All that he sees around him, as things of a map, and why it is not everything. LAST gets the picture of it."""
     began, eyes = time.time(), _begin()
     eyes.level, level = LEVEL, eyes.level
     pool, views, looks, asked, why = ThreadPoolExecutor(6), [], [], [], ""
@@ -224,48 +225,134 @@ def map_room() -> dict:
         raise AbilityError(why or "I looked around and could not make out anything for my map")
     if any(e.t > began for e in bus.recent("felt.set_down", n=3)):
         raise AbilityError("somebody moved me while I looked around, so I have to begin again")
-    old, things = _map(), _once(found)
-    things += _as_things(walls, high, things)
-    if not old.get("moved"):
-        things += _still(old.get("things", []), [view.faces for view in looks], looks[-1].eye)
-    _save({"made": time.time(), "moved": False, "things": things})
+    things = _once(found)
     _picture(views)
-    _here()
-    at = _known()[1]  # he has turned back since his last look
-    return {"mapped": _told(things, at), "map": "on my page, under Room map"} | ({"not_everything": why} if why else {})
+    return things + _as_things(walls, high, things), looks, why
 
 
 def _picture(views: Iterable[View]) -> None:
     import cv2
 
-    cv2.imwrite(str(page() / "around.jpg"), wide(list(views)), [cv2.IMWRITE_JPEG_QUALITY, 85])
+    cv2.imwrite(str(folder() / LAST), wide(list(views)), [cv2.IMWRITE_JPEG_QUALITY, 85])
 
 
-# ---- to keep it and to use it ----------------------------------------------------------------------------------------
+@ability
+def map_room(name: str = "") -> dict:
+    """Look all around and make (or renew) your map of the room in 3D: what stands where, how far away, how big. When somebody says
+    "map the room", "look around and remember where things are", "make your map new", "this is a new room, look at it". You keep a map of
+    each room, and know by yourself when it is one that you have been in. name: what they call this room, if they said it ("map the
+    kitchen"), else "". You turn your head, up too, and then all of you, one to three minutes. Afterwards `where_in_room` answers from
+    it at once and `show_map` shows it."""
+    things, looks, why = _look_round()
+    book = _book()
+    here, called = _here_in(book), _called(book, name)
+    if here and (not name.strip() or called == here or not called and not book["rooms"][here]["name"]):
+        old = _still(book["rooms"][here]["things"], [view.faces for view in looks], looks[-1].eye)
+        _put(book, here, things + old, name)
+        return _tell(why) | {"known_before": True}
+    return _tell(*_recognize(book, things, name, why))
 
 
-def _map() -> dict:
-    return kept(folder() / "map.json", {})
+def _recognize(book: dict, things: list[dict], name: str = "", why: str = "") -> tuple[str, str]:
+    """Which of his rooms is this? Its map then lies as he stands now, and has what he has just seen. A room that he does not know
+    is a new one: rather that than a map which is lost. What is not all right, and the room that it could be."""
+    called = _called(book, name)
+    known = [i for i, r in book["rooms"].items() if (i == called if called else not name.strip() or not r["name"])]
+    known = sorted(known, key=lambda i: -book["rooms"][i]["made"])[:MOST]
+    known = [i for i in known if _seen_as(i).exists()]
+    try:
+        n, by = which(things, folder() / LAST, [(book["rooms"][i], _seen_as(i)) for i in known])
+    except NoModel as e:
+        n, by, why = None, None, why or f"I could not compare this room with those I know: {e}"
+    one = called or (known[n] if n is not None and by else None)
+    if one is None:
+        _put(book, str(max(map(int, book["rooms"]), default=0) + 1), things, name)
+        return why, book["rooms"][known[n]]["name"] or "a room without a name" if n is not None else ""
+    before = book["rooms"][one]
+    old = [t for t in shifted(before["things"], by) if t["kind"] != "wall" and not any(
+        _same(t["name"], o["name"]) and math.dist((t["x"], t["y"]), (o["x"], o["y"])) < AGAIN_M for o in things)] if by else []
+    _put(book, one, things + old, name, {"id": one, "room": before, "things": things})
+    return why, ""
 
 
-def _save(made: dict) -> None:
-    keep(folder() / "map.json", made)
-    keep(page() / "map.json", made)
+def _tell(why: str = "", perhaps: str = "") -> dict:
+    """The room around him in words."""
+    book, at = _known()
+    one = book["rooms"][book["here"]]
+    out = {"room": one["name"] or NAMELESS, "known_before": bool(book["was"]), "mapped": _told(one["things"], at),
+           "map": "on my page, under Room map"}
+    if perhaps:
+        out["perhaps"] = (f"this could be {perhaps}, but things do not stand as on that map, so I made a new one. "
+                          "Ask them, and call name_room")
+    return out | ({"not_everything": why} if why else {})
+
+
+# ---- to keep them and to use them ------------------------------------------------------------------------------------
+
+LAST = "around.jpg"  # what he saw when he last looked around
+NAMELESS = "it has no name yet: ask what they call it, and then name_room"
+
+
+def _seen_as(room: str) -> Path:
+    return page() / f"around-{room}.jpg"
+
+
+def _started() -> str:
+    """Another one each time he is switched on: nobody knows where he was carried in between."""
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
+def _book() -> dict:
+    """All rooms. here: the one he is in, so far as he knows, and then its map is in metres from where his cables were laid out.
+    was: the room that he has recognized last, as it was before, and what he saw: for when he was mistaken."""
+    if book := kept(folder() / "rooms.json", {}):
+        return book
+    book = {"here": None, "on": "", "was": None, "rooms": {}}
+    if one := kept(folder() / "map.json", {}):  # from when he knew one room only
+        book |= {"here": None if one["moved"] else "1", "on": _started()}
+        book["rooms"]["1"] = {"name": "", "made": one["made"], "things": one["things"]}
+        if (page() / LAST).exists():
+            shutil.copy(page() / LAST, _seen_as("1"))
+    return book
+
+
+def _here_in(book: dict) -> str | None:
+    return book["here"] if book["on"] == _started() else None
+
+
+def _called(book: dict, name: str) -> str | None:
+    return next((i for i, r in book["rooms"].items() if r["name"] and plain(r["name"]) == plain(name)), None)
+
+
+def _put(book: dict, room: str, things: list[dict], name: str = "", was: dict | None = None) -> None:
+    """He is in this room, and this is there."""
+    old = book["rooms"].get(room, {"name": ""})
+    book["rooms"][room] = {"name": name.strip() or old["name"], "made": time.time(), "things": things}
+    book |= {"here": room, "on": _started(), "was": was}
+    if not was or not _seen_as(room).exists():
+        shutil.copy(folder() / LAST, _seen_as(room))
+    _save(book)
+    _here()
+
+
+def _save(book: dict) -> None:
+    keep(folder() / "rooms.json", book)
+    keep(page() / "rooms.json", {"here": _here_in(book), "rooms": [{"id": i} | r for i, r in book["rooms"].items()]})
     (page() / "index.html").write_text((Path(__file__).parent / "map.html").read_text())
 
 
 @on("moved", "placed", "felt.slid")
 def _here(event=None) -> None:
     """Where he stands, for the page."""
-    if _map() and (now := BodyClient().now()):
+    if _here_in(_book()) and (now := BodyClient().now()):
         keep(page() / "him.json", {"at": [round(float(v), 2) for v in now.place]})
 
 
 @on("felt.set_down")
-def _carried(event) -> None:
-    """Set on his feet by hand he reckons from there: the directions of the map are no longer his."""
-    if (made := _map()) and not made["moved"] and (now := BodyClient().now()) and now.tilt < UPRIGHT_DEG:
-        _save(made | {"moved": True})
+def _carried(event=None) -> None:
+    """Somebody has put him down: the directions of the map are no longer his, and it may be another room."""
+    if (book := _book())["here"]:
+        _save(book | {"here": None})
 
 
 def _metres(far: float) -> str:
@@ -306,39 +393,100 @@ def _told(things: list[dict], at: tuple[float, float, float] | None, all_of_it: 
 
 
 def _known() -> tuple[dict, tuple[float, float, float] | None]:
-    if not (made := _map()):
-        raise AbilityError("I have no map of the room yet. Tell me to map the room, and I look all around")
+    """His rooms, and where he stands in the one that he is in. None: he does not know which that is."""
+    if not (book := _book())["rooms"]:
+        raise AbilityError("I have no map of any room yet. Tell me to map the room, and I look all around")
     now = BodyClient().now()
-    return made, None if made["moved"] or now is None else tuple(map(float, now.place))
-
-
-CARRIED = ("somebody has put me down somewhere else since I made the map, so I only know what stands beside what; "
-           "when I map the room again I know directions too")
+    return book, None if not _here_in(book) or now is None else tuple(map(float, now.place))
 
 
 @ability
-def where_in_room(what: str = "") -> dict:
-    """Where something is, from your map of the room, at once and without looking: "where is the sofa?", "how far is the door?",
-    "what is behind you?", "what stands next to the shelf?", "what hangs on the wall?". what: the thing in their words, or "" for all that is on the map.
-    For furniture, doors and whatever stays in its place ask this first; for something small that moves about, or when it is not
-    on the map, look with `find_thing`."""
-    made, at = _known()
-    things = [t for t in made["things"] if _same(what, t["name"])] if what.strip() else []
-    if things:
-        out = {"on_my_map": _told(things, at, made["things"])}
+def which_room(look: bool = False) -> dict:
+    """Which room you are in, and which ones you know: "which room is this?", "where are you?", "do you know where you are?". After
+    somebody has carried you, you look all around to find out, which takes one to three minutes. look: True when they want you to look
+    around for it in any case."""
+    book, at = _known()
+    others = [r["name"] or "one without a name" for i, r in book["rooms"].items()]
+    if look or not at:
+        things, _, why = _look_round()
+        return _tell(*_recognize(book, things, why=why)) | {"rooms_i_knew": others}
+    return {"room": book["rooms"][book["here"]]["name"] or NAMELESS, "rooms_i_know": others}
+
+
+@ability
+def name_room(name: str, mistaken: bool = False) -> dict:
+    """Remember what the room you are in is called: "this is the kitchen", "call this room the office". name: their word for it.
+    mistaken: True when you have just taken it for another room that you know, and they say that it is not that one ("no, this is the
+    bedroom")."""
+    if not plain(name):
+        raise AbilityError("I did not get the name of the room")
+    book, at = _known()
+    if not at:  # carried, and nothing seen since
+        return map_room(name)
+    here, called, was = book["here"], _called(book, name), book["was"]
+    if called == here:
+        return {"room": name, "note": "I had it under that name already"}
+    if mistaken and was and was["id"] == here:  # the other one gets its map back
+        things = was["things"]
+        book["rooms"][here] = was["room"]
+    elif called:  # a room he knows and did not recognize: what he has just seen is that one
+        things = book["rooms"][here]["things"]
+        if not book["rooms"][here]["name"]:
+            del book["rooms"][here]
+            _seen_as(here).unlink(missing_ok=True)
     else:
-        out = {"all_on_my_map": _told(made["things"], at)}
+        book["rooms"][here]["name"] = name.strip()
+        _save(book)
+        return {"room": name}
+    if called:  # they say so, so its picture is the new one, too
+        _put(book, called, things, name)
+    else:
+        _put(book, str(max(map(int, book["rooms"]), default=0) + 1), things, name)
+    return {"room": name, "things_on_its_map": len(things)}
+
+
+@ability
+def where_in_room(what: str = "", room: str = "") -> dict:
+    """Where something is, from your maps of the rooms, at once: "where is the sofa?", "how far is the door?", "what is behind you?",
+    "what stands next to the shelf?", "what hangs on the wall?", "what is in the kitchen?". what: the thing in their words, or "" for all
+    that is on the map. room: only when they name one, else "" for the room you are in. If somebody has carried you since, you first look
+    around to know which room it is, one to three minutes. For furniture, doors and whatever stays in its place ask this first; for
+    something small that moves about, or when it is not on the map, look with `find_thing`."""
+    book, at = _known()
+    one, found = _called(book, room), {}
+    if room.strip() and not one:
+        names = ", ".join(r["name"] for r in book["rooms"].values() if r["name"])
+        raise AbilityError(f"I know no room called {room}. " + (f"I know: {names}" if names else "None of my rooms has a name yet"))
+    if not one and not at:
+        found = {k: v for k, v in which_room().items() if k in ("known_before", "perhaps", "not_everything")}
+        book, at = _known()
+    one = one or book["here"]
+    here = at if one == _here_in(book) else None
+    out = {"room": book["rooms"][one]["name"] or NAMELESS} | found
+    all_of_it = book["rooms"][one]["things"]
+    if things := [t for t in all_of_it if _same(what, t["name"])] if what.strip() else []:
+        out["on_my_map"] = _told(things, here, all_of_it)
+    else:
+        out["all_on_my_map"] = _told(all_of_it, here)
         if what.strip():
-            out["note"] = f"nothing on the map is called {what}; perhaps one of these is meant, otherwise look with find_thing"
-    return out if at else out | {"but": CARRIED}
+            out["note"] = f"nothing on this map is called {what}; perhaps one of these is meant, otherwise look with find_thing"
+            if not room.strip() and (others := {r["name"] or "a room without a name": _told(many, None, r["things"])
+                                                for i, r in book["rooms"].items() if i != one
+                                                and (many := [t for t in r["things"] if _same(what, t["name"])])}):
+                out["in_other_rooms"] = others
+    return out if here else out | {"but": ELSEWHERE}
+
+
+ELSEWHERE = "I am not in that room, or don't know where in it I am, so I only know what stands beside what there"
 
 
 @ability
 def show_map() -> dict:
-    """Show your map of the room: "show me the map", "what does your map look like?". It is a page with the room in 3D that they can
+    """Show your maps of the rooms: "show me the map", "what does your map look like?". It is a page with each room in 3D that they can
     turn with a finger, you in it, and a list of everything. Tell them where it is."""
-    made, at = _known()
-    _save(made)
+    book, at = _known()
+    _save(book)
     _here()
-    return {"map": "on my page, under What I built, Room map", "things_on_it": len(made["things"]),
-            "made": time.strftime("%A %d %B, %H:%M", time.localtime(made["made"]))} | ({} if at else {"but": CARRIED})
+    return {"map": "on my page, under What I built, Room map",
+            "rooms": [{"name": r["name"] or "without a name", "things_on_it": len(r["things"]), "i_am_here": bool(at) and i == book["here"],
+                       "made": time.strftime("%A %d %B, %H:%M", time.localtime(r["made"]))} for i, r in book["rooms"].items()]}

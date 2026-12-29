@@ -9,22 +9,23 @@ body{margin:0 auto;max-width:900px;padding:12px;background:var(--bg);color:var(-
 h1{font-size:20px;margin:0}p{margin:4px 0;color:var(--dim);font-size:14px}
 canvas{display:block;width:100%;height:62vh;touch-action:none;border:1px solid var(--line);border-radius:10px;margin:8px 0}
 button{font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit}
+#rooms{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#rooms .on{border-color:var(--him);font-weight:600}
 li{display:flex;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}ul{list-style:none;padding:0}
 li i{flex:none;width:12px;height:12px;border-radius:3px;margin-top:5px}li span{margin-left:auto;color:var(--dim);text-align:right}
 li.on{font-weight:600}.strip{overflow-x:auto}.strip img{height:220px}
 </style>
-<h1>Room map</h1><p id="made"></p>
+<h1>Room map</h1><div id="rooms"></div><p id="made"></p>
 <canvas id="c"></canvas>
 <button id="top">From above</button> <button id="tilt">In 3D</button> <button id="new">Look around again</button>
 <p id="says">Drag to turn it, pinch or scroll to zoom, tap a thing in the list. One square is half a metre; dashed is guessed.</p>
 <ul id="list"></ul><div class="strip"><img id="around" alt="What I saw all around"></div>
 <script>
 const $=id=>document.getElementById(id),c=$("c"),g=c.getContext("2d"),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n)
-let map=null,him=[0,0,0],turn=0,lift=50,zoom=1,on=-1,made=0
+let book=null,chosen=null,shown="",map=null,him=[0,0,0],turn=0,lift=50,zoom=1,on=-1,made=0
 const rad=d=>d*Math.PI/180
 function view(){ // metres (x ahead, y left, z up) to the screen; the middle of all of it is the middle of the picture
   const ends=map.things.flatMap(t=>[1,-1].map(q=>[t.x-q*t.wide/2*Math.sin(rad(t.faces)),t.y+q*t.wide/2*Math.cos(rad(t.faces))]))
-  const xs=[him[0],...ends.map(e=>e[0])],ys=[him[1],...ends.map(e=>e[1])]
+  const xs=ends.map(e=>e[0]),ys=ends.map(e=>e[1]);if(!map.moved){xs.push(him[0]);ys.push(him[1])}
   const mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2,w=c.clientWidth,h=c.clientHeight
   const r=Math.max(1,...xs.map((x,i)=>Math.hypot(x-mx,ys[i]-my)))+.5,k=Math.min(w,h)/2/r*zoom
   const a=rad(turn),s=Math.sin(rad(lift)),l=Math.cos(rad(lift))
@@ -55,18 +56,27 @@ function draw(){
     if(!bold&&taken.some(q=>Math.abs(q[0]-x)<q[2]+w&&Math.abs(q[1]-y)<15))continue
     taken.push([x,y,w]);g.strokeText(s,x,y-5);g.fillText(s,x,y-5)}}
 function list(){
-  $("made").textContent="Made "+new Date(map.made*1000).toLocaleString()+(map.moved?". Somebody has put me elsewhere since: tell me to map the room again.":"")
+  $("made").textContent="Made "+new Date(map.made*1000).toLocaleString()+(map.moved?(book.here?". I am in another room.":". Somebody has carried me: ask me which room I am in, and I look around."):"")
   const far=t=>{const a=rad(t.faces+90),x=him[0]-t.x,y=him[1]-t.y,m=t.kind=="wall"?t.wide/2:0 // to a wall: to its nearest place
     const l=Math.max(-m,Math.min(m,x*Math.cos(a)+y*Math.sin(a)));return Math.hypot(x-l*Math.cos(a),y-l*Math.sin(a))},ul=$("list");ul.replaceChildren()
-  map.things.map((t,i)=>[t,i]).sort((a,b)=>far(a[0])-far(b[0])).forEach(([t,i])=>{
+  map.things.map((t,i)=>[t,i]).sort((a,b)=>map.moved?a[0].name.localeCompare(b[0].name):far(a[0])-far(b[0])).forEach(([t,i])=>{
     const li=document.createElement("li"),dot=document.createElement("i"),s=document.createElement("span")
     dot.style.background=`var(--${t.kind})`;s.textContent=map.moved?"":(t.measured?"":"~ ")+far(t).toFixed(1)+" m";li.className=i==on?"on":""
     li.append(dot,t.name+(t.on?`, on ${t.on}`:""),s);li.onclick=()=>{on=on==i?-1:i;list();draw()};ul.append(li)})}
+function choose(){ // the room that was tapped, else the one he is in, else the newest
+  const all=book.rooms,newest=[...all].sort((a,b)=>b.made-a.made)[0]
+  map=all.find(r=>r.id==chosen)||all.find(r=>r.id==book.here)||newest;if(!map)return
+  map.moved=map.id!=book.here
+  $("rooms").replaceChildren(...(all.length>1||map.name?all:[]).map(r=>{const b=document.createElement("button")
+    b.textContent=(r.name||"Room without a name")+(r.id==book.here?" (I am here)":"");b.className=r.id==map.id?"on":""
+    b.onclick=()=>{chosen=r.id;choose()};return b}))
+  const now=map.id+" "+map.made
+  if(now!=shown){shown=now;turn=map.moved?0:him[2];on=-1;$("around").src=`around-${map.id}.jpg?${map.made}`}
+  list();draw()}
 async function load(){try{
-  const get=async n=>(await fetch(n,{cache:"no-store"})).json(),m=await get("map.json"),h=await get("him.json").catch(()=>null)
-  const news=!map||m.made!=map.made||m.moved!=map.moved||h&&h.at.join()!=him.join();map=m;if(h)him=h.at
-  if(m.made!=made){made=m.made;turn=him[2];on=-1;$("around").src="around.jpg?"+made}
-  if(news){list();draw()}}catch(e){}}
+  const get=async n=>(await fetch(n,{cache:"no-store"})).json(),b=await get("rooms.json"),h=await get("him.json").catch(()=>null)
+  const news=JSON.stringify(b)!=JSON.stringify(book?.as)||h&&h.at.join()!=him.join();if(h)him=h.at
+  if(news){if(book&&b.here!=book.here)chosen=null;book={...b,as:structuredClone(b)};choose()}}catch(e){}}
 const fingers=new Map();let apart=0
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY]);apart=0}
 c.onpointerup=c.onpointercancel=e=>{fingers.delete(e.pointerId);apart=0}
@@ -75,7 +85,7 @@ c.onpointermove=e=>{const was=fingers.get(e.pointerId);if(!was)return
   if(fingers.size>1){const[a,b]=[...fingers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(apart)zoom=Math.min(8,Math.max(.4,zoom*d/apart));apart=d}
   else{turn+=(e.clientX-was[0])*.4;lift=Math.min(90,Math.max(8,lift+(e.clientY-was[1])*.3))}draw()}
 c.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.min(8,Math.max(.4,zoom*Math.exp(-e.deltaY/500)));draw()},{passive:false})
-$("top").onclick=()=>{lift=90;turn=him[2];draw()};$("tilt").onclick=()=>{lift=50;draw()}
+$("top").onclick=()=>{lift=90;turn=map?.moved?0:him[2];draw()};$("tilt").onclick=()=>{lift=50;draw()}
 $("new").onclick=async()=>{$("says").textContent="I am looking around. That takes a minute or two."
   try{const r=await(await fetch("do",{method:"POST",body:JSON.stringify({name:"map_room",given:{}})})).json()
     if(!r.ok)$("says").textContent=typeof r.says=="string"?r.says:r.why||"That did not work."}catch(e){$("says").textContent="I can't be reached."}}
