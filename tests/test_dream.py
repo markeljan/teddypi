@@ -552,7 +552,8 @@ def fed(world, root, rows):
 
 
 @pytest.mark.parametrize("then, fell", [("he stands", False), ("he tips over", True), ("somebody takes him", False),
-                                        ("he does something else", False), ("he had given up", True)])
+                                        ("he does something else", False), ("he was through sooner", False),
+                                        ("he had given up", True)])
 def test_a_fall_in_the_second_after_a_move_counts(world, tmp_path, then, fell):
     """With weak servos he tips over slowly, with the last pose already reached."""
     from teddypi.core.feed import BODY_DTYPE, flags
@@ -560,10 +561,11 @@ def test_a_fall_in_the_second_after_a_move_counts(world, tmp_path, then, fell):
     from teddypi.lab.twin import Twin
 
     lab = fed(world, tmp_path, rows := [np.zeros(200, BODY_DTYPE)])  # two seconds
-    twin, heard, ended = Twin(lab), bus.subscribe("compared"), 1.0
+    twin, heard, ended = Twin(lab), bus.subscribe("compared"), 0.98 if then == "he was through sooner" else 1.0
     now, pose = rows[0], {s: round(lab.cal.to_pulse(s, a)) for s, a in standing().items()}
     now["mono"], now["up"], now["joints"] = np.arange(200) / 100, (-1, 0, 0), [pose[s] for s in SIDS]
     now["goals"] = now["joints"]
+    now["mono"][99] = 1 - 1.5 * lab.world.physics.dt  # in the simulator the move lasts a step longer than this
     if then not in ("he stands", "he had given up"):
         now["tilt"][now["mono"] > 1.5] = 70
     if then == "somebody takes him":
@@ -571,7 +573,7 @@ def test_a_fall_in_the_second_after_a_move_counts(world, tmp_path, then, fell):
     gave_up = {"result": "failed", "guard": "tilt", "max_tilt_deg": 41.0} if then == "he had given up" else {}
     twin.ahead({"job": 1, "move": "wave", "frames": [[1000, pose]]}, 0.0)
     twin.after({"job": 1, "move": "wave", "result": "done", "max_tilt_deg": 2.0, "turn_deg": 0.0} | gave_up, ended)
-    twin.learn(1.4 if then == "he does something else" else np.inf)
+    twin.learn({"he does something else": 1.4, "he was through sooner": 0.9999}.get(then, np.inf))
     said = heard.get(5).data
     assert said["real"]["fell"] == fell and said["expected"]["p_fall"] < 0.1
     assert (said["surprise"] > 3) == fell and twin.over is None

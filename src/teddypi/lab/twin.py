@@ -237,7 +237,7 @@ class Twin:
             rows = rows[~after]  # somebody has picked him up: that second says nothing
         elif after.any():
             began, tilt = job["still"]
-            tilt = tilt[:, :1 + int((rows["mono"][-1] - began) / self.p.dt)]
+            tilt = tilt[:, :max(1, 1 + int((rows["mono"][-1] - began) / self.p.dt))]  # he may be through sooner than they
             tips = lambda x: (x.max(-1) > FALL_DEG) | (x[..., -1] > gate.UPRIGHT_DEG)  # noqa: E731
             fell, real_fell = fell | tips(tilt), bool(tips(rows["tilt"][after]))
         missed = fell != real_fell
