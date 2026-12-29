@@ -902,7 +902,7 @@ def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
     before, asks, again = answers()
     assert before["settings"][0]["value"] == 20 and "really want" in asks["ask"] and "ask" in again  # no answer of his own counts
     assert {"settings", "ability", "build", "how_i_work", "recall", "change_move"} <= {t["name"] for t in client.requests[0]["tools"]}
-    assert "Tony" in client.requests[0]["system"] and "{" not in client.requests[0]["system"].partition("How bodies")[0]  # his soul
+    assert "Teddy" in client.requests[0]["system"] and "{" not in client.requests[0]["system"].partition("How bodies")[0]  # his soul
     client.script = [uses(neck), says("It is 60 now.")]
     agent.chat("Yes.")
     assert answers()[0]["is"] == 60
