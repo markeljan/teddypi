@@ -1,8 +1,9 @@
-"""He goes somewhere with his everyday steps: to somebody, or back to his place.
+"""He goes somewhere with his everyday steps: to somebody, to a spot on the floor, or back to his place.
 
     from teddypi.motion.going import come, go_back
     come(BodyClient(), look)     # "come here": he turns to whoever is there, walks up and stops in front of them
     go_back(BodyClient())        # "go back to your place": where his cables are laid out, looking the way he did there
+    go_to(BodyClient(), 0.3, -0.1)  # 30 cm ahead of that place and 10 cm to the right of it, as `now().place` counts
 
 After every few steps he looks again, or reckons where he is by now: people move, and steps come out a little different
 every time. How long they are on this floor his legs tell him, and that is how he counts the next ones. Before he walks up
@@ -31,6 +32,9 @@ ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on
 MOST = 5  # steps at once, then he looks
 LOOKS, ROUNDS = 12, 12
 CLOSE_CM = 3.5  # about one step
+SPOT_CM = 7  # so near to a spot on the floor he is there: he turns to it within some 8 degrees
+BEHIND_CM = 20  # what is no further behind him he reaches backwards, without turning round
+CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little to spare. Beyond that he goes backwards
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
 AGAIN_CM = 30  # with so little left of the floor he has seen he looks again, unless he knows what is there
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
@@ -108,27 +112,73 @@ def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None,
     """Back to where his cables were laid out or somebody set him down, looking the way he did there. He knows that from
     the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
     made, so about. quick: how he turns, as in `come`."""
+    def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
+        ahead, left = at["ahead_cm"], at["left_cm"]
+        if abs(at["turned_deg"]) >= NEAR_DEG:
+            turning.to(turning.heading - at["turned_deg"])
+        elif abs(ahead) > CLOSE_CM:
+            walk(BACK if ahead > 0 else AHEAD, ahead)
+        elif abs(left) > CLOSE_CM:
+            walk(RIGHT if left > 0 else LEFT, left)
+        else:
+            return True
+        return False
+
+    return _on_his_way(body, step, may_go, quick)
+
+
+def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[[Turning], Free] = lambda turning: Free(),
+          quick: bool | None = None) -> Went:
+    """To a spot on the floor, so far ahead of his place and to the left of it, as `now().place` and his maps count. He turns to
+    it and walks; what is close behind him, or where his cables let him turn no further, he reaches backwards. ahead and quick:
+    see `come`."""
+    free: Free | None = None
+
+    def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
+        nonlocal free
+        x, y = 100 * ahead_m - at["ahead_cm"], 100 * left_m - at["left_cm"]
+        if (far := math.hypot(x, y)) <= SPOT_CM:
+            return True
+        faces, on = math.degrees(math.atan2(y, x)), at["on"]
+        turns = [deg - at["turned_deg"] for deg in (faces, _wrap(faces + 180))]  # until it is in front of him, or behind him
+        if not on:  # else his cables are wound up one way, and he has to unwind them
+            turns = [_wrap(turn) for turn in turns]
+        backwards = on and abs(faces) > CABLE_DEG or far <= BEHIND_CM and abs(turns[1]) < abs(turns[0])
+        if abs(turn := turns[backwards]) >= NEAR_DEG:
+            free = None
+            turning.to(turning.heading + turn)
+        elif backwards:
+            walk(BACK, far)
+        else:
+            if free is None or not free.what and free.cm < AGAIN_CM:
+                free = ahead(turning)
+            free.cm -= walk(AHEAD, far, free)
+        return False
+
+    return _on_his_way(body, step, quick=quick)
+
+
+def _wrap(deg: float) -> float:
+    return (deg + 180) % 360 - 180
+
+
+def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., float]], bool],
+                may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None) -> Went:
+    """One turn or walk after the other, each by where he is by then, until `step` says that he is there."""
     out, turning = Went(), Turning(body, lambda: may_go(TURN), quick)
     up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
 
-    def walk(move: str, cm: float) -> None:
+    def walk(move: str, cm: float, free: Free | None = None) -> float:
         may_go(move)
-        out.walked_cm += _walk(turning, move, abs(cm))
+        out.walked_cm += (went := _walk(turning, move, abs(cm), free))
+        return went
 
     try:
         if up is not None:
             with suppress(BodyError):
                 turning.glance(tilt=LOW_DEG)
         for _ in range(ROUNDS):
-            at = _where(body)
-            ahead, left = at["ahead_cm"], at["left_cm"]
-            if abs(at["turned_deg"]) >= NEAR_DEG:
-                turning.to(turning.heading - at["turned_deg"])
-            elif abs(ahead) > CLOSE_CM:
-                walk(BACK if ahead > 0 else AHEAD, ahead)
-            elif abs(left) > CLOSE_CM:
-                walk(RIGHT if left > 0 else LEFT, left)
-            else:
+            if step(_where(body), turning, walk):
                 out.there = True
                 break
         else:

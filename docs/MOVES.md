@@ -28,7 +28,7 @@ shown and what it still has to confirm.
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
 | Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees. With `quick=True`, or once his setting "quick turns" is on, in big twists |
-| Come, and go back | `motion/going.py` `come`, `go_back` | Turns to somebody, walks up and stops in front of them; or walks back to his place |
+| Come, and go back | `motion/going.py` `come`, `go_back`, `go_to` | Turns to somebody, walks up and stops in front of them; or walks back to his place, or to a spot on the floor |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
 

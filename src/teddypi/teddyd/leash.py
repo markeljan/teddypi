@@ -119,6 +119,12 @@ class Leash:
     def reach(self) -> float:
         return STEP_M * self.set["max_steps"]
 
+    @property
+    def out(self) -> float:
+        """So far from where the cables were laid out he may walk now, a quarter turn before it included: on his way, too, each
+        step makes him less sure of his place (`check`)."""
+        return max(0.0, (self.reach - DOUBT_M * (self.walked + 6)) / (1 + DOUBT_M / STEP_M))
+
     def change(self, on: bool | None = None, max_steps: int | None = None) -> None:
         self.set |= {k: v for k, v in (("on", None if on is None else bool(on)), (
             "max_steps", None if max_steps is None else max(1, min(100, int(max_steps))))) if v is not None}
@@ -215,4 +221,5 @@ class Leash:
 
     def public(self) -> dict:
         return {**self.set, "walked": round(self.walked), "away_cm": round(100 * math.hypot(self.x, self.y)),
-                "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y), "turned_deg": round(self.turned)}
+                "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y), "turned_deg": round(self.turned),
+                "goes_cm": int(100 * self.out)}

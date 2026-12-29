@@ -509,6 +509,12 @@ class Lab:
             raise RobotError("no robot connected (simulator-only mode)")
         return BodyClient().go_back()
 
+    def go_to(self, ahead_m: float, left_m: float) -> dict:
+        """He walks to that spot on his floor. Answers like `BodyClient.go_to`."""
+        if not self.robot.available:
+            raise RobotError("no robot connected (simulator-only mode)")
+        return BodyClient().go_to(ahead_m, left_m)
+
     def recordings(self) -> list[dict]:
         return recordings(user_dir() / "recordings")
 

@@ -1046,6 +1046,8 @@ def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkey
     assert c.get("/api/practise").json() == {"moves": [], "minutes": 5}  # it is none of his dreams
     monkeypatch.setattr(BodyClient, "look_around", lambda self: {"jpeg": b"wide", "shows": "the room", "why": None})
     assert c.get("/desk/pictures/" + c.post("/api/around").json()["photo"]).content == b"wide"
+    monkeypatch.setattr(BodyClient, "go_to", lambda self, ahead, left: {"there": (ahead, left) == (0.3, -0.1)})
+    assert c.post("/api/walk", json={"ahead_m": 0.3, "left_m": -0.1}).json() == {"there": True}  # a tap on the floor
     assert c.get("/eye/head.jpg").status_code == 404
     writer, told = EyeWriter("head", 64, 48), bus.subscribe("home.watch")
     writer.write(np.zeros((48, 64, 3), np.uint8))

@@ -301,6 +301,13 @@ class BodyClient:
 
         return _plain(go_back(self, quick=quick))
 
+    def go_to(self, ahead_m: float, left_m: float, quick: bool | None = None) -> dict:
+        """To a spot on the floor: metres ahead of where his cables were laid out or somebody set him down, and to the left of
+        it, as `now().place` counts. Before he walks he looks at the floor. Answers like `come`."""
+        from teddypi.motion.going import go_to
+
+        return _plain(go_to(self, ahead_m, left_m, self._ahead, quick))
+
     def _ahead(self, turning):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked."""
         from teddypi.motion import way

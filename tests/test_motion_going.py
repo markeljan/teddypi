@@ -10,7 +10,7 @@ from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.motion import around
 from teddypi.motion.around import LEVEL_DEG, View, pixels
-from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, come, go_back
+from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, SPOT_CM, come, go_back, go_to
 from teddypi.motion.way import Free
 
 pytest.importorskip("cv2")
@@ -24,7 +24,7 @@ class Body:
 
     def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9):
         self.x, self.y, self.turned, self.cable_m, self.steps, self.did, self.jobs = x, y, turned, cable_m, steps, [], 6
-        self.teddyd, self.head = self, 0.0
+        self.teddyd, self.head, self.most = self, 0.0, abs(turned)  # most: so far he was ever turned
 
     def now(self):
         return SimpleNamespace(heading=300.0 + self.turned, up=(-1.0, 0.0, 0.0), tilt=1.0, head=(0.0, self.head), job=0)
@@ -37,7 +37,7 @@ class Body:
     def state(self):
         head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
                 "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
-        return {"tether": {"ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
+        return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned)}, "head": head}
 
     def act(self, move, count, wait, hold_s):
@@ -48,6 +48,7 @@ class Body:
         if math.hypot(x, y) > max(self.cable_m, math.hypot(self.x, self.y)):
             raise BodyError("too far for my cables")
         self.x, self.y, self.turned = x, y, turned
+        self.most = max(self.most, abs(turned))
         self.jobs += 1
         self.did.append((move, count))
         bus.publish("moved", {"move": move, "job": self.jobs})
@@ -240,6 +241,33 @@ def test_he_finds_his_way_back(ahead, left, turned):
     got = go_back(body)
     assert got.there and got.why is None and abs(body.turned) < 12
     assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+
+
+@pytest.mark.parametrize("on_cables", [True, False])
+@pytest.mark.parametrize("spot", [(0.35, 0.0), (0.1, 0.3), (0.0, -0.35), (-0.3, 0.15), (-0.12, 0.0)])
+@pytest.mark.parametrize("start", [(0.0, 0.0, 0), (0.1, -0.05, 104), (-0.2, 0.1, -90)])
+def test_he_walks_to_a_spot_on_the_floor(start, spot, on_cables):
+    body = Body(*start, cable_m=0.5 if on_cables else 9.0)
+    got = go_to(body, *spot)
+    assert got.there and got.why is None and 100 * math.dist((body.x, body.y), spot) <= SPOT_CM + 1
+    assert body.most <= 120 or not on_cables  # his cables would wind around him
+
+
+def test_what_is_close_behind_him_he_reaches_backwards():
+    body = Body(0.2, 0.0, 0)
+    assert go_to(body, 0.05, 0.0).there and {move for move, _ in body.did} == {BACK}
+
+
+def test_on_the_way_to_a_spot_he_looks_at_the_floor():
+    looks, body = [], Body()
+
+    def ahead(turning):  # each time he sees 40 cm of it
+        looks.append(round(body.x, 2))
+        return Free(40)
+
+    assert go_to(body, 0.8, 0.0, ahead).there and len(looks) > 1 and max(b - a for a, b in zip(looks, looks[1:])) < 0.4
+    got = go_to(body := Body(), 0.4, 0.0, lambda turning: Free(20, "a shoe"))
+    assert not got.there and "a shoe is right in front of me" in got.why and 100 * body.x < 20 - SPARE_CM + 1
 
 
 def test_he_comes_and_goes_with_quick_turns_when_somebody_is_in_a_hurry():

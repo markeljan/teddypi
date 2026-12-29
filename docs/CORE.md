@@ -46,6 +46,7 @@ teddy.aside("talk_open_left")                  # a gesture by the way, while he 
 teddy.look_around()                            # his head turns left, right and back (10 s): the room as one wide picture
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
+teddy.go_to(0.3, -0.1)                          # a spot on the floor: metres ahead of his place and left of it, as `now().place`
 teddy.keep_stance(); teddy.forget_stance()      # "stand like this", with him as somebody has put him; and back again
 teddy.own_stance(False)                         # he stands around in the plain `stand`; True: as he was shown last
 ```

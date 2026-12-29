@@ -348,14 +348,15 @@ def test_bad_frames_are_refused(teddy):
 def test_his_cables_limit_how_far_he_walks(teddy):
     c = teddy.c
     assert c.call("tether")["tether"] | {"looking": False} == {
-        "on": True, "max_steps": 10, "walked": 0, "away_cm": 0, "ahead_cm": 0, "left_cm": 0, "turned_deg": 0, "looking": False}
+        "on": True, "max_steps": 10, "walked": 0, "away_cm": 0, "ahead_cm": 0, "left_cm": 0, "turned_deg": 0,
+        "goes_cm": 36, "looking": False}
     c.run("walk_forward", 5)
     with pytest.raises(TeddydError, match="50 cm from where my cables"):
         c.run("walk_forward", 5)
     c.run("walk_backward", 5)  # home again, and out once more
     c.run("walk_forward", 2)
     assert c.state()["tether"] | {"looking": False} == {
-        "on": True, "max_steps": 10, "walked": 12, "away_cm": 10, "ahead_cm": 10, "left_cm": 0, "turned_deg": 0,
+        "on": True, "max_steps": 10, "walked": 12, "away_cm": 10, "ahead_cm": 10, "left_cm": 0, "turned_deg": 0, "goes_cm": 26,
         "looking": False}
     c.call("tether", reset=True)
     assert c.state()["tether"]["away_cm"] == 0
@@ -397,7 +398,7 @@ def test_he_knows_less_and_less_where_he_is(tmp_path):
     went = leash.moved(step, 4, 1.0, False, 0.0)  # stopped after one of four steps
     assert went == pytest.approx((0.05, 0, 0))
     assert leash.public() == {"on": leash.set["on"], "max_steps": 10, "walked": 1, "away_cm": 5, "ahead_cm": 5, "left_cm": 0,
-                              "turned_deg": 0}
+                              "turned_deg": 0, "goes_cm": 35}
     leash.moved(Step(turn_deg=15), 5, 6.0, True, 90.0)  # a turn carries him off as much as a step may miss
     assert leash.public()["walked"] == 6
     assert leash.moved(step, 2, 2.0, True, 0.0) == pytest.approx((0.1, 0, 0))  # ahead of him, and that is to the left now
@@ -452,7 +453,7 @@ def test_turning_often_carries_him_off(tmp_path):
     for way in (1, -1) * 10:
         leash.moved(Step(-0.004 - 0.004 * way, 0.0, 12.0 * way, 2.1), 4, 8.4, True, 48.0 * way)
     assert leash.public() | {"on": True} == {"on": True, "max_steps": 10, "walked": 80, "away_cm": 32, "ahead_cm": -29,
-                                             "left_cm": -13, "turned_deg": 0}
+                                             "left_cm": -13, "turned_deg": 0, "goes_cm": 0}
 
 
 def test_after_push_ups_he_stands_a_little_ahead(tmp_path):

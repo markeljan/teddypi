@@ -104,11 +104,13 @@ def test_every_brain_can_turn_him_call_him_and_send_him_back(client, monkeypatch
     monkeypatch.setattr(around, "face", lambda body, look, x, quick: around.Faced(True, 38.4, None, somebody))
     monkeypatch.setattr(going, "come", lambda body, look, x, turn, ahead, quick: going.Went(False, 17.6, "my cables", somebody))
     monkeypatch.setattr(going, "go_back", lambda body, quick: going.Went(True, 13.2))
+    monkeypatch.setattr(going, "go_to", lambda body, ahead, left, look, quick: going.Went(True, 100 * (ahead + left)))
     assert client.turn(-90) == {"turned_deg": -86.0, "why": None}
     assert client.turn(90, quick=True)["turned_deg"] == 96
     assert client.face() == {"found": True, "turned_deg": 38, "why": None, "person": somebody}
     assert client.come() == {"there": False, "walked_cm": 18, "why": "my cables", "person": somebody}
     assert client.go_back() == {"there": True, "walked_cm": 13, "why": None, "person": None}
+    assert client.go_to(0.3, -0.1) == {"there": True, "walked_cm": 20, "why": None, "person": None}
 
 
 def test_without_a_model_his_eyes_know_nobody(client, teddy, monkeypatch):

@@ -125,6 +125,7 @@ function went({ forward_m: ahead, left_m: left, yaw_deg: turn }) {  // of a walk
 function pick(move, button) {
   document.querySelectorAll(".shelf [aria-pressed=true]").forEach((b) => b.setAttribute("aria-pressed", "false"));
   button?.setAttribute("aria-pressed", "true"); picked = move;
+  spot.visible = !!move?.spot; reach.visible = !!move?.spot?.reach;
   return ++turn;
 }
 async function imagine(move, button) {
@@ -144,6 +145,7 @@ $("real").onclick = async () => {
   $("real").disabled = true; $("outcome").textContent = `For real: ${words(move.name)}`;
   if (move === AROUND) return lookAround(mine);
   if (move === BACK) return goBack(mine);
+  if (move.spot) return walkThere(mine, move.spot);
   if (move === PRACTISE || move === ALWAYS) return api("/api/practise", { keep_on: move === ALWAYS }).then(() => tell("")).catch((e) => tell(e.message));
   try {
     const { job, why } = await api("/api/do", { move: move.name, count: move.count });
@@ -201,10 +203,48 @@ function backToHisPlace() {
   tell(!body ? "His body is not answering." : !off ? "He is on his place."
     : `He stands about ${away} cm from his place${Math.abs(turned) > 9 ? `, turned ${Math.abs(turned)}° to the ${turned > 0 ? "left" : "right"}` : ""}. The way back takes up to two minutes.`, body && off);
 }
+const notThere = (why) => state?.stop_latched ? "He was stopped on the way." : `He did not get there: ${why}.`;
 async function goBack(mine) {
   try {
     const { there, why } = await api("/api/back", {});
-    if (mine === turn) tell(there ? "He is back on his place." : `He did not get there: ${why}.`);
+    if (mine === turn) tell(there ? "He is back on his place." : notThere(why));
+  } catch (e) { if (mine === turn) tell(e.message); }
+}
+
+// A tap on the floor, and he walks there. The middle of his mat is where his cables were laid out, and from there his places count.
+const SPOT = { name: "walk there" };
+const ring = (r, thick, opacity) => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(1 - thick, 1, 96),
+    new THREE.MeshBasicMaterial({ color: css("--dream"), transparent: true, opacity, depthWrite: false }));
+  m.scale.setScalar(r); m.visible = false; scene.add(m);
+  return m;
+};
+const spot = ring(0.035, 0.3, 0.9), reach = ring(1, 0.012, 0.5);
+let down = null;
+$("scene").addEventListener("pointerdown", (e) => { down = e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; });
+$("scene").addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || e.timeStamp - down[2] > 500) return;  // turns the picture
+  const box = $("scene").getBoundingClientRect(), look = new THREE.Raycaster(), at = new THREE.Vector3();
+  look.setFromCamera(new THREE.Vector2(2 * (e.clientX - box.left) / box.width - 1, 1 - 2 * (e.clientY - box.top) / box.height), camera);
+  if (look.intersectObjects(view.parts.simulated.concat(view.parts.real).filter((m) => m.visible)).length) return;  // himself
+  if (look.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), at) && at.distanceTo(eye) < 6) chooseSpot(at);
+});
+function chooseSpot(at) {
+  const his = state?.tether || {}, most = his.on ? (his.goes_cm ?? 0) / 100 : Infinity;
+  let ahead = -at.y, left = at.x - APART;  // the model faces -y
+  const far = Math.hypot(ahead, left), held = far > most;
+  if (held) { ahead *= most / far; left *= most / far; }
+  const way = Math.round(100 * Math.hypot(ahead - (his.ahead_cm || 0) / 100, left - (his.left_cm || 0) / 100));
+  spot.position.set(APART + left, -ahead, 0.002); reach.position.set(APART, 0, 0.0015);
+  if (his.on) reach.scale.setScalar(Math.max(most, 0.001));
+  pick({ ...SPOT, spot: { ahead_m: ahead, left_m: left, reach: his.on } });
+  tell(!body ? "His body is not answering." : way <= 7 ? "He stands there already."
+    : `${held ? "His cables let him go no further than this. " : ""}That is ${way} cm from him. He turns, looks at the floor and walks there.`, body && way > 7);
+}
+async function walkThere(mine, { ahead_m, left_m }) {
+  try {
+    const { there, why } = await api("/api/walk", { ahead_m, left_m });
+    if (mine === turn) tell(there ? "He is there." : notThere(why));
   } catch (e) { if (mine === turn) tell(e.message); }
 }
 
