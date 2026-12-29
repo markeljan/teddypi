@@ -67,7 +67,7 @@ def test_he_only_goes_where_the_camera_sees_a_way(camera):
     """On the picture of 2026-12-22 a cable lay behind his right foot: only his left was free."""
     camera["where"] = {"may_walk": True, "why_not": "", "may_go": ["left"], "place": "on", "room": {"left": "little"},
                        "free_cm": {"left": 14}}
-    assert try_moves.may_go("step_left", 3) and not try_moves.may_go("wave_left")  # which nobody had to ask for
+    assert try_moves.may_go("step_left", 1) and not try_moves.may_go("wave_left")  # which nobody had to ask for
     with pytest.raises(ValueError, match=f"left 14 of {try_moves.needs('step_left', 6)['left']} cm"):
         try_moves.may_go("step_left", 6)
     for name in "step_right", "walk_backward", "walk_forward", "turn_left":

@@ -285,12 +285,12 @@ EVEN = re.compile(r"\b(?:even|still)\b", re.I)  # bigger than those that he has 
 THAN_THESE = re.compile(r"\b(?:bigg|larg|long|wid|high|small|short|tini|slow|fast|quick)er\b|\b(?:even|still|too|less)\b"
                         r"|(?:\bnot|n['’]t)\b.*\b(?:so|such|that|as)\b", re.I)
 SHOWS_STEPS = 3  # when nobody says how many
-MOST_STRIDE = dict.fromkeys(WAYS, 1.8) | {"walk_forward": 1.6, "walk_fast": 1}  # `longest` in lab/steps.py
+MOST_STRIDE = dict.fromkeys(WAYS, 1.0) | {"walk_forward": 1.6, "walk_backward": 1.8}  # `longest` in lab/steps.py
 THERE_AND_BACK = {"forward", "back"}, {"left", "right"}
 SIDEWAYS = re.compile(r"\b(?:left|right|side\w*|aside|over|way|room)\b", re.I)
 USUAL_STEPS = "on your way there you take your usual steps, no longer and no shorter ones. Tell them so"
 ONE_WAY = "this one you can do only as you always do. Tell them so"
-LONGEST = "longer steps than those of your quick walk you do not have. Tell them so"
+LONGEST = "longer steps than these you do not have. Tell them so"
 AT_HIS_BEST = "that is as quick as you go. Tell them so"
 SAME_DEG = 2.0  # nobody sees a difference
 ASIDE_S = 120  # after so long, where he looks is ahead
@@ -1809,7 +1809,7 @@ class Talk:
                 sized = "size" in strides(how, self.request)
                 self.wished = how if (goes := move in (COME, HOME)) and sized else self.wished
                 got["but"] = got.get("but", AT_HIS_BEST if self.at_his_best else USUAL_STEPS if goes and sized else LONGEST if (
-                    move == QUICK["walk_forward"] and sized) else ONE_WAY)
+                    MOST_STRIDE.get(move) == 1 and sized) else ONE_WAY)
             if got["ok"] and now and self.n_said < LONG:
                 got["now"] = f"{got['now'].removesuffix(SAID).removesuffix(AND_THEN)} {SAY_NOW.format(', '.join(now))}".strip()
             return got
@@ -2642,7 +2642,7 @@ class Talk:
         elif self.strided[0] is self.request or what and move in self.strides and not EVEN.search(how) and (
                 not strides(there) or LONGER.search(there)):
             return steps, rest  # "Three more like that." He goes on so, and says once more what they had wanted before
-        elif what and move == QUICK["walk_forward"] and move not in self.strides and max(what.values()) > 1:
+        elif what and MOST_STRIDE[move] == 1 and move not in self.strides and max(what.values()) > 1:
             what = {}  # of these he has the longest already
         if not what:
             return steps, rest or how * (not at)

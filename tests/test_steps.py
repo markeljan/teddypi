@@ -277,12 +277,13 @@ def test_steps_that_somebody_has_written_down_for_him_wait_for_the_carpet_too(dr
 
 @pytest.fixture
 def asks(monkeypatch):
-    """"Take bigger steps": asks("walk_forward", size=1.4). No simulator is there, steps hold up when their stride is no more
-    than 1.6, and a fast walk gets no further than it is."""
+    """"Take bigger steps": asks("walk_forward", size=1.4). No simulator is there, steps hold up when they are no more
+    than 1.6 times as long as he was made to take them, and a fast walk gets no further than it is."""
     def check(world, files, write):
         for path in files:
             asks.checked.append(path.stem)
-            if (longer := (row := read_file(path))["numbers"]["stride"]) <= 1.6:
+            made = read_file(MOVES / f"{(row := read_file(path))['gait']}.json").get("numbers", {}).get("stride", 1.0)
+            if (longer := row["numbers"]["stride"] / made) <= 1.6:
                 passed(path, row, min(longer, 1.0) if row["gait"] == "walk_fast" else longer)
 
     def asks(name, usually=False, **how):
@@ -314,7 +315,7 @@ def test_half_as_much_when_he_cannot_do_all_of_it(asks):
     assert len(asks.checked) == 2  # he remembers what comes of steps like that
     assert asks("walk_forward", size=2)["move"] == asks.checked[2] == "walk_forward_160"  # more is not worth a try
     for name, how, why in (("walk_fast", {"tempo": 1.25}, "no longer"), ("walk_forward", {"size": 1.03}, "no longer"),
-                           ("walk_forward_160", {"size": 1.4}, "no longer"),
+                           ("walk_forward_160", {"size": 1.4}, "no longer"), ("step_left", {"size": 1.4}, "no longer"),
                            ("turn_left", {"tempo": 1.25}, "only when he walks"), ("walk_forward", {"swings": 3}, "only how long")):
         with pytest.raises(MoveError, match=why):
             asks(name, **how)
@@ -325,28 +326,28 @@ def test_he_has_tried_the_likely_ones_before_anybody_asks(asks, monkeypatch):
     said = ("take bigger steps", "slower", "a bit bigger", "a little slower", "much bigger steps", "half as fast")
     assert [next(iter(changes(words).values())) for words in said] == pytest.approx(steps.LIKELY, abs=0.01)
     names = [name for name, _ in steps.likely()]
-    assert names[:4] == ["walk_forward_140", "walk_backward_140", "step_left_140", "step_right_140"]
-    assert len(set(names)) == len(names) and "walk_fast_70" in names and "walk_fast_140" not in names
+    assert names[:4] == ["walk_forward_140", "walk_backward_140", "walk_forward_70", "walk_backward_70"]
+    assert len(set(names)) == len(names) and {"walk_fast_70", "step_left_70"} < {*names} and not {"walk_fast_140", "step_left_140"} & {*names}
     monkeypatch.setattr(by_heart, "REST_S", 0)
     monkeypatch.setattr(ByHeart, "_check", staticmethod(lambda file: steps.check(None, [file], write=True)))
     learns = ByHeart(Library(user_dir() / "lab"), None)
     learns.start()
     until(lambda: not list(steps.likely()), timeout=20)
     assert asks.checked == names
-    assert asks("step_right", usually=True, size=1.4)["usual"]["value"] == "step_right_140"
+    assert asks("walk_backward", usually=True, size=1.4)["usual"]["value"] == "walk_backward_140"
     assert asks("walk_forward", tempo=0.5)["move"] == "walk_forward_50" and asks.checked == names  # at once
     learns.look()  # and what they may want next, from there
     until(lambda: not list(steps.likely()), timeout=20)
-    assert sorted(asks.checked[len(names):]) == ["step_left_110", "step_right_110"]
+    assert asks.checked[len(names):] == ["walk_backward_110"]
 
 
 def test_from_now_on_to_both_sides_and_whatever_he_has_dreamed_is_void(asks, dreams):
     made = measured("step_right")
     through(dreams, "side_step")
-    row = asks("step_left", usually=True, size=1.4)["usual"]
-    assert (row["name"], row["value"], row["was"]) == ("step_left", "step_left_140", "step_left") and not steps.waiting()
-    assert usual.of("step_right") == "step_right_140" and measured("step_right") == pytest.approx(1.4 * made)
-    assert asks("step_right", usually=True, size=0.71)["usual"]["value"] == "step_right" and not usual.wanted()
+    row = asks("step_left", usually=True, size=0.71)["usual"]
+    assert (row["name"], row["value"], row["was"]) == ("step_left", "step_left_70", "step_left") and not steps.waiting()
+    assert usual.of("step_right") == "step_right_70" and measured("step_right") == pytest.approx(made * 0.7)
+    assert asks("step_right", usually=True, size=1.4)["usual"]["value"] == "step_right" and not usual.wanted()
 
 
 def test_how_somebody_wants_him_to_walk_he_leaves_alone(asks, dreams, monkeypatch):

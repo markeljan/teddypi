@@ -55,7 +55,7 @@ MEET_SEED, APART = 1_000_000, 500  # no search has seen these worlds, and every 
 BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more than chance would explain
 WAIT_S = 0.5  # between two looks whether the check is over
 OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
-SHORT, LONGER = 0.5, 0.07  # the least stride that somebody may ask for, and what nobody would call longer
+SHORT, LONGER = 0.5, 0.07  # the shortest steps that somebody may ask for, and what nobody would call longer
 LIKELY = (1.4, 1 / 1.4, 1.25, 0.8, 2.0, 0.5)  # "bigger steps", "slower", "a bit bigger" ... (voice/changes.py)
 ORDER = [i for pair in zip(range(WORLDS // 2), range(WORLDS // 2, WORLDS)) for i in pair]  # of these two kinds by turns
 
@@ -82,7 +82,7 @@ class Kind:
     moves: tuple[str, ...]
     numbers: dict[str, tuple[float, float]]
     says: str
-    longest: float = 1.8  # the `stride` up to which he still passes the check with the numbers he was made with
+    longest: float = 1.8  # so many times as long as he was made to take them, and he still passes the check
 
     def of(self, path: Path) -> dict[str, float]:
         """What these numbers are in this move file."""
@@ -100,7 +100,7 @@ KINDS = {
         "period": (0.45, 0.9), "stride": (0.6, 1.6), "max_forward": (80, 220), "slip": (0.6, 1), "starts": (1, 6),
         "stops": (1, 5), "rises": (0.5, 3), "step_p": (0, 1), "step_d": (0, 0.15)}, "walk fast", longest=1),
     "side_step": Kind(("step_left", "step_right"), WALKS | {"stride": (0.8, 2.5), "side_slip": (0.35, 0.9),
-                                                            "side_wide": (0, 18)}, "step sideways"),
+                                                            "side_wide": (0, 18)}, "step sideways", longest=1),
     "slow_turn": Kind(("turn_left", "turn_right"), WALKS | {
         "max_turn": (6, 20), "turn_slip": (0.2, 0.7), "turn_by": (0.3, 1), "turn_wide": (0, 14), "creep": (0, 4)},
         "turn step by step"),
@@ -487,18 +487,18 @@ def take(about: str) -> None:
 
 def stretched(world: World, name: str, how: Changes, usually: bool = False) -> dict:
     """"Take bigger steps", "walk a bit slower": this walk with longer or shorter steps. Each takes as long as before, or he
-    rocks more. The new walk is called `walk_forward_140` when `stride` is 1.4 in it. It goes through the check of every
-    everyday move at once, some seconds, and when that is too much for him he tries half as much of a change. usually: from
-    now on he walks like that, a pair of moves to both sides. MoveError says why he cannot."""
+    rocks more. With steps 1.4 times as long as he was made to take them it is called `walk_forward_140`. It goes through
+    the check of every everyday move at once, some seconds, and when that is too much for him he tries half as much of a
+    change. usually: from now on he walks like that, a pair of moves to both sides. MoveError says why he cannot."""
     path, by = usual.file(usual.of(name)), how.size if how.size != 1 else how.tempo
     walk = read_file(path)["gait"]
     about = next((k for k, kind in KINDS.items() if walk in kind.moves and "stride" in kind.numbers), None)
     if about is None or by == 1 or how.swings or how.other_hand:
         raise MoveError("only how long his steps are can change, and only when he walks")
     kind = KINDS[about]
-    was, why = kind.of(path)["stride"], f"his steps get no {'longer' if by > 1 else 'shorter'} than that"
+    why = f"his steps get no {'longer' if by > 1 else 'shorter'} than that"
     for much in (by, (1 + by) / 2):
-        if (goal := _goal(kind, was, much)) is None:
+        if (goal := _goal(kind, path, much)) is None:
             break
         sides = {m: path if m == walk else usual.file(usual.of(m)) for m in (kind.moves if usually else (walk,))}
         new = {m: _with(world, kind, p, goal) for m, p in sides.items()}
@@ -521,30 +521,33 @@ def stretched(world: World, name: str, how: Changes, usually: bool = False) -> d
     raise MoveError(why)
 
 
-def _goal(kind: Kind, was: float, much: float) -> float | None:
-    """The stride of steps that are so many times as long as now. None: about the same."""
+def _goal(kind: Kind, path: Path, much: float) -> float | None:
+    """How many times as long as he was made to take them such steps are, when they are to be so many times as long as those
+    in this file. None: about the same."""
+    was = kind.of(path)["stride"] / kind.of(MOVES / f"{read_file(path)['gait']}.json")["stride"]
     goal = round(min(max(was, kind.longest), max(SHORT, was * much)), 1)
     return goal if abs(goal / was - 1) >= LONGER else None
 
 
-def _with(world: World, kind: Kind, path: Path, stride: float) -> tuple[str, dict]:
+def _with(world: World, kind: Kind, path: Path, goal: float) -> tuple[str, dict]:
     """A walk with such steps: its name and its file, with `verified` when it has passed the check."""
-    name, row = _walk(kind, path, stride)
+    name, row = _walk(kind, path, goal)
     return name, row if "tested" in row else tried(name, row, lambda file: check(world, [file], write=True))
 
 
-def _walk(kind: Kind, path: Path, stride: float) -> tuple[str, dict]:
+def _walk(kind: Kind, path: Path, goal: float) -> tuple[str, dict]:
     """The same before the check, or with `tested` when he knows already what comes of it."""
-    row, made = read_file(path), kind.of(MOVES / f"{read_file(path)['gait']}.json")["stride"]
-    walk, numbers = row["gait"], row.get("numbers", {}) | {"stride": stride}
-    if numbers == {"stride": made}:
-        return walk, read_file(everyday := MOVES / f"{walk}.json") | {"tested": as_now(everyday)}
-    name = f"{walk}_{round(100 * stride)}"
+    walk = (row := read_file(path))["gait"]
+    everyday, made = read_file(file := MOVES / f"{walk}.json"), kind.of(file)["stride"]
+    numbers = row.get("numbers", {}) | {"stride": round(goal * made, 2)}
+    if numbers == everyday.get("numbers", {}) | {"stride": made}:
+        return walk, everyday | {"tested": as_now(file)}
+    name, more = f"{walk}_{100 * goal:.0f}", round(100 * goal) - 100
     known = read_file(file := _strides() / f"{name}.json")
     if known.get("numbers") == numbers and known["tested"] == as_now(file):
         return name, known
     of = usual.file(row.get("like", {}).get("move", "")) or path
-    beside, more = round(stride / kind.of(of)["stride"], 2), round(100 * stride / made) - 100
+    beside = round(numbers["stride"] / kind.of(of)["stride"], 2)
     return name, {"gait": walk, "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside},
                   "description": f"{walk.replace('_', ' ').capitalize()} with steps {abs(more)} percent "
                                  f"{'longer' if more > 0 else 'shorter'} than I was made to take"}
@@ -578,7 +581,7 @@ def likely() -> Iterator[tuple[str, dict]]:
     for much in LIKELY:
         for kind in KINDS.values():
             for path in (usual.file(usual.of(move)) for move in kind.moves if "stride" in kind.numbers):
-                if goal := _goal(kind, kind.of(path)["stride"], much):
+                if goal := _goal(kind, path, much):
                     name, row = _walk(kind, path, goal)
                     if "tested" not in row:
                         yield name, row

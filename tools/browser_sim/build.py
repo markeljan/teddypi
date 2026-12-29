@@ -388,7 +388,7 @@ def in_python(physics: Physics, name: str, path: Path) -> dict:
 def compare(out: Path, dreams: Path) -> int:
     """Prints where the page and the lab differ. Rolling over the floor is chaotic: there only the end counts. Walking is a
     little: from joints a ten-thousandth of a degree elsewhere the lab's own turn_left ends anywhere from 26 to 33 degrees,
-    and its quick walk within 5 cm and from 4 degrees to the right to 7 to the left."""
+    its quick walk within 5 cm and from 4 degrees to the right to 7 to the left, and its step_right 2 to 11 to the right."""
     got = json.loads(subprocess.run(["node", str(HERE / "check.mjs"), str(out)], stdout=subprocess.PIPE, check=True).stdout)
     physics, wrong = Physics(model_path()), 0
     for name, js in got.items():
@@ -397,7 +397,7 @@ def compare(out: Path, dreams: Path) -> int:
         rough = max(py["tilt"], js["tilt"]) > 45
         far = math.hypot(py["forward"] - js["forward"], py["left"] - js["left"])
         off = {k: abs(math.remainder(py[k] - js[k], 360)) for k in ("tilt", "end", "turn")}  # rolling he may turn right round
-        steps = (2.0, 1.5, 10, 0.06) if name == "walk_fast" else (2.0, 1.5, 7, 0.03)
+        steps = {"walk_fast": (2.0, 1.5, 10, 0.06), "step_right": (2.0, 1.5, 12, 0.03)}.get(name, (2.0, 1.5, 7, 0.03))
         most = (180, 25, 180, 0.4) if rough else steps if py["steps"] else (2.0, 1.5, 4, 0.015)
         bad = [k for k, limit in zip(off, most) if off[k] > limit] + (["place"] if far > most[-1] else [])
         wrong += bool(bad)

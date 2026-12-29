@@ -56,7 +56,7 @@ from teddypi.voice.talk import (
     ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_HIS_BEST, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT,
     BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG,
     HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING,
-    LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY,
+    LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY,
     PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW,
     SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE,
     TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text,
@@ -4272,8 +4272,10 @@ def test_he_takes_bigger_steps_and_goes_on_so(walks, stretched):
             await w.go("Take one big step.", "walk_forward_140", how="one big step")  # not one more of the quick ones
             assert "but" not in await w.go("Walk normally again.", "walk_forward", count=1, how="normally, as you were made to")
             await w.go("Now one with smaller steps.", "walk_forward_70", move="walk_forward_80", count=1)  # no such walk
-            await w.go("Two big steps to the left.", "step_left_140", move="step_left", count=10)
-            assert w.talk.walked == ("step_left", "step_left_140", 2)
+            got = await w.go("Two big steps to the left.", "step_left", move="step_left", count=10, how="big steps")
+            assert got["but"] == LONGEST and w.talk.walked == ("step_left", "step_left", 2) and not stretched
+            await w.go("Two small steps to the left.", "step_left_70", move="step_left", count=10)
+            assert w.talk.walked == ("step_left", "step_left_70", 2)
             await w.go("And back.", "step_right", move="step_right", count=30)
             assert w.talk.walked[1:] in (("step_right", 2), ("step_right", 3))
             got = await w.go("Can you take a giant step?", "walk_forward_160", tool="daydream", about="walk")

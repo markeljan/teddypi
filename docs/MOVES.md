@@ -283,7 +283,10 @@ still knows how the move will end.
   seconds bring him less than 8 degrees closer, on a slippery floor or with a weak battery, or when his feet have taken
   him 8 degrees the wrong way (`WRONG_DEG`), by the mean of a whole step cycle. Every correction costs 3 seconds.
 - In side steps his feet stay 14 mm further apart than in walking (`side_wide`). Closer together they touched now and
-  then.
+  then. **They have numbers of their own** (29 December, not yet on the real carpet): with those of the walk two counts to the
+  left had hardly moved him there. Now his feet come up higher and his steps are longer (`stride` 1.8), so each count takes him
+  5 cm in the same time, not 2.5. In 1,728 tries on carpets of three kinds he fell 26 times, and 28 times with the walk's
+  numbers.
 - **A walk can have numbers of its own:** `{"gait": "turn_left", "numbers": {"lift": 28, "period": 1.2}}` is a move file
   like any other, with every number of `Gait` in `motion/gait.py`. So he can try his own way to step, `teddypi-lab
   check` it and keep it, without a new line of code. `"stride": 1.4` makes his steps so much longer, in the
@@ -305,8 +308,8 @@ two of three stay within; in eight of these worlds he cannot even stand):
 |---|---|---|---|---|
 | `walk_forward`, five counts | 9 | 24 ± 6 cm | 1 ± 10 degrees | 8 s |
 | `walk_backward`, five counts | 8 | 23 ± 4 cm | 0 ± 6 degrees | 8 s |
-| `step_left`, five counts | 9 | 12 ± 4 cm | 1 ± 6 degrees | 8 s |
-| `step_right`, five counts | 8 | 12 ± 4 cm | 0 ± 7 degrees | 8 s |
+| `step_left`, five counts | 11 | 26 ± 7 cm | 1 ± 7 degrees | 8 s |
+| `step_right`, five counts | 11 | 25 ± 6 cm | 2 ± 8 degrees | 8 s |
 | `step_in_place`, five counts | 13 | 1 ± 3 cm | 1 ± 5 degrees | 11 s |
 | `walk_fast`, five counts | 12 | 50 ± 16 cm | 1 ± 14 degrees | 7 s |
 | `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
@@ -562,8 +565,8 @@ side can be asked for differently as well. Only one thing changes in them, how l
 walks now in 8. The new walk is called `walk_forward_140`, which is 40 % longer steps, and goes through the check of every
 everyday move before he takes the first one. That takes some seconds, so he has tried whatever somebody is likely to say
 ("bigger", "slower", "a bit", "much") before anybody asks: one a minute, on idle time, and anew when an update has changed how he
-walks. The longest steps that pass take him 40 % further with each count, ahead and back, and 70 % to the side. `walk_fast`
-has the longest already, and turns stay as they are. "From now on" holds for the left and the right side together, and while
+walks. The longest steps that pass take him 40 % further with each count, ahead and back. `walk_fast` and the side steps
+have the longest already, and turns stay as they are. "From now on" holds for the left and the right side together, and while
 it does he looks for no better steps of that kind by himself. "Walk like before" ends it.
 
 `peekaboo` hides his face behind both hands, peeks past them and throws them open. In `air_guitar` his right hand strokes in
