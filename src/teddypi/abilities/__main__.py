@@ -23,11 +23,13 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 
 from teddypi import abilities
 from teddypi.core import bus, overlay
+from teddypi.core.client import BodyError
 from teddypi.core.paths import run_dir
 
 log = logging.getLogger("teddypi.abilities")
 LOOKS_S = 1.0  # so often he looks whether a file has changed
 WAITS_S = 60.0  # after he was switched on: until then the network is there, and his other programs run
+MISTAKES = (TypeError, AttributeError, NameError, LookupError, ValueError, ArithmeticError, ImportError, SyntaxError, AssertionError)
 FOLDER = Path(abilities.__file__).parent
 
 
@@ -40,6 +42,8 @@ class Host:
         self.runs: dict[str, list[Callable[[], None]]] = {}  # file -> what ends its watchers
         self.calls: set[abilities.Call] = set()
         self.lock = threading.RLock()
+        self.mend: Callable[[str, str], None] | None = None  # what to do about a mistake in one: (file, what it said)
+        self.mended: set[tuple] = set()  # each version of a file once
         self.stops = bus.subscribe("stopped", on_event=lambda ev: [c.stop.set() for c in list(self.calls)])
         self.server: socket.socket | None = None
 
@@ -92,6 +96,7 @@ class Host:
             sys.modules.update(before)
             self.wrong[name] = why = "".join(traceback.format_exception_only(e)).strip()
             log.error("%s can't be used: %s", name, why, exc_info=e)
+            self._mistake(name, e)
             return
         self.wrong.pop(name, None)
         self._forget(name)
@@ -106,13 +111,22 @@ class Host:
         return {"says": inspect.cleandoc(fn.__doc__), "takes": takes, "about": name, "run": validate_call(fn),
                 "first": next(iter(inspect.signature(fn).parameters), None)}
 
+    def _mistake(self, name: str, e: BaseException) -> None:
+        """Is it a mistake in what he has written, and not the world that did not play along? Then his workshop hears of it."""
+        if self.mend and isinstance(e, MISTAKES) and (it := (name, self.stamps.get(name))) not in self.mended:
+            self.mended.add(it)
+            threading.Thread(target=self.mend, args=(name, "".join(traceback.format_exception(e))), daemon=True).start()
+
     def _watch(self, name: str, what: str, by, fn: Callable) -> Callable[[], None]:
         def safely(*given) -> None:
             try:
                 fn(*given)
+            except (abilities.AbilityError, BodyError) as e:
+                log.info("%s.%s: %s", name, fn.__name__, e)
             except Exception as e:
                 log.exception("%s.%s broke", name, fn.__name__)
                 bus.publish("broke", {"ability": name, "why": f"{type(e).__name__}: {e}"}, src="abilities")
+                self._mistake(name, e)
         if what == "on":
             return bus.subscribe(*by, on_event=safely).close
         over = threading.Event()
@@ -148,11 +162,14 @@ class Host:
                 out.update({"ok": True, "says": says if isinstance(says, (str, dict, list, int, float, type(None))) else str(says)})
             except ValidationError as e:
                 out.update({"ok": False, "why": "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())})
+            except (abilities.AbilityError, BodyError) as e:
+                out.update({"ok": False, "why": str(e)})
             except Exception as e:
                 log.exception("%s broke", name)
                 mine = [f for f in traceback.extract_tb(e.__traceback__) if self.folder.name in f.filename]
                 where = f" ({Path(mine[-1].filename).name}, line {mine[-1].lineno})" if mine else ""
-                out.update({"ok": False, "why": f"{type(e).__name__}: {e}{where}" if not isinstance(e, abilities.AbilityError) else str(e)})
+                out.update({"ok": False, "why": f"{type(e).__name__}: {e}{where}"})
+                self._mistake(it["about"], e)
             self.calls.discard(call)
             done.set()
             if late:
@@ -227,7 +244,10 @@ class Host:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    from teddypi.workshop import shop
+
     host = Host()
+    host.mend = shop.mend
     host.load()
     threading.Thread(target=host.look, name="files", daemon=True).start()
     overlay.follow("abilities")
@@ -236,19 +256,21 @@ def main() -> None:
 
 
 def go_on() -> None:
-    """Once after he was switched on: what his workshop was at when he was switched off."""
+    """Once after he was switched on: what his workshop was at when he was switched off. And then, every minute: what waits
+    there until one of his coding agents can work again."""
     from teddypi.workshop import shop
 
     done = run_dir() / "workshop" / "went-on"  # gone with the power
-    if done.exists():
-        return
+    first = not done.exists()
     done.parent.mkdir(parents=True, exist_ok=True)
     done.touch()
-    time.sleep(WAITS_S)
-    try:
-        shop.catch_up()
-    except Exception:
-        log.exception("the workshop could not go on")
+    while True:
+        time.sleep(WAITS_S)
+        try:
+            shop.catch_up() if first else shop.go_on()
+        except Exception:
+            log.exception("the workshop could not go on")
+        first = False
 
 
 if __name__ == "__main__":

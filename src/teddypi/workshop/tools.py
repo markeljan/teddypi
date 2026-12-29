@@ -50,8 +50,8 @@ def ability(name: str = "", given: dict | None = None) -> dict:
         raise ToolError(str(e)) from e
 
 
-def build(what: str = "", said: str = "", then: Literal["start", "more", "status", "keep", "undo", "redo", "show", "branch"] = "start",
-          name: str = "") -> dict:
+def build(what: str = "", said: str = "", then: Literal["start", "more", "status", "keep", "undo", "redo", "show", "branch",
+                                                        "branches"] = "start", name: str = "") -> dict:
     """Build something into yourself: a thing you can't do yet, or do in another way. A coding agent makes it on a branch of
     your code, tries it, puts it into you while you run and publishes it: nobody has to review it. It returns at once and takes
     some minutes; the event `built` says how it went, and your voice tells your human. For everything that they want and you
@@ -59,8 +59,8 @@ def build(what: str = "", said: str = "", then: Literal["start", "more", "status
     start: what = the wish, complete, with all they have said about it; said = the last lines of the talk. more: another word
     on it (what), also when it is done. status: how far it is. undo: stop it, or take it back. redo: in again what was taken
     back. keep: they want it to stay, or have said yes to your question about it. show: do what shows it. branch: run another
-    version of all of you (what = its name on GitHub, "main" is the way back); keep after that takes it into main. name: which
-    one, when it is not the latest."""
+    version of all of you (what = its name on GitHub, "main" is the way back); keep after that takes it into main. branches: which
+    ones there are. name: which one, when it is not the latest."""
     try:
         match then:
             case "start":
@@ -69,6 +69,8 @@ def build(what: str = "", said: str = "", then: Literal["start", "more", "status
                 return {"says": workshop.more(what, name)}
             case "branch":
                 return workshop.branch(what or "main")
+            case "branches":
+                return {"says": workshop.branches()}
             case "status" | "undo" | "redo" | "keep" | "show":
                 return {"says": getattr(workshop, then)(name)}
     except (ValueError, OSError, RuntimeError) as e:

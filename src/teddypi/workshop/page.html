@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e8ecea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161c1f" media="(prefers-color-scheme: dark)">
+<title>What Teddy built</title>
+<style>
+:root { color-scheme:light dark;
+  --wall:#e8ecea; --ink:#1c2629; --soft:#5a686b; --paper:#f8faf9; --line:#cdd6d3; --mat:#2d6a6c; --dream:#2f74c9; --stop:#c2331f; }
+@media (prefers-color-scheme:dark) { :root {
+  --wall:#161c1f; --ink:#e6ecea; --soft:#93a3a5; --paper:#1f272b; --line:#323d41; --mat:#4d9a9b; --dream:#7db2f5; --stop:#f08a78; } }
+* { box-sizing:border-box; margin:0; }
+[hidden] { display:none !important; }
+body { background:var(--wall); color:var(--ink); font:400 16px/1.45 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+main { max-width:36rem; margin:0 auto; padding:max(28px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
+h1 { font-size:26px; line-height:1.2; font-weight:650; text-wrap:balance; }
+h2 { margin:32px 4px 10px; font-size:17px; font-weight:650; }
+h3 { font-size:17px; font-weight:650; overflow-wrap:anywhere; }
+p, time { color:var(--soft); }
+ul { list-style:none; padding:0; display:grid; gap:12px; }
+li, #wish { padding:16px 18px; border-radius:18px; background:var(--paper); }
+#wish { margin-top:20px; }
+.top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+time { flex:none; font-size:14px; }
+.busy h3::after { content:""; display:inline-block; width:9px; height:9px; margin-left:8px; border-radius:50%; background:var(--mat);
+  animation:beat 1.4s ease-in-out infinite; }
+@keyframes beat { 50% { opacity:.25; } }
+@media (prefers-reduced-motion:reduce) { .busy h3::after { animation:none; } }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+button { font:inherit; font-weight:600; min-height:40px; padding:8px 16px; border:0; border-radius:12px; cursor:pointer;
+  color:var(--ink); background:var(--wall); }
+.main { background:var(--dream); color:var(--paper); }
+button:disabled { opacity:.55; cursor:default; }
+label { display:block; margin-bottom:8px; }
+input, textarea, select { flex:1 1 10rem; width:100%; min-width:0; min-height:40px; padding:8px 12px; border:1px solid var(--line); border-radius:12px;
+  font:inherit; color:inherit; background:var(--wall); }
+textarea { display:block; resize:vertical; }
+.told { margin-top:10px; color:var(--ink); }
+.wrong { color:var(--stop); }
+li a { color:inherit; font-weight:650; text-underline-offset:3px; display:block; margin:-16px -18px; padding:16px 18px; }
+#find { margin:0 0 12px; }
+:focus-visible { outline:3px solid var(--dream); outline-offset:2px; }
+footer { margin:28px 4px 0; }
+footer a { color:var(--soft); text-underline-offset:3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>What Teddy built into himself</h1>
+  <form id="wish">
+    <label for="what">What shall he learn, or do differently?</label>
+    <textarea id="what" rows="2" required></textarea>
+    <div class="row"><button class="main">Build it</button></div>
+  </form>
+  <section id="shows" hidden><h2>To look at</h2><ul></ul></section>
+  <section id="made" hidden><h2>Built</h2><ul></ul></section>
+  <section id="settings"><h2>What can be set about him</h2>
+    <form id="find" class="row" role="search"><input id="about" type="search" aria-label="What it is about" placeholder="neck limit, heat, volume"
+      autocomplete="off"><button>Find</button></form>
+    <ul></ul></section>
+  <footer><a href="/live">Back to Teddy</a></footer>
+</main>
+<script type="module">
+const $ = q => document.querySelector(q)
+const DOES = {stop: "Stop", yes: "Yes", no: "No", undo: "Take it out", redo: "Put it back in", keep: "Keep it", more: "Change it"}
+const drawn = {}
+let timer, about = ""
+
+function el(tag, props = {}, ...inside) {
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...inside.filter(x => x || x === 0))
+  return e
+}
+
+async function send(where, body) {
+  const r = await fetch(where, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})
+  const got = await r.json()
+  if (!r.ok) throw new Error(got.error)
+  return got
+}
+
+function tell(beside, text, wrong = false) {  // his answer, right where somebody pressed
+  let p = beside.querySelector(":scope > .told")
+  if (!p) beside.append(p = el("p", {role: "status"}))
+  p.className = `told${wrong ? " wrong" : ""}`
+  p.textContent = text
+}
+
+async function ask(beside, where, body) {
+  const buttons = [...beside.querySelectorAll("button")]
+  buttons.forEach(b => b.disabled = true)
+  try {
+    return await send(where, body)
+  } catch (e) {
+    tell(beside, e.message === "Failed to fetch" ? "He does not answer. Is he switched on?" : e.message, true)
+  } finally {
+    buttons.forEach(b => b.disabled = false)
+  }
+}
+
+function when(t) {
+  const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString()
+  return d.toLocaleString("en-US", today ? {hour: "numeric", minute: "2-digit"} : {month: "short", day: "numeric"})
+}
+
+function build(b) {
+  const li = el("li", {className: b.busy ? "busy" : ""})
+  const go = async (what, more) => {
+    const got = await ask(li, "tell", {do: what, name: b.name, what: more})
+    if (got) { tell(li, got.says); later(700) }
+  }
+  const change = el("form", {className: "row", hidden: true, onsubmit: async e => { e.preventDefault(); await go("more", input.value); input.value = "" }})
+  const input = el("input", {required: true, ariaLabel: "What should be different", placeholder: "What should be different?", autocomplete: "off"})
+  change.append(input, el("button", {className: "main", textContent: "Send"}))
+  li.append(el("div", {className: "top"}, el("h3", {textContent: b.called}), el("time", {textContent: when(b.t)})), el("p", {textContent: b.says}),
+    el("div", {className: "row"}, ...b.can.map(what => el("button", {type: "button", textContent: DOES[what], className: what === "yes" ? "main" : "",
+      onclick: () => what === "more" ? (change.hidden = !change.hidden) || input.focus() : go(what)}))), change)
+  return li
+}
+
+function setting(s) {
+  const li = el("li")
+  const set = async (to, sure = false) => {
+    li.querySelector(".ask")?.remove()
+    const got = await ask(li, "set", {name: s.name, to, sure})
+    if (!got) return
+    if (got.ask) {
+      tell(li, got.ask)
+      li.append(el("div", {className: "row ask"}, el("button", {className: "main", textContent: "Yes", onclick: () => set(to, true)}),
+        el("button", {textContent: "No", onclick: () => { li.querySelector(".ask").remove(); tell(li, "Then it stays as it is.") }})))
+      return
+    }
+    await settings()
+    const now = [...document.querySelectorAll("#settings li")].find(e => e.dataset.name === s.name) || $("#settings")
+    tell(now, got.note ? "It was that already." : got.after ? `Done. He has it after a new start of ${got.after.join(" and ")}.` : "Done, he has it already.")
+  }
+  const field = s.options ? el("select", {}, ...s.options.map(o => el("option", {textContent: o, selected: o === s.is})))
+    : el("input", {value: s.value, autocomplete: "off", spellcheck: false})
+  field.ariaLabel = s.name
+  li.dataset.name = s.name
+  li.append(el("h3", {textContent: s.name}), el("p", {textContent: s.says}),
+    el("p", {textContent: `Now ${s.is}${s.made ? `, made as ${s.made}` : ""}`}),
+    el("form", {className: "row", onsubmit: e => { e.preventDefault(); set(field.value) }}, field, el("button", {textContent: "Set"}),
+      s.made && el("button", {type: "button", textContent: "As made", onclick: () => set("default")})))
+  return li
+}
+
+function draw(id, rows, row) {  // where somebody types nothing moves
+  const as = JSON.stringify(rows), list = $(`#${id} ul`)
+  if (as === drawn[id] || list.contains(document.activeElement) && document.activeElement.matches("input, select")) return
+  drawn[id] = as
+  list.replaceChildren(...rows.map(row))
+}
+
+async function settings() {
+  drawn.settings = ""
+  document.activeElement?.blur()
+  draw("settings", await (await fetch(`settings?about=${encodeURIComponent(about)}`)).json(), setting)
+  if (about && !$("#settings li")) $("#settings ul").replaceChildren(el("li", {}, el("p", {textContent: "Nothing about that can be set. Try another word."})))
+}
+
+async function show() {
+  clearTimeout(timer)
+  let wait = 5000
+  try {
+    const now = await (await fetch("now")).json()
+    draw("made", now.made, build)
+    draw("shows", now.shows, s => el("li", {}, el("a", {href: `of/${encodeURIComponent(s.name)}/`, textContent: s.called})))
+    for (const id of ["made", "shows"]) $(`#${id}`).hidden = !now[id].length
+    if (!about) draw("settings", now.changed, setting)
+    if (now.made.some(b => b.busy)) wait = 1500
+  } catch {}
+  timer = setTimeout(show, wait)
+}
+
+function later(ms) { clearTimeout(timer); timer = setTimeout(show, ms) }
+
+$("#wish").onsubmit = async e => {
+  e.preventDefault()
+  const got = await ask(e.target, "tell", {do: "start", what: $("#what").value})
+  if (got) { $("#what").value = ""; tell(e.target, got.says); show() }
+}
+$("#find").onsubmit = e => { e.preventDefault(); about = $("#about").value.trim(); settings() }
+await show()
+</script>
+</body>
+</html>

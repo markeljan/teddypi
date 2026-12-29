@@ -226,7 +226,9 @@ class Build:
                 return self._build(task, quiet)
             except Stopped:
                 self.update(state=self._stays("stopped"))
-            except (Failed, NotNow, models.NoModel) as e:
+            except models.NoModel as e:
+                self._wait_for_an_agent(str(e))
+            except (Failed, NotNow) as e:
                 self._failed(str(e), quiet)
             except Exception as e:
                 log.exception("%s", self.name)
@@ -236,6 +238,14 @@ class Build:
     def _stays(self, nothing: str) -> str:
         """Where it stands when he leaves it: what is in him of it stays there."""
         return nothing if not self.b["live"] else "kept" if shop.public(self.b) else "live"
+
+    def _wait_for_an_agent(self, why: str) -> None:
+        """His plans are used up, or a sign-in is over. The wish stays, and he goes on with it by himself (shop.go_on)."""
+        log.warning("%s: %s", self.name, why)
+        n = (self.b.get("lacks") or {"n": 0})["n"] + 1
+        self.update(state=self._stays("needs"), lacks={"n": n, "t": time.time()})
+        if n == 1:
+            self._tell(False, says=f"{shop.sentence(shop.called(self.b))} has to wait.", why=shop.nobody() or "I go on with it in a minute.")
 
     def _watch(self) -> None:
         """Hears whoever says stop, or has another word for the agent."""
@@ -351,7 +361,7 @@ class Build:
             self.agent.clear()
             done = agents.work(task, self.tree, job, system=self._guide(), on_step=self._step, stop=self.agent, resume=before,
                                timeout=max(60.0, end - time.monotonic()), env=self._env(), body=False)
-            self.update(given=self.given, agent={"task": self.b["wish"], "route": str(done.route), "session": done.session,
+            self.update(given=self.given, lacks=None, agent={"task": self.b["wish"], "route": str(done.route), "session": done.session,
                                                  "steps": [*(before.steps if before else []), *done.steps][-agents.KEEPS:]})
             before = done
             if self.over.is_set():
@@ -711,7 +721,7 @@ def undo(name: str) -> None:
                     git("revert", "--abort", check=False)
                     return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was "
                                       "built later stays") and None
-            it.update(live=left, published=min(b.get("published", 0), len(left)), taken=[before, after], undone_at=time.time())
+            it.update(live=left, published=min(b.get("published", 0), len(left)), taken=[before, after], undone_at=time.time(), lacks=None)
             it.update(state=it._stays("undone"))
         with parts.alone(who):
             wrong = into_work(files, who, parts.pids())

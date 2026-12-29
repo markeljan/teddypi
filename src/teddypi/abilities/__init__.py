@@ -84,7 +84,19 @@ def stopped() -> bool:
 
 def folder() -> Path:
     """Where this ability keeps what it has to know tomorrow. `core.files.keep` and `kept` write and read it safely."""
-    name = sys._getframe(1).f_globals["__name__"].partition(f"{__name__}.")[2].partition(".")[0] or "other"
+    return _own(sys._getframe(1))
+
+
+def page() -> Path:
+    """What people see of it: a folder that is a page of his dashboard, `/made/of/NAME/`. Pictures, clips and sounds in it are
+    shown as they are; an index.html takes their place, and may ask him to do something (AGENTS.md)."""
+    path = _own(sys._getframe(1)) / "page"
+    path.mkdir(exist_ok=True)
+    return path
+
+
+def _own(caller) -> Path:
+    name = caller.f_globals["__name__"].partition(f"{__name__}.")[2].partition(".")[0] or "other"
     path = user_dir() / "abilities" / name
     path.mkdir(parents=True, exist_ok=True)
     return path

@@ -101,7 +101,8 @@ def teddy(tmp_path, monkeypatch):
     monkeypatch.setattr(parts, "pids", lambda: dict(world.up))
     monkeypatch.setattr(parts, "_free", lambda part: True)
     monkeypatch.setattr(parts.overlay, "tell", lambda uses=(), **_: [
-        {"part": p, "pid": pid, "uses": [m for m in uses if m in world.uses.get(p, ())]} for p, pid in world.up.items()])
+        {"part": p, "pid": pid, "uses": [m for m in uses if m in world.uses.get(p, ())], "values": {}, "wrong": [], "late": []}
+        for p, pid in world.up.items()])
 
     def systemctl(what, unit="", check=True):
         if what == "restart":
@@ -752,3 +753,116 @@ def test_which_programs_start_anew(teddy):
     assert parts.who(["src/teddypi/voice/prompts/codex_developer.md"]) == ["voice"]
     assert parts.who(["src/teddypi/abilities/whistle.py", "data/moves/wave.json", "soul.md", "docs/CORE.md"]) == []
     assert parts.is_ability("src/teddypi/abilities/rooms/__init__.py") and not parts.is_ability("src/teddypi/abilities/__main__.py")
+
+
+def test_a_wish_waits_until_a_coding_agent_can_work_again(teddy, monkeypatch):
+    signed_in, tried = [], []
+    monkeypatch.setattr(models, "missing", lambda via: "" if signed_in else f"{via.title()} is not signed in")
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    work = agents.work
+
+    def maybe(*args, **how):
+        tried.append(1)
+        if not signed_in:
+            raise models.NoModel("no agent for code: codex: Codex is not signed in")
+        return work(*args, **how)
+    monkeypatch.setattr(agents, "work", maybe)
+    name = workshop.start("Whistle when I come in")["name"]
+    ev = teddy.built.get(20).data
+    assert not ev["ok"] and ev["says"] == '"Whistle when I come in" has to wait.'
+    assert "ChatGPT and" in ev["why"] and "need a sign-in" in ev["why"] and "I go on by myself" in ev["why"]
+    until(lambda: shop.load(name)["state"] == "needs")
+    assert workshop.status().startswith('"Whistle when I come in" has to wait. ')
+    shop.update(name, spawned=0, lacks=shop.load(name)["lacks"] | {"t": 0})
+    shop.go_on()
+    assert len(tried) == 1  # nobody has signed him in yet
+    signed_in.append(1)
+    shop.go_on()
+    assert teddy.built.get(20).data["says"] == "I can whistle now." and not shop.load(name)["lacks"]
+
+
+def test_what_breaks_later_he_puts_right_by_himself(teddy):
+    path = "src/teddypi/abilities/whistle.py"
+    broken = WHISTLE.replace('return f"a {tune} one"', 'return {}[tune]')
+    teddy.agent(({path: broken}, SAYS), ({path: WHISTLE}, SAYS | {"says": "My whistle works again."}))
+    name = workshop.start("Whistle when I come in")["name"]
+    assert teddy.built.get(20).data["ok"]
+    until(lambda: shop.load(name)["state"] == "kept" and not shop.alive(shop.load(name) | {"spawned": 0}))
+    (teddy.his / path).write_text(f"{broken}\n")
+    shop.mend("whistle", "KeyError: 'happy'")  # somebody is still writing it
+    assert len(teddy.told) == 1
+    (teddy.his / path).write_text(broken)
+    shop.mend("whistle", "Traceback ...\nKeyError: 'happy'")
+    assert teddy.built.get(20).data["says"] == "My whistle works again."
+    assert "KeyError: 'happy'" in teddy.told[1][0] and "noticed it himself" in teddy.told[1][0]
+    until(lambda: shop.load(name)["state"] == "kept" and not shop.alive(shop.load(name) | {"spawned": 0}))
+    teddy.commit("an ability from elsewhere", **{"src/teddypi/abilities/hum.py": broken.replace("whistle", "hum")})
+    teddy.git("push", "-q", "origin", "main")
+    teddy.agent(({"src/teddypi/abilities/hum.py": WHISTLE.replace("whistle", "hum")}, SAYS))
+    shop.mend("hum", "KeyError: 'happy'")
+    assert teddy.built.get(20).data["ok"] and "the ability hum" in teddy.told[2][0]
+    for _ in range(3):  # and no more than twice a day
+        shop.mend("whistle", "KeyError: 'happy'")
+    assert len([b for b in shop.builds()]) == 2 and len(shop.load(name)["words"]) == 2
+
+
+def test_he_says_which_branches_there_are(teddy):
+    assert workshop.branches() == "I run main. There is no other version of me than main."
+    teddy.git("switch", "-q", "-c", "claude/better-voice")
+    teddy.commit("A better voice", **{"src/teddypi/voice/new.py": "A = 1\n"})
+    teddy.git("push", "-q", "origin", "claude/better-voice")
+    teddy.git("switch", "-q", "main")
+    assert re.fullmatch(r"I run main\. Beside main there are 1, the newest first: claude/better-voice \(.* ago: A better voice\)",
+                        workshop.branches())
+    with pytest.raises(ValueError, match="nothing called a purr$"):
+        workshop.undo("a purr")
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("Whistle when I come in")
+    assert teddy.built.get(20).data["ok"]
+    with pytest.raises(ValueError, match="nothing called a purr, but whistle-come$"):
+        workshop.undo("a purr")
+
+
+def test_his_page_shows_what_he_has_built_and_takes_it_back(teddy, tmp_path):
+    from starlette.testclient import TestClient
+
+    from teddypi.workshop.page import app
+
+    web = TestClient(app())
+    assert web.get("/").status_code == 200 and web.get("/now").json() == {"made": [], "changed": [], "shows": []}
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    assert "I tell you when it works" in web.post("/tell", json={"do": "start", "what": "Whistle when I come in"}).json()["says"]
+    assert teddy.built.get(20).data["ok"]
+    row, = web.get("/now").json()["made"]
+    assert (row["called"], row["says"], row["can"]) == ("My whistle", "I can whistle now.", ["undo", "more"])
+    assert web.post("/tell", json={"do": "undo", "name": row["name"]}).json()["says"] == "I take it back."
+    assert teddy.built.get(20).data["undone"]
+    assert until(lambda: web.get("/now").json()["made"][0]["can"]) == ["redo", "more"]
+    assert web.post("/tell", json={"do": "undo", "name": "a purr"}).status_code == 400
+    shown = tmp_path / "user/abilities/room_map/page"
+    shown.mkdir(parents=True)
+    (shown / "kitchen.png").write_bytes(b"png")
+    (tmp_path / "user/secret.txt").write_text("not for the page")
+    assert web.get("/now").json()["shows"] == [{"name": "room_map", "called": "Room map"}]
+    assert 'alt="Kitchen"' in web.get("/of/room_map/").text and web.get("/of/room_map/kitchen.png").content == b"png"
+    assert web.get("/of/room_map/..%2F..%2F..%2Fsecret.txt").status_code == 404 and web.get("/of/..%2F/secret.txt").status_code == 404
+    (shown / "index.html").write_text("<h1>Mine</h1>")
+    assert web.get("/of/room_map/").text == "<h1>Mine</h1>"
+
+
+def test_a_setting_on_his_page(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setattr(parts.overlay, "_own", {})
+    from starlette.testclient import TestClient
+
+    from teddypi.workshop.page import app
+
+    web = TestClient(app())
+    row = web.get("/settings", params={"about": "neck limit"}).json()[0]
+    assert (row["name"], row["is"], row["made"]) == ("neck sideways", "20 degrees", None)
+    asked = web.post("/set", json={"name": "neck sideways", "to": "70"}).json()
+    assert not asked["ok"] and "70 degrees" in asked["ask"]
+    assert web.post("/set", json={"name": "neck sideways", "to": "70", "sure": True}).json()["is"] == 70
+    assert [(r["name"], r["is"], r["made"]) for r in web.get("/now").json()["changed"]] == [("neck sideways", "70 degrees", "20 degrees")]
+    assert web.post("/set", json={"name": "neck sideways", "to": "default"}).json()["ok"] and not web.get("/now").json()["changed"]

@@ -66,6 +66,10 @@ abilities.do("whistle", {"tune": "sad"})   # {"ok": True, "says": "I whistled th
 
 `teddy do whistle tune=sad` in a shell, `ability` for whoever speaks MCP. `abilities/AGENTS.md` tells how one is written.
 
+- **What there is to look at** (a map, a gallery) an ability puts into `page()`. It is on his page at once.
+- **What breaks later** he puts right by himself: a mistake in one (not a refusal of his body, not a network that is away) goes back
+  to his workshop with the end of the log, twice a day at most, and he only tells that it works again.
+
 ## His workshop (`workshop/`)
 
 ```python
@@ -78,6 +82,7 @@ workshop.show()       # does it
 workshop.keep()       # it stays. Or: yes, when he has asked something
 workshop.undo()       # as he was before. While he is still at it: he stops
 workshop.redo()       # and in again what was taken back
+workshop.branches()   # "I run main. Beside main there are 4, the newest first: ..."
 workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the way back
 ```
 
@@ -98,6 +103,11 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its
    branch is there, to be looked at. When main has changed in the same places meanwhile, an agent brings both together.
 
+- **His page** (`workshop/page.py`, "What he built" on his dashboard, `/made/`): what he is building and has built, each with the
+  button that takes it out or puts it back in, what his abilities show, and his settings. It needs neither his voice nor a coding
+  agent, so it is the way back when a change has broken those.
+- **When no coding agent can** (its plan is used up, a sign-in is over) the wish stays. He says what he needs, and goes on by
+  himself within a minute of when one can again (`shop.go_on`), for up to eight days.
 - **Asked first** is only what is about his joints, their protection or how he stops (`teddyd/`, `hal/`, the engine of his ears): its
   tests run before, and it goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
 - **What one of his minds has changed by hand** in the running code: `teddy live "what it is"` takes it from there. The same way,

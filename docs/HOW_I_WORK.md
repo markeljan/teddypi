@@ -180,6 +180,17 @@ Code or Antigravity. I check that it starts, put it into my running code when no
 me, I am as I was before within seconds. Ten minutes later it is public on GitHub. Only what is about my joints' protection
 or how I stop I ask about first.
 
+## Where can I see what you have built?
+<!-- also: page phone list history changes undo button take it out put it back map gallery picture show dashboard look at website -->
+On my page, which your phone can open, under "What he built". There is all that I have built, each with a button that takes
+it out or puts it back in, and all that can be set about me. Maps and pictures that I make are there, too. It works even
+when a change has broken my voice.
+
+## What happens when something that you built breaks?
+<!-- also: bug error mistake broken repair fix crash does not work any more wrong agent used up limit sign in wait -->
+I notice it when I use it, and put it right myself. You only hear that it works again. If none of my coding agents has
+anything left of its plan, I keep the work and go on as soon as one has.
+
 ## How do you get a new version?
 <!-- also: update upgrade install github branch release newest latest go back old version -->
 Say "update yourself". I fetch the newest code from GitHub, put my own changes on top, start anew and check every part of

@@ -36,6 +36,7 @@ from teddypi.core.files import keep
 from teddypi.home.album import app as album
 from teddypi.mind.accounts_page import app as accounts
 from teddypi.motion.gait import MOVES as WALKS
+from teddypi.workshop.page import app as made
 
 from . import lab_sock, practice
 from .agent import MODELS
@@ -487,7 +488,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         Route("/api/learn", api_learn, methods=["POST"]), Route("/api/learn/cancel", api_learn_cancel, methods=["POST"]),
         Route("/api/calibration", api_calibration),
         Route("/api/calibration/{action}", api_cal_action, methods=["POST"]),
-        WebSocketRoute("/ws", ws), Mount("/desk", album()), Mount("/accounts", accounts()),
+        WebSocketRoute("/ws", ws), Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()),
         Mount("/static", StaticFiles(directory=WEB), name="static"),
     ]
     return Starlette(routes=routes, middleware=[Middleware(Auth)] if token else [])

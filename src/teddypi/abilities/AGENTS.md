@@ -6,7 +6,7 @@ one can be a folder with an `__init__.py`. They run in a process of their own, s
 ```python
 """Whistling when somebody comes in."""
 import numpy as np
-from teddypi.abilities import AbilityError, ability, every, folder, on, play, say, stopped
+from teddypi.abilities import AbilityError, ability, every, folder, on, page, play, say, stopped
 
 @ability
 def whistle(tune: str = "happy") -> str:
@@ -30,6 +30,14 @@ def look(): ...
 - `folder()` is where it keeps what it has to know tomorrow (`teddypi.core.files.keep(path, data)` and `kept(path, default)`).
   What it learns about people and their home goes there and never into the repository.
 - `say(text)` only from a watcher: what an ability returns is said by his mind anyway.
+- **Something to look at** (a map, a gallery, a chart) goes into `page()`, a folder that people see at once on their phone, on
+  his dashboard under "What he built": `/made/of/NAME/`. Pictures, clips and sounds are shown as they are. An `index.html` takes
+  their place: one file without a build, for a small screen, light and dark. It reads what lies beside it (`fetch("map.json")`,
+  again every few seconds when it changes) and may ask him for something:
+  `fetch("do", {method: "POST", body: JSON.stringify({name: "FUNCTION", given: {move: "wave_big"}})})` answers `{"ok", "says"}`. Say
+  where it is: "The map is on my page, under Room map."
+- A mistake that shows only later (`KeyError`, `TypeError` ...) goes to his workshop by itself, and he puts it right. So let it
+  break rather than catch everything, and use `AbilityError` for what can happen any day.
 - Try it here: `python -c "from teddypi.abilities import NAME; print(NAME.FUNCTION())"`, or all of it with
   `python -m teddypi.abilities &` and `teddy do FUNCTION arg=value`.
 
@@ -41,14 +49,19 @@ him.act("wave")                                # any of his moves; wait=True ret
 him.look(pan=15, tilt=-10); him.turn(45); him.face(); him.come(); him.go_back(); him.stop()
 him.look_around()                              # {"jpeg": the room in one wide picture with degrees, "shows", "why"}
 him.now()                                      # tilt, joints, battery, busy ... from shared memory, 100 times a second
+him.now().place                                # where he stands: metres ahead of where his cable was laid out, to the left, degrees turned
+from teddypi.motion.around import look_around, sight   # look_around(him).views: the single pictures, each with .bgr, .heading, .tilt
+bearing, above = sight(x, y, view)             # of a point in one (0 to 1 from the left, the top): degrees to the left of .heading, and
+                                               # above the horizon. His eye is 0.35 m up: what stands on the floor is 0.35 / tan(-above) away
 from teddypi.core.feed import Eye               # Eye("head").latest().bgr (640x480), .jpeg(), .meta["head_deg"]; also Eye("desk")
 from teddypi.mind.models import ask, search     # ask("Where is the door?", [jpeg], schema={...}, job="look"); search("weather in Rome?")
 from teddypi.mind.memory import Memory          # Memory().note("..."), .recall("birthday")
 from teddypi.home import desk                   # his desk camera, sparingly; home devices: src/teddypi/home/AGENTS.md
 ```
 `ask` jobs: `look` (quick eyes), `judge` (careful eyes), `point` (points and boxes in a picture), `ask` (one good answer). They
-run on plans with limits, so not in a loop every second: notice a change cheaply (numpy, OpenCV), then ask. Two more senses
-if they are there: the phone's depth and position (MCP `phone`), and his microphone's level (`felt`, `heard`).
+run on plans with limits, so not in a loop every second: notice a change cheaply (numpy, OpenCV), then ask. One more sense when a
+phone is with him: `from teddypi.learn.phone import Phone, PhoneError`, `Phone().call("phone_obstacles")` (depth by its LiDAR), also
+`phone_depth_at`, `phone_pose`, `phone_detect`, `phone_snapshot`.
 
 Moving him is safe: his body refuses, stops, catches and gets up by itself. An ability that moves him while nobody has asked for
 it (`@on`, `@every`) keeps to gestures on the spot, and leaves him alone while `him.now().busy`.

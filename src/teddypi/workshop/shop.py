@@ -7,6 +7,7 @@
     workshop.keep()       # it stays (or: yes, when he has asked something)
     workshop.undo()       # as he was before
     workshop.redo()       # and in again
+    workshop.branches()   # which other versions of him there are; workshop.branch(NAME) runs one
 
 Every build has a branch (`teddy/<name>`) and a copy of his code (a Git worktree), so what runs is not touched until the new
 thing works. builder.py does it, in a service of its own, because his voice may start anew meanwhile. When it is live, has a
@@ -39,6 +40,8 @@ KEEPS = 60  # builds he remembers
 AGAIN = 2  # so often he goes on with something after he was switched off in the middle of it
 YES_S = 0.3  # nobody has heard his question and said yes to it within this time
 JUST_S = 600  # "take that back", said twice within this time, is about the same thing
+WAITS_DAYS = 8  # so long a wish waits for a coding agent: a week's limit is over by then
+MENDS = 2  # so often a day he puts one and the same thing right without being asked
 EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
     its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
     want was we what when where which while who will with would you your yourself add build able learn always time""".split())
@@ -140,12 +143,12 @@ def wait(name: str, seconds: float = 600) -> str:
         time.sleep(0.2)
     if b["state"] in BUSY:
         update(name, left=True)  # so the event `built` has to tell how it went
-    return f"{_how_far(b)} It is only waiting for my {b['waits_for']} to be free." if b.get("waits_for") else _how_far(b)
+    return f"{how_far(b)} It is only waiting for my {b['waits_for']} to be free." if b.get("waits_for") else how_far(b)
 
 
 def more(what: str, name: str = "") -> str:
     """A further word on something he is building or has built, also when it was taken back: a correction, a detail."""
-    b = _which(name, (*BUSY, "asks", "live", "kept", "failed", "stopped", "undone"), branches=False)
+    b = _which(name, (*BUSY, "asks", "needs", "live", "kept", "failed", "stopped", "undone"), branches=False)
     with lock("files"):
         b = load(b["name"])
         if b.get("by_hand") and (was := b["live"] or [*filter(None, [b.get("taken")])]):
@@ -162,9 +165,9 @@ def more(what: str, name: str = "") -> str:
 def status(name: str = "") -> str:
     """How far it is, in one or two sentences."""
     if not name and len(now := running()) > 1:
-        return " ".join(map(_how_far, now))
+        return " ".join(map(how_far, now))
     try:
-        return _how_far(_which(name))
+        return how_far(_which(name))
     except ValueError:
         return "I am building nothing right now."
 
@@ -188,15 +191,15 @@ def keep(name: str = "", sure: bool = False) -> str:
 
 def undo(name: str = "") -> str:
     """Take the last change back, also when it has been on GitHub for long. While he is still at it: stop."""
-    b, out = _which(name, (*BUSY, "asks", "live", "kept")), [b for b in builds() if b.get("undone_at", 0) > time.time() - JUST_S]
-    if not name and out and (last := max(out, key=_when))["undone_at"] >= _when(b):
+    b, out = _which(name, (*BUSY, "asks", "needs", "live", "kept")), [b for b in builds() if b.get("undone_at", 0) > time.time() - JUST_S]
+    if not name and out and (last := max(out, key=when))["undone_at"] >= when(b):
         raise ValueError((f"the last change of {called(b)} is out already. Only if they want more of it out" if last["name"] == b["name"]
                           else f"{called(last)} is out already. Only if they want {called(b)} out as well") + f": name={b['name']!r}")
     if b["state"] in BUSY and alive(b):
         _flag(b["name"], "stop").touch()
         return "I have stopped, and I am as I was."
     if b["state"] not in ("live", "kept"):
-        update(b["name"], state="stopped")
+        update(b["name"], state="stopped", lacks=None)
         return "Then I leave it, and I am as I was."
     spawn("undo", b["name"])
     return "I take it back."
@@ -219,6 +222,17 @@ def branch(name: str = "main") -> dict:
                      "title": "my newest version" if name == "main" else f"the branch {name.rpartition('/')[2]}", "live": [], "words": []})
     spawn("branch", it)
     return {"name": it, "says": "I change over, and I am gone for a moment."}
+
+
+def branches(n: int = 5) -> str:
+    """Which other versions of him there are to run, with something that main does not have, the newest first."""
+    with contextlib.suppress(RuntimeError, subprocess.SubprocessError):
+        run("git", "fetch", "-q", "origin", timeout=20)
+    rows = [r.split("\t") for r in run("git", "for-each-ref", "--sort=-committerdate", "--no-merged=origin/main", "refs/remotes/origin",
+                                       "--format=%(refname:lstrip=3)\t%(committerdate:relative)\t%(contents:subject)").splitlines()]
+    now = run("git", "branch", "--show-current") or f"the commit {run('git', 'rev-parse', '--short', 'HEAD')}"
+    return f"I run {now}. " + (f"Beside main there are {len(rows)}, the newest first: " + "; ".join(
+        f"{name} ({when}: {says})" for name, when, says in rows[:n]) if rows else "There is no other version of me than main.")
 
 
 def bring_back(branch: str) -> dict:
@@ -246,6 +260,55 @@ def catch_up() -> None:
         if b["state"] in BUSY or b["state"] == "live" and not public(b):
             update(b["name"], again=b.get("again", 0) + 1)
             spawn("finish" if b["state"] == "live" else "keep" if b.get("yes") and b["state"] == "starting" else "run", b["name"])
+
+
+def nobody() -> str:
+    """Why none of his coding agents can work now, and what would help. "": one can."""
+    from teddypi.mind import accounts, agents, models
+
+    if any(not models.missing(r.via) and not models.health.resting(r) for r in models.order("code") if r.via in agents.AGENTS):
+        return ""
+    all_ = [a for a in accounts.table() if a["account"] in agents.AGENTS]
+    out = [a["name"] for a in all_ if a["sign_in"] or a["missing"].endswith("signed in")]
+    used = [f"{a['name']} is used up until {accounts.clock(a['until'])}" for a in all_ if a["until"] and a["name"] not in out]
+    return " ".join([*([sentence(f"{', and '.join(used)}.")] if used else []),
+                     *([f"{' and '.join(out)} {'needs' if len(out) == 1 else 'need'} a sign-in."] if out else []),
+                     *([] if used or out else ["None of my coding agents answers."]), "As soon as one of them can again, I go on by myself."])
+
+
+def go_on() -> None:
+    """What waits for a coding agent goes on when there is one again. The program of his abilities asks for it every minute."""
+    waits = [b for b in builds() if b.get("lacks") and not alive(b) and time.time() - b["t"] < WAITS_DAYS * 86400
+             and time.time() > b["lacks"]["t"] + min(3600, 30 * 2 ** b["lacks"]["n"])]
+    if waits and not nobody():
+        spawn("run", waits[-1]["name"])  # the oldest, and the next one a minute later
+
+
+def mend(ability: str, why: str) -> None:
+    """There is a mistake in something that he has taught himself, and it shows only now, while he uses it. He puts it right
+    without being asked. Not while somebody is writing it: then it is not committed yet."""
+    paths, told = [f"src/teddypi/abilities/{ability}.py", f"src/teddypi/abilities/{ability}"], run_dir() / "workshop" / "mended.json"
+
+    def version() -> str:
+        return run("git", "log", "-1", "--format=%H", "--", *paths)
+
+    was = version()
+    with lock("live"):  # whoever is just putting it into him sees by himself that it does not work
+        if version() != was or run("git", "status", "--porcelain", "--", *paths):
+            return
+    with lock("files"):
+        mended = kept(told, {})
+        if len(lately := [t for t in mended.get(ability, []) if time.time() - t < 86400]) >= MENDS:
+            return
+        write(told, mended | {ability: [*lately, time.time()]})
+    log.warning("%s breaks, and he puts it right: %s", ability, why.strip().rpartition("\n")[2])
+    for b in builds():
+        if b["state"] in ("live", "kept") and not b.get("branch") and any(
+                f.startswith(tuple(paths)) for one in b["live"] for f in run("git", "diff", "--name-only", *one).splitlines()):
+            more(f"(Nobody has said this. He has noticed it himself, while he used it.) There is a mistake in it, put that right: {why[-1500:]}",
+                 b["name"])
+            return
+    start(f"Put right what he has taught himself, the ability {ability}", said=f"It breaks when he uses it:\n{why[-1500:]}")
 
 
 def show(name: str = "") -> str:
@@ -286,9 +349,9 @@ def _name(what: str) -> str:
     return name
 
 
-def _when(b: dict) -> float:
+def when(b: dict) -> float:
     """Something happened with it last."""
-    return max(b["t"], *(b.get(when, 0) for when in ("begun", "asked", "live_at", "undone_at")))
+    return max(b["t"], *(b.get(key, 0) for key in ("begun", "asked", "live_at", "undone_at")))
 
 
 def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, branches: bool = True) -> dict:
@@ -301,11 +364,11 @@ def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, br
         found = [b for b in all_ if b["name"] == name] or [
             b for b in all_ if words and words <= set(re.findall(r"[a-z0-9]+", f"{b['name']} {called(b)} {b['wish']}".lower()))]
         if not found:
-            raise ValueError(f"I have built nothing called {name}")
+            raise ValueError(f"I have built nothing called {name}" + (f", but {', '.join(b['name'] for b in all_[:6])}" if all_ else ""))
         return found[0]
     if states or taken:
         all_ = [b for b in all_ if not states or b["state"] in states and (b["state"] not in BUSY or alive(b))]
-        all_.sort(key=_when, reverse=True)
+        all_.sort(key=when, reverse=True)
     elif now := [b for b in all_ if b["state"] in BUSY and alive(b)]:
         all_ = now
     if not all_:
@@ -313,9 +376,11 @@ def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, br
     return all_[0]
 
 
-def _how_far(b: dict) -> str:
+def how_far(b: dict) -> str:
     it, minutes = called(b), (time.time() - b.get("begun", b["t"])) / 60
     since = f"for {minutes:.0f} minutes" if minutes >= 1.5 else "for a minute" if minutes > 0.7 else "since a moment ago"
+    if b.get("lacks") and b["state"] not in BUSY:
+        return f"{sentence(it)} has to wait. {nobody() or 'I go on with it in a moment.'}"
     if b["state"] in BUSY and not alive(b):
         return f"My work on {it} broke off in the middle. Tell me to go on, and I do."
     return sentence({

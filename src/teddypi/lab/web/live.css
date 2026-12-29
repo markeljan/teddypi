@@ -64,7 +64,7 @@ figcaption { margin-top:6px; color:var(--soft); font-size:14px; }
 .shelf li button:hover { background:color-mix(in srgb, var(--dream) 14%, transparent); }
 .shelf li button[aria-pressed=true] { background:var(--dream); color:var(--paper); }
 .shelf li button:disabled { opacity:.45; cursor:default; }
-footer { margin-top:auto; position:sticky; bottom:0; display:flex; gap:20px; padding:12px 0 max(14px, env(safe-area-inset-bottom)); background:var(--paper);
+footer { margin-top:auto; position:sticky; bottom:0; display:flex; flex-wrap:wrap; gap:6px 20px; white-space:nowrap; padding:12px 0 max(14px, env(safe-area-inset-bottom)); background:var(--paper);
   border-top:1px solid var(--line); }
 .quiet { padding:0; color:var(--soft); text-decoration:underline; text-underline-offset:3px; }
 dialog { margin:auto; max-width:320px; padding:24px; border:0; border-radius:20px; background:var(--paper); color:var(--ink); text-align:center; }
