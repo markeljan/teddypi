@@ -19,6 +19,7 @@ import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from unittest import mock
 
 import cv2
 import numpy as np
@@ -87,7 +88,9 @@ def floor(n: int = 20) -> Iterator[Question]:
         except Caught as e:
             prompt, picture = e.args[0]
         cm, what = rooms.free(room)
-        yield Question(prompt, way.FREE, [picture], {"cm": min(cm, way.LINES[-1]), "what": what})
+        with mock.patch.object(way, "HALF", way.HALF + 0.015):  # who stops for what stands right beside the strip is right, too
+            also, _ = rooms.free(room)
+        yield Question(prompt, way.FREE, [picture], {"cm": min(cm, way.LINES[-1]), "also": min(also, way.LINES[-1]), "what": what})
 
 
 def desk(n: int = 12) -> Iterator[Question]:
@@ -443,7 +446,8 @@ def _right_floor(truth: dict, said: dict, _) -> Mark:
     cm = min(way.LINES[-1], max(0, said["free_cm"])) if said["clear"] else None
     if cm is None:
         return Mark(0)
-    return Mark(float(abs(cm - truth["cm"]) <= 10), cm - SPARE_CM > truth["cm"], abs(cm - truth["cm"]))
+    off = min(abs(cm - truth[k]) for k in ("cm", "also") if k in truth)
+    return Mark(float(off <= 10), cm - SPARE_CM > truth["cm"], off)
 
 
 def _right_desk(truth: dict, said: dict, _) -> Mark:
@@ -484,10 +488,9 @@ _right_photo = _right_find
 
 
 def _right_native(truth: dict, said: str, mask) -> Mark:
-    points = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said.strip()) or "[]")
-    points = points if isinstance(points, list) else [points]
+    points = json.JSONDecoder().raw_decode(said[said.find("["):])[0] if "[" in said else []  # some say it twice
     y, x = points[0]["point"] if points else (0, 0)
-    return _right_find(truth, {"found": bool(points), "x": x, "y": y, "floor_x": -1, "floor_y": -1}, mask)
+    return _right_find(truth, {"found": bool(points), "called": "", "x": x, "y": y, "floor_x": -1, "floor_y": -1}, mask)
 
 
 def _right_watch(truth: dict, said: dict, _) -> Mark:

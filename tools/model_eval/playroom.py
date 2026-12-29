@@ -89,7 +89,7 @@ def _parts(kind: str, rgb: tuple) -> tuple[float, list]:
             sole = [("cylinder", (0.040, 0.008), (-0.085, 0, 0.008), (0, 0, 0), dark), ("box", (0.08, 0.040, 0.008), (-0.005, 0, 0.008), (0, 0, 0), dark),
                     ("cylinder", (0.045, 0.008), (0.075, 0, 0.008), (0, 0, 0), dark),
                     ("ellipsoid", (0.10, 0.034, 0.004), (-0.02, 0, 0.0165), (0, 0, 0), tuple(0.5 + 0.5 * c for c in rgb))]
-            cap = []
+            cap = [("ellipsoid", (0.032, 0.036, 0.03), (0.092, 0, 0.012), (0, 0, 0), rgb)]
             for x, wide, high in ((0.0, 0.042, 0.052), (0.02, 0.044, 0.050), (0.04, 0.045, 0.045), (0.06, 0.044, 0.038), (0.08, 0.040, 0.030), (0.098, 0.030, 0.022)):
                 arc = [(wide * math.cos(a), 0.012 + high * math.sin(a)) for a in np.linspace(0, math.pi, 8)]
                 for (y1, z1), (y2, z2) in itertools.pairwise(arc):  # its middle, half its length, and its lean about x

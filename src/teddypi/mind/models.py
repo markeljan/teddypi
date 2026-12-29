@@ -99,10 +99,12 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     "whom": "claude:claude-opus-5-6:low",
     # what does the web say? He waits for it with his answer (`search`). Haiku is a second quicker and finds less
     "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, antigravity:gemini-helium:low, gemini:gemini-helium:low",
-    # where exactly is it? Points and boxes
-    "point": "gemini:gemini-robotics-er-2-preview:low, gemini:gemini-helium:low",
-    # yes or no, or which of these? A probability for each question and not a word, so it is there in a fifth of a second and
-    # costs next to nothing (`decide`): for what he watches for all the time
+    # where exactly is it? Google's model for robots needs no thinking for that: it finds a thing in one second, the others that
+    # are as good take two or more. For nothing else is it as good as they are (tools/model_eval)
+    "point": "gemini:gemini-robotics-er-2-preview:minimal, gemini:gemini-helium:low, claude:claude-sonnet-5-6:low, "
+             "codex:gpt-6.2-sol:low",
+    # yes or no, or which of these? A probability for each question and not a word, so it is there in half a second, without
+    # a picture in a tenth, and costs next to nothing (`decide`): for what he watches for all the time
     "decide": "gemini:gemini-decision-2, claude:claude-haiku-5-5:low, codex:gpt-6-luna:low",
     # what was worth remembering: small, often, in the background
     "note": "claude:claude-haiku-5-5:medium, codex:gpt-6-luna:medium, antigravity:gemini-helium:medium, gemini:gemini-helium, "

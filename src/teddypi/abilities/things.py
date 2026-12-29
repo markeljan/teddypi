@@ -9,6 +9,7 @@ every few steps. How well each model points: tools/model_eval/run.py, sets `find
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
@@ -29,7 +30,10 @@ NEAR_M = 0.27  # from the middle of his soles to where it stands: a good hand's 
 ARM_DEG, ASIDE_DEG = 25.0, (60.0, 120.0)  # so far to a side he points ahead, and here straight to the side
 LOOKS = 14  # for one walk
 EARLY_CM, AROUND_DEG, AROUND_CM = 32, 38.0, 28.0  # so far before something that is in his way he turns aside, and walks past it
-ITSELF_CM = 12  # when the free floor ends no more than this before it, it is the thing itself that ends it
+ITSELF_CM = 12  # when the free floor ends no more than this before it, it is the thing itself that ends it,
+NAMED_CM = 40  # and also this far before it when what ends the floor is called the same: it lies there, and it is long
+INKS = set("red blue green yellow orange white black purple brown grey gray pink".split())
+SMALL_WORDS = INKS | set("a an the of on in at with and or my your his her its some small big large little other end edge side".split())
 UNKNOWN_M = 1.0  # so far away is what he sees without the floor under it
 WAIT_S = 20  # for the model
 
@@ -277,7 +281,7 @@ def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
                 return seen, walked
             if abs(eyes.off(seen)) > going.ASTRAY_DEG:
                 continue
-            itself = 100 * (seen.far - way.TOES) <= free.cm + ITSELF_CM  # what ends the free floor there is the thing itself
+            itself = 100 * (seen.far - way.TOES) <= free.cm + (NAMED_CM if _same(free.what, f"{what} {seen.called}") else ITSELF_CM)
             room = free.cm - (going.SPARE_CM if itself else EARLY_CM)
             if room >= each:
                 cm = going._walk(eyes, going.AHEAD, min(left_cm, room), free)
@@ -292,6 +296,12 @@ def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     raise AbilityError(f"I walked and walked, and I am still not at {what}")
+
+
+def _same(one: str, other: str) -> bool:
+    """"a black book" is the black book and a chair leg belongs to the chair, but a green book is another one."""
+    a, b = (set(re.findall(r"[a-z]+", words.lower())) for words in (one, other))
+    return bool(a & b - SMALL_WORDS) and (bool(a & b & INKS) or not a & INKS or not b & INKS)
 
 
 def _around(eyes: Eyes, obstacle: str) -> float:

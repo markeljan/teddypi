@@ -4,6 +4,7 @@ models here see everything right: what they look at is told by how bright the pi
 import importlib.util
 import math
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 import cv2
@@ -153,6 +154,20 @@ def test_he_goes_around_what_stands_in_between(he):
     got = things.go_to_thing("the red ball")
     far, _ = him.room.far(him.room.things[0], him.at)
     assert got["there"] and far < 0.42 and not him.bumps and any(m.startswith("turn_") for m, _ in him.did)
+
+
+@pytest.mark.parametrize("called, there", [("a black book", True), ("a green book", False), ("something flat", False)])
+def test_a_long_thing_is_not_in_its_own_way(he, monkeypatch, called, there):
+    """The free floor ends at its near end, and the place that a model points at is a good bit further away."""
+    him = he(("the black book", 0.8, 0.0, 0.045))
+    monkeypatch.setattr(way, "_ask", lambda prompt, jpeg: (said := him.looks(prompt, jpeg)) | (
+        {"free_cm": max(0, said["free_cm"] - 25), "what": called} if said["what"] else {}))
+    if there:
+        assert things.go_to_thing("the black book")["there"] and not any(m.startswith("turn_") for m, _ in him.did)
+    else:
+        with suppress(AbilityError):
+            things.go_to_thing("the black book")
+        assert any(m.startswith("turn_") for m, _ in him.did)  # around what lies before it
 
 
 def test_what_nobody_can_pass_ends_it(he, monkeypatch):
