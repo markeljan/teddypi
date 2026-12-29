@@ -1101,6 +1101,11 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             assert so_far["type"] == "contextual_update"
             await goes("Turn back to where you were.", move="turn_right", count=90)
             assert went[-1] == (-35, None)
+            for line, faces[0] in (("Turn left, please.", 0.0), ("Faster!", 90.0)):
+                await goes(line, move="turn_left", count=90)
+            faces[0] = 118.0  # there his cables end
+            await goes("And back.", move="turn_right", count=90)
+            assert went[-1][0] == -118  # all of it, and not only the last 28 (2026-12-29)
             anyway[0] = False
             monkeypatch.setattr(BodyClient, "turn", lambda *_: {"turned_deg": 0, "why": "my cable is too short"})
             assert await asyncio.to_thread(h.hub.does, "turn_left") == "You have not turned: my cable is too short"
@@ -4007,7 +4012,10 @@ def test_better_steps_take_him_longer_than_a_talk(house, monkeypatch):
             told = (await soon(lambda: [m for m in h.eleven.got if "40 percent" in m.get("text", "")]))[0]
             assert told["type"] == "user_message" and "Ask them whether you shall" in told["text"]
             assert "ask them first" in (await h.eleven.calls("practise"))["result"]["why"]  # he had walked off, 1 of 7 times
-            assert (await ask(h, "Yes, try it.", lambda e: e.calls("practise")))["result"]["will_try"]
+            assert "nobody has asked" in (await h.eleven.calls("act", move="turn_left", count=180))["result"]["why"]
+            h.hub.live.talk.go(h.hub.live.talk.tell("Yes, try it."))  # typed. Spoken it is the same
+            await soon(lambda: "Yes, try it." in str(h.eleven.got))
+            assert (await h.eleven.calls("practise"))["result"]["will_try"]
 
             found[:] = [40]
             await ask(h, "And a quicker one still?", dream)
