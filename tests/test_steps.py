@@ -27,10 +27,9 @@ def test_every_number_he_may_change_is_one_of_his_steps():
     for about, kind in KINDS.items():
         for move in kind.moves:
             row = read_file(MOVES / f"{move}.json")
-            search = Search(kind, {k: getattr(steps._numbers_of(row), k) for k in kind.numbers})
+            search = Search(kind, now := kind.of(MOVES / f"{move}.json"))
             assert gait.made({"gait": row["gait"], "numbers": search.numbers()}).walking, about
-            now = steps._numbers_of(row)
-            assert all(low <= getattr(now, k) <= high for k, (low, high) in kind.numbers.items()), about
+            assert all(low <= now[k] <= high for k, (low, high) in kind.numbers.items()), about
 
 
 def test_a_search_finds_its_way_and_goes_on_where_it_was():
@@ -84,14 +83,15 @@ def checked(rows):
 
 @pytest.fixture
 def dreams(tmp_path, monkeypatch):
-    """He walks in his head without a simulator there: the longer his steps, the better, until 1.5 times as long."""
+    """He walks in his head without a simulator there: the longer his steps, the better, until `right` times as long."""
     def costs(self, move, numbers, some, seed, count=3):
         self.tried += len(some)
         longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0)
-        return ways(abs(longer - 1.5) - 1.5, pace=longer, n=len(some))
+        return ways(abs(longer - self.right) - 1.5, pace=longer, n=len(some))
 
     monkeypatch.setattr(Steps, "_costs", costs)
     monkeypatch.setattr(Steps, "_checked", staticmethod(checked))
+    monkeypatch.setattr(Steps, "right", 1.5, raising=False)
     return Steps(None, None, None, tmp_path)
 
 
@@ -167,6 +167,18 @@ def test_after_an_update_his_own_steps_have_to_pass_again(dreams, monkeypatch):
         dreams.think(), dreams.think()
         assert "does not hold up any more" in told.get(2).data["text"]
     assert usual.of("walk_forward") == "walk_forward" and not HIS("my_walk_forward").exists()
+
+
+def test_an_update_that_walks_better_than_he_does_gets_its_chance(dreams):
+    through(dreams, "walk"), steps.take("walk")
+    row = read_file(HIS("my_walk_forward"))
+    keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"digest": "of an older gait.py"}})
+    dreams.right = 1.0  # as long as he was made to step
+    with bus.subscribe("dreamed") as told:
+        assert through(dreams)["name"] == "new_walk_forward"
+        assert told.get(2).data["text"].startswith("The way I was made to walk ahead is better than my own since my last")
+    assert read_file(HIS("new_walk_forward"))["numbers"]["stride"] == 1.0 and steps.waiting() == ["walk"]
+    assert usual.of("walk_forward") == "my_walk_forward"  # until his carpet has said so
 
 
 def test_who_takes_the_new_steps_without_waiting_keeps_them(dreams):

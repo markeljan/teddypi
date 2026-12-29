@@ -74,6 +74,12 @@ class Kind:
     numbers: dict[str, tuple[float, float]]
     says: str
 
+    def of(self, path: Path) -> dict[str, float]:
+        """What these numbers are in this move file."""
+        walk = gait.made(read_file(path))
+        all_ = walk.twists if isinstance(walk, gait.Pivot) else walk.spinning if walk.seconds is None else walk.walking
+        return {k: getattr(all_, k) for k in self.numbers}
+
 
 KINDS = {
     "walk": Kind(("walk_forward",), WALKS | {"stride": (0.8, 2), "starts": (1, 6), "stops": (1, 5), "slip": (0.6, 1)},
@@ -261,17 +267,21 @@ class Steps:
         return out
 
     def _better(self, about: str) -> Generator[None, None, dict | None]:
-        kind = KINDS[about]
+        kind, updated = KINDS[about], False
         for who, files in self._doubtful(about).items():
-            if len(files) < len(kind.moves) or not (yield from self._checked(files)):
-                drop(about, who)
-                if who == MINE:
-                    text = f"My own way to {kind.says} does not hold up any more. I do it again the way I was made with."
-                    bus.publish("learned", {"what": about, "text": text})
+            if len(files) == len(kind.moves) and (yield from self._checked(files)):
+                updated |= who == MINE
+                continue
+            drop(about, who)
+            if who == MINE:
+                text = f"My own way to {kind.says} does not hold up any more. I do it again the way I was made with."
+                bus.publish("learned", {"what": about, "text": text})
         if usual.of(kind.moves[0]) == f"{NEW}_{kind.moves[0]}":  # somebody did not want to wait for his body to try it
             take(about)
+        if updated and (found := (yield from self._offers(about, kind.of(MOVES / f"{kind.moves[0]}.json"), made=True))):
+            return found  # what somebody has improved in how he walks may be better than his own way by now
         known, row = kept(self.path, {}).get(about, {}), read_file(best(kind.moves[0]))
-        search = Search(kind, {k: getattr(_numbers_of(row), k) for k in kind.numbers}, known.get("ever", 0))
+        search = Search(kind, kind.of(best(kind.moves[0])), known.get("ever", 0))
         if "search" in known and known.get("from") == row.get("numbers", {}):
             search.recall(known["search"])
         hard = known.get("hard", [])  # [seed, which one]: worlds that have thrown him with some rows, not with all
@@ -286,16 +296,21 @@ class Steps:
             hard = hard[HARD:] + [w for w, n in zip(some, fell) if 1 < n < ROWS - 1]
             known |= {"from": row.get("numbers", {}), "search": search.to_json(), "hard": hard}
             self._keep(about, known)
-        found = None
-        if search.rounds and (how := (yield from self._meet(kind, search.numbers()))):
-            made = {"numbers": search.numbers(), "author": "dream", "found": how,
-                    "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
-            files = {f"{NEW}_{move}": {"gait": read_file(best(move))["gait"]} | made for move in kind.moves}
-            if (yield from self._checked(files)):
-                found = self._tell(about, how)
+        found = (yield from self._offers(about, search.numbers())) if search.rounds else None
         if found or search.rounds >= ROUNDS:
             self._keep(about, {"done": time.time(), "ever": search.seed})
         return found
+
+    def _offers(self, about: str, numbers: dict[str, float], made: bool = False) -> Generator[None, None, dict | None]:
+        """Steps with these numbers meet the best he has. Better ones are a move of his from now on, and wait for his
+        carpet. made: they are how he was made to walk."""
+        kind = KINDS[about]
+        if not (how := (yield from self._meet(kind, numbers))):
+            return None
+        row = {"numbers": numbers, "author": "dream", "found": how,
+               "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
+        files = {f"{NEW}_{move}": {"gait": read_file(best(move))["gait"]} | row for move in kind.moves}
+        return self._tell(about, how, made) if (yield from self._checked(files)) else None
 
     def _keep(self, about: str, row: dict) -> None:
         keep(self.path, kept(self.path, {}) | {about: row})
@@ -356,12 +371,13 @@ class Steps:
         return holds
 
     @staticmethod
-    def _tell(about: str, how: dict) -> dict:
+    def _tell(about: str, how: dict, made: bool) -> dict:
         kind, (was, now) = KINDS[about], how["falls"]
         name, says = f"{NEW}_{kind.moves[0]}", f"a better way to {kind.says}"
         why = (f"{how['quicker']} percent quicker, and in my head it throws me no more often" if how["quicker"] > 2 else
                f"in my head it throws me {now} times in {how['of']} instead of {was}")
-        text = f"Worked out {says} in a daydream: {why}. My body has not tried it yet ({name})"
+        text = (f"The way I was made to {kind.says} is better than my own since my last update: {why}. " if made else
+                f"Worked out {says} in a daydream: {why}. ") + f"My body has not tried it yet ({name})"
         bus.publish("dreamed", {"name": name, "effect": about, "value": how["quicker"], "unit": "%", "says": says,
                                 "holds_up": f"{how['of'] - now} of {how['of']}", "text": text})
         bus.publish("skill_saved", {"name": name, "description": says, "source": "dream"})
@@ -409,9 +425,3 @@ def drop(about: str, who: str = NEW) -> None:
     """He gives up what he has found."""
     for move in KINDS[about].moves:
         (user_dir() / "moves" / f"{who}_{move}.json").unlink(missing_ok=True)
-
-
-def _numbers_of(row: dict) -> gait.Gait | gait.Twists:
-    """All numbers that the steps of a move file have."""
-    walk = gait.made(row)
-    return walk.twists if isinstance(walk, gait.Pivot) else walk.spinning if walk.seconds is None else walk.walking
