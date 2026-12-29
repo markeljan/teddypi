@@ -184,7 +184,7 @@ before `tools/bench.py`** or anything else that opens the board.
   that was heard, said, seen, felt and done; notes are what he knows, each with its source and how long it was true. A
   small model writes notes minutes after a talk, a big one tidies up at night, and none is asked when he remembers.
   `recall`, `remember`, `forget` in MCP and in every voice; the `tony` CLI (`memory recall remember forget history diary
-  goal inbox say autonomy settings set unset do build live search models accounts credit login sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
+  goal inbox say autonomy settings set unset do build live search how models accounts credit login sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
   The repository is public: nothing about the owner goes into it, only into the memory.
 
 ## Voice (`tonypi-voice.service`, enabled at boot): his ears + mouth

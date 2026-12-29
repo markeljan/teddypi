@@ -4,6 +4,14 @@ Whoever lives with him asks for something, and he does it: shows how he is set, 
 what he can't do yet. Nobody reviews that and nothing waits for a build. His human may change everything about him, his
 safeties too. Nobody else may.
 
+## How he works (`mind/myself.py`)
+
+docs/HOW_I_WORK.md has the answers to what people ask about him ("How do you know that you are falling?", "Where does what you
+hear and see go?") in plain words that can be said aloud. `myself.how(question)` finds them in 2 ms, without a model, with what
+the settings that they name are now, and beside them the passages of the other papers that are about it. `code=True` adds the
+places in his code. `tony how "..."` in a shell, `how_i_work` for whoever speaks MCP. Of 54 questions in the words of people 52 get
+the right answer first and the other two second (2026-12-28).
+
 ## Settings (`core/settings.py`)
 
 ```python
@@ -84,11 +92,13 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    for long: he is as he was within seconds, and the agent gets the end of the log, twice at most.
 4. **He says that it is there**, and it can be tried. Meanwhile the few tests that are about it run. What they find is put right
    without a word.
-5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it.
+5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its
+   branch is there, to be looked at. When main has changed in the same places meanwhile, an agent brings both together.
 
 - **Asked first** is only what is about his joints, their protection or how he stops (`tonyd/`, `hal/`, the engine of his ears): its
   tests run before, and it goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
 - **What one of his minds has changed by hand** in the running code: `tony live "what it is"` takes it from there. The same way,
   without the agent.
 - He works on two things at a time, each in a process of its own (`tonypi-workshop-<name>`), so nothing is lost when his voice
-  starts anew. `workshop/<name>.json` in the user dir has all about it, `journalctl -u 'tonypi-workshop-*'` what happened.
+  starts anew. Switched off in the middle of it he goes on a minute after he is up again (`shop.catch_up`). `workshop/<name>.json` in
+  the user dir has all about it, `journalctl -u 'tonypi-workshop-*'` what happened.

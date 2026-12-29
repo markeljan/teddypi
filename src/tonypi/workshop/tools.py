@@ -1,4 +1,5 @@
-"""How a brain gets at himself, for any of them that speaks MCP: his settings, what he has taught himself, his workshop."""
+"""How a brain gets at himself, for any of them that speaks MCP: how he works, his settings, what he has taught himself, his
+workshop."""
 
 from __future__ import annotations
 
@@ -9,6 +10,14 @@ from pydantic import StrictBool
 
 from tonypi import abilities, workshop
 from tonypi.core import settings as his
+from tonypi.mind import myself
+
+
+def how_i_work(question: str, code: StrictBool = False) -> str:
+    """How something of you works, from your own papers and with your settings of now: "How do you know that you are falling?",
+    "what do you think with", "where does what you hear go". Look here before you explain yourself, and say it in your own
+    words. code: true adds the places in your code."""
+    return myself.how(question, 5 if code else 3, code) or "Your papers say nothing about that. Ask in other words."
 
 
 def settings(about: str = "", to: str = "", undo: StrictBool = False, why: str = "") -> dict:
@@ -65,7 +74,7 @@ def build(what: str = "", said: str = "", then: Literal["start", "more", "status
         raise ToolError(str(e)) from e
 
 
-TOOLS = (settings, ability, build)
+TOOLS = (how_i_work, settings, ability, build)
 
 
 def register(mcp) -> list[str]:

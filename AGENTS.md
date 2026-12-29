@@ -208,6 +208,7 @@ Subagents never move the body; only one thread drives the body at a time.
   changing prompts and tools safely. `src/tonypi/learn/AGENTS.md` trial runner and ledger. `src/tonypi/home/AGENTS.md`
   the desk camera and the home's devices. `src/tonypi/abilities/AGENTS.md` how an ability is written. `data/motions/AGENTS.md`
   motion format, stand pose. Nested files load only when the cwd is inside: read them before editing there.
+- `docs/HOW_I_WORK.md` how I work in plain words: asked about myself, `tony how "QUESTION"` (`--code`: with the places in my code), or the tool `how_i_work`.
 - `docs/SELF.md` how I change myself. `docs/MIND.md` my mind: soul, models, voice, memory. `docs/BRAIN.md` the deep half and the ops runbook.
   `docs/BODY_LEARNING.md` how I learn moves.
   `docs/ACCEPTANCE.md` how the owner checks that I work. `docs/ROADMAP.md` what's next.

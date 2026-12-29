@@ -398,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
         bu.add_argument(f"--{flag}", default="")
     sub.add_parser("live", help="what was changed by hand in his running code goes to work").add_argument("what", nargs="+")
     sub.add_parser("search", help="look something up on the web").add_argument("question", nargs="+")
+    ho = sub.add_parser("how", help="how something of him works, from his own papers")
+    ho.add_argument("question", nargs="+")
+    ho.add_argument("--code", action="store_true", help="also the places in his code")
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
     lo = sub.add_parser("login", help="sign in with a provider")
@@ -447,6 +450,10 @@ def main(argv: list[str] | None = None) -> int:
             from tonypi.mind.models import search
 
             print(search(" ".join(args.question)))
+        elif args.cmd == "how":
+            from tonypi.mind import myself
+
+            print(myself.how(" ".join(args.question), 6 if args.code else 3, args.code) or "nothing about that in his papers")
         elif args.cmd in ("build", "live"):
             return cmd_build(args)
         elif args.cmd == "diary":

@@ -30,6 +30,8 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 - A new package: `uv add NAME`, and `uv pip install NAME` to have it here at once. It has to run on his computer (ARM, 8 GB, no
   GPU). Models that need a GPU run at a provider: `tonypi.mind.models.ask`.
 - Search the web for whatever may have changed since you learned it.
+- docs/HOW_I_WORK.md says in plain words how he works, and he answers people from it. When you make a sentence there wrong, put it
+  right, and add a question for a new part of him. Not for an ability: he knows those by themselves.
 - Style: compact, clear names, type hints, lines of up to 120 characters, a docstring that says what for.
 - **The repository is public.** Nothing about the person he lives with goes into it: no names, nothing they said, no address, no
   pictures of their home. What he learns about them and their rooms belongs in `folder()` or his memory. No keys: read them from

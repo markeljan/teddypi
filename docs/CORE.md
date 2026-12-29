@@ -142,7 +142,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
 | `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
-| `did`, `broke` | his abilities | An ability that went on after its answer is through: `name`, `ok`, `says`, `why`; one that watches for something fails: `name`, `text` |
+| `did`, `broke` | his abilities | One that went on after its answer is through: `ability`, `s` (how long it took), `ok`, `says`, `why`; one that watches for something fails: `ability`, `why` |
 | `heard`, `said` | voice, mind | What he heard and said: `text` |
 | `seen` | voice | Something new in front of him: `text`, `what` (arrival, gesture, or what is remarkable), `people` (how many), `gesture` |
 | `home.*`, `seen.*`, `eval.desk` | home | Devices, the desk camera, and its score of a finished job (by `job` id) |
@@ -236,9 +236,9 @@ No brain is needed for these and none can switch them off:
 - **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, `tools/update.sh` begins 8 s later in
   a unit of its own, and when it is over he says how it went (`warn`, kind `update`). It needs no key to him, and works while
   ChatGPT refuses his sign-in, because the Claude that stands in has the tool too. Only when somebody asks for it.
-- **His own changes to his code** (skill `self-upgrade`) are commits on the `main` of his checkout. `tools/update.sh` puts
-  them on top of the new version. What does not fit waits on a branch `own/<commit>`, and work that is not committed yet
-  stops the update. To give them to everybody: `git format-patch origin/main` on the robot, then `git am` here.
+- **His own changes to his code** (docs/SELF.md) are commits on the `main` of his checkout, and ten minutes after they are at
+  work on GitHub's as well. `tools/update.sh` puts those that are not there yet on top of the new version. What does not fit
+  waits on a branch `own/<commit>`, and work that is not committed yet stops the update.
 - **Network port**: a Raspberry Pi 5's can stop sending from one moment to the next, with the link up and nothing in the
   log, and it stays like that ([7339](https://github.com/raspberrypi/linux/issues/7339),
   [7661](https://github.com/raspberrypi/linux/issues/7661)). `tonypi-net.service` (`provision/files/tonypi-net-check`,
