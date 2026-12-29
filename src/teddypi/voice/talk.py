@@ -66,6 +66,7 @@ log = logging.getLogger("teddypi.voice.talk")
 
 MEMORY_CHARS = 8000  # of memory in the prompt; `recall` finds the rest
 LESSONS = 4  # of what he has learned about himself: the deep half needs all of it, a conversation hardly any
+TAUGHT_CHARS = 600  # of what he has written about each thing that he has taught himself, to the end of a sentence
 LOOK_S = 15  # a look may take this long
 CAMERA = "opening the desk camera"  # what he does before a film, in the place of a move
 SAYING = "saying that first"  # ... or before a move for which his own words are no company: "Three. Two. One." and a clap
@@ -233,6 +234,9 @@ HAS_ENDED = "The sound has ended"  # so begins what abilities/sounds.py says the
 ABILITY_S = 0.3  # what comes of it so soon is the answer to his call. Until then he does not say a word
 SHORTLY_S = 0.5  # "Bark, and then take a bow": he asked for the bow first, 1 of 3 times, and 0.2 s later for the bark
 CAME_OF_IT = "You are through with `{}`, and this has come of it: {}"
+# "Watching the door." And when he had turned to it: "Someone has come in.", 4 of 12 times, and nobody had (2026-12-29)
+GOES_ALONG = "`{}` goes on by itself from now on, and nothing has happened yet: {}"
+GAVE_UP = "`{}`, which you have taught yourself, can't go on, so tell them: {}"
 NOT_TAUGHT = "you have not taught yourself that. What there is: {}. If it is something new, `build` it"
 SAYS_IT = "Tell them what has come of it."
 NO_DREAM = "that is not something you can dream about, only ways to move. If you cannot do it yet, `build` it"
@@ -284,7 +288,8 @@ PROMISE = re.compile(r"(?:\b(?:let me|i(?:'ll| will| am going to|'m going to)) (
                      # "Nothing new came of it. I will try more", and that was all he did (2026-12-28)
                      r"|\bi(?:['’]ll| will| am going to|['’]m going to) (?:keep (?:on )?|go on )?(?:try|dream)(?:ing)? (?:more"
                      r"|on|again|others?|another|something else)\b(?!.*\b(?:if|when\w*|once|after|unless|later)\b)", re.I)
-UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b", re.I)  # "Tell me, and I'll look."
+UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b|\bsay (?:so|the word)\b",
+                        re.I)  # "Tell me, and I'll look."
 WILL_BUILD = re.compile(r"\bi(?:['’]ll| will|(?:['’]m| am) going to) (?:build|work on|teach myself|put that in)\b", re.I)
 # "Can you whistle?" was a plain no, 10 of 14 times, although a program can (2026-12-28). So he is told once
 WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|recall|guess|imagine|believe|be|still)\b)"
@@ -298,9 +303,20 @@ IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
 NOT_NO = ("<senses>You have said that you cannot do that. If it is only a limit that is set for you, change it now with "
           "`settings`. If a program could do it, `build` it now, and say so in a few words. If neither is so, end your turn "
           "without a word.</senses>")
-# Asked to do it in one go he told why it could not be, and whether he should try (2026-12-28)
-OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me to|i (?:could|can)) (?:try|build|change"
-                    r"|work on|teach myself|make|set|test)\b", re.I)
+# Asked to do it in one go he told why it could not be, and whether he should try (2026-12-28). And "Go to the red ball." "I can
+# go and look for it, if you like." So did "Where is the sofa?" (2026-12-29)
+OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me to|i (?:could|can)|say (?:so|the word),? and "
+                    r"i(?:['’]ll| will)) (?:(?:just|quickly) )?(?:try|build|change|work on|teach myself|make|set|test"
+                    r"|(?P<goes>go (?:and|over|to|there|closer|look)|walk|find|search|map|point"
+                    r"|look(?! (?:after|at you|forward|into|up|(?:it|that|this) up)\b)))\b", re.I)
+SOUGHT = re.compile(r"\bwhere(?:['’]s| is| are)\b|\b(?:do|can) you see\b|\bfind\b", re.I)
+A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:you|we|i)\b)|\bfind (?!out\b)|\blook for\b"
+                     r"|(?<!what )(?<!who )(?<!which )\b(?:do|can) you see (?!(?:any|some)(?:body|one|thing)\b|(?:me|us|it"
+                     r"|that|this|now|well|from|in|what|who|how|if|whether)\b)", re.I)
+# "Tell me when somebody comes in" went to his workshop, 3 of 4 times in one of 4 talks, although he has `watch_for`. And for a
+# red ball he looked all around, 12 s, where `find_thing` takes 4 and knows how far away it is, 4 of 12 times (2026-12-29)
+HAS_THAT = ("for that you have taught yourself `{}`: call `ability` with that name now. Only if it is not what they want, call "
+            "`{}` once more")
 OFFERED = ("<senses>You have asked whether you shall do it, but they have asked you for it already. Do it now, with the tool "
            "for it, and say so in a few words. If they have asked you for nothing, end your turn without a word.</senses>")
 PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
@@ -399,6 +415,10 @@ FROM_OUTSIDE = re.compile(r"\b(?:desk|cameras?|outside|behind|yourself|pictures?
 # "Turn back to me" he did by degrees, 5 of 11 times, and his human may be somewhere else by now (2026-12-25)
 THAT_WAY = re.compile(r"\b(?:left|right|(?:for|back)wards?|ahead|around|steps?)\b", re.I)
 TO_ME = re.compile(r"\bturn(?: (?:back|a?round|again|yourself|a (?:little|bit)|now|please))* (?:to|towards?) (?:me|us)\b", re.I)
+# "Now come back to me", from the red ball: he went to his own place, 2 of 2 times (2026-12-29)
+UP_TO_ME = re.compile(r"\b(?:come|walk|go|get|run|step)(?: (?:back|over|again|now|please|right|straight|quickly|slowly))* "
+                      r"(?:(?:up |over )?(?:to|towards?) (?:me|us)|(?:over )?here)\b", re.I)
+TO_HIS_PLACE = re.compile(r"\b(?:home|place|spot|cables?|charger|where you (?:were|stood|began|started|belong))\b", re.I)
 # "Do five squats and tell me a story meanwhile": the story he put behind the squats, 3 of 6 times (2026-12-25)
 MEANWHILE = re.compile(r"\b(?:meanwhile|at the same time|(?<!\ba )while (?!i\b|we\b))", re.I)
 TO_SAY = re.compile(r"\b(?:tell|say|sing|talk|recite|explain)\b", re.I)
@@ -767,8 +787,14 @@ def values(text: str, can: dict | None = None) -> dict[str, str] | str:
 
 def taught_text(can: Iterable[dict]) -> str:
     """What he has taught himself, as he reads it."""
+    def briefly(says: str) -> str:
+        """"Keep an eye on the door for ten minutes": what `minutes` is stood behind the cut, and it became an hour, 1 of 2
+        times (2026-12-29)."""
+        cut = says[:TAUGHT_CHARS]
+        return says if cut == says else f"{cut.rpartition('. ')[0] or cut}."
+
     rows = [f"- `{a['name']}`" + (f" ({', '.join(takes)})" if (takes := (a.get("takes") or {}).get("properties")) else "") +
-            f": {' '.join(a['says'].split())[:300]}" for a in can]
+            f": {briefly(' '.join(a['says'].split()))}" for a in can]
     return "\n".join(["# What you have taught yourself\n\nFor `ability`, and what you can do, show and offer like your moves:",
                       *rows]) if rows else ""
 
@@ -1326,6 +1352,8 @@ class Talk:
                 left := memory_tools.day_off(self.request)):
             return left.join(STILL_SET)
         offers, wish, orders = OFFERS.search(text), WISH.search(self.request), not A_QUESTION.search(self.request)
+        if offers and offers["goes"] and not self.called and (orders or SOUGHT.search(self.request)):
+            return OFFERED
         if (wish or orders) and "stop" not in self.used and IS_QUIET.search(last) and self._plays():
             return PLAYS_ON
         wish = wish or orders and ("settings" in self.used or offers)
@@ -1380,6 +1408,9 @@ class Talk:
                         self.acts or self.holds or args.get("keep") or args.get("film") or self.sent_back is self.request) and (
                         args.get("eye") or "head") == "head":
                     result, self.sent_back = TAKE_FIRST, self.request
+                elif self.sent_back is not self.request and (own := self._has_that(name, args)):
+                    result = {"ok": False, "why": HAS_THAT.format(own, name)}
+                    self.sent_back, self.will_see = self.request, False
                 elif name == "think" and (sets := self._sets_it_further()):
                     result = {"ok": False, "why": ITS_END, "now": sets}
                 elif name == "think" and "build" in self.used and alike(self.building, str(args.get("task"))) >= 0.5:
@@ -1452,6 +1483,8 @@ class Talk:
         if name == "act":
             steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s] or [""]
             move, *then = [spelled(s, POINTS) or s for s in self._gives(steps, bool(args.get("after")))]
+            if COME not in (move, *then) and UP_TO_ME.search(self.request) and not TO_HIS_PLACE.search(self.request):
+                move, *then = [COME if s == HOME else s for s in (move, *then)]
             if move in TURNS and TO_ME.search(self.request) and FACE not in then and (
                     move == BACK or move.partition("_")[2] not in self.request.lower()):
                 move, args["count"] = FACE, 0
@@ -1719,6 +1752,17 @@ class Talk:
         name, to, said = self.at_end
         return GO_FURTHER.format(name, to) if name and said in list(self.they_said)[-1 - further(self.request):-1] else ""
 
+    def _has_that(self, name: str, args: dict) -> str:
+        """What he has taught himself for it, when he is about to build it, or to look all around for something."""
+        if name == "see" and args.get("eye") == "around" and not args.get("keep") and "around" not in self.request.lower():
+            if "find_thing" in self.taught and A_THING.search(self.request):
+                return "find_thing"
+        elif name != "build" or args.get("about_it"):
+            return ""
+        asks = re.split(r"(?<=[.!?])\s+", self.request)
+        return next((own for own, a in self.taught.items() if name == "build" and "_" in own and own in str(args.get("what"))
+                     or any(alike(words, ask) >= 0.6 for words in re.findall(r'"([^"]+)"', a["says"]) for ask in asks)), "")
+
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
         """What he cannot do yet he builds in his workshop (docs/SELF.md), and goes on talking."""
         if self.set_t > self.built_t:  # it is about what he has set, and not about anything that he has built
@@ -1878,9 +1922,12 @@ class Talk:
         if mine and not ok:
             self.went_wrong(f"{name.replace('_', ' ')} did not work: {ev.data.get('why')}", wrong or name, left)
         elif ok and says:
-            text = CAME_OF_IT.format(name, says)
-            told = mine and not says.startswith(HAS_ENDED)
+            only_begun = isinstance(ev.data["says"], dict) and ev.data["says"].get("goes_on")
+            text = (GOES_ALONG if only_begun else CAME_OF_IT).format(name, says)
+            told = mine and not (says.startswith(HAS_ENDED) or only_begun and self.n_said)
             self.later(self.news(text) if told else self.tell(f"<senses>{text}</senses>", answer=False))
+        elif not (ok or mine or "s" in ev.data):  # it is no call that has failed: he can't watch for it any longer
+            self.later(self.news(GAVE_UP.format(name, ev.data.get("why"))))
 
     def _sees(self, args: dict, question: str, keep: bool, then: list[str]) -> dict:
         """He looks, from where he is now."""

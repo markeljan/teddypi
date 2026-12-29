@@ -47,7 +47,8 @@ def room(tmp_path, monkeypatch):
 
 
 def test_he_says_it_when_it_has_happened_and_asks_nobody_before(room):
-    assert watching.watch_for("the red ball comes in.", "There it is!") == {"watching_for": "the red ball comes in", "minutes": 60}
+    assert watching.watch_for("the red ball comes in.", "There it is!") == {
+        "watching_for": "the red ball comes in", "for_the_next_minutes": 60, "goes_on": True}
     for _ in range(5):
         room.shows()
     assert not room.asked and not room.said  # nothing has changed, so there is nothing to ask
@@ -59,7 +60,7 @@ def test_he_says_it_when_it_has_happened_and_asks_nobody_before(room):
     room.shows(level=60, ball=60)
     assert room.said == ["There it is!"] and len(room.asked) == 3
     room.shows(ball=60)
-    assert len(room.asked) == 3 and watching.stop_watching() == {"no_longer_watching_for": []}  # it is over
+    assert len(room.asked) == 3 and watching.stop_watching() == {"note": "I was not watching for anything"}  # it is over
 
 
 def test_a_glance_elsewhere_is_no_change(room):
@@ -87,7 +88,7 @@ def test_it_goes_on_after_he_was_switched_off_and_ends_when_it_should(room, monk
     room.shows()
     (topic, data), = room.told
     assert topic == "did" and data["ok"] and data["says"].endswith("did not happen: the cat jumps down") and not room.said
-    assert watching.stop_watching() == {"no_longer_watching_for": []}
+    assert watching.stop_watching() == {"note": "I was not watching for anything"}
 
 
 def test_he_owns_up_when_nobody_can_tell_him_what_he_sees(room, monkeypatch):
@@ -98,6 +99,14 @@ def test_he_owns_up_when_nobody_can_tell_him_what_he_sees(room, monkeypatch):
         room.shows(level=30 * (n % 2))
     (topic, data), = room.told
     assert topic == "did" and not data["ok"] and "can't watch for it any longer" in data["why"]
+
+
+def test_the_same_in_other_words_is_one_watch(room):
+    for what, on in (("Somebody comes in.", ["Somebody comes in"]), ("the light goes out", ["Somebody comes in", "the light goes out"]),
+                     ("somebody comes in through the door", ["the light goes out", "somebody comes in through the door"]),
+                     ("the light goes on", ["the light goes out", "somebody comes in through the door", "the light goes on"])):
+        watching.watch_for(what)
+        assert [w.what for w in watching._all()] == on, what
 
 
 def test_without_a_camera_he_does_not_promise_it(room, monkeypatch):

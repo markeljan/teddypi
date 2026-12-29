@@ -180,6 +180,7 @@ def test_who_is_woken_hears_what_time_it_is_then():
     t = datetime(2026, 12, 25, 7, 21).timestamp()
     for say, rest in (("It is twenty-nine minutes to ten in the evening. Time to get up.", "Time to get up."),
                       ("It's half past six, Sam. Up you get.", "Sam. Up you get."), ("It is 6:30 a.m.", "Time to get up."),
+                      ("It is half past six, Sam.", "Time to get up, Sam."),
                       ("Good morning. Six o'clock, time for your two pills.", "Good morning. time for your two pills."),
                       ("Your train leaves at ten.", "Your train leaves at ten.")):
         assert when.with_time(say, t) == f"It is seven twenty-one in the morning. {rest}"

@@ -8,6 +8,7 @@ once a second, and two looks in a row have to agree. How well each model does th
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import asdict, dataclass, field
 
@@ -73,18 +74,24 @@ def _now(those: list[Watch]) -> None:
 @ability
 def watch_for(what: str, then_say: str = "", where: str = "", minutes: int = 60) -> dict:
     """Keep an eye out and say it aloud the moment it happens: "tell me when somebody comes in", "let me know when the light goes
-    out", "watch the door for me". what: what has to happen, as a short sentence with everything they said about it ("somebody
-    comes in through the door"). then_say: what you will say then, in your own words ("Hey, somebody is coming in!"). where: what
-    you have to look at for it ("the door"), when that is not in front of you: you look for it first. minutes: for how long, at
-    most 720. You go on talking meanwhile. `stop_watching` ends it."""
+    out", "keep an eye on the door". what: what has to happen, as a short sentence with everything they said about it ("somebody
+    comes in through the door"). then_say: what you will say then, in your own words ("Hey, somebody is coming in!"). where: the
+    thing to look at ("the door"), and this finds it and turns to it by itself. minutes: only if they say for how long, else it
+    is an hour (720 at most). You go on talking meanwhile. `stop_watching` ends it."""
     if Eye("head").latest() is None:
         raise AbilityError("the camera in my head gives no picture")
     if where.strip():
         _face(where)
     now, minutes = time.time(), min(MOST_MIN, max(1, minutes))
     what = what.strip().rstrip(".!?")
-    _now([w for w in _all() if w.what != what] + [Watch(what, then_say.strip(), now, now + 60 * minutes)])
-    return {"watching_for": what, "minutes": minutes}
+    _now([w for w in _all() if not _the_same(w.what, what)] + [Watch(what, then_say.strip(), now, now + 60 * minutes)])
+    return {"watching_for": what, "for_the_next_minutes": minutes, "goes_on": True}
+
+
+def _the_same(one: str, other: str) -> bool:
+    """"Somebody comes in" and then "somebody comes in through the door": he would say it twice."""
+    a, b = (set(re.findall(r"\w+", what.lower())) - {"a", "an", "the"} for what in (one, other))
+    return a <= b or b <= a
 
 
 @ability
@@ -93,7 +100,7 @@ def stop_watching() -> dict:
     was, so ask it, too, when somebody wants to know what you are watching for: `watch_for` begins it again."""
     had = [w.what for w in _all()]
     _now([])
-    return {"no_longer_watching_for": had}
+    return {"no_longer_watching_for": had} if had else {"note": "I was not watching for anything"}
 
 
 def _face(where: str) -> None:

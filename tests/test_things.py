@@ -197,7 +197,7 @@ def test_his_neck_comes_back_by_itself(he, monkeypatch):
         return slow(prompt, jpeg)
     monkeypatch.setattr(things, "_ask", points)
     assert things.find_thing("the plant")["found"] == "the plant"
-    assert things.go_to_thing("the red ball")["there"] == "the red ball"
+    assert things.go_to_thing("the red ball")["right_in_front_of_me_now"] == "the red ball"
     comes_back(things.LEVEL)
     eyes = things._begin()
     eyes.level = things.LEVEL
@@ -257,7 +257,7 @@ def test_he_walks_up_to_it_and_stops_before_it(he, x, y):
     him = he(("the red ball", x, y, 0.045))
     got = things.go_to_thing("the red ball")
     far, off = him.room.far(him.room.things[0], him.at)
-    assert got["there"] == "the red ball" and 0.2 < far < 0.42 and abs(off) < 25 and not him.bumps
+    assert got["right_in_front_of_me_now"] == "the red ball" and 0.2 < far < 0.42 and abs(off) < 25 and not him.bumps
     assert got["walked_cm"] > 0 and max(n for m, n in him.did if m == "walk_forward") <= 5
 
 
@@ -265,7 +265,7 @@ def test_he_goes_around_what_stands_in_between(he):
     him = he(("the red ball", 1.3, 0.0, 0.045), ("the box", 0.6, 0.02, 0.08))
     got = things.go_to_thing("the red ball")
     far, _ = him.room.far(him.room.things[0], him.at)
-    assert got["there"] and far < 0.42 and not him.bumps and any(m.startswith("turn_") for m, _ in him.did)
+    assert got["right_in_front_of_me_now"] and far < 0.42 and not him.bumps and any(m.startswith("turn_") for m, _ in him.did)
 
 
 @pytest.mark.parametrize("called, there", [("a black book", True), ("a green book", False), ("something flat", False)])
@@ -275,7 +275,7 @@ def test_a_long_thing_is_not_in_its_own_way(he, monkeypatch, called, there):
     monkeypatch.setattr(way, "_ask", lambda prompt, jpeg: (said := him.looks(prompt, jpeg)) | (
         {"free_cm": max(0, said["free_cm"] - 25), "what": called} if said["what"] else {}))
     if there:
-        assert things.go_to_thing("the black book")["there"] and not any(m.startswith("turn_") for m, _ in him.did)
+        assert things.go_to_thing("the black book")["right_in_front_of_me_now"] and not any(m.startswith("turn_") for m, _ in him.did)
     else:
         with suppress(AbilityError):
             things.go_to_thing("the black book")
@@ -287,7 +287,7 @@ def test_he_notices_that_something_holds_him(he, monkeypatch):
     him = he(("the red ball", 1.2, 0.0, 0.045))
     real = him.room.blocked
     monkeypatch.setattr(him.room, "blocked", lambda x, y: real(x, y) or ("the chair" if x > 0.2 and abs(him.at[2]) < 20 else None))
-    assert things.go_to_thing("the red ball")["there"]
+    assert things.go_to_thing("the red ball")["right_in_front_of_me_now"]
     far, _ = him.room.far(him.room.things[0], him.at)
     assert far < 0.42 and any(m.startswith("turn_") for m, _ in him.did) and len(him.bumps) < 4
     him = he(("the red ball", 1.2, 0.0, 0.045))

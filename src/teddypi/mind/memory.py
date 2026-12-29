@@ -758,8 +758,11 @@ def strength(n: dict, now: float) -> float:
     return n["weight"] / 5 * 0.5 ** (max(0.0, now - max(n["used"], n["t"])) / 86400 / half)
 
 
-def _again(promise: dict) -> str:
-    return (f", every {promise['every']}" if promise["every"] else "") + (", to wake them" if promise["wake"] else "") + (
+def _again(promise: dict, now: float) -> str:
+    # told only that it comes every day, he took tomorrow for back in, when it was still left out (2026-12-29)
+    out = " or ".join(when.which_day(d, now) for d in promise["skip"].split() if d >= when.date(now))
+    return (f", every {promise['every']}" if promise["every"] else "") + f", but not {out}" * bool(out) + (
+        ", to wake them" if promise["wake"] else "") + (
         f", and you do `{promise['does']}` by yourself" if promise["does"] else "")
 
 
@@ -768,7 +771,7 @@ def _line(n: dict, now: float) -> str:
     if n["about"] not in ("human", "self") and n["about"] not in text.lower():
         text = f"{n['about']}: {text}"
     if n["kind"] == "promise":
-        return f"{text} (due {when.clock(n['due'], now)}{_again(n)})" if n["due"] else text
+        return f"{text} (due {when.clock(n['due'], now)}{_again(n, now)})" if n["due"] else text
     if n["kind"] in ("event", "day"):
         return f"{when.day(n['t'], now)}: {text}"
     doubt = {"heard": " (overheard, not sure)", "self": " (your own guess)", "web": " (read online)"}
@@ -807,7 +810,8 @@ def tell(hit: dict, now: float | None = None) -> str:
     at = f"{when.stamp(hit['t'], now)} ({when.ago(hit['t'], now)})"
     if hit["id"][0] == "n":
         if hit["kind"] == "promise":
-            state = "over" if hit["until"] else f"due {when.spoken(hit['due'], now)}{_again(hit)}" if hit["due"] else "open"
+            due = f"due {when.spoken(hit['due'], now)}{_again(hit, now)}" if hit["due"] else "open"
+            state = "over" if hit["until"] else due
             return f"[{hit['id']}] {'reminder' if hit['due'] else 'promise'}, {state}: {hit['text']}"
         old = f", no longer true since {when.day(hit['until'], now)}" if hit["until"] else ""
         return f"[{hit['id']}] known since {at}{old}: {_line({**hit, 'kind': 'fact'}, now)}"

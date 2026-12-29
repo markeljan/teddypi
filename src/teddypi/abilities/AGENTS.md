@@ -23,13 +23,14 @@ def greet(event):
 def look(): ...
 ```
 
-- **Of a docstring his voice reads the first 300 characters**: what it does, the words that ask for it, each argument, and how long it
-  takes when that is more than some seconds. What stands behind them only his slower mind gets to know.
+- **Of a docstring his voice reads the first 600 characters**, to the end of a sentence: what it does, the words that ask for it, each
+  argument, and how long it takes when that is more than some seconds. What stands behind them only his slower mind gets to know.
 - Arguments are plain types with defaults, so that a voice can fill them in: `str`, `int`, `float`, `bool`, `Literal[...]`.
 - What does not work is an `AbilityError` with a sentence he can say. Everything else that breaks is told too, and harms nobody.
 - Something that takes long waits with `wait(seconds)`, which is False as soon as somebody says stop, or asks `stopped()` in its
-  loop. He talks and moves meanwhile, and what it returns he tells when it is over. A watcher that comes round again after a
-  stop has to remember that they did not want it, until tomorrow for example.
+  loop. He talks and moves meanwhile, and what it returns he tells when it is over. What has only begun by then (a watch) says so
+  with `"goes_on": True` in the dict that it returns. A watcher that comes round again after a stop has to remember that they did
+  not want it, until tomorrow for example.
 - `play` only begins a sound and returns how many seconds it lasts: `wait(play(sound))` is until it is over. He talks and
   hears beside it. "Stop" ends it, and so does the next one, but not something short that is heard over it: `play(bell,
   over=True)`. What has to be steady (a metronome) is one sound of the whole length, up to ten minutes. What just goes on

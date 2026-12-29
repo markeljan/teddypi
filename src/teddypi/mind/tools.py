@@ -29,9 +29,13 @@ NOTHING_LIKE_IT = ("Not noted: {!r} is none of your moves and songs, nor have yo
 # "I'm off on Friday." "I'll leave Friday out of it, then." And nothing was left out, 2 of 3 times
 _FREE = re.compile(r"(?:\b(?:\w*days?|tomorrow|am|are|is|be)|['’](?:m|re|s)) off\b|\bholidays?\b|\bvacation\b|\bday off\b"
                    r"|\bsleep (?:in|late|longer)\b|\blie[- ]in\b|\bno (?:work|school)\b", re.I)
+_DO = re.compile(r"\b(?:do|again|after all|anyway|as (?:always|usual)|remind|tell|wake)\b", re.I)
+_DO_NOT = re.compile(r"\b(?:do not|don['’]t|leave|never|no|not|skip|without)\b", re.I)
 _NOT_THEN = re.compile(r"\b(?:no|not|never|off|out|skip|without|\w+n['’]t)\b", re.I)
 _ITSELF = re.compile(r"\W*(?:alarm|call|remind|ring|timer|wake)\w*\b(?!.*\b(?:by|music|play\w*|songs?|sounds?|with)\b)",
                      re.I | re.S)
+_WAKES = {*"alarm be can could every for hey i me need on please set teddy tony up wake want weekday weekdays will woken "
+          "you".split()}
 # "Will it rain tomorrow in Sam's town?" The rule that he asks for the town first did not keep him from looking that up, 6 of 6
 # times, and twice he took the town that stood there as an example (2026-12-29)
 _TOWN = r"(?:home ?|own |local )?(?:town|city|village|neighbou?rhood|region|area|location)"
@@ -40,7 +44,7 @@ HERE = re.compile(rf"\b(?:here|near(?:by| me| us| you)|where (?:I|we|you) live|(
 THERE = re.compile(rf"\b(?:where (?:he|she|they|[A-Z]\w+|(?:(?i:my|our|your|his|her|their)|\w+['’]s) \w+) lives?"
                    rf"|(?:(?i:his|her|their)|\w+['’]s) {_TOWN}){_NOT_NAMED}")
 _NAMED = r"(?:(?:a[mn]|d[aeiou][ls]?|der|l[ae]s?|of|sur|the|upon) )*(?:(?:Ft|Mt|Ste?|[A-Z])\.|[A-Z][\w'’-]*) ?"  # "St. Gallen"
-LIVES_IN = re.compile(rf"(?:(?:Your|My|The) )?\w+(?: and \w+)? lives? in ((?:(?:, )?{_NAMED})+)")
+LIVES_IN = re.compile(rf"(?:(?:Your|My|The) )?(?P<who>\w+)(?: and \w+)? lives? in (?P<town>(?:(?:, )?{_NAMED})+)")
 WHICH_TOWN = ("nobody on the web knows where that is. If you do not know the town, ask them, and `remember` it. Then call `{}` "
               "again, with the town in the question")
 LOOKS_UP = "search "  # so begins what he does at a certain time when it is a question for the web
@@ -72,10 +76,11 @@ def recall(query: str, **_) -> str:
 def for_the_web(question: str) -> str:
     """That question for somebody who does not know where he is: "here" is the town in which his human lives. Nothing when it
     does not say which town it is about."""
-    homes = [(n["t"], m[1].strip(" .")) for n in memory().notes(("fact",)) if n["about"] in ("human", "home", "self") and (
-        m := LIVES_IN.match(n["text"]))] if HERE.search(question) else []
-    if homes:
-        town = max(homes)[1]
+    known = memory().notes(("fact",)) if HERE.search(question) else []
+    homes = [(n["t"], m) for n in known if n["about"] in ("human", "home", "self") and (m := LIVES_IN.match(n["text"]))]
+    if homes:  # of whom he knows the most: "Kim lives in York" may be noted as something about his human, too
+        said = " ".join(n["text"] for n in known)
+        town = max(homes, key=lambda h: (len(re.findall(rf"\b{h[1]['who']}\b", said)), h[0]))[1]["town"].strip(" .")
         question = HERE.sub(lambda m: {"here": "in ", "near": "near "}.get(m[0][:4], "") + town, question)
     return "" if HERE.search(question) or THERE.search(question) else question
 
@@ -114,6 +119,11 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
     old = was if was and not was["until"] else None
     due = since = timer = None
     off = ()
+    heard = m.events(("heard",), since=now - 300, n=2)
+    lately = [e for e in heard if e["t"] > now - ASKED_S and e["data"].get("to_me", True)]
+    if do and wake and lately and not was and re.search(r"\b(?:wake|woken|alarm)\b", said := lately[-1]["text"], re.I) and (
+            when.only_when(said, _WAKES)):
+        do = ""  # "Wake me at half past six every weekday": he would have played a tune with it, 1 of 3 times
     does = do and _to_do(do)
     if do and not does and (_ITSELF.match(do) or alike(do, say) > 0.6):
         do = ""  # "alarm", "say: Time to get up.": that it does anyway, and he had it built, 4 of 5 times
@@ -139,7 +149,7 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         text = text or ("" if _ONLY_SAID.match(was["text"]) else when.timeless(was["text"]))
         say = say or when.timeless(was["say"])
     if wake and remind_at:
-        say = say or "Time to get up."
+        say = when.get_up(say)
     if does and not (say or text):
         text = f"To do: {does}"
     if say and remind_at and not text:  # that says it as well: with "Your eggs are done." he left it out, 2 of 12 times
@@ -148,17 +158,18 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
                                              ("`say`, the one short sentence you will say then", say or does or not remind_at))
                     if not given]:  # without `say` he would read out the note
         return f"Not noted yet, you have left out {' and '.join(left_out)}. Call `remember` again with it.{_day_off(now)}"
-    heard = m.events(("heard",), since=now - 300, n=2)
-    lately = [e for e in heard if e["t"] > now - ASKED_S and e["data"].get("to_me", True)]
     if not (old or remind_at or due):  # "Water the plants every evening", noted once more for "no plants tomorrow"
         old = next((n for n in m.notes(("promise",)) if n["due"] and alike(text, n["text"]) > 0.8), None)
     if remind_at:
         timer = when.length(remind_at) or when.more(remind_at)
-        if lately and not (timer or every or when.days(remind_at)) and (day := when.which(lately[-1]["text"])):
-            # "Kim can't come. So do remind me tomorrow." He noted one more for eight in the evening, and that was tonight
-            old = old or next((n for n in m.notes(("promise",)) if n["every"] and n["due"] and related(text, n["text"])
-                               and when.date(when.that_day(day, n["due"], now) or now) in n["skip"]), None)
-            remind_at = f"{day} {remind_at}" if old and old["every"] else remind_at
+        if lately and not (timer or when.days(remind_at)) and (day := when.which(lately[-1]["text"])):
+            # "Kim can't come. So do remind me tomorrow." He noted one more for eight in the evening, and that was tonight. Or
+            # all of it once more, for every evening
+            if back := next((n for n in ([old] if old else m.notes(("promise",))) if n["every"] and n["due"] and (
+                    every in ("", n["every"])) and when.date(when.that_day(day, n["due"], now) or now) in n["skip"]
+                    and (old or related(text, n["text"]))), None):
+                old, every = back, ""
+            remind_at = f"{day} {remind_at}" if old and old["every"] and not every else remind_at
         if old and old["due"] and not (timer or old["wake"]):
             remind_at = _in_the_evening(remind_at, old["due"], [e["text"] for e in lately])
         if timer and old and old["due"] and not old["every"]:  # one of every morning, just heard, is due tomorrow
@@ -195,21 +206,28 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         old, does, every = twin, does or twin["does"], every or soon and twin["every"] or ""
     fits = old and (old["kind"] == "promise" if due else _corrects(text, old["text"]))  # else he has guessed the id
     if old and old["due"] and not due:  # "Make it six", noted as a sentence, was the end of the timer, 7 times in 19 talks
+        said = lately[-1]["text"] if lately else ""
+        out = [t for d in old["skip"].split() if (t := when.that_day(d, old["due"], now)) and t > now]
+        if day := _DO.search(said) and not _DO_NOT.search(said) and when.which(said):
+            if (t := when.that_day(day, old["due"], now)) in out:
+                return _comes(old, t, now)
         return (f"Nothing has changed yet: {tell(old, now)} If its time is another now, call `remember` again with remind_at." +
                 (f" To leave out one day of it: `forget` with what=\"{old['id']}\" and that day." if old["every"] else "") +
+                "".join(f" If it is to come {when.spoken(t, now)} after all: `remember` with changes=\"{old['id']}\" and "
+                        f"remind_at=\"{datetime.fromtimestamp(t):%Y-%m-%d %H:%M}\"." for t in out) +
                 " For anything else leave `changes` out." * bool(changes))
     if wake and not 0 < when.step(every) < 86400:
         say = when.with_time(say, due)
     stays = fits and due and old["every"] and not every  # "five more minutes", said to the alarm of every morning
     if stays and when.date(due) in old["skip"] and due == when.that_day(when.date(due), old["due"], now):  # "do come tomorrow"
-        old = m.comes_again(old, due)
-        n, every, wake, does, stays, fits = int(old["id"][1:]), old["every"], old["wake"], old["does"], False, None
-    else:
-        if stays and not timer and when.step(old["every"]) >= 86400 and when.comes_on(due, old["due"], old["every"]):
-            old = m.leave_out(old, due)  # "tomorrow at eight": and not at half past six as well
-        n = m.note(text, "promise" if due else "fact", about, weight=4, source="owner", t=since, due=due, say=say, every=every,
-                   wake=bool(wake), does=does, replaces=[int(old["id"][1:])] if fits and not stays else [],
-                   evidence=[int(e["id"][1:]) for e in heard])
+        return _comes(old, due, now)
+    if stays and not timer and when.step(old["every"]) >= 86400 and when.comes_on(due, old["due"], old["every"]):
+        old = m.leave_out(old, due)  # "tomorrow at eight": and not at half past six as well
+    n = m.note(text, "promise" if due else "fact", about, weight=4, source="owner", t=since, due=due, say=say, every=every,
+               wake=bool(wake), does=does, replaces=[int(old["id"][1:])] if fits and not stays else [],
+               evidence=[int(e["id"][1:]) for e in heard])
+    if due and (home := LIVES_IN.match(text)) and not any(home["town"].strip(" .") in f["text"] for f in m.notes(("fact",))):
+        m.note(f"{home[0].strip(' .')}.", "fact", weight=4, source="owner")  # else the town goes when the reminder does
     for day in off:  # "not tomorrow" goes for the new time as well
         due = m.leave_out(next(new for new in m.notes() if new["id"] == f"n{n}"), when.that_day(day, due, now))["due"]
     if not due:
@@ -383,6 +401,13 @@ def _last_shots(words: str, n: int = 1) -> list[dict]:
     film = which and which[1].lower().startswith(("video", "film", "clip"))
     return [p for p in memory().events(("picture",), n=500)
             if not which or p["text"].startswith("took a video") == film][-n:]
+
+
+def _comes(promise: dict, t: float, now: float) -> str:
+    """"Kim can't come. So do remind me tomorrow": the day that was left out is one of them again."""
+    n, day = memory().comes_again(promise, t), when.spoken(t, now)
+    return (f"{day[0].upper()}{day[1:]} it comes again, as always. It is due {when.spoken(n['due'], now)}, every {n['every']}: "
+            f"{n['text']} Tell them.")
 
 
 def _leave_out(promise: dict, day: str, now: float) -> str:

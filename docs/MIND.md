@@ -368,7 +368,16 @@ address is what goes on the page, and Google wants the whole of it again after s
 - **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
   his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
   `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,
-  and nothing comes after it. He did 12 of 12 such wishes at once (2026-12-28, his voice without his body).
+  and nothing comes after it. He did 12 of 12 such wishes at once (2026-12-28, his voice without his body). With maps of
+  rooms, finding things, walking up to them and keeping an eye out there was more to learn, in 26 talks in a pretended
+  room (2026-12-29). His model reads the first 600 characters of what he has written about each thing: with half of them
+  "for ten minutes" became an hour. "Go to the red ball" was "I can go and look for it, if you like" (`OFFERS`), and "come
+  back to me", from the ball, the way to his own place (`UP_TO_ME`). "Tell me when somebody comes in" he wanted to have
+  built, and for a red ball he looked all around, 12 s, where `find_thing` takes 4: now the code sends him to what he has
+  already (`HAS_THAT`). And when he had turned to the door to watch it, he said that somebody had come in, 4 of 12 times.
+  An ability that has only begun says so (`goes_on`), and then he does not speak of it a second time: 0 of 20. In the end
+  he did 32 of 32 wishes to watch for something and 18 of 18 to find it, point at it or go there, each with the ability
+  made for it, and the first word came after 0.6 s.
 - **Any sound.** "What does a lion sound like?" was a whistle, or a wish for the workshop and there in some minutes. Now
   ElevenLabs makes whatever it is, `sound` in `abilities/sounds.py`: there after 0.6 to 1.8 s, for 10 to 220 credits, and
   kept for the next time. Rain, or the sea while somebody reads, goes on for ten minutes or until "stop". He understood 21
@@ -633,13 +642,16 @@ minutes" changes nothing about the rest. A new time without a day, "make it half
 After "as always, then" what stood in for one day is called off, and the usual one comes again by itself
 (`Memory.comes_again`). Told to set it anew himself he made 43 calls in one breath, so four changes in one breath are
 enough now (`CHANGES`). Which day is meant, and which half of the day, the code takes from their words: "do remind me
-tomorrow" had become one more for tonight, and "on Friday make it nine", about something at seven in the evening, nine in
-the morning. "No plants tomorrow" he noted as a sentence, and to "I'm off on Friday" he said that Friday is left out, and
-nothing was: now he is given the call for it (`day_off`). An alarm needs no `do`, he calls by himself: twice he had wanted
-to have one built (all of that on 2026-12-29). Whoever has an alarm for that day already is not woken twice: he is told of
-the other one when he sets the new one. Called off (`forget` with its id), a reminder ends, and what was said around it
-stays. "Stop the egg timer" without its id is found by its words. When it is off already, nothing is deleted: of all that
-he knew about eggs the tool had deleted seven entries for good (2026-12-25).
+tomorrow", of a day that was left out, had become one more for tonight, and once the end of the whole reminder. Now it
+brings that day back (`_comes`), 5 of 5 times. And "on Friday make it nine", about something at seven in the evening, had
+become nine in the morning. A town that stands in the text of a reminder ("Sam lives in Porto. Sam wants to know ...") is
+noted as a fact, too, or it would go with the reminder. "No plants tomorrow" he noted as a sentence, and to "I'm off on
+Friday" he said that Friday is left out, and nothing was: now he is given the call for it (`day_off`). An alarm needs no
+`do`, he calls by himself: twice he had wanted to have one built. And "wake me at half past six" is no wish for a tune,
+which he had added 1 of 3 times (`when.only_when`; all of that on 2026-12-29). Whoever has an alarm for that day already
+is not woken twice: he is told of the other one when he sets the new one. Called off (`forget` with its id), a reminder
+ends, and what was said around it stays. "Stop the egg timer" without its id is found by its words. When it is off
+already, nothing is deleted: of all that he knew about eggs the tool had deleted seven entries for good (2026-12-25).
 
 When its time has come he says it, and somebody noticed within a minute has heard it; otherwise they may be asleep or next
 door, and he says it again after 1, 3, 7, 15 and 31 minutes (`Hub.remind`). After an hour he keeps it for the next

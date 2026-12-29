@@ -285,7 +285,7 @@ def point_at_thing(what: str) -> dict:
 def go_to_thing(what: str) -> dict:
     """Walk up to something that somebody names and stop in front of it: "go to the red ball", "walk over to the box". what: the
     thing in their words. You look for it first, look at the floor on the way, and go around what is in between. Up to two
-    minutes. (To a person: `go`, "come here".)"""
+    minutes. (Not for a person: "come here" is one of your moves.)"""
     eyes = _begin()
     seen = _find(eyes, what)
     try:
@@ -293,7 +293,7 @@ def go_to_thing(what: str) -> dict:
         _look_at(eyes, seen)
     except Ended as e:
         raise AbilityError(str(e)) from e
-    return {"there": seen.called, "walked_cm": round(cm)}
+    return {"right_in_front_of_me_now": seen.called, "walked_cm": round(cm)}
 
 
 def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:

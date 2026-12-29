@@ -219,6 +219,12 @@ def test_what_he_is_to_do_at_a_time(monkeypatch):
     assert "do not know the town, ask them" in ask(remind_at="08:00", do="search Will it rain here today?")
     ask(text="Sam lives in Porto.")
     assert 'look up "Will it rain here today?" and tell them, ' in ask(remind_at="08:00", do="search Will it rain here today?")
+    for said, does in (("Can you wake me up at half past six every weekday, please?", ""), ("Bow, and wake me at six.", "bow")):
+        memory().event("heard", said)
+        ask(text="Wake Sam.", say="Up.", remind_at="06:30", wake=True, do="bow")
+        assert memory().notes()[-1]["does"] == does, said
+    ask(text="Sam likes tea.")
+    ask(text="Kim lives in York.")
     assert tools.for_the_web("Will it rain here today, and near me tomorrow?") == (
         "Will it rain in Porto today, and near Porto tomorrow?")
     for what in ("Is it warm where my mother lives?", "Will it rain here, and in Sam's town?"):  # that may be another one
@@ -227,7 +233,7 @@ def test_what_he_is_to_do_at_a_time(monkeypatch):
         assert tools.for_the_web(what) == what
     for note, town in (("Sam lives in Rio de Janeiro. They like tea.", "Rio de Janeiro"), ("Sam lives in the west.", ""),
                        ("Your human and Kim live in St. Gallen, Switzerland, with a cat.", "St. Gallen, Switzerland")):
-        assert (m[1].strip(" .") if (m := tools.LIVES_IN.match(note)) else "") == town
+        assert (m["town"].strip(" .") if (m := tools.LIVES_IN.match(note)) else "") == town
     assert ask(remind_at="17:00", text="Call the dentist.").startswith("Not noted yet, you have left out `say`")
 
 
@@ -435,7 +441,7 @@ def test_make_it_half_past_seven_goes_for_every_morning(monkeypatch):
     tools.call("forget", {"what": "n2", "day": "tomorrow"})
     ask("Eight was better.", changes="n2", remind_at="08:00")  # but not tomorrow, as before
     assert noted() == [("n3", "day", "Wed 08:00")]
-    assert "every day from then on" in ask("Do come tomorrow.", changes="n3", remind_at="tomorrow 08:00")
+    assert "it comes again, as always" in ask("Do come tomorrow.", changes="n3", remind_at="tomorrow 08:00")
     assert noted() == [("n3", "day", "Tue 08:00")]
     assert "What they have every day stays" in ask("On Thursday at nine.", changes="n3", remind_at="Thursday 09:00")
     assert noted() == [("n3", "day", "Tue 08:00"), ("n4", "", "Thu 09:00")] and memory().notes()[0]["skip"] == "2026-12-31"
@@ -509,12 +515,19 @@ def test_the_day_and_the_half_of_the_day_come_from_their_words(monkeypatch):
         return {n["id"]: (f"{datetime.fromtimestamp(n['due']):%a %H:%M}", n["every"], n["skip"]) for n in memory().notes()}
     ask("Every evening at eight.", text="Remind Sam every evening at eight to water the plants.", say="The plants.",
         remind_at="20:00", every="day")
-    # "Not tomorrow." "Oh, do come tomorrow." That was one more for tonight, and none tomorrow
-    for again in ({"text": "Remind Sam on Wednesday at eight in the evening to water the plants.", "say": "The plants."},
-                  {"changes": "n1"}):
+    # "Not tomorrow." "Oh, do come tomorrow." That was one more for tonight, and none tomorrow, or only a sentence, or all of it
+    # once more
+    anew = {"text": "Remind Sam every evening at eight to water the plants.", "say": "The plants.", "remind_at": "20:00"}
+    for again in (anew | {"text": "Remind Sam on Wednesday at eight in the evening to water the plants."},
+                  anew | {"every": "day"}, anew | {"every": "day", "changes": "n1"},
+                  {"changes": "n1", "remind_at": "20:00"}, {"changes": "n1", "text": "Do water them."}):
         ask("Not tomorrow.", "forget", what="n1", day="tomorrow")
+        assert "every day, but not tomorrow: Remind Sam" in tools.call("recall", {"query": "plants"})
+        assert "it is to come tomorrow at eight in the evening after all" in ask("Don't remind me tomorrow, Kim is there.",
+                                                                                changes="n1", text="Kim is there.")
         assert due() == {"n1": ("Tue 20:00", "day", "2026-12-30")}
-        ask("Kim can't come. So do remind me tomorrow.", remind_at="20:00", **again)
+        assert ask("Kim can't come. So do remind me tomorrow.", **again).startswith(
+            "Tomorrow at eight in the evening it comes again, as always. It is due at eight in the evening, every day: ")
         assert due() == {"n1": ("Tue 20:00", "day", "")}, again
     # "On Friday make it nine" is nine in the evening, unless they say otherwise
     assert "on Friday at nine in the evening, once" in ask("On Friday make it nine.", changes="n1", remind_at="Friday 09:00")
@@ -534,6 +547,12 @@ def test_the_day_and_the_half_of_the_day_come_from_their_words(monkeypatch):
     ask("In twenty minutes.", say="Twenty minutes. Time to get up.", remind_at="20 minutes", wake=True)
     ask("Make it half an hour.", changes=new(), remind_at="30 minutes")
     assert memory().notes()[-1]["text"] == 'Alarm: "Time to get up."'
+    ask("In an hour.", say="Sam.", remind_at="1 hour", wake=True)
+    assert memory().notes()[-1]["say"].endswith("Time to get up, Sam.")
+    # "In Porto.", noted in one text with the reminder: with that the town would have gone
+    ask("In Porto.", text="Sam lives in Porto. Sam wants to know at six whether it will rain.", say="The weather.",
+        remind_at="18:00", every="day")
+    assert [n["text"] for n in memory().notes(("fact",))] == ["Sam lives in Porto."]
     # a day off is a day without an alarm, and whatever else is set for it stays
     assert tools.day_off("I'm off on Friday.") == (f' To leave out Friday of {usual}, "Sam wants to be woken on weekdays.": '
                                                    f'`forget` with what="{usual}" and day="Friday".')

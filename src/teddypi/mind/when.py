@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import suppress
 from datetime import datetime, timedelta
 
@@ -484,8 +484,16 @@ def clock(t: float, now: float) -> str:
         words = f"{ {15: 'a quarter', 30: 'half'}.get(n) or _WORDS[n]} {'past' if m <= 30 else 'to'} {near} {part}"
     if not days or t - now < 12 * 3600 and h < 5:  # after midnight "tomorrow at noon" is today, and he says so
         return f"{'today ' * (at.hour < 5 <= h)}at {words}"
-    date = f"{d:%A} {d.day} {d:%B}" + (f" {d.year}" if days > 300 else "")
-    return f"{'tomorrow' if days == 1 else f'on {d:%A}' if days < 7 else f'on {date}'} at {words}"
+    return f"{which_day(date(t), now)} at {words}"
+
+
+def which_day(day: str, now: float) -> str:
+    """A date as he says it: "tomorrow", "on Friday", "on Friday 8 January"."""
+    d = datetime.fromisoformat(day)
+    days = (_day(d) - _day(datetime.fromtimestamp(now))).days
+    if not 1 < days < 7:
+        return {0: "today", 1: "tomorrow"}.get(days) or f"on {d:%A} {d.day} {d:%B}" + f" {d.year}" * (days > 300)
+    return f"on {d:%A}"
 
 
 def with_time(say: str, t: float) -> str:
@@ -496,7 +504,17 @@ def with_time(say: str, t: float) -> str:
         words = set(re.findall(r"[a-z]+", part.lower()))
         if not words <= _TELLS or not (words & _HOURS or re.search(r"\d", part)):
             rest += part
-    return f"It is {clock(t, t).removeprefix('at ')}. {rest[:1].upper() + rest[1:].strip() or 'Time to get up.'}"
+    return f"It is {clock(t, t).removeprefix('at ')}. {get_up(rest[:1].upper() + rest[1:].strip())}"
+
+
+def get_up(say: str) -> str:
+    """What wakes them, and not only a name: "It is half past six, Sam." was "It is half past six in the morning. Sam."."""
+    return say if len(say.split()) > 1 or re.match(r"up\b", say, re.I) else f"Time to get up{f', {say}' if say else '.'}"
+
+
+def only_when(text: str, besides: Collection[str] = ()) -> bool:
+    """Does it say nothing but when, apart from these words?"""
+    return not {*re.findall(r"[a-z]+", text.lower())} - _TELLS - _DATED - {*besides}
 
 
 def timeless(text: str) -> str:

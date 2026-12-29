@@ -1091,6 +1091,10 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await soon(lambda: "You have turned quickly." in str(h.eleven.got[-3:]), 5)
             await goes("Now go home, there is no hurry.", move="go_back")
             assert ways.pop() == ("go_back", False)
+            got = await goes("Now come back to me.", move="go_back")  # not to his own place
+            assert got["doing"] == "walking to your human" and ways.pop() == ("come", None)
+            await goes("Come here, and then go back to your place.", move="go_back")
+            assert ways.pop() == ("go_back", None)
             goes_on.clear()
             await ask(h, "Teddy, come here.", lambda e: e.calls("act", move="walk_to_human"))
             got = await goes("Faster!", move="walk_fast", count=2)  # not two steps straight ahead
@@ -3186,9 +3190,45 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
                 await e.calls("settings", about="neck", to="90")
                 await e.speaks("It may get stuck. Shall I set it to ninety?", 0.4)
             await ask(h, "Let your neck go to ninety.", asks_back)
-            await ask(h, "How deep do you bow?", lambda e: e.speaks("Thirty degrees. Shall I make it more?", 0.4))
-            await asyncio.sleep(1.5)
-            assert len(told("have asked you for it already")) == 2
+            for n, (words, says) in enumerate((
+                    ("Go to the red ball.", "I still see no ball. I can go and look for it, if you like."),
+                    ("Where is the sofa?", "I can't say, I have no map yet. Say the word, and I'll look around."))):
+                await ask(h, words, lambda e, says=says: e.speaks(says, 0.4))
+                await soon(lambda n=n: len(told("have asked you for it already")) > n + 2, 6)
+            for words, says in (("How deep do you bow?", "Thirty degrees. Shall I make it more?"),
+                                ("Where is Oslo?", "In Norway. I can look up the way there.")):
+                await ask(h, words, lambda e, says=says: e.speaks(says, 0.4))
+                await asyncio.sleep(1.5)
+            assert len(told("have asked you for it already")) == 4
+    asyncio.run(run())
+
+
+def test_what_he_has_taught_himself_he_does_not_build_once_more(house, monkeypatch):
+    """"Tell me when somebody comes in" went to his workshop, although he has `watch_for` (2026-12-29)."""
+    built = []
+    monkeypatch.setattr(talk, "workshop", SimpleNamespace(
+        start=lambda what, lines: built.append(what) or {"name": "it", "says": "I am on it."}))
+
+    async def run():
+        async with house() as h:
+            await ask(h, "Teddy, hello.", lambda e: e.speaks("Hello.", 0.3))
+            h.hub.live.talk.taught = {name: {"name": name, "says": says} for name, says in (
+                ("find_thing", 'Look for something: "find my keys".'), ("which_room", 'Say which one: "which room is this?".'),
+                ("watch_for", 'Keep an eye out: "tell me when somebody comes in", "keep an eye on the door".'))}
+            for words, own, name, args in (
+                    ("Tell me when somebody comes in, please.", "watch_for", "build", {"what": "Say when somebody comes in."}),
+                    ("Shout if the postman comes.", "watch_for", "build", {"what": "A watch_for that sees the postman."}),
+                    ("Do you see my red ball?", "find_thing", "see", {"eye": "around"}),
+                    ("I have carried you. Which room is this?", "which_room", "see", {"eye": "around"})):
+                got = await ask(h, words, lambda e, name=name, args=args: e.calls(name, **args))
+                assert f"you have taught yourself `{own}`" in got["result"]["why"] and not built, words
+
+            async def twice(e):
+                await e.calls("build", what="A better watch_for.")
+                return await e.calls("build", what="A better watch_for.")
+            assert (await ask(h, "Get better at watching.", twice))["result"]["ok"] and built == ["A better watch_for."]
+            looks = await ask(h, "Look around. Where is the door?", lambda e: e.calls("see", eye="around"))
+            assert looks["result"]["ok"]
     asyncio.run(run())
 
 
@@ -3227,6 +3267,8 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
     for given, meant in {"of a flock of birds, singing": {"of": "a flock of birds, singing"}, "a lion": "a lion", "": "",
                          "of=birds singing seconds=600": {"of": "birds singing", "seconds": "600"}, "offal": "offal"}.items():
         assert values(given, can) == meant
+    for says, reads in (("Hum. " + "la " * 180 + "la.", None), ("Hum. " + "la " * 300, "Hum."), ("la" * 400, "la" * 300 + ".")):
+        assert talk.taught_text([{"name": "hum", "says": says}]).endswith(f"\n- `hum`: {reads or says}")
 
     async def run():
         async with house() as h:
@@ -3286,6 +3328,14 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             ends("The sound has ended: a crackling fire.", 5)  # the rain has taken its place, and nobody needs to hear that
             assert (await soon(lambda: told("a crackling fire")))[0]["type"] == "contextual_update"
             assert not told("Another tempo") and t.at_work.pop("hum")
+            t.row, watch = (None, "", []), {"watching_for": "the cat jumps down", "goes_on": True}
+            for words in (0, 3):  # "Watching the cat." He has said so already, and it has not jumped
+                t.at_work["watch"], t.n_said = time.monotonic(), words
+                t.did(bus.Event("did", {"ability": "watch", "s": 1, "ok": True, "says": watch}, mono=time.monotonic() + 1))
+                await soon(lambda words=words: len(told("nothing has happened yet")) > (words > 0))
+            assert [m["type"] for m in told("nothing has happened yet")] == ["user_message", "contextual_update"]
+            t.did(bus.Event("did", {"ability": "watch", "ok": False, "why": "I see nothing any more."}, mono=time.monotonic()))
+            assert (await soon(lambda: told("can't go on, so tell them: I see nothing")))[0]["type"] == "user_message"
             t.row = 97, "hum", ["bow"]
             await asyncio.to_thread(h.hub.play_sound, wav(tmp_path, 20, 100), "hum")  # that goes on in the background
             await soon(lambda: did.count("bow") == 3, 3)
