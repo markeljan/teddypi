@@ -16,6 +16,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from tonypi.mind import models
+
 log = logging.getLogger("tonypi.agent.brain")
 _ORIG_URLOPEN = urllib.request.urlopen
 
@@ -212,7 +214,7 @@ class Brain:
             return False
         if urllib.request.urlopen is not _ORIG_URLOPEN:
             return False
-        return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+        return not models.missing("gemini")  # a key, and free credit for it
 
     def plan(self, request: str, audio_wav: bytes | None = None) -> Plan:
         return self.plan_stream(request, audio_wav)

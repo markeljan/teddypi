@@ -12,6 +12,7 @@ import os
 from google.genai import types
 
 from tonypi.agent.gemini_brain import make_beta_client
+from tonypi.mind import accounts
 from tonypi.voice.audio import MIC_RATE
 from tonypi.voice.talk import TOOLS, Talk
 
@@ -74,6 +75,9 @@ class GeminiTalk(Talk):
                 self._on(m)
 
     def _on(self, m: types.LiveServerMessage) -> None:
+        if used := m.usage_metadata:
+            accounts.spend("gemini", self.route.model, used.prompt_token_count or 0,
+                           (used.response_token_count or 0) + (used.thoughts_token_count or 0))
         if m.go_away:
             log.info("Google ends this conversation in %s: starting another at the next pause", m.go_away.time_left)
             self.go(self._move_on())

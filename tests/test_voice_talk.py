@@ -33,7 +33,7 @@ from tonypi.home import desk
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.dream import GIVEN
 from tonypi.lab.moves import standing
-from tonypi.mind import models, pictures, when
+from tonypi.mind import accounts, models, pictures, when
 from tonypi.mind.memory import memory
 from tonypi.mind.models import Route
 from tonypi.motion.grip import TOLD
@@ -388,7 +388,7 @@ class FakeGemini:
         self.messages.put_nowait(types.LiveServerMessage(server_content=types.LiveServerContent(**content)))
 
 
-def test_googles_voice_hears_acts_and_answers(tony):
+def test_googles_voice_hears_acts_and_answers(tony, monkeypatch):
     async def run():
         g, b = FakeGemini(), Brain()
         t = GeminiTalk(b, Route("gemini", "gemini-live-1"), client=g)
@@ -414,6 +414,10 @@ def test_googles_voice_hears_acts_and_answers(tony):
         g.says(output_transcription=types.Transcription(text="I waved."))
         g.says(turn_complete=True)
         await soon(lambda: ("said", "There. I waved.") in b.log)
+        monkeypatch.setattr(accounts, "spend", lambda *a: b.log.append(a))  # it goes off the free credit
+        g.messages.put_nowait(types.LiveServerMessage(usage_metadata=types.UsageMetadata(prompt_token_count=900,
+                                                                                       response_token_count=40)))
+        await soon(lambda: ("gemini", "gemini-live-1", 900, 40) in b.log)
 
         g.says(model_turn=sound, output_transcription=types.Transcription(text="And another"))  # talked over
         g.says(interrupted=True)
