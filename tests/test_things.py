@@ -81,7 +81,7 @@ class He(playroom.He):
 
 
 @pytest.fixture
-def he(tmp_path, monkeypatch):
+def he(tmp_path, monkeypatch, narrow):
     monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
     monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(around, "QUIET_S", 0)

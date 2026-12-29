@@ -19,10 +19,10 @@ neck sideways:
   says: How far the head may turn to each side before the whole body has to. It can be set to more.
   at: ["motion.neck:RANGE.pan.1", "-motion.neck:RANGE.pan.0"]
   unit: degrees
-  usual: [0, 40]
+  usual: [0, 80]
   most: [0, 90]
   none: 90
-  risk: The servo in my neck broke once at its end stop, and nobody knows how far this one goes.
+  risk: The servo in my neck broke once at its end stop, and beyond 80 degrees nobody knows how far this one goes.
   show: look_left
   also: limit pan head left right range aside
 

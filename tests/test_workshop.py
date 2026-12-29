@@ -960,9 +960,9 @@ def test_a_setting_on_his_page(tmp_path, monkeypatch):
 
     web = TestClient(app())
     row = web.get("/settings", params={"about": "neck limit"}).json()[0]
-    assert (row["name"], row["is"], row["made"]) == ("neck sideways", "20 degrees", None)
-    asked = web.post("/set", json={"name": "neck sideways", "to": "70"}).json()
-    assert not asked["ok"] and "70 degrees" in asked["ask"]
-    assert web.post("/set", json={"name": "neck sideways", "to": "70", "sure": True}).json()["is"] == 70
-    assert [(r["name"], r["is"], r["made"]) for r in web.get("/now").json()["changed"]] == [("neck sideways", "70 degrees", "20 degrees")]
+    assert (row["name"], row["is"], row["made"]) == ("neck sideways", "80 degrees", None)
+    asked = web.post("/set", json={"name": "neck sideways", "to": "84"}).json()
+    assert not asked["ok"] and "84 degrees" in asked["ask"]
+    assert web.post("/set", json={"name": "neck sideways", "to": "84", "sure": True}).json()["is"] == 84
+    assert [(r["name"], r["is"], r["made"]) for r in web.get("/now").json()["changed"]] == [("neck sideways", "84 degrees", "80 degrees")]
     assert web.post("/set", json={"name": "neck sideways", "to": "default"}).json()["ok"] and not web.get("/now").json()["changed"]

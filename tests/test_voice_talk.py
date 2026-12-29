@@ -1818,7 +1818,7 @@ async def ask(h, text, then):
 
 
 @pytest.fixture
-def neck(teddy, monkeypatch):
+def neck(narrow, teddy, monkeypatch):
     """His neck turns to the side as well, and gets wherever it is sent. Where it went."""
     head, went = teddy.d.head, []
 
@@ -1837,6 +1837,7 @@ def neck(teddy, monkeypatch):
         finally:
             head.neck.moving = False
     head.pan_ok, head.neck.off, head.goal, head.neck.command = True, {}, {"pan": 0.0, "tilt": 0.0}, {"pan": 0.0, "tilt": 0.0}
+    head.neck.range["pan"] = RANGE["pan"]
     monkeypatch.setattr(head.neck, "aim", aim)
     return went
 

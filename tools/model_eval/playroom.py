@@ -350,7 +350,7 @@ class He(BodyClient):
                 "tether": {"on": False}}
 
     def _look(self, pan: float | None, tilt: float | None) -> dict:
-        for axis, deg, (low, high) in (("pan", pan, (-60, 60)), ("tilt", tilt, (-40, 25))):
+        for axis, deg, (low, high) in (("pan", pan, neck.RANGE["pan"]), ("tilt", tilt, (-40, 25))):
             if deg is not None:
                 self.head[axis] = round(min(high, max(low, float(deg))), 1)
         self.body_s += 0.8

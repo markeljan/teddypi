@@ -137,7 +137,7 @@ before `tools/bench.py`** or anything else that opens the board.
   off. `stand` is how he stands around: the same (owner, 2026-12-28; what he was shown on 23 December is the move `stand_tall`),
   or the **stance** somebody gives him with their hands and "stand like this" (`teddyd/stance.py`, `stance.json` in the user
   dir, op `stance`, `BodyClient().own_stance(False)` for the plain one). He goes into it after every move, before the motors go off.
-- Head: tilt −40..25 (+ = up), pan ±20 (+ = left) until he has tried how far it goes (`tools/neck_range.py`), and
+- Head: tilt −40..25 (+ = up), pan ±80 (+ = left) until he has tried how far it goes (`tools/neck_range.py`), and
   **off without `TEDDYPI_PAN=1`** (its servo ran into its stop once). A look is one smooth turn that the camera checks.
   The camera (30 fps, `TEDDYPI_CAMERA_FPS`) goes to shared memory; `snapshot` writes `/run/teddypi/snap-NNNNNN.jpg`.
   Startup does not move the head. See `docs/CAMERA_HEAD.md`. Camera unplugged / back → `warn`.

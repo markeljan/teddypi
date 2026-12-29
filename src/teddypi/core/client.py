@@ -203,7 +203,7 @@ class BodyClient:
         return self.teddyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays)["head_deg"]
 
     def explore_neck(self, side: str) -> None:
-        """Find out how far his head goes to that side ("left" or "right"), at most 40 degrees, each small step checked
+        """Find out how far his head goes to that side ("left" or "right"), at most to its limit, each small step checked
         with the camera. Returns at once; some 15 s later the event `looked` has `explored`, `range_deg` and `why` it
         did not work out. Only when his human asks for it, one side after the other with a rest in between."""
         self.teddyd.call("head", explore=side)

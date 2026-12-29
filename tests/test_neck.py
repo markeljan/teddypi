@@ -117,7 +117,7 @@ def test_one_timed_target_per_axis():
     assert [(s[2], s[3]) for s in head.sent] == [(neck.MS_PER_DEG * neck.LEAST_DEG, channel) for channel in ((1,), (2,))]
 
 
-def test_one_pan_target_even_from_cold_and_with_fast_setting(monkeypatch):
+def test_one_pan_target_even_from_cold_and_with_fast_setting(monkeypatch, narrow):
     monkeypatch.setattr(neck, "STEP_MS", 110)
     head = Head()
     got = make(head).aim(80, 0, ms=110)
@@ -361,7 +361,7 @@ def test_a_push_during_a_nod_does_not_count_as_the_neck():
     assert n.swing("tilt").ok and n.angle["pan"] == pytest.approx(0, abs=0.5)
 
 
-def test_a_stuck_servo_is_not_pushed_harder():
+def test_a_stuck_servo_is_not_pushed_harder(narrow):
     head = Head("stuck")
     got = make(head).aim(30, 0)
     assert not got.ok and "stuck" in got.why
@@ -468,14 +468,14 @@ def test_lost_camera_after_turn_stops_without_retry_or_lock():
     assert len(head.sent) == 1 and not n.locked
 
 
-def test_range_is_kept():
+def test_range_is_kept(narrow):
     head = Head()
     got = make(head).aim(80, 60)
     assert got.pan <= neck.RANGE["pan"][1] + 1.2 and got.tilt <= neck.RANGE["tilt"][1] + 1.2
     assert got.turn_body_deg == pytest.approx(80 - got.pan)
 
 
-def test_he_finds_out_how_far_his_head_goes(tmp_path):
+def test_he_finds_out_how_far_his_head_goes(tmp_path, narrow):
     """Mark, 2026-12-23: it goes further than 20 degrees, he may try, but not too far."""
     head = Head(end=31.0)
     n = make(head, tmp_path)
@@ -491,7 +491,7 @@ def test_he_finds_out_how_far_his_head_goes(tmp_path):
     assert again.aim(-35, 0).ok and head.pan == pytest.approx(-20, abs=1.2)
 
 
-def test_he_does_not_try_further_than_he_should(tmp_path):
+def test_he_does_not_try_further_than_he_should(tmp_path, narrow):
     head = Head()
     n = make(head, tmp_path)
     assert n.reach(-1).ok and n.range["pan"][0] == pytest.approx(-38, abs=2.5) and n.range["pan"][1] == 20

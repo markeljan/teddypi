@@ -11,7 +11,7 @@
 The wide picture has a scale: 0 is where he looked when he began, and looks again now; "30 left" is what he faces after
 turning 30 degrees to the left, two counts of `turn_left`. Straight things stay upright in it, whatever he leaned.
 
-His neck may turn 20 degrees to each side, or as far as somebody lets him, in one turn that the camera checks
+His neck may turn 80 degrees to each side, or as far as somebody lets him, in one turn that the camera checks
 (motion/neck.py), and not at all while its servo is off or locked. Then, and for anything further to the side, he
 turns with his everyday moves, so everything that watches over them does here too: his cable, the stop, his balance.
 Whoever sends him somewhere else meanwhile, or stops him, ends it. Turns come out a little different every time; he

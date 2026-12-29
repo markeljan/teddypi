@@ -137,3 +137,11 @@ def teddy(tmp_path):
     client.close()
     daemon.close()
     board.close()
+
+
+@pytest.fixture
+def narrow(monkeypatch):
+    """His neck may turn 20 degrees to each side and no further: for what he does where it ends."""
+    from teddypi.motion import neck
+
+    monkeypatch.setitem(neck.RANGE, "pan", (-20.0, 20.0))

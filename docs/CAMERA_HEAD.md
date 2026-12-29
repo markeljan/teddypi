@@ -39,9 +39,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More
   than his range (`state()["head"]["range_deg"]`) is a job for the body (`turn_body_deg`; asked to look further, he says
   so). `motion/around.py` looks to both sides and makes one wide picture of it.
-- The range is 20 degrees to each side until somebody sets another limit ("neck sideways"), or he has found out how far it
+- The range is 80 degrees to each side (tried on him on 2026-12-28, short of the end) until somebody sets another limit ("neck sideways"), or he has found out how far it
   really goes: `tools/neck_range.py`, or `BodyClient.explore_neck("left")` when his human asks for it (the owner, 2026-12-23:
-  it goes further, he may try, but not too far). From 20 degrees he goes on 3 at a time, to 40 at most or to that limit. A step of which the camera sees less than two
+  it goes further, he may try, but not too far). From 20 degrees he goes on 3 at a time, to that limit (40 where it is less). A step of which the camera sees less than two
   thirds ended at something: back at once, and from then on he stays 4 degrees short of it. Dark, pushed, stopped or
   overruled, he knows no more than before. What he found is in `neck.json`; other programs ask `neck.limits()`.
 - Whether the lens data and the degrees of the neck are right, `tools/neck_lens.py` finds out from eleven small looks at the

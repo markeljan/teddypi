@@ -74,9 +74,9 @@ side, takes a picture and turns back while the model looks at it (the eyes `left
 turn, all of him does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where
 he looked at first.
 
-His head goes 20 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
+His head goes 80 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
 docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the
-camera checks, for a minute and never beyond 40 degrees, and says how far it goes. When his neck has locked itself
+camera checks, for a minute and never beyond that limit (40 where it is less), and says how far it goes. When his neck has locked itself
 (docs/CAMERA_HEAD.md), a look up or down is refused with the reason and what he needs to hear, and `free_neck` takes the
 lock off once somebody has answered that: "look up" alone is no such word, nor is an idea of his own.
 

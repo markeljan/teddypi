@@ -89,12 +89,12 @@ def test_changed_and_back():
     n = neck.Neck(lambda ms, pulses: None, lambda: None)
     overlay.follow("body")
     got = settings.change("neck sideways", "35 degrees", why="somebody wants to see more")
-    assert got == {"ok": True, "name": "neck sideways", "was": 20, "is": 35, "unit": "degrees", "show": "look_left"}
+    assert got == {"ok": True, "name": "neck sideways", "was": 80, "is": 35, "unit": "degrees", "show": "look_left"}
     assert neck.RANGE["pan"] == (-35, 35) == n.range["pan"] and neck.RANGE["tilt"] == (-40, 25)
-    assert settings.find("neck limit")[0] | {"default": 20, "value": 35} == settings.find("neck limit")[0]
+    assert settings.find("neck limit")[0] | {"default": 80, "value": 35} == settings.find("neck limit")[0]
     assert [r["name"] for r in settings.find()] == ["neck sideways"]
     assert settings.lately()[0]["why"] == "somebody wants to see more"
-    assert settings.undo()["is"] == 20 and n.range["pan"] == (-20, 20) and not settings.find()
+    assert settings.undo()["is"] == 80 and n.range["pan"] == (-80, 80) and not settings.find()
     with pytest.raises(ValueError, match="nothing to take back"):
         settings.undo()
 
@@ -106,13 +106,13 @@ def test_what_can_hurt_him_he_asks_about_once():
     a_yes("neck sideways")
     assert settings.change("neck sideways", "no limit")["is"] == 90
     assert settings.change("neck sideways", 60)["ok"], "less than he may do already"
-    assert settings.change("neck sideways", "default")["is"] == 20
+    assert settings.change("neck sideways", "default")["is"] == 80
 
 
 def test_a_yes_to_one_thing_is_no_yes_to_another():
     settings.change("heat limit", 80)
     a_yes("heat limit")
-    assert not settings.change("neck sideways", 80)["ok"]
+    assert not settings.change("neck sideways", 84)["ok"]
     assert not settings.change("heat limit", 84)["ok"], "asked about 80, and not about more than that"
     a_yes("heat limit")
     assert settings.change("heat limit", 84)["ok"]
@@ -169,7 +169,7 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
 
     first = start("voice")
     try:
-        assert sees(first) == "(-20.0, 20.0) 15"
+        assert sees(first) == "(-80.0, 80.0) 15"
         settings.change("neck sideways", 30)
         settings.change("neck speed", 30)
         assert sees(first) == "(-30.0, 30.0) 30"
@@ -177,7 +177,7 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
         try:
             assert sees(second) == "(-30.0, 30.0) 30"
             settings.undo("neck sideways")
-            assert sees(first) == sees(second) == "(-20.0, 20.0) 30"
+            assert sees(first) == sees(second) == "(-80.0, 80.0) 30"
         finally:
             second.kill()
     finally:
@@ -274,11 +274,11 @@ def test_from_a_shell_and_over_mcp(capsys):
 
     now = tools.settings("neck sideways")["settings"][0]["value"]
     assert types("settings", "neck", "sideways").startswith(f"neck sideways: {now} degrees. How far the head may turn")
-    assert types("set", "neck sideways", str(now + 5)) == f"neck sideways: {now + 5} degrees, before it was {now}"
-    assert types("settings").startswith(f"neck sideways: {now + 5} degrees (made as {now}).")
+    assert types("set", "neck sideways", str(now - 5)) == f"neck sideways: {now - 5} degrees, before it was {now}"
+    assert types("settings").startswith(f"neck sideways: {now - 5} degrees (made as {now}).")
     assert types("set", "neck sideways", "no limit").endswith("Do you really want neck sideways to be 90 degrees?")  # nobody has said yes
-    assert tools.settings("neck sideways", to="80")["ask"] and tools.settings("neck sideways")["settings"][0]["value"] == now + 5
-    assert types("unset") == f"neck sideways: {now} degrees, before it was {now + 5}" and types("settings") == "nothing was changed"
-    assert tools.settings("neck sideways", to=str(now + 1))["is"] == now + 1 and tools.settings(undo=True)["is"] == now
+    assert tools.settings("neck sideways", to="84")["ask"] and tools.settings("neck sideways")["settings"][0]["value"] == now - 5
+    assert types("unset") == f"neck sideways: {now} degrees, before it was {now - 5}" and types("settings") == "nothing was changed"
+    assert tools.settings("neck sideways", to=str(now - 1))["is"] == now - 1 and tools.settings(undo=True)["is"] == now
     with pytest.raises(ToolError):
         tools.settings("neck sideways", to="quite far")

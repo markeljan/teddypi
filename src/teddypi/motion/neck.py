@@ -26,7 +26,7 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   locks nothing;
 - the head may turn only so far one way before it has to rest, and it does not stay turned far to one side. Up and down,
   where the servo has never made trouble, it goes without a rest, and in the dark too;
-- how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 20 degrees hold. And
+- how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 80 degrees hold. And
   his human may set how far it may go (`RANGE` is the setting "neck sideways", core/settings.py): that holds until he
   tries it anew. Every step is checked then as before.
 
@@ -68,7 +68,7 @@ VIEWS, NEAR_DEG = 6, 30.0  # so many pictures he keeps, and one from so near can
 STEP_DEG, NOD_DEG, STEP_MS, SETTLE_S = 4.0, 6.0, 220, 0.18  # where he feels his way: a step aside, a step up or down
 PLAY_DEG = 3.0  # a step smaller than this may get lost between the gears, so it says nothing about the servo
 SURE = {"pan": (-20.0, 20.0), "tilt": (-40.0, 25.0)}  # there it has always gone
-RANGE = dict(SURE)  # as long as he has not found out more (`limits`)
+RANGE = SURE | {"pan": (-80.0, 80.0)}  # tried on him to both sides, short of the end; what he finds out goes first (`limits`)
 PULSES = 500, 2500  # the servos know no others
 FURTHEST_DEG, TRY_DEG, SPARE_DEG = 40.0, 3.0, 4.0  # how far he tries, in such steps; he stays so far from the end
 WENT, CAME_DEG = 0.7, 1.6  # of a step: less, and something was in the way; so far back, and it has come off that

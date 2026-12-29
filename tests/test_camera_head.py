@@ -64,7 +64,7 @@ def watching(teddy, monkeypatch):
     cam.stop()
 
 
-def test_somebody_may_ask_him_how_far_his_head_goes(watching):
+def test_somebody_may_ask_him_how_far_his_head_goes(narrow, watching):
     """The room's end stop is a stop of the simulated servo at 30 degrees. In between somebody says stop."""
     d, body, seen = watching.d, BodyClient(), []
     move = d.body.board.head
@@ -388,7 +388,7 @@ def test_only_the_asked_axis_moves_once(watching):
     assert heads(watching) == [{1: round(CENTRE_US["tilt"] - 32 * US_PER_DEG)}]
 
 
-def test_asked_to_look_further_he_says_where_his_neck_ends(watching):
+def test_asked_to_look_further_he_says_where_his_neck_ends(narrow, watching):
     """"Turn your head left", "a little more left" (2026-12-23): the second time nothing moved, and he did not know why."""
     ask = lambda: BodyClient().call_tool("act", {"move": "look_left"})  # noqa: E731
     first, neck = ask(), watching.d.head.neck
