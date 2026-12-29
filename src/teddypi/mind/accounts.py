@@ -417,8 +417,9 @@ def table() -> list[dict]:
     """Every account and what he knows of it, in words."""
     from teddypi.mind import models
 
-    return [{"account": name, "name": NAMES[name], "missing": models.missing(name), "resting": resting(name), "left": _rest(name),
-             "until": _until(name) if resting(name) else None, "sign_in": "shut_out" in known().get(name, {})}
+    return [{"account": name, "name": NAMES[name], "missing": models.missing(name), "resting": (rests := resting(name)),
+             "left": _rest(name) or ("Ready. Google does not say how much is left." if name == "pi" and not rests else ""),
+             "until": _until(name) if rests else None, "sign_in": "shut_out" in known().get(name, {})}
             for name in _all()]
 
 

@@ -95,7 +95,7 @@ function plan(a) {
   const button = a.asks && !busy && el("button", {className: needed ? "main" : "", textContent: a.missing || a.sign_in ? "Sign in" : "Sign in again",
     onclick: e => { e.target.disabled = true; send({account: a.account}) }})
   const says = a.sign_in ? "The sign-in is not accepted any more." : a.missing ? `${a.missing[0].toUpperCase()}${a.missing.slice(1)}.`
-    : a.windows.length ? "" : a.resting ? `Resting: ${a.resting}` : "Ready. How much is left shows after the next use."
+    : a.windows.length ? "" : a.resting ? `Resting: ${a.resting}` : a.left || "Ready. How much is left shows after the next use."
   return el("li", {}, el("div", {className: "top"}, el("h3", {textContent: a.name}), button),
     says && el("p", {textContent: says, className: a.sign_in ? "wrong" : ""}),
     ...a.windows.map(w => {
