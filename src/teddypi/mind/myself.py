@@ -1,8 +1,8 @@
 """What he knows about how he works: his own papers, what his code says about itself, and how he is set now.
 
     from teddypi.mind import myself
-    myself.how("How do you know that you are falling?")   # the passages that say it, in a few ms
-    myself.how("how he notices a fall", code=True)        # also the places in his code
+    myself.how(question)             # the passages that say it, in a few ms
+    myself.how(question, code=True)  # also the places in his code
 
 No model is asked: whoever talks for him reads the passages and says it in his own words. docs/HOW_I_WORK.md has the
 answers to what people ask, in words that can be said aloud, so it comes first.
@@ -10,6 +10,7 @@ answers to what people ask, in words that can be said aloud, so it comes first.
 
 from __future__ import annotations
 
+import bisect
 import functools
 import math
 import re
@@ -27,6 +28,7 @@ PAPERS = ("docs/*.md", "CLAUDE.md", "AGENTS.md", "src/teddypi/*/AGENTS.md")
 NOT_HIM = {"LIVE_MODE_SPEC.md", "ROADMAP.md", "ACCEPTANCE.md", "CORTEX.md", "BODY_EXPERIMENTS.md"}  # what was, or is to come
 PIECE = 700  # characters: so much of a passage says what it says
 FITS = 0.45  # of the question has to be in a plain answer, or it is not the answer
+ASLEEP = tuple(f"src/teddypi/{part.replace('.', '/')}" for part in settings.ASLEEP)  # what hardly ever runs is hardly ever meant
 # Words that say nothing about what is asked
 EMPTY = frozenset("""a about all am an and any are as at be been being but by can could did do does doing done either
 ever explain for from had happen has have he her him himself his how i if in into is it its just kind like may me mean
@@ -86,6 +88,7 @@ def _pieces(text: str) -> Iterator[tuple[str, str]]:
 
 
 _DOC = re.compile(r'^([ \t]*)(?:async )?(?:def|class) (\w+)(?:[^"\n]|\n(?!\s*\n))*?:\n[ \t]+r?"""(.+?)"""', re.S | re.M)
+_OUTSIDE = re.compile(r"^(?:async )?(?:def|class) (\w+)", re.M)
 _ALSO = re.compile(r"<!-- also: (.*?) -->")
 _NOTHING = frozenset(map(_stem, EMPTY))
 
@@ -95,10 +98,9 @@ def _sayings(path: str, code: str) -> Iterator[tuple[str, str]]:
     if m := re.match(r'\s*r?"""(.+?)"""', code, re.S):
         for part in re.split(r"\n\s*\n", m[1]):
             yield f"{path}:1", " ".join(part.split())
-    owner = ""
+    outside = [(m.start(), m[1]) for m in _OUTSIDE.finditer(code)]
     for m in _DOC.finditer(code):
-        owner = m[2] if not m[1] else owner
-        name = m[2] if not m[1] else f"{owner}.{m[2]}"
+        name = f"{outside[bisect.bisect(outside, (m.start(),)) - 1][1]}.{m[2]}" if m[1] and outside else m[2]
         yield f"{path}:{code.count(chr(10), 0, m.start()) + 1} {name}", " ".join(m[3].split())
 
 
@@ -159,7 +161,7 @@ def find(question: str, k: int = 3, code: bool = False) -> list[Passage]:
                 have += top
         share = have / sum(most)
         named = sum(any(h in w for w in asked) for h in p.head) / len(p.head) if p.head else 0.0
-        return got * share ** 1.5 * (1 + named), share
+        return got * share ** 1.5 * (1 + named) * (0.6 if p.where.startswith(ASLEEP) else 1), share
 
     def best(some: list[Passage]) -> list[tuple[float, float, Passage]]:
         return [(*s, p) for s, p in sorted(((score(p), p) for p in some), key=lambda x: x[0], reverse=True) if s[0] > 0]

@@ -35,9 +35,31 @@ def test_he_tells_how_he_is_set_now():
     assert quoted - SAID <= names  # a setting that has another name by now is not found
 
 
-def test_the_places_in_his_code():
-    found = myself.find("restart the programs that use the changed files", 6, code=True)
-    assert any(p.where.startswith("src/teddypi/workshop/") for p in found)
+@pytest.mark.parametrize("wish, where", [
+    ("undo the last build", "workshop/builder.py"), ("stop talking when somebody interrupts you", "voice/talk.py"),
+    ("which wave you do when somebody says wave", "motion/usual.py")])
+def test_the_places_in_his_code(wish, where):
+    assert any(p.where.startswith(f"src/teddypi/{where}:") for p in myself.find(wish, 6, code=True))
+
+
+def test_a_place_in_his_code_is_called_as_it_is_and_what_never_runs_comes_later():
+    code = '''"""What this file is for."""
+
+def first():
+    """Says something."""
+
+class Second:
+    x: int = 0
+
+    def third(self):
+        """Says something, too."""
+
+def fourth():
+    """The last one."""
+'''
+    assert [where for where, _ in myself._sayings("a.py", code)] == ["a.py:1", "a.py:3 first", "a.py:9 Second.third", "a.py:12 fourth"]
+    found = [p.where for p in myself.find("remember where things are in the room", 6, code=True) if ".py:" in p.where]
+    assert found and not found[0].startswith(myself.ASLEEP)
     assert re.search(r"\.py:\d+", myself.how("latch", 6, code=True))
     began = time.perf_counter()
     assert myself.how("xylophone quux") == "" and time.perf_counter() - began < 0.2

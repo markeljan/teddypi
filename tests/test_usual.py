@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from teddypi.core import bus
+from teddypi.core import bus, settings
 from teddypi.core.paths import user_dir
-from teddypi.lab.moves import read_file
+from teddypi.lab.moves import file_digest, read_file
 from teddypi.motion import usual
 
 
@@ -47,6 +47,21 @@ def test_the_place_of_any_other_gesture_can_be_taken_too():
     assert usual.change("wave", "bow")["value"] == "bow_2"  # what he does by now when he is told to bow
     assert usual.change("bow", "bow")["value"] == "bow" and usual.chosen() == {"wave": "bow_2"}
     assert usual.change("dance", "wave")["value"] == "bow_2"
+
+
+def test_a_walk_of_his_own_is_a_setting_like_any_other():
+    with pytest.raises(ValueError, match="no gesture called my walk"):
+        settings.change("usual walk_forward", "my_walk")
+    path = user_dir() / "moves" / "my_walk.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(row := {"gait": "walk_forward", "numbers": {"lift": 24}, "description": "with higher steps"}))
+    path.write_text(json.dumps(row | {"verified": {"digest": file_digest(path)}}))
+    for name, move, now in (("usual walk_forward", "my_walk", "my_walk"), ("Usual walk forward", "default", "walk_forward"),
+                            ("usual walk_forward", "My walk", "my_walk"), ("usual walk_forward", "walk_forward", "walk_forward")):
+        got = settings.change(name, move)
+        assert got["ok"] and got["is"] == now == usual.of("walk_forward"), (name, move)
+    with pytest.raises(ValueError, match="something else than turn left"):
+        settings.change("usual turn_left", "my_walk")
 
 
 @pytest.mark.parametrize("name, move, why", [

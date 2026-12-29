@@ -17,6 +17,18 @@ Follow [the inventory and evidence review](../../../docs/BODY_LEARNING.md#existi
 creating frames or tuning parameters. Reuse an adequate measured or factory motion first; author/tune only when
 the owner has requested learning and an identified shortfall calls for it.
 
+## The short way to better steps: no file at all
+I look for them by myself while I dream, and my carpet decides when I practise (docs/MOTION_LAB.md, "Better steps"). Both are everyday
+tools and need no learning profile:
+
+- `lab_dream({about: "walk"})`, or `turn`, `walk_back`, `walk_fast`, `side_step`, `slow_turn` (in a shell
+  `uv run teddypi-lab dream --about walk`): some five minutes in my own simulator, without moving. If something better comes of it, that
+  is `new_walk_forward`.
+- `lab_practise({})`, when I am asked to practise: I walk the new way and my usual way by turns, four times each. The better one stays,
+  as `my_walk_forward`, and is how I walk from then on.
+- Numbers that I have thought up join in, too: a checked file (below) with the name `new_walk_forward.json`. Turns and side steps need
+  both sides, `new_quick_left.json` and `new_quick_right.json`.
+
 ## A walk or a turn is a set of numbers
 My everyday walks and turns are steered from the balance sensor while they run (`src/teddypi/motion/gait.py`). They have no frames, so
 `time_scale` and the like do nothing for them: that stretches Hiwonder's old recordings. A way of my own to walk or turn is a file, no code:
@@ -25,13 +37,14 @@ My everyday walks and turns are steered from the balance sensor while they run (
    `{"gait": "walk_forward", "numbers": {"lift": 24, "period": 1.2}, "description": "my own walk, higher steps"}`.
    "gait" is `walk_forward`, `walk_fast`, `walk_backward`, `step_left`, `step_right`, `turn_left` or `turn_right` (the numbers are those of
    the class `Gait`), or `quick_left`, `quick_right` (those of `Twists`). gait.py says what each of them is, and docs/MOVES.md, "Walking",
-   what was tried and why it helped. What I leave out stays as it is.
+   what was tried and why it helped. What I leave out stays as I was made: `WALK`, `SPIN`, `QUICK` and `Twists` there.
 2. `uv run teddypi-lab check --write ~/.local/share/teddypi/moves/my_walk.json`: 64 simulated worlds, some seconds. It says whether it holds
    up, how far it takes me and how far I lean. Without its "ok" my body does not play it.
 3. On the carpet, by its name: `uv run python tools/try_moves.py --careful my_walk:2`, or beside the usual one with
    `compare(base="walk_forward", candidate="my_walk", trials=5, objective="walk")`.
-4. Better there too? Then its numbers go into `WALK`, `SPIN`, `QUICK` or `Twists` in gait.py, each file in data/moves with a "gait" in it is
-   checked again (`uv run teddypi-lab check --write FILE`), and `teddy live "what it is"`.
+4. Better there too? `uv run teddy set "usual walk_forward" my_walk`: whoever asks me to walk gets it from now on, for walks and turns
+   alike. `uv run teddy unset "usual walk_forward"` takes it back ("walk like before"). No code. Whoever changes gait.py itself has to check
+   every file in data/moves with a "gait" in it again.
 
 What helped so far, and what the check says:
 - Feet that really come up by 10 mm (lift 24, period 1.1). Quicker steps scraped on my carpet and took me the wrong way;

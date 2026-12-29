@@ -136,7 +136,7 @@ def _row(name: str, row: dict) -> Setting:
 
 
 def _moves(named: str = "") -> list[Setting]:
-    """Which move he means by a name that several could have (motion/usual.py), or by one of his gestures: `named`."""
+    """Which move he means by a name that several could have (motion/usual.py), or by one of his gestures or walks: `named`."""
     try:
         from teddypi.motion import usual
     except ImportError:
@@ -145,7 +145,8 @@ def _moves(named: str = "") -> list[Setting]:
     def of(name: str) -> Callable:
         return lambda: (usual.stands_for(name), usual.made_with(name))
 
-    rows = usual.all() if not named else [{"name": named, "says": "", "options": ()}] if named in usual.gestures() else []
+    rows = (usual.all() if not named else [{"name": named, "says": "", "options": ()}] if named in usual.gestures() | usual.walks()
+            else [])
     return [Setting(f"usual {r['name']}", r["says"], has=(of(r["name"]), functools.partial(usual.change, r["name"])),
                     options=tuple(r["options"]), show=r["name"], also="move default always") for r in rows]
 
@@ -205,7 +206,7 @@ def _short(text: str) -> str:
 def _named(name: str) -> Setting:
     """ValueError when there is none of that name."""
     said, listed = " ".join(name.replace("_", " ").split()).lower(), _listed()
-    if s := next((s for s in listed if s.name.lower() == said), None):
+    if s := next((s for s in listed if s.name.lower().replace("_", " ") == said), None):  # "usual walk_forward"
         return s
     if said.startswith("usual ") and (own := _moves(said[6:].replace(" ", "_"))):  # "always bow like that"
         return own[0]
