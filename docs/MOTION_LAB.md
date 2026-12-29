@@ -101,6 +101,13 @@ get-up (starts on the floor, has to end standing; with `after`: "kneel" it start
 the way down (has to end lying, 70–110°, and may not drop faster than 0.4 m/s), "posture" for the way to his knees or
 his seat (has to end upright and still, resting on more than his feet, and may not drop either).
 
+**One of his moves, a bit differently** ("slower", "bigger", "with the other hand", "five times") needs nobody who writes
+keyframes: op `vary` {`name`, `tempo`, `size`, `swings`, `other_hand`, `usually`} (`vary.py`) works on the move as it is,
+sends it through the same simulator and gate, and saves it as `wave_2`, `wave_3` ... Its `like` says what it was made from, so
+"and slower still" begins there again and not with a copy of a copy. `by_heart.py` then puts it through the check of an
+everyday move (`tonypi-lab check --write --idle`, a process that gets only idle time), and from then on tonyd plays it by
+itself (docs/MOVES.md, "His usual wave, and another one").
+
 **`flow: true`** is for whatever should look alive, the gestures above all. Without it every keyframe is a full stop, and
 all joints begin and end together. With it every joint has a way of its own through the keyframes that name it
 (`motion/flow.py`: it never goes beyond a named angle, begins and ends at rest, and stops only where it turns back or is

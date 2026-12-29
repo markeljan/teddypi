@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass
 from tonypi.core import bus
 from tonypi.core.feed import BodyFeed, BodyState, Eye
 from tonypi.core.paths import run_dir
+from tonypi.motion import usual
 from tonypi.tonyd.client import TonydClient, TonydError
 
 BodyError = TonydError
@@ -100,6 +101,10 @@ class LabClient:
     def save(self, move: dict, note: str = "") -> dict:
         return self.call("save", move=move, note=note)
 
+    def vary(self, name: str, usually: bool = False, **how) -> dict:
+        """See `BodyClient.vary`."""
+        return self.call("vary", timeout=90, name=name, usually=usually, **how)
+
     def dream(self, about: str | None = None, seconds: float = 60, idea: dict | None = None) -> dict:
         """Think about one kind of move now (crouch, turn_left, left_foot_up ...), or about an idea."""
         return self.call("dream", timeout=10, about=about, seconds=seconds, idea=idea)
@@ -134,7 +139,9 @@ class BodyClient:
             hold_s: float = 0.0) -> dict:
         """Do a move by name; it takes over from a running one. BodyError says why it may not. A move he made up, which his
         body does not know, is simulated first, from where he is now (about 0.3 s). hold_s: more is to come, so he stays
-        that long as he ends it before he goes back to how he stands around. The job's "ms": about how long it takes."""
+        that long as he ends it before he goes back to how he stands around. The job's "ms": about how long it takes.
+        "wave" is the wave that somebody has chosen as his usual one (motion/usual.py): the job's "skill"."""
+        move = usual.of(move)
         try:
             return self.tonyd.call("act", timeout=timeout + 5 if wait else 5, move=move, count=count, wait=wait,
                                    wait_s=timeout, label=label, hold_s=hold_s)["job"]
@@ -147,11 +154,19 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
+    def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,
+             usually: bool = False) -> dict:
+        """A gesture of his, a bit differently, as a new move: tempo 0.75 = three quarters as quick, size 1.3 = bigger, swings
+        = so often to and fro, other_hand = left and right change places. It is tried in the simulator, about a second, and
+        does not move him: `act` does. usually: from now on it is what he does when he is asked for `move`. Answers {"move":
+        its name, "description", "seconds"}; BodyError: why it does not work like that."""
+        return self.lab.vary(move, usually, tempo=tempo, size=size, swings=swings, other_hand=other_hand)
+
     def aside(self, move: str) -> float:
         """One of `asides()`, by the way: only when his body has nothing else to do, and whatever he is asked for takes
         over from it. "stand" ends one early. It is no event and no job. Returns the seconds it takes; BodyError = not
         now."""
-        return self.tonyd.call("aside", timeout=2, move=move)["ms"] / 1000
+        return self.tonyd.call("aside", timeout=2, move=usual.of(move))["ms"] / 1000
 
     def asides(self) -> list[str]:
         """Small gestures for while he talks. No brain has to know them, so they are not among his `moves`."""
@@ -203,10 +218,12 @@ class BodyClient:
 
     def moves(self) -> list[dict]:
         """Every move he knows, with those he made up himself: name, description, ok, and why not when it is not ok.
+        "tags": what kind it is, so "all your waves" are those with "wave" in it, and likewise "dance" and "pose".
         "went" says how often his body has done exactly this move ("done") and how often it has thrown him over ("fell");
-        without it he has never tried."""
+        without it he has never tried. A name whose place another move has taken says all that about the other one, and
+        "usual" which one it is."""
         now, (asked, rows) = time.monotonic(), self._moves
-        if now - asked > MOVES_S or bus.recent("skill_saved", "moved", n=1, max_age_s=now - asked):
+        if now - asked > MOVES_S or bus.recent("skill_saved", "moved", "usual", n=1, max_age_s=now - asked):
             rows = self.tonyd.call("moves")["moves"]
             self._asides = [m["name"] for m in rows if m.get("aside") and m["ok"]]
             rows = [m for m in rows if not m.get("aside")]
@@ -215,9 +232,13 @@ class BodyClient:
             except BodyError:
                 own, self._about = [], {}
             rows += [{"name": m["name"], "description": m["description"], "ok": m["ok"], "ms": m["duration_ms"],
-                      "source": "self-made", **({} if m["ok"] else {"why": "it did not hold up in the simulator"}),
+                      "source": "self-made", "tags": m["tags"],
+                      **({} if m["ok"] else {"why": "it did not hold up in the simulator"}),
                       **({"went": {"done": t["ok"], "fell": t["failed"]}} if any((t := m["trials"]).values()) else {})}
                      for m in own if m["name"] not in known]
+            by_name = {m["name"]: m for m in rows}
+            rows = [m if (other := by_name.get(usual.of(m["name"]))) in (m, None)
+                    else other | {"name": m["name"], "usual": other["name"]} for m in rows]
             self._moves = (now, rows)
         return rows
 

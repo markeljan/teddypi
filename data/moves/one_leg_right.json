@@ -3,7 +3,8 @@
  "description": "balances on the right leg for five seconds, the left knee up and the arms out like on a tightrope",
  "balance": "right",
  "tags": [
-  "pose"
+  "legs",
+  "balance"
  ],
  "keyframes": [
   {

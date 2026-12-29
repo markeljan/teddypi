@@ -105,6 +105,7 @@ def main(argv=None) -> None:
     p.add_argument("--his", action="store_true", help="in the worlds he takes for his own by now; without files all everyday moves")
     p.add_argument("--worlds", type=int, default=64)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--idle", action="store_true", help="only with the time that nobody else on this computer wants")
     p = sub.add_parser("convert", help="a recording in servo counts as a move file, for `check`")
     p.add_argument("recording", help="its name: one that save_motion kept, or one of Hiwonder's")
     p.add_argument("--travels", action="store_true", help="a walk or a turn: his feet may leave their place")
@@ -128,11 +129,14 @@ def main(argv=None) -> None:
     if args.cmd == "check":
         from .calibration import LAB_DIR
         from .check import check, on_his_body
+        from .dream import lowest_priority
         from .library import BASIC
         from .sim import World
 
         if not (args.files or args.his) or args.his and args.write:
             ap.error("check needs files, and --his writes nothing")
+        if args.idle:
+            lowest_priority()
         try:
             if args.his:
                 out = on_his_body(World(), LAB_DIR, args.files or sorted(BASIC.glob("*.json")), args.worlds, args.seed)

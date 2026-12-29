@@ -13,7 +13,7 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
 - **One process owns `/dev/ttyAMA0`: `tonyd`** (`tonypi.hal.board.Board` opens it exclusively; a second open fails with EBUSY). tonyd also owns the camera. Everything else acts through its socket (`core.client.BodyClient`) or the MCP server, and reads the body, the camera and events from shared memory (docs/CORE.md).
 - **Library motions first** (owner's direction, 2026-10-31): everyday agents choose validated named motions and
   composites through `move`, `turn`, `go`, `posture`, `get_up`, `gesture`, `look`, `look_around`, `perceive`, `say`, `stop`,
-  `status`, `run_skill`.
+  `status`, `run_skill`, `change_move`.
   No joint-angle invention outside the Motion Lab and no silent fallback to shell/socket authoring. The owner
   explicitly requests learning/practice/calibration before opening the separate `TONYPI_MCP_PROFILE=learning` server.
 - **Self-made moves only through the Motion Lab** (owner's direction, 2026-12-10; docs/MOTION_LAB.md): an LLM may
@@ -90,6 +90,9 @@ shoulders' readings that he has it, and says when it is gone (`motion/grip.py`).
 worlds, on carpets like his), and all of them after a correction of the simulator. Walks are steered from the IMU while
 they run (`motion/gait.py`), and a move with `"balance"` balances with the ankles of the legs that carry him
 (`motion/balance.py`: kicks, whatever stands on one leg, the end of every get-up, dances and squats).
+`wave` and `dance` are words for one of them. While he runs and at once, without an update: `motion/usual.py` makes another
+move his usual one ("use that wave from now on"), and `lab/vary.py` makes a new one out of a move he has ("slower", "bigger",
+"with the other hand"; `BodyClient.vary`, MCP `change_move`), which he then learns by heart (`lab/by_heart.py`).
 `data/original/` holds Hiwonder's 116 official moves (MIT, with their notice; results in `data/original_moves.json`);
 they are material to learn from, not everyday moves. The 23 other recordings from the old Hiwonder image are not
 covered by that licence: they live on the robot (`~/.local/share/tonypi/factory-motions/`, docs/FACTORY_MOTIONS.md)

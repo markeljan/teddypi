@@ -1,6 +1,7 @@
 """Self-made moves, simulation reports and body trials, as plain JSON under ~/.local/share/tonypi/lab/.
 
-    moves/<name>.json    {"move": {...}, "created", "updated", "trials": {"ok": n, "failed": n}, "last_report"}
+    moves/<name>.json    {"move": {...}, "created", "updated", "trials": {"ok": n, "failed": n}, "last_sim"}; with
+                         "verified" his body program plays it like an everyday move (by_heart.py)
     reports/<id>.json    one gate evaluation: compiled frames, physics, checks, verdict (images beside it)
     trials.jsonl         every body run with its sim-to-real comparison
     poses.json           named start poses besides stand and home (every joint at zero)
@@ -64,7 +65,8 @@ class Library:
         ms = sum(k["ms"] + k.get("hold_ms", 0) for k in m["keyframes"]) + m.get("return_ms", 900) * bool(m.get("return_to_start"))
         return {"name": m["name"], "description": m.get("description", ""), "tags": m.get("tags", []),
                 "keyframes": len(m["keyframes"]), "author": "basic" if row.get("basic") else m.get("author"), "duration_ms": ms,
-                "updated": row.get("updated"), "trials": row.get("trials", {"ok": 0, "failed": 0}), "last_sim": row.get("last_sim")}
+                "updated": row.get("updated"), "like": m.get("like"),
+                "trials": row.get("trials", {"ok": 0, "failed": 0}), "last_sim": row.get("last_sim")}
 
     def get(self, name: str) -> dict:
         p = self._path(name)
@@ -82,10 +84,10 @@ class Library:
             old = kept(p)
             if old and not overwrite:
                 raise MoveError(f"a move named {m['name']} exists; pass overwrite or choose another name")
-            now = time.strftime("%Y-%m-%dT%H:%M:%S")
+            now, known = time.strftime("%Y-%m-%dT%H:%M:%S"), old if old and old["move"] == m else {}
             row = {"move": m, "created": old["created"] if old else now, "updated": now,
-                   "trials": {"ok": 0, "failed": 0} if not old or old["move"] != m else old.get("trials"),
-                   "last_sim": old.get("last_sim") if old and old["move"] == m else None,
+                   "trials": known.get("trials") or {"ok": 0, "failed": 0}, "last_sim": known.get("last_sim"),
+                   **{k: known[k] for k in ("tested", "verified") if k in known},
                    "history": ((old or {}).get("history", []) + [{"t": now, "note": note[:200]}])[-50:]}
             keep(p, row)
         return {"saved": m["name"], "overwrote": bool(old)}
@@ -106,6 +108,14 @@ class Library:
                 row["last_sim"] = {"report": report["id"], "passed": report["verdict"]["passed"], "t": report["t"],
                                    "calibration": report["compiled"]["calibration"]}
                 keep(p, row)
+
+    def note_test(self, move: dict, tested: dict, verified: dict | None) -> None:
+        """What the check of an everyday move said about it. Nothing when it has become another one meanwhile."""
+        p = self.moves_dir / f"{move['name']}.json"
+        with self._lock:
+            if (row := kept(p)) and row["move"] == move:
+                keep(p, {k: v for k, v in row.items() if k != "verified"} | {"tested": tested}
+                     | ({"verified": verified} if verified else {}))
 
     def note_trial(self, move: dict, trial: dict) -> None:
         """How it went on the body. It counts for the saved move if that is exactly this one, and if nothing else ended it."""

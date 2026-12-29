@@ -19,6 +19,7 @@ servos/camera and reflexes. The HTTP MCP service defaults to the everyday profil
 | `status` | body/job state and every move `run_skill` can do, with the reason when one is not available |
 | `run_skill` | `skill`, `count=1`, `wait=true` |
 | `lab_moves`, `lab_try`, `lab_save`, `lab_run`, `lab_dream`, `lab_practise` | his own moves: list, design and simulate, save, run by name, dream up, do on the body what he dreamed (docs/MOTION_LAB.md). They ask the running lab; the MCP server has no simulator of its own |
+| `change_move` | `name`, `tempo=1.0`, `size=1.0`, `swings`, `other_hand=false`, `usually=false`, `show=true`: a gesture he has, a bit differently, tried in the simulator within seconds and done at once ("wave a bit slower"); `usually`: from now on (docs/MOVES.md, "His usual wave, and another one") |
 | `update_myself` | "update yourself": the newest version of him, only when somebody asks (docs/CORE.md) |
 | `see_myself`, `home_*` | the desk camera and the home's devices (docs/HOME.md) |
 
@@ -64,7 +65,9 @@ uv run tonypi-lab check --write ~/.local/share/tonypi/moves/my_step.json   # 64 
 ```
 
 What he makes up himself is kept by the lab (`lab_save` after a passed gate, a dream after 90 % of 64 likely worlds) and is
-simulated again from his measured pose before every run. Recordings in servo counts, Hiwonder's and those of
+simulated again from his measured pose before every run. Those that he made out of a move he had, and any that somebody has
+chosen as his usual one, he learns by heart: `lab/by_heart.py` puts them through the same check of 64 worlds on idle time,
+writes `verified` into the lab's own file, and tonyd plays them from there like the others. Recordings in servo counts, Hiwonder's and those of
 `save_motion`, are material to learn from: `simulate_motion`, `trial`, `compare` and `practice_skill` use them, everyday
 tools never do. `convert` writes the same keyframes in degrees, from the stand and back into it (`--travels` for a walk or a
 turn); most recordings then need slower steps before they hold up on his carpet. A sequence that `save_skill` keeps under

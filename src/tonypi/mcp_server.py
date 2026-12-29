@@ -30,6 +30,7 @@ from tonypi.home import tools as home_tools
 from tonypi.mind import pictures
 from tonypi.lab.moves import ends, read_file
 from tonypi.mind import tools as mind_tools
+from tonypi.motion import usual
 from tonypi.motion.library import REPO_DATA_DIR
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.video_context import FrameHistory
@@ -75,7 +76,7 @@ if PROFILE not in ("everyday", "learning"):
     raise ValueError("TONYPI_MCP_PROFILE must be everyday or learning")
 StepCount = Annotated[int, Field(strict=True, ge=1, le=5)]
 EVERYDAY_TOOLS = {"move", "turn", "go", "posture", "get_up", "gesture", "look", "look_around", "perceive", "say", "stop",
-                  "status", "run_skill", "update_myself",
+                  "status", "run_skill", "change_move", "update_myself",
                   # Motion Lab (owner, 2026-12-10): Tony designs his own moves; MuJoCo gates every body run.
                   "lab_moves", "lab_run", "lab_try", "lab_save", "lab_dream", "lab_practise"}
 # The desk camera and the home's devices (owner, 2026-12-22; docs/HOME.md): they ask tonypi-home, none moves the body.
@@ -98,8 +99,7 @@ def _execute(skill: str, count: int, wait: bool) -> dict:
     if type(wait) is not bool:
         raise ToolError("wait must be boolean")
     with _robot():
-        return tonyd.call("execute", timeout=185 if wait else 10, skill=skill, count=count,
-                          wait=wait, wait_s=180)["job"]
+        return body.act(skill, count, wait=wait, timeout=180)
 
 
 @_tool()
@@ -154,8 +154,8 @@ def get_up(wait: StrictBool = True) -> dict:
 def _gestures() -> list[str]:
     """Whatever he says with his arms or shows for fun, on his feet: everyday moves by their tags."""
     moves = {path.stem: read_file(path).get("move") or {} for path in sorted((REPO_DATA_DIR / "moves").glob("*.json"))}
-    return ["wave", *(name for name, move in moves.items()
-                      if {"arms", "greet", "fun"} & set(move.get("tags") or []) and ends(move) == "standing")]
+    return [*usual.WORDS, *(name for name, move in moves.items()
+                            if {"arms", "greet", "fun"} & set(move.get("tags") or []) and ends(move) == "standing")]
 
 
 Gesture = Literal[*_gestures()]
@@ -168,6 +168,20 @@ def gesture(name: Gesture, wait: StrictBool = True) -> dict:
     if name not in get_args(Gesture):
         raise ToolError("unknown gesture; use " + ", ".join(get_args(Gesture)))
     return _execute(name, 1, wait)
+
+
+@_tool()
+def change_move(name: str, tempo: Annotated[float, Field(ge=0.3, le=2.5)] = 1.0,
+                size: Annotated[float, Field(ge=0.3, le=2)] = 1.0,
+                swings: Annotated[int, Field(ge=1, le=12)] | None = None, other_hand: StrictBool = False,
+                usually: StrictBool = False, show: StrictBool = True) -> dict:
+    """A gesture or dance of his, a bit differently: a new move, tried in the simulator within seconds, and he does it at once
+    (show). tempo 0.75 = three quarters as quick, size 1.3 = bigger, swings = so often to and fro, other_hand = left and right
+    change places. usually: from now on that is what he does whenever somebody asks for `name`. `like` in the answer says
+    what came of it, sometimes less than you asked for."""
+    with _robot():
+        got = body.vary(name, tempo, size, swings, other_hand, usually)
+    return got | ({"job": _execute(got["move"], 1, True)} if show else {})
 
 
 @_tool()

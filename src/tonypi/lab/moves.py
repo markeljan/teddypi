@@ -27,6 +27,8 @@ A move is JSON, angles in simulator degrees per named joint (see joints.MEANING 
   to the floor, which starts standing and has to end lying, without a drop; "posture" for the way to his knees or his
   seat, where he has to end upright and still.
 - `after`: the move that leads to where this get-up begins ("kneel"). Without it a get-up begins lying.
+- `like`: another move with a few changes (vary.py): {"move": "wave_right", "tempo": 0.75}. It only tells where this one
+  comes from.
 
 Compilation never clamps: an angle outside the calibrated range or a step faster than the servo is an error (half a
 degree over is taken as rounding).
@@ -48,12 +50,13 @@ from .calibration import Calibration
 from .joints import JOINTS, mirror, resolve
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
-MAX_SECONDS = 60
+MAX_SECONDS, MAX_KEYFRAMES = 60, 100
 MAX_FRAMES = 400
 SMOOTH_STEP_MS = 60
 SPEC_SPEED_DPS = 300.0  # LX-824HV no-load ~0.2 s / 60 deg; a measured speed_dps overrides it
 ROUNDING_DEG = 0.5
 OBJECTIVES = ("stable", "recover", "lie_down", "posture")
+GIVE_IT_TIME = "give it more time"  # how every error ends that is about a joint too slow for the move
 
 
 class MoveError(ValueError):
@@ -83,8 +86,8 @@ def validate(move: dict) -> dict:
     if not NAME_RE.match(str(name)):
         raise MoveError("name: lowercase letters, digits and _, starting with a letter (<= 48 chars)")
     kfs = move.get("keyframes")
-    if not isinstance(kfs, list) or not 1 <= len(kfs) <= 100:
-        raise MoveError("keyframes: a list of 1..100 {ms, pose, ease?, hold_ms?}")
+    if not isinstance(kfs, list) or not 1 <= len(kfs) <= MAX_KEYFRAMES:
+        raise MoveError(f"keyframes: a list of 1..{MAX_KEYFRAMES} {{ms, pose, ease?, hold_ms?}}")
     norm = []
     for i, k in enumerate(kfs):
         if not isinstance(k, dict):
@@ -131,6 +134,7 @@ def validate(move: dict) -> dict:
             **({"flow": True} if flows else {}),
             **({"balance": leg} if leg else {}), **({"balance_from": begin} if begin else {}),
             **({"after": after} if after else {}),
+            **({"like": dict(like)} if isinstance(like := move.get("like"), dict) and like else {}),
             "tags": [str(t)[:30] for t in (move.get("tags") or [])][:10],
             "author": str(move.get("author", ""))[:80]}
 
@@ -272,7 +276,7 @@ def hurried(frames: list[tuple[int, dict[int, float], bool]], start: dict[int, f
                 worst[to, s] = max(dps, worst.get((to, s), 0))
         step, prev = step + ends, pose
     return [f"{to}: {JOINTS[s].name} would have to do {dps:.0f} deg/s on the way there, too close to the "
-            f"{cal.joint(s).get('speed_dps') or SPEC_SPEED_DPS:.0f} deg/s of the servo; give it more time"
+            f"{cal.joint(s).get('speed_dps') or SPEC_SPEED_DPS:.0f} deg/s of the servo; {GIVE_IT_TIME}"
             for (to, s), dps in worst.items()]
 
 
@@ -325,7 +329,8 @@ def compile_move(move: dict, cal: Calibration, start_deg: dict[int, float]) -> d
             need = abs(v - prev[s]) / (ms / 1000) * (1.6 if ease == "smooth" else 1.0)  # cosine peak = pi/2 x mean
             if need > 0.9 * speed and abs(v - prev[s]) > 2 and "flow" not in m:
                 errors.append(f"step {i}: {JOINTS[s].name} must move {abs(v - prev[s]):.0f} deg in {ms} ms "
-                              f"({need:.0f} deg/s at its fastest), too close to the {speed:.0f} deg/s of the servo; give it more time")
+                              f"({need:.0f} deg/s at its fastest), too close to the {speed:.0f} deg/s of the servo; "
+                              f"{GIVE_IT_TIME}")
         steps = eased(prev, pose, ms, ease)
         frames_deg.extend((t, p, j == len(steps) - 1) for j, (t, p) in enumerate(steps))
         prev = pose

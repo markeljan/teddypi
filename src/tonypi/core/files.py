@@ -40,3 +40,15 @@ def kept(path: Path, default=None):
             _told.add(path)
             log.warning("%s is damaged, going on without it: %s", path, e)
         return default
+
+
+def stamp(*paths: Path) -> tuple:
+    """Changes when any of these files or folders does."""
+    out = []
+    for p in paths:
+        try:
+            st = os.stat(p)
+            out.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append(None)
+    return tuple(out)

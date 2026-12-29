@@ -21,12 +21,12 @@ from __future__ import annotations
 import functools
 import logging
 import math
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
+from tonypi.core.files import stamp
 from tonypi.motion import gait, grip
 from tonypi.motion.library import REPO_DATA_DIR, Frame, Motion
 from tonypi.motion.recovery import recovery
@@ -74,18 +74,6 @@ def smooth(x: float) -> float:
     return 0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, x)))
 
 
-def stamp(*paths: Path) -> tuple:
-    """Changes when any of these files or folders does."""
-    out = []
-    for p in paths:
-        try:
-            st = os.stat(p)
-            out.append((st.st_mtime_ns, st.st_size))
-        except OSError:
-            out.append(None)
-    return tuple(out)
-
-
 @functools.lru_cache(maxsize=256)
 def _read_move(path: Path, _stamp: tuple) -> dict:
     from tonypi.lab.moves import read_file
@@ -102,6 +90,7 @@ class MoveBook:
                  kneels: Callable[[], bool] = lambda: False) -> None:
         self.studio, self._joints, self._kneels = studio, joints, kneels
         self.own = (studio.user_dir / "moves", shipped)
+        self.by_heart = studio.user_dir / "lab" / "moves"  # the lab's, his own as soon as they have passed the same check
         self.stance = Stance(studio.user_dir / "stance.json")
 
     def _own(self, name: str) -> Path | None:
@@ -111,6 +100,8 @@ class MoveBook:
             for folder in self.own:
                 if read_move(path := folder / f"{name}.json"):
                     return path
+            if self._checked(path := self.by_heart / f"{name}.json"):
+                return path
         return None
 
     def _row(self, name: str) -> dict:
@@ -448,10 +439,12 @@ class MoveBook:
     def list(self) -> list[dict]:
         """Every move with whether he can do it, and if not, why."""
         out = []
-        for name in sorted({path.stem for folder in self.own for path in folder.glob("*.json") if read_move(path)}):
+        everyday = {path.stem for folder in self.own for path in folder.glob("*.json") if read_move(path)}
+        for name in sorted(everyday | {path.stem for path in self.by_heart.glob("*.json") if self._checked(path)}):
             row = self._row(name)
             entry = {"name": name, "description": row.get("description") or row.get("move", {}).get("description", ""),
-                     "source": "basic moves", "digest": self.version(name),
+                     "source": "basic moves" if name in everyday else "self-made", "digest": self.version(name),
+                     "tags": self._tags(name),
                      **({"aside": True} if "talk" in self._tags(name) else {})}  # no move to ask for
             try:
                 entry |= {"ok": True, "ms": sum(m.duration_ms for m in self.resolve(name))}

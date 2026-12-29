@@ -17,7 +17,7 @@ def his_own(tmp_path, monkeypatch):
     monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
     monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(overlay, "_own", {})
-    monkeypatch.setattr(overlay, "_hooks", {})
+    monkeypatch.setattr(overlay, "_hooks", {at: [*hooks] for at, hooks in overlay._hooks.items()})  # a module hooks in once
 
 
 def a_yes(name):

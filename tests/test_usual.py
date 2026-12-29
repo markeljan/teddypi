@@ -1,0 +1,66 @@
+"""Which move he does when somebody says only "wave" (motion/usual.py)."""
+
+import json
+
+import pytest
+
+from tonypi.core import bus
+from tonypi.core.paths import user_dir
+from tonypi.lab.moves import read_file
+from tonypi.motion import usual
+
+
+def mine(name, folder="lab/moves", **more):
+    """A move that he made up himself: this one of his, under another name."""
+    path = user_dir() / folder / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"move": read_file(usual.MOVES / "wave_right.json")["move"] | {"name": name, **more}}))
+
+
+def test_the_words_and_what_can_take_their_place():
+    wave, dance = usual.all()
+    assert (wave["name"], wave["value"], wave["default"]) == ("wave", "wave_right", "wave_right")
+    assert {"wave_right", "wave_left", "wave_small", "wave_big", "wave_both", "goodbye"} == set(wave["options"])
+    assert {"dance_little", "dance_disco", "macarena", "ymca", "chicken_dance"} == set(dance["options"])
+    assert all(row["says"] and row["options"][row["value"]] for row in (wave, dance))
+    mine("wave_2", description="wave hello with the right hand, slower")
+    assert usual.all()[0]["options"]["wave_2"].endswith("slower")
+
+
+def test_another_wave_from_now_on_and_back(tmp_path):
+    assert usual.of("wave") == "wave" and usual.of("bow") == "bow"
+    with bus.subscribe("usual") as told:
+        got = usual.change("wave", "Wave both")
+        assert (got["value"], got["was"]) == ("wave_both", "wave_right")
+        assert told.get(2).data == {"name": "wave", "move": "wave_both", "was": "wave_right"}
+    assert usual.of("wave") == "wave_both" and usual.of("wave_right") == "wave_right"
+    assert json.loads((user_dir() / "usual.json").read_text()) == {"wave": "wave_both"}
+    assert usual.change("wave", "goodbye")["was"] == "wave_both"
+    assert usual.change("wave")["value"] == "wave_right" and usual.of("wave") == "wave" and not usual.chosen()
+
+
+def test_the_place_of_any_other_gesture_can_be_taken_too():
+    mine("bow_2", description="a deep bow")
+    assert usual.change("bow", "bow_2")["was"] == "bow" and usual.of("bow") == "bow_2"
+    row = usual.all()[-1]
+    assert row["name"] == "bow" and set(row["options"]) == {"bow", "bow_2"} and row["default"] == "bow"
+    assert usual.change("wave", "bow")["value"] == "bow_2"  # what he does by now when he is told to bow
+    assert usual.change("bow", "bow")["value"] == "bow" and usual.chosen() == {"wave": "bow_2"}
+    assert usual.change("dance", "wave")["value"] == "bow_2"
+
+
+@pytest.mark.parametrize("name, move, why", [
+    ("wave", "moonwalk", "no gesture called moonwalk"), ("moonwalk", "wave", "no gesture called moonwalk"),
+    ("wave", "walk_fast", "walk fast"), ("walk_forward", "walk_fast", "walk forward"), ("stand", "bow", "stand"),
+    ("kneel", "bow", "kneel"), ("get_up_back", "bow", "get up back"), ("wave", "lie_down", "lie down"),
+    ("talk_far_left", "bow", "talk")])
+def test_what_his_body_counts_on_stays_what_it_is(name, move, why):
+    with pytest.raises(ValueError, match=why):
+        usual.change(name, move)
+    assert not usual.chosen()
+
+
+def test_a_damaged_file_does_not_keep_him_from_waving():
+    user_dir().mkdir(parents=True, exist_ok=True)
+    (user_dir() / "usual.json").write_text("{")
+    assert usual.of("wave") == "wave" and usual.change("wave", "wave_left")["value"] == "wave_left"

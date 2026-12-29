@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 import uuid
@@ -18,12 +19,14 @@ from tonypi.core.client import BodyClient
 from tonypi.core.feed import BodyFeed
 from tonypi.core.paths import user_dir
 from tonypi.mind.pictures import keep
+from tonypi.motion import usual
 from tonypi.motion.gait import MOVES as WALKS
 from tonypi.tonyd.studio import parse_frames
 
 from . import calibration as calib
 from . import gate
 from .again import recordings, watch
+from .by_heart import ByHeart
 from .calibration import LAB_DIR, Calibration
 from .check import STEPS, walked
 from .joints import JOINTS, resolve, table
@@ -33,6 +36,7 @@ from .physics import LYING
 from .practice import Practice
 from .robot import NoRobot, RobotError
 from .sim import LiveSim, radians, torso_up
+from .vary import Changes, ways_to
 from .worlds import TYPICAL, Belief
 
 log = logging.getLogger(__name__)
@@ -42,11 +46,12 @@ IN_THE_STAND = "pose stand"  # where a simulation began
 AT_ONCE_S = 0.05  # he answers so soon when he need not get ready first
 OTHERWISE_DEG = 6  # a joint further than that from the stand: the preflight calls it moved (gate.POSE_DRIFT_COUNTS)
 LONGEST_S = 120  # of somebody's frames
+KEPT = 6  # changed moves of one name
 MEASURED = ("max_tilt_deg", "end_tilt_deg", "min_support_margin_mm", "ground_contacts", "self_collisions",
             "torque_saturation_s", "saturated_joint", "peak_joint_speed_dps", "end_tracking_error_deg", "displacement_m",
             "yaw_deg", "sim_seconds")
 TOLD = ("dreaming", "dreamed", "practising", "practised", "foreseen", "compared", "moving", "moved", "fell", "recovered",
-        "stopped", "warn")
+        "stopped", "warn", "usual")
 
 
 class LabError(ValueError):
@@ -59,6 +64,7 @@ class Lab:
         self.robot = robot or NoRobot()
         self._cal = cal or Calibration.load(root / "calibration.json")
         self.library = Library(root)
+        self.by_heart = ByHeart(self.library, self._tell)
         self.belief = Belief(root / "worlds.json", centre=world.physics.centre_mm)
         self.feed = BodyFeed() if self.robot.available else None
         self.live = LiveSim(world, self.body) if live else None
@@ -69,6 +75,8 @@ class Lab:
         self.practice: Practice | None = None
         self.show_dreams = True
         self._ear = bus.subscribe("dream.scene", *TOLD, on_event=self._heard) if live else None
+        if live:
+            self.by_heart.start()
 
     @property
     def cal(self) -> Calibration:
@@ -88,6 +96,8 @@ class Lab:
 
     def _heard(self, ev) -> None:
         """What happens in the other processes, for the dashboard."""
+        if ev.topic == "usual":
+            self.by_heart.look()
         if ev.topic != "dream.scene":
             return self.emit(ev.topic, **{k: v for k, v in ev.data.items() if k != "frames"})
         if self.show_dreams and self.live.free():
@@ -528,12 +538,53 @@ class Lab:
             sim = self.simulate(m, start="stand", show=False)
             if not sim["passed"]:
                 raise LabError(f"not saved: the move fails in simulation when he stands: {sim['verdict']}")
+        return self._keep(m, sim, note)
+
+    def _keep(self, m: dict, sim: dict | None, note: str) -> dict:
         out = self.library.save(m, note=note)
         if sim:
             self.library.note_sim(m["name"], self.library.report(sim["report_id"]))
         self.emit("library", saved=m["name"])
-        bus.publish("skill_saved", {"name": m["name"], "description": m.get("description") or "", "source": "lab"})
+        self._tell(m)
         return out
+
+    @staticmethod
+    def _tell(m: dict) -> None:
+        """There is a new move, or a move has become one that he knows by heart."""
+        bus.publish("skill_saved", {"name": m["name"], "description": m.get("description") or "", "source": "lab"})
+
+    def vary(self, name: str, how: Changes, usually: bool = False) -> dict:
+        """A move that he has, a bit differently (vary.py), as a new move of his: the first way to do that which holds up when
+        he stands, or else half of it. usually: from now on he does it when he is asked for `name` (motion/usual.py)."""
+        old = self.library.get(usual.stands_for(name))["move"]
+        if (like := old.get("like")) and self.library.has(like["move"]):  # not a copy of a copy
+            how = Changes(**{k: v for k, v in like.items() if k != "move"}).then(how)
+            old = self.library.get(like["move"])["move"]
+        word = re.sub(r"_\d+$", "", name) if like else name
+        new = f"{word}_{1 + max((int(r['name'].rsplit('_', 1)[1]) for r in self._changed(word)), default=1)}"
+        first = None
+        for much in (how, replace(how, tempo=(1 + how.tempo) / 2, size=(1 + how.size) / 2)):
+            for move in ways_to(old, new, much, self.cal):
+                sim = self.simulate(move, start="stand", show=False)
+                if sim["passed"]:
+                    self._keep(move, sim, f"{name}, changed")
+                    chosen = {"usual": usual.change(name, new)} if usually else {}
+                    self._forget_old(word)
+                    self.by_heart.look()
+                    return {"move": new, "description": move["description"], "like": move["like"], "seconds": sim["duration_s"],
+                            **chosen}
+                first = first or "; ".join(r["why"] or r["check"] for r in sim["failed_checks"] if r["severity"] == "block")
+        raise LabError(f"he cannot do that: {first or 'his joints go no further, and no quicker'}")
+
+    def _forget_old(self, word: str) -> None:
+        """Of the changed moves of this name only the newest stay, and those that somebody has chosen."""
+        for name in [r["name"] for r in self._changed(word) if r["name"] not in usual.chosen().values()][:-KEPT]:
+            self.library.delete(name)
+
+    def _changed(self, word: str) -> list[dict]:
+        """What he has made out of it: "wave_2", "wave_3" ..., the newest last."""
+        made = [r for r in self.library.own() if re.fullmatch(rf"{word}_\d+", r["name"])]
+        return sorted(made, key=lambda r: int(r["name"].rsplit("_", 1)[1]))
 
     def mirror(self, name: str, new_name: str) -> dict:
         return self.save_move(mirror_move(self.library.get(name)["move"], new_name), note=f"mirror of {name}")

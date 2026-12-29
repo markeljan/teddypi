@@ -17,7 +17,7 @@ from tonypi.home import desk
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.moves import file_digest, full_pose, move_digest, read_file, standing
 from tonypi.mind.models import NoModel
-from tonypi.motion import around, gait, going, way
+from tonypi.motion import around, gait, going, usual, way
 from tonypi.motion.library import REPO_DATA_DIR, Frame
 from tonypi.motion.neck import Look
 
@@ -60,6 +60,20 @@ def test_a_checked_move_runs_from_where_the_joints_are_and_a_changed_one_does_no
     rows = {m["name"]: m for m in client.moves()}
     assert rows["arm_up"]["ok"] and rows["arm_up"]["ms"] == 800 and not rows["arm_higher"]["ok"]
     assert rows["arm_up"]["went"] == {"done": 1, "fell": 0} and "went" not in rows["bow"]
+
+
+def test_the_wave_that_somebody_has_chosen_is_the_next_one(client, tony):
+    """Asked for a wave he does another one from one moment to the next. His body is told which move, and plays just that."""
+    row = lambda name: next(m for m in client.moves() if m["name"] == name)  # noqa: E731
+    before = row("wave")
+    assert before["description"] == row("wave_right")["description"] and "usual" not in before
+    usual.change("wave", "wave_both")
+    assert client.act("wave")["skill"] == "wave_both"
+    assert (row("wave")["description"], row("wave")["usual"]) == (row("wave_both")["description"], "wave_both")
+    assert "usual" not in row("wave_both")
+    usual.change("wave")
+    assert client.act("wave")["skill"] == "wave" and row("wave")["description"] == before["description"]
+    client.stop()
 
 
 def test_a_walk_that_was_not_checked_is_refused_and_nothing_else_plays(client, tony):

@@ -37,12 +37,12 @@ from tonypi.home.album import app as album
 from tonypi.mind.accounts_page import app as accounts
 from tonypi.motion.gait import MOVES as WALKS
 
-from . import lab_sock
+from . import lab_sock, practice
 from .agent import MODELS
 from .check import STEPS
 from .joints import JOINTS
 from .moves import standing
-from .practice import MINUTES, plan
+from .vary import CHANGES, Changes
 
 WEB = Path(__file__).parent / "web"
 CONSOLE_OPS = {"ping", "state", "skills", "catalog", "job", "joints", "tether", "motions", "calibration",
@@ -167,7 +167,8 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         if request.method == "POST":
             b = await body(request)
             return await call(lambda: lab.practise(b.get("minutes"), b.get("keep_on") is True))
-        return await call(lambda: {"moves": [name for name, _ in plan(lab.library)], "minutes": MINUTES})
+        return await call(lambda: {"moves": [name for name, _ in practice.plan(lab.library)],
+                                   "minutes": practice.MINUTES})
 
     async def api_move(request):
         name = request.path_params["name"]
@@ -518,6 +519,8 @@ def brain_app(lab) -> Starlette:
         "frames": lambda b: lab.simulate_frames(**b),
         "run": lambda b: lab.run_move(b["name"], b.get("wait") is not False),
         "save": lambda b: lab.save_move(b["move"], note=str(b.get("note", ""))),
+        "vary": lambda b: lab.vary(b["name"], Changes(**{k: b[k] for k in CHANGES if b.get(k) is not None}),
+                                   b.get("usually") is True),
         "dream": lambda b: lab.dream(b.get("about"), b.get("seconds", 60), b.get("idea")),
         "practise": lambda b: lab.practise(b.get("minutes"), b.get("keep_on") is True),
     }

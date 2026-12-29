@@ -15,7 +15,7 @@ shown and what it still has to confirm.
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 94 gestures | `data/moves/` | Designed for this body: waving (`wave` is `wave_right`) and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. 69 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 69 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
@@ -434,6 +434,30 @@ others mean something, so they are only for sentences about that:
 They hold in 60 to 63 of 64 random worlds, with his arms alone in that stance in 682 of 682 tries, and on his knees in 682
 of 682.
 
+### His usual wave, and another one
+
+`wave` and `dance` are only words, their files name the move: `wave_right`, `dance_little`. Somebody who likes another one
+better says so ("use the big one from now on"), and the very next "wave" is that one, whoever asks: `motion/usual.py`,
+`usual.json` in the user dir. No restart, no update, no code. Any other gesture can give up its place too; walks, postures
+and get-ups can't, because his body counts on them.
+
+```python
+usual.all()                          # "wave", "dance" and whatever has been changed: value, default, options
+usual.change("wave", "wave_both")    # from now on, and with None back to the first one
+```
+
+What kind a move is stands in its `tags`: "all your waves" are the moves with `wave` among them, and likewise `dance` and
+`pose` (`BodyClient.moves()` has them in every row).
+
+**A bit differently.** "Slower", "bigger", "with the other hand", "five times" need no model that writes a move:
+`BodyClient.vary("wave", tempo=0.75)` makes `wave_2` out of it (`lab/vary.py`), tries it in the simulator and keeps it, in
+less than a second on a desktop computer; `usually=True` makes it his wave at once. It finds what goes to and fro in a
+move and makes that wider, or more of it; when a hand would get into his face, only the rest of him moves more. It goes as
+far as his joints do and as quick as his servos can, and says so. Tried 616 times on 111 moves: slower and smaller always
+works, the other hand wherever his two sides differ, bigger for 109 of them, three swings more for 53 of 61, and quicker
+by 30 % for 72, by 10 to 25 % for another 32. After that he learns it by heart (docs/MOTION_LAYER.md). Of each name the six
+newest stay, and those that somebody has chosen.
+
 `peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
 the other old ones do not flow yet.
 
@@ -722,7 +746,15 @@ in 2.3, 64 in 9.9, 33 in 11.2; he leaned 16 to 19 degrees), `one_leg_left` and `
 seconds, and `walk_forward`, which fell twice within its first steps. Of seven get-ups six worked at once; one tipped
 forward at the end, and the next brought him up. For none of this had the simulator foreseen a fall. It was wrong about
 his servos and about the carpet; what was wrong stands above, and everything here has been made and checked anew for it
-on 25 and 28 December. **None of these new versions has been on his body yet.**
+on 25 and 28 December.
+
+**28 December, 7:07 to 7:21 pm**, the first of these new versions on his body: seven poses, the seven moves in which both
+ankles balance, and 15 of the flowing gestures, from `wave_right` to `high_five`. 29 of 29 worked, no fall. He leaned as far
+as the simulator had said, give or take 3 degrees, only deep to the front he went 15 % further: `pose_dab` 22 degrees for
+18, `thank_you` 24 for 21, and `bow` 39.8 for 34, where 40 counts as a fall. The bow has been flatter since. With both ankles
+balancing he rocks no more than without on the 24th. The desk camera liked `wave_right` best. `clap` it did not recognize:
+his real hands stay apart where the simulated ones meet, also in `thank_you`, `peekaboo` and `pose_heart`. Then all 16 servos
+stopped answering at once, a few seconds after `high_five` was over.
 
 **How far he turned without meaning to**, by his gyro, in the recordings of that day: 34 gestures of the arms alone left
 him within 0.13 degrees of where he had faced, `crouch`, `squat`, `twist`, `bow`, `dance` and most poses within 1.4,

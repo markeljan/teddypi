@@ -21,7 +21,7 @@ def profile_tools(profile):
 
 def test_everyday_has_only_the_curated_lab_home_and_memory_tools_and_learning_is_separate():
     everyday = profile_tools('everyday')
-    assert everyday == server.EVERYDAY_TOOLS | server.HOME_TOOLS | server.MIND_TOOLS | server.SELF_TOOLS and len(everyday) == 31
+    assert everyday == server.EVERYDAY_TOOLS | server.HOME_TOOLS | server.MIND_TOOLS | server.SELF_TOOLS and len(everyday) == 32
     assert server.MIND_TOOLS == {'recall', 'remember', 'forget', 'sign_in'}
     assert {'lab_moves', 'lab_try', 'lab_save', 'lab_run', 'lab_dream', 'lab_practise'} <= everyday  # sim-gated self-made moves
     assert not {'set_pose', 'play_frames', 'set_torque'} & everyday
@@ -109,8 +109,8 @@ def test_everyday_routes_to_curated_daemon_not_raw_run(monkeypatch):
         def call(self, op, **kwargs):
             calls.append((op, kwargs))
             return {'job': {'state': 'queued'}}
-    monkeypatch.setattr(server, 'tonyd', Robot())
+    monkeypatch.setattr(server.body, 'tonyd', Robot())
     server.move('backward', 2, False)
     server.run_skill('wave')
-    assert [c[0] for c in calls] == ['execute', 'execute']
-    assert calls[0][1]['skill'] == 'walk_backward' and calls[0][1]['count'] == 2
+    assert [c[0] for c in calls] == ['act', 'act']
+    assert calls[0][1]['move'] == 'walk_backward' and calls[0][1]['count'] == 2

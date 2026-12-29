@@ -131,7 +131,7 @@ def test_a_jolt_is_answered_within_limits():
 
 
 def test_the_moves_on_one_leg_the_get_ups_and_what_bends_him_a_lot_ask_for_it():
-    bends = "crouch dance dance_disco pose_fly squat stretch sway twist".split()
+    bends = "crouch dance_disco dance_little pose_fly squat stretch sway twist".split()
     assert BALANCED == {"kick_left": "right", "kick_right": "left", "pose_crane": "left", "pose_hip": "left",
                         "one_leg_left": "left", "one_leg_right": "right",
                         "pose_disco": "left", "model": "left", "get_up_front": "both", "get_up_back": "both",
