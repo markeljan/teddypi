@@ -147,6 +147,7 @@ def ask(folder: Path, routes: list[tuple[models.Route, list[str]]], first: int, 
                 if wrong >= 4 or (r.via == "gemini" and paid[0] >= most):
                     print(f"{r}: given up at {q['set']} {q['id']}: {row.get('error') or f'${paid[0]:.2f} spent'}", flush=True)
                     return
+                time.sleep(10 * wrong)  # it may only have been too many in a minute
         print(f"{r}: through", flush=True)
 
     them = [threading.Thread(target=go, args=(r, sets)) for r, sets in routes if not (why := models.missing(r.via)) or print(f"{r}: {why}")]
