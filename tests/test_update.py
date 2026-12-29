@@ -235,6 +235,26 @@ def test_update_yourself_says_what_is_new_and_begins_a_moment_later(teddy, monke
     assert len(began.read_text().splitlines()) == 1
 
 
+def the_check():
+    spec = importlib.util.spec_from_file_location("health", HEALTH)
+    health = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(health)
+    return health
+
+
+def test_only_what_he_has_written_himself_can_be_damaged(tmp_path, monkeypatch):
+    health = the_check()
+    monkeypatch.setattr(health, "user_dir", lambda: tmp_path)
+    for name, text in {"brain/goals.json": "[]", "simulation/old.json": "{",
+                       "pi/node_modules/openai/src/tsconfig.json": "{ // npm lets them write what they like here\n}"}.items():
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).write_text(text)
+    assert health.files() == "all 1 can be read"
+    (tmp_path / "brain/goals.json").write_text('[{"te')  # the power went
+    with pytest.raises(health.Wrong, match="without: brain/goals.json$"):
+        health.files()
+
+
 def test_he_says_how_it_went_when_his_human_asked_him_for_it(teddy, monkeypatch):
     said = teddy.root / "said"
     program(teddy.his / ".venv/bin/python", f'echo "$@" >> {said}')
@@ -248,9 +268,7 @@ def test_he_says_how_it_went_when_his_human_asked_him_for_it(teddy, monkeypatch)
     said.unlink()
     assert teddy.update()[0] == 0 and "health.py --wait 90 --tell" in said.read_text() and "broke off" not in said.read_text()
 
-    spec = importlib.util.spec_from_file_location("health", HEALTH)
-    health = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(health)
+    health = the_check()
 
     def body() -> str:
         return "fine"

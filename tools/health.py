@@ -23,6 +23,9 @@ from teddypi.teddyd.client import TeddydClient
 SOLES_OFF_MM = 5
 DARK = 50  # the mean of a picture, 0 to 255. In the dark the camera keeps its eye open for longer and takes fewer of them
 TOOLS = "http://127.0.0.1:8765/mcp"
+# In his folder, but nothing that he has written: the model of his body, with JSON files that nobody reads any more, and
+# what other people's programs bring along (npm's packages have files called .json that are none).
+NOT_HIS = {"simulation", "node_modules"}
 
 
 class Wrong(Exception):
@@ -137,12 +140,15 @@ def services() -> str:
 
 def files() -> str:
     """What he keeps. If the power went while he wrote, a file can be damaged, and he goes on without it."""
-    damaged, n = [], 0  # simulation/ has the model of his body, and JSON files that nobody reads any more
-    for n, path in enumerate((p for p in user_dir().rglob("*.json") if user_dir() / "simulation" not in p.parents), 1):
-        try:
-            json.loads(path.read_text())
-        except ValueError:
-            damaged.append(str(path.relative_to(user_dir())))
+    damaged, n = [], 0
+    for folder, folders, names in user_dir().walk():
+        folders[:] = [name for name in folders if name not in NOT_HIS]
+        for path in (folder / name for name in names if name.endswith(".json")):
+            n += 1
+            try:
+                json.loads(path.read_text())
+            except ValueError:
+                damaged.append(str(path.relative_to(user_dir())))
     if damaged:
         raise Wrong(f"damaged, he goes on without: {', '.join(damaged)}")
     return f"all {n} can be read"
