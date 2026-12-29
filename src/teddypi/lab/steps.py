@@ -414,7 +414,7 @@ class Steps:
         if about not in waiting() or not (how := read_file(usual.file(name)).get("found")):
             return None
         was, now = how["falls"]
-        why = (f"{how['quicker']} percent quicker, and in my head it throws me no more often" if how["quicker"] > 2 else
+        why = (f"{how['quicker']} percent quicker, and in my head about as steady as my usual way" if how["quicker"] > 2 else
                f"in my head it throws me {now} times in {how['of']} instead of {was}")
         text = (f"The way I was made to {kind.says} is better than my own since my last update: {why}. " if how["made"] else
                 f"Worked out {says} in a daydream: {why}. ") + f"My body has not tried it yet ({name})"

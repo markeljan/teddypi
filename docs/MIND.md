@@ -42,11 +42,13 @@ giving it the voice.
 
 ## The two halves
 
-**The quick half** is one live conversation with a model that hears the room and speaks in his voice. It moves the
-body by itself (`act`, `stop`, `look`), sees (`see`), feels (`feel`), remembers (`recall`, `remember`, `forget`) and
-lets the lab try out moves (`daydream`), which his body then practises when he is asked to (`practise`). For both the
-conversation stays open until he can tell what came of it, also when that is nothing. It answers in less than a second and
-never waits for the deep half.
+**The quick half** is one live conversation with a model that hears the room and speaks in his voice. It moves the body by
+itself (`act`, `stop`, `look`), sees (`see`), feels (`feel`), remembers (`recall`, `remember`, `forget`) and lets the lab
+try out moves (`daydream`), which his body then practises when he is asked to (`practise`). For both the conversation
+stays open until he can tell what came of it, also when that is nothing. Only better steps ("dream up a quicker way to
+walk") take him longer than most talks do. So the conversation may close meanwhile (`Dream` belongs to the service), and
+he tells whoever is there what came of it, or has it for the next talk. It answers in less than a second and never waits
+for the deep half.
 
 Asked for a picture, he takes it (`see` with `keep`), of what is in front of him or of himself from the desk. It goes to
 the dashboard's page "Pictures and clips" and what is on it into his memory; asked to forget it, he deletes both, and
@@ -139,6 +141,23 @@ he is doing it all the same: without that he added "so I have not taken the step
 since then 0 of 60. When such a move is over he hears that he has not fallen, or he makes a fall up, 1 of 6 kicks
 (2026-12-25). He is not to offer it. Told only that, he danced one of them for a friend, 1 of 3 times. Since the other
 list is called what he can do, show and offer, it was 1 of 24 (2026-12-24).
+
+**Better steps** (docs/MOTION_LAB.md). "Find a quicker way to walk" is a `daydream`, and "try it" is `practise`: he walks
+the new way and his usual one by turns, and his carpet decides. What he had found before anybody asked he tells at once
+and looks on. He asks before he tries it, unless they have wanted to see it: told to judge that himself he walked off
+without a question, 1 of 2 times (2026-12-29), so the code reads it from their words (`TRY_IT`) and holds `practise` back
+until they have answered (`ASK_FIRST`). A way that is on trial (`new_walk_forward`) is none of his moves yet: he knows of
+it, and asked to show it he practises. One that has won (`my_walk_forward`) is how he walks from then on, under the plain
+name, until somebody says "walk like before": the setting "usual walk_forward". "Turn" means how he turns when nobody says
+how, so quickly, if he does (`WAY_TO` in `voice/talk.py`). For "a quicker way to walk" his model took his fast walk, 5 of
+5 times, and the code makes his usual one of it.
+
+"You walk too slowly", "can you turn any quicker?" and a bare "faster!", when he goes as quickly as he can, are such
+wishes, too (`Talk._wants_better`). He had answered them with a question or a no, sent them to his deep half as an order
+to change his programs, or put his fast walk in the place of the usual one. Now `think` and `build` send him to `daydream`
+first, the setting that refuses says so as well, and after a no he is told. Only an idea of theirs, "maybe over one knee",
+goes to his workshop at the same time, because a daydream tries nothing but his own steps in other measures (`AN_IDEA`):
+he had promised that and nobody did it, 2 of 2 times.
 
 His arms go with what he says (`voice/hands.py`). The small gestures no model picks: the voice tells when it says each
 word, and a gesture begins 0.4 s before the one that it belongs to, "tiny", "over there" or "never". Those that are right
@@ -435,6 +454,7 @@ address is what goes on the page, and Google wants the whole of it again after s
   told so half a second later and does it (`Talk._leaves_it`). It is the same when he only announces a move that they have
   asked for, "Looking straight. Now the turn." (`ANNOUNCED`), or says "I will try more" after a daydream that has found
   nothing (2026-12-28). A daydream only changes what he can do already, so then he is told to build it (`NOT_IN_A_DREAM`).
+  Better steps he goes on looking for by himself (`LOOKS_ON`).
 - **Stories to their end.** Whatever he could not say because somebody talked over him is "..." in the conversation's
   history. The model takes that for a way to talk: once two stories had been cut off it left 2 of 3 later ones without an
   end, whatever its instructions said (2026-12-25). So the robot tells it to go on when a story stops like that and nobody

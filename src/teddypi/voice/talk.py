@@ -39,9 +39,8 @@ from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import WHICH_TOWN, Tool, for_the_web
-from teddypi.motion import neck, usual
+from teddypi.motion import gait, neck, usual
 from teddypi.motion.around import NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels, sides, turns_quickly
-from teddypi.motion.gait import WALK
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
@@ -218,7 +217,8 @@ TALK_LINES = 12  # so much of what was said last goes with a wish into his works
 BUILDS = "Say in a few words that you are building it, and go on with them. When it is there you notice it by yourself."
 CHANGES_OVER = ("Tell them so in a few words. You begin when nobody has said anything for some seconds, and you are back a "
                 "minute after that.")
-IS_BUILT = "What you have been building is there: \"{}\" Tell them so in a few words."
+# Of a new turn he said that it was quicker, 4 of 4 times, and nobody had told him that (2026-12-29)
+IS_BUILT = "What you have been building is there: \"{}\" Tell them just that, in a few words."
 SHOWS_IT = " You show it right after these words."
 # "The purr is ready. Listen. That was the purr." And he was still looking around, 2 of 2 times (2026-12-28)
 SHOWS_LATER = (" You show it by yourself when you are through with what you are doing now. Until then nobody has seen or "
@@ -297,6 +297,7 @@ PROMISE = re.compile(r"(?:\b(?:let me|i(?:'ll| will| am going to|'m going to)) (
 UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b|\bsay (?:so|the word)\b",
                         re.I)  # "Tell me, and I'll look."
 WILL_BUILD = re.compile(r"\bi(?:['’]ll| will|(?:['’]m| am) going to) (?:build|work on|teach myself|put that in)\b", re.I)
+AM_BUILDING = re.compile(r"\bi(?:['’]m| am) (?:now )?building (?:it|that|this|one)\b", re.I)  # and nothing was in work
 # "Can you whistle?" was a plain no, 10 of 14 times, although a program can (2026-12-28). So he is told once
 WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|recall|guess|imagine|believe|be|still"
                   r"|keep a secret)\b)"
@@ -307,7 +308,7 @@ WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|reca
 ASKS_HOW = re.compile(r"\b(?:how|what|which|where|when|why|who)\b(?! (?:about|if)\b)[^.!?,;]*\b(?:can|could|will|would) you\b",
                       re.I)
 CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not| not)\b|\b(?:don['’]t|do not) (?:know how|have)\b"
-                    r"|\bi (?:could|can) (?:try|learn|build)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
+                    r"|\bi (?:could|can) (?:try|learn|build|practi[sc]e)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
 # "Can you do the dishes?" "No. My hands don't close." And 7 to 10 s later his no once more, 2 of 2 times (2026-12-29)
 BY_NATURE = re.compile(r"\bhands (?:that )?(?:do not|don['’]t) close\b|\bno (?:wings|nose|mouth|stomach|fingers)\b"
                        r"|\btoo (?:heavy|small|hot)\b|\bcan(?:['’]?t|not) (?:lift|carry)\b", re.I)
@@ -334,6 +335,17 @@ A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:
 # red ball he looked all around, 12 s, where `find_thing` takes 4 and knows how far away it is, 4 of 12 times (2026-12-29)
 HAS_THAT = ("for that you have taught yourself `{}`: call `ability` with that name now. Only if it is not what they want, call "
             "`{}` once more")
+# "Can you turn any quicker than that?" "No. That is my limit." And "You walk too slowly" got a question back, or he set his
+# fast walk in the place of the other one. But he can look for a better way (2026-12-29)
+TOO_SLOW = re.compile(r"\b(?:too|so) slow(?:ly)?\b|(?<!can )(?<!could )(?<!would )(?<!should )\byou(?:['’]re| are| walk| turn"
+                      r"| step| go| move) (?:\w+ ){0,2}slow(?:ly)?\b|(?:\bnot|n['’]t) (?:\w+ )?(?:fast|quick(?:ly)?) enough\b",
+                      re.I)
+BETTER = re.compile(r"\b(?:quicker|faster|better|steadier|smoother|speed up|more (?:quick|stead|smooth|safe)\w*)\b|"
+                    + TOO_SLOW.pattern, re.I)
+IN_HIS_HEAD = "call `daydream` about \"{}\" now: you look for a better way in your head, and say so in a few words"
+IN_YOUR_HEAD = f"<senses>They want you to be better at that than you are. So {IN_HIS_HEAD}.</senses>"
+# ... and once it went to his deep half as an order to change his programs
+FIRST_IN_HEAD = f"for that, {IN_HIS_HEAD}. Only if it is not what they want, call `{{}}` once more"
 OFFERED = ("<senses>You have asked whether you shall do it, but they have asked you for it already. Do it now, with the tool "
            "for it, and say so in a few words. If they have asked you for nothing, end your turn without a word.</senses>")
 PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
@@ -535,8 +547,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
           "percent": {"type": "integer", "description": "Only when they name a number. 50 is normal, 100 as loud as you can."}},
          (), None),
     *memory_tools.TOOLS.values(),
-    Tool("daydream", "Try out ways to move in your head for a minute while your body rests. One that works becomes a move "
-         "of yours, and you will notice what comes of it.",
+    Tool("daydream", "Try out ways to move in your head while your body rests: a new move, or a better way to walk or to turn "
+         "than you have now. You will notice what comes of it.",
          {"about": {**_S, "description": "What kind of move, exactly as listed in your instructions."}}, ("about",), None),
     Tool("practise", "Do with your real body what you have only dreamed so far, the gentle things first. It goes on by itself "
          "for some minutes, and anything else that you do ends it. You will notice when it is over.",
@@ -616,8 +628,50 @@ OFFER = ". Show it if your human has asked to see it, else only offer to"  # his
 NOT_IN_A_DREAM = (". A daydream only changes what you can do already, so `build` it now, with all that they have said about "
                   "how it might go, and tell them that you work on it")
 DREAM_S = 360  # he thinks about a new move for a minute, about a dance for five at most, and then looks what holds up
+# Better steps are found in the same way (lab/steps.py), but that takes longer than most talks do. The kinds of them, and how
+# people call each: the first that fits. "turn" is how he turns when nobody says how
+WAY_TO = {"slow_turn": r"\bslow turn|\bturn(?:ing)? (?!too |so )(?:\w+ )?slowly|step by step",
+          "walk_back": r"\bbackwards?\b|\b(?:walk|step|go)(?:ing)? back\b", "side_step": r"\bside|\bstep (?:left|right)\b",
+          "walk_fast": r"\bfast (?:walk|step)|\bwalk(?:ing)? fast\b", "turn": r"\b(?:turn|spin|quick (?:left|right)\b)",
+          "walk": r"\b(?:walk|step|gait)"}
+SHOWN_BY = {"slow_turn": "turn_left", "walk_back": "walk_backward", "side_step": "step_left", "turn": "turn_left",
+            "walk": "walk_forward"}
+STEPS_S, TAKES_LONG = 900, "five to ten minutes, and you tell them by yourself"
+TRY_THEM = ("`practise` does it with your real body: the new way and your usual one by turns, for two minutes, and then you "
+            "know which is better. ")
+# Told to do it only if they had asked for that, he walked off without a question, 1 of 2 times (2026-12-29)
+THEN_TRY = {True: TRY_THEM + "They have asked for that, so do it now", False: TRY_THEM + "Ask them whether you shall"}
+TRY_IT = re.compile(r"\b(?:show|see(?! (?:if|whether|what|how)\b)|test|practi[sc]e|carpet|body|learn"
+                    r"|get(?:ting)? (?:\w+ )?better|tr(?:y|ies|ying)(?! to (?:find|think|come|dream|work|figure)\b))\b", re.I)
+LOOKS_ON = ". You go on looking for better steps by yourself whenever nobody needs you"
+# "Over the knee was no better than what I do already", and he was still building that (2026-12-29)
+NOT_THEIRS = ". What they have told you about how it might go was no part of it: that is what you build"
+# "Show me your new way", when it was his usual one already: he took his fast walk, 1 of 2 times (2026-12-29)
+IS_THAT_NOW = " When they want to see it, `act` with {}: that is the new way now"
+ASK_FIRST = "ask them first whether you shall do that now: it is two minutes of walking"
+UP_AGAIN = re.compile(r"\b(?:get|getting|stand|standing) (?:back )?up\b", re.I)  # "faster": he dreamed about walking then
+# "Dream up a quicker turn, maybe over one knee": he said that he would do it that way, and nobody did, 2 of 2 times
+# (2026-12-29)
+AN_IDEA = re.compile(r"\b(?:knees?|arms?|hands?|elbows?|heels?|toes?|hips?|waist|floor|ground|foot|feet|legs?|lean(?:ing)?"
+                     r"|crouch(?:ing)?|jump(?:ing)?|hop(?:ping)?|roll(?:ing)?|slid(?:e|ing)|shuffl(?:e|ing)|swing(?:ing)?"
+                     r"|crawl(?:ing)?|pivot(?:ing)?|like an?)\b", re.I)
+THEIR_IDEA = ("they have told you how it might go, and in a daydream you only try your own steps in other measures. So call "
+              "`build` as well, now, with all that they have said about it, and tell them that you do both")
+ON_CARPET = "your new way to {} and your usual one, by turns, four times each"
+OF_HIS = re.compile(r"(my|new)_((?:walk|step|turn|quick)_\w+)")  # steps that he has found himself: his by now, or on trial
 GO_ONS = 6  # so often for one story: whatever else he says is over when it is over, and more he would have to make up
 MAKERS_NOTE = re.compile(r"\s*(\((?:[^()]|\([^()]*\))*\)|;.*|\.$)")  # in a move's description, not for him
+
+
+def dream_of(about: str, kinds: Iterable[str]) -> str:
+    """The kind of dream that somebody means: "a new dance", "a quicker way to turn left". Nothing: none, or more than one."""
+    if about in kinds:
+        return about
+    words = f"_{re.sub(r'[^a-z]+', '_', about.lower())}_"
+    named = [k for k in kinds if f"_{k}_" in words and k not in WAY_TO]
+    if not named:
+        named = [k for k, way in WAY_TO.items() if k in kinds and re.search(way, words.replace("_", " "))][:1]
+    return named[0] if len(named) == 1 else ""
 
 
 def offer(text: str) -> re.Match | None:
@@ -678,6 +732,10 @@ def stems(text: str) -> set[str]:
     """Its words without their endings, and without the small ones: "Now the push-ups." is about push and up."""
     words = re.findall(r"[a-z]+", text.lower().replace("_", " "))
     return {re.sub(r"(?<=..)(?:ing|es|s|e)$", "", w) for w in words if w not in SMALL_WORDS}
+
+
+AS_HE_WENT = stems("faster quicker quick fast slow slowly speed any can could was too bit little lot much more even still than "
+                   "but not now again go come teddy tony turn walk enough s re are")  # another word: about something else
 
 
 def in_goes(step: str, own: set[str]) -> list[str]:
@@ -830,7 +888,9 @@ def learning(rows: list[dict]) -> set[str]:
     names = set()
     for m in rows:
         done, fell = (m.get("went") or {}).get("done", 0), (m.get("went") or {}).get("fell", 0)
+        his = OF_HIS.fullmatch(m.get("usual", m["name"]))
         first = 1 if m.get("source") == "self-made" and not m.get("like") else OFTEN if m["name"] in LEARNING else 0
+        first = 0 if his and his[1] == "my" else first  # it has won on his carpet before it was called that
         if done < first or fell * SELDOM > done + fell and (first or fell > 1):
             names.add(m["name"])
     return names | {go for go, takes in TAKES.items() if names & takes}
@@ -861,7 +921,9 @@ def moves_text(body: BodyClient, noises: Mapping[str, tuple[str, np.ndarray]]) -
     up = {"name": "get_up", "description": "from lying to standing",
           "ok": any(m.get("ok") for m in rows if m["name"].startswith("get_up"))}
     learns = learning(rows)
-    rows = [m | {"learns": m["name"] in learns} for m in rows]
+    now = {m["usual"] for m in rows if "usual" in m}  # his own way to walk is there as "walk_forward". A new one he practises
+    rows = [m | {"learns": m["name"] in learns} for m in rows
+            if not (his := OF_HIS.fullmatch(m["name"])) or his[1] == "my" and m["name"] not in now]
     goes = [{"name": go, "description": text, "learns": go in learns,
              "ok": all(m.get("ok") for m in rows if m["name"] in TAKES[go])} for go, text in (
                  (FACE, "turn to whoever is there"), (COME, "walk up to whoever is there and stop in front of them"),
@@ -901,7 +963,15 @@ def moves_text(body: BodyClient, noises: Mapping[str, tuple[str, np.ndarray]]) -
             (f"\nDreamed up by yourself, and your real body has not done them yet, or falls with them. For `act` only when you "
              f"are asked for one of them, and then the smallest number first: {', '.join(dreams)}." if dreams else "") +
             (f"\nNot possible right now: {', '.join(cannot)}." if cannot else "") +
-            (f"\n\nFor `daydream`: {', '.join(dream.properties['about']['enum'])}." if dream else ""))
+            dreams_text(dream.properties["about"]["enum"] if dream else ()))
+
+
+def dreams_text(kinds: Iterable[str]) -> str:
+    """What he can think about in his head. "slow_turn" is what "turn" means when he does not turn quickly. And for "a quicker
+    way to walk" he took "walk_fast" when he saw it here, 5 of 5 times (2026-12-29)."""
+    steps = ", ".join(k for k in kinds if k in WAY_TO and k not in ("slow_turn", "walk_fast"))
+    return (f"\n\nFor `daydream`: {', '.join(k for k in kinds if k not in WAY_TO)}." if kinds else "") + (
+        f" And to go better or quicker than you do now: {steps}." if steps else "")
 
 
 def on_his_feet(s: BodyState | None) -> bool:
@@ -927,6 +997,34 @@ class Repeats:
     @property
     def steps(self) -> bool:
         return self.move.startswith(STEPS)
+
+
+@dataclass
+class Dream:
+    """What somebody has asked him to try out in his head. The service has it, because better steps may take longer than the
+    talk in which they were asked for."""
+    about: str = ""  # until he is through with it
+    until: float = NEVER  # at the latest
+    best: float | None = None  # how far the best move goes that has come of it, if one has
+    begins: bool = False  # what he had found before he was asked is a part of the answer, and no news
+    tries: bool = False  # they have asked for it on the carpet, too
+    idea: bool = False  # they have told him how it might go
+
+    def news(self, ev: bus.Event) -> bool | None:
+        """Something has come of it, or he is through with it. Is that worth a word? None: not even worth knowing. He dreams
+        all night, and only what he was asked for is news: the first move that comes of it, one that goes further, or that
+        there is none. Of the others he just knows."""
+        if not self.about or self.about not in (ev.data.get("effect"), ev.data.get("about")) or self.begins:
+            return None
+        if ev.topic == "dreamed":
+            far = float(ev.data.get("value") or 0)
+            if further := self.best is None or far > self.best:
+                self.best = far
+            return further
+        if ev.data.get("state") != "over":
+            return None
+        self.about, self.until = "", NEVER
+        return True if self.best is None else None
 
 
 @dataclass
@@ -975,17 +1073,17 @@ class Talk:
         self.others: list[tuple[str, str, dict, int]] = []  # moves to do another way: which, how, that in numbers, how often
         self.made: dict[str, tuple[dict, float]] = {}  # what he has made last out of "wave", and when
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
-        self.dreaming = ""  # the kind of move he was asked to think about, until he is through with it
-        self.came_of_it: float | None = None  # ... and how far the best move goes that has come of it, if one has
-        # at the latest: he practises, or dreams, and will tell how it went. Until then the conversation is not closed for quiet
-        self.practises_until = self.dreams_until = self.films_until = NEVER
+        # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
+        self.practises_until = self.films_until = NEVER
+        self.contests = 0  # so many new ways to walk he has tried since he began to practise, and he was told of each
+        self.unasked_t = NEVER  # when he was told of better steps that nobody has asked to see
         self.clock_t = time.monotonic()  # when he was last told what time it is
         self.asked_t = NEVER  # when it last got words to answer
         self.saying = ""  # his answer, on its way through the loudspeaker
         self.gone_on = 0  # how often he was told to go on with his story
         self.called = False  # he has used a tool since somebody said something: "Let me look..." is no story
         self.used: set[str] = set()  # ... namely these. "set": not only looked at a setting, but tried to change it
-        self.promised = False  # ... or has been told that he has not, although he said that he would
+        self.promised: str | bool = False  # ... or what he was told when he had not, although he said that he would
         self.n_said = 0  # words of his, since somebody last said something to him
         self.n_changed = 0  # how many notes and reminders he has changed since then
         self.times: list[float] = []  # when each of them is to be heard, as far as their sound has come and tells it
@@ -1371,18 +1469,25 @@ class Talk:
             elif self._leaves_it(text):
                 await asyncio.sleep(PROMISE_S)
                 if (told := self._leaves_it(text)) and not (self.saying or self.hub.talks()):
-                    self.promised = True
+                    self.promised = told
                     await self.tell(told.replace("{}", text))
 
     def _leaves_it(self, text: str) -> str:
         """He says that he looks, that he builds it, that it is quiet now, or that his hands are ready to take it, and does
         nothing. Or he cannot do what they wish for, and that is all. What he is told about it then."""
-        if self.promised or self.only_a_word or self.row[1] or self.searching or self.brain.answering():
+        orders = not A_QUESTION.search(self.request)
+        wish = WISH.search(self.request) and not ASKS_HOW.search(self.request)
+        builds = not self.used & {"build", "think", "daydream", "practise"} and (any(
+            WILL_BUILD.search(part) and not THEY_FIRST.search(part) and not UNTIL_THEN.search(part)
+            for part in re.split(r"(?<=[.!?…])\s+", text)) or (wish or orders) and AM_BUILDING.search(text)
+            and not workshop.running())
+        again = builds and self.promised == NOT_NO  # "I will build a quicker turn, then", and nothing followed (2026-12-29)
+        if self.promised and not again or self.only_a_word or self.row[1] or self.searching or self.brain.answering():
             return ""
         if not self.used - {"recall", "feel", "settings"} and (sets := self._sets_it_further()):
             return f"<senses>{sets}</senses>"
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
-        if WILL_BUILD.search(text) and not self.used & {"build", "think", "daydream", "practise"} or not self.called and (
+        if builds or not self.called and (
                 PROMISE.search(last) and not UNTIL_THEN.search(last) or GIVEN.search(self.request) and READY.search(text)):
             return PROMISED
         if self._only_announced(last):
@@ -1390,18 +1495,31 @@ class Talk:
         if not (text.rstrip().endswith("?") or self.used & {"remember", "forget"}) and (
                 left := memory_tools.day_off(self.request)):
             return left.join(STILL_SET)
-        offers, orders = offer(text), not A_QUESTION.search(self.request)
-        wish = WISH.search(self.request) and not ASKS_HOW.search(self.request)
+        offers = offer(text)
         if offers and offers["goes"] and not self.called and (orders or SOUGHT.search(self.request)):
             return OFFERED
         if (wish or orders) and "stop" not in self.used and IS_QUIET.search(last) and self._plays():
             return PLAYS_ON
-        wish = wish or orders and ("settings" in self.used or offers)
-        if not wish or self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request):
+        if self.used - {"recall", "feel", "settings"} or RISKY.search(self.request):
+            return ""
+        if (TOO_SLOW.search(self.request) or CANNOT.search(text)) and (steps := self._wants_better()):
+            dream = self.hub.dream  # is he looking for just that already?
+            return "" if steps == dream.about and time.monotonic() < dream.until else IN_YOUR_HEAD.format(steps)
+        if not (wish or orders and ("settings" in self.used or offers)) or IN_WORK.search(text):
             return ""
         if CANNOT.search(text):
             return "" if BY_NATURE.search(text) else NOT_NO
         return OFFERED if offers and not self.called else ""
+
+    def _wants_better(self) -> str:
+        """The kind of steps that they want quicker or better than he does them, if there is one. A bare "faster!" is about how
+        he has just gone."""
+        asks = self.request
+        if "daydream" in self.used or not BETTER.search(asks) or A_QUESTION.search(asks) and (
+                ASKS_HOW.search(asks) or not WISH.search(asks)):  # "why are you so slow?"
+            return ""
+        so = time.monotonic() - self.pace.t < LATELY_S and not stems(asks) - AS_HE_WENT
+        return dream_of(asks, WAY_TO) or ("turn" if self.pace.turns else "walk") * so
 
     def _plays(self) -> bool:
         """Is there music, a metronome or rain?"""
@@ -1453,6 +1571,10 @@ class Talk:
                 elif self.sent_back is not self.request and (own := self._has_that(name, args)):
                     result = {"ok": False, "why": HAS_THAT.format(own, name)}
                     self.sent_back, self.will_see = self.request, False
+                elif name in ("think", "build") and self.sent_back is not self.request and not args.get("about_it") and (
+                        steps := self._wants_better()) and not AN_IDEA.search(self.request):
+                    result = {"ok": False, "why": FIRST_IN_HEAD.format(steps, name)}
+                    self.sent_back = self.request
                 elif name == "think" and (sets := self._sets_it_further()):
                     result = {"ok": False, "why": ITS_END, "now": sets}
                 elif name == "think" and "build" in self.used and alike(self.building, str(args.get("task"))) >= 0.5:
@@ -1523,6 +1645,10 @@ class Talk:
                 return {"ok": False, "why": NOT_TAUGHT.format(", ".join(self.taught) or "nothing yet")}
             name, args = "act", {"move": f"{own} {args.get('given') or ''}".strip() if own in self.taught else own}
         if name == "act":
+            if his := OF_HIS.fullmatch(str(args.get("move"))):
+                if his[1] == "new":  # his body has never done it
+                    return self._do("practise", {})
+                args["move"] = his[2] if usual.of(his[2]) == his[0] else his[0]
             # "Shrug, and then roll a die": between them he was to "say something", and the die came 13 s later (2026-12-29)
             steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s and (
                 s != "say something" or TO_SAY.search(self.request))] or [""]
@@ -1681,12 +1807,16 @@ class Talk:
                 return {"ok": False, "why": str(e)}
         if name == "daydream" and (dream := self.body.tools().get(name)):
             about, kinds = str(args.get("about")), dream.properties["about"]["enum"]
-            if about not in kinds and about in {m["name"] for m in self.body.moves()}:
+            if kind := dream_of(about, kinds):
+                means = dream_of(self.request, WAY_TO)
+                if kind in WAY_TO and not means and UP_AGAIN.search(self.request):
+                    return {"ok": False, "why": NO_DREAM}
+                if kind == "walk_fast" and means != kind:
+                    kind = "walk"  # how he always walks shall be quicker, not only his fast walk
+                return self._dreams("slow_turn" if kind == "turn" and not turns_quickly() else kind)
+            if about in {m["name"] for m in self.body.moves()}:
                 return {"ok": False, "why": "you have that move already, so there is nothing to dream about: it is for `act`"}
-            words = f"_{re.sub(r'[^a-z]+', '_', about.lower())}_"
-            if len(named := [k for k in kinds if f"_{k}_" in words]) == 1:  # "a new dance" is about "dance"
-                args["about"] = named[0]
-            elif not named and about not in kinds:
+            if not any(k in about.lower() for k in kinds):
                 return {"ok": False, "why": NO_DREAM}
         deg = int(args.get("degrees") or args.get("further") or 0) if name == "look" else 0
         if name == "look" and (way := str(args.get("to") or deg and self.looked or "")) in HEAD:
@@ -1701,27 +1831,54 @@ class Talk:
             if self.began and self.row[1] in HEAD_ALONE:
                 return self._act(f"look_{way}", deg, [], after=True)
             return self._look_to(way, deg, [], more=not args.get("degrees") and bool(args.get("further")) or None)
+        if name == "practise" and self.unasked_t > self.heard_t:  # he had walked off, 1 of 7 times (2026-12-29)
+            return {"ok": False, "why": ASK_FIRST}
         got = self.body.call_tool(name, args)
         if name == "feel":
             got["internet"] = f"over {network()}. It works, or you would have no voice"
             got["your_head"] = self._head_is()
-        if name == "daydream" and got["ok"]:
-            before = self.dreaming if time.monotonic() < self.dreams_until else ""  # he thinks about one thing at a time
-            self.dreaming, self.came_of_it = str(args.get("about")), None
-            self.dreams_until = time.monotonic() + DREAM_S
-            return got | begun("trying it out in your head", instead_of=before != self.dreaming and before)
         if name == "practise" and got["ok"]:
             if got["will_try"]:  # the last one may take longer
                 self.practises_until = time.monotonic() + 60 * min(30, got["for_minutes_at_most"]) + 60
+                got["will_try"] = [ON_CARPET.format(m.replace("_", " ")) if m in WAY_TO else m for m in got["will_try"]]
             elif not args.get("keep_on"):
                 return {"ok": False, "why": "there is nothing you have only dreamed so far: `daydream` first"}
             return got | begun("practising")
         return got
 
+    def _dreams(self, about: str) -> dict:
+        """He tries it out in his head, one kind of thing at a time, and goes on talking."""
+        before, t = self.hub.dream, time.monotonic()
+        self.hub.dream = mine = Dream(about, t + (STEPS_S if about in WAY_TO else DREAM_S), begins=True, tries=bool(
+            TRY_IT.search(self.request)), idea=bool(AN_IDEA.search(self.request)))
+        got = self.body.call_tool("daydream", {"about": about})
+        if not got["ok"]:
+            self.hub.dream = before
+            return got
+        doing, had = "trying it out in your head", None
+        if about in WAY_TO:
+            got["it_takes"] = got.pop("for_about_s", "") and TAKES_LONG
+            if mine.idea:
+                got["now"] = THEIR_IDEA
+            had = next((ev.data for ev in bus.recent("dreamed", n=9, max_age_s=time.monotonic() - t + 0.1)
+                        if ev.data.get("effect") == about), None)
+        if had:
+            mine.best = float(had["value"])
+            got["you_have_found_already"], doing = had["text"], "looking for an even better one"
+            got.setdefault("now", THEN_TRY[mine.tries])
+            self.unasked_t = NEVER if mine.tries else time.monotonic()
+        mine.begins = False
+        dropped = before.about if before.about != about and t < before.until else ""
+        return begun(doing, instead_of=dropped) | got
+
     def _settings(self, about: str, to: object, undo: bool, default: bool = False) -> dict:
         """How he is set, or another value for it at once. What shows the difference he does in the same breath. default: he
         is to be made like that from now on. For his usual wave that is no different from "always like that"."""
         about = re.sub(r"\s*\(.*", "", about)  # "neck sideways (degrees)"
+        if not (about or undo or to in (None, "")):  # "Walk like you used to", and he left out which one, 4 times in a row
+            steps = dream_of(self.request, WAY_TO)
+            about = next((f"usual {w}" for w in usual.walks() if steps and dream_of(w, WAY_TO) == steps and usual.of(w) != w),
+                         self.last_set)
         lasts = default and LASTS.search(self.request) and not settings.AS_MADE.match(str(to)) and (
             WISH.search(self.request) or not A_QUESTION.search(self.request))
         if default := bool(lasts or AS_DEFAULT.search(self.request) and (default or to not in (None, ""))):
@@ -1753,15 +1910,23 @@ class Talk:
                 word = about.lower().partition("usual ")[2]
                 if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), word and about)):
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
-                if word and not settings.AS_MADE.match(str(to)) and not spelled(str(to), {*usual.WORDS, *usual.gestures()}):
-                    its = word.replace(" ", "_")
+                known = {*usual.WORDS, *usual.gestures(), *usual.walks()}
+                its = word.replace(" ", "_")
+                if str(to).startswith("new_") and OF_HIS.fullmatch(str(to)):  # his carpet decides that
+                    return self._do("practise", {})
+                if word and not settings.AS_MADE.match(str(to)) and not spelled(str(to), known):
+                    to = f"my_{its}" if f"my_{its}" in known else to  # "your own way"
+                if word and not settings.AS_MADE.match(str(to)) and not spelled(str(to), known):
                     base, made = self._lately(its)
                     what = changes(str(to), made)  # "a bit slower", "like that"
                     to = self.body.vary(base, **what)["move"] if what else to if base == its else base
                 to = next((self._as_quick(s, to) for s in found if s["name"] == name), to)
                 got = settings.change(name, to, why=self.request, by="voice", default=default and not word)
         except (ValueError, BodyError) as e:
-            return {"ok": False, "why": str(e)} | ({} if undo else {"now": NOT_LIKE_THAT})
+            its = about.lower().partition("usual ")[2].replace(" ", "_")
+            steps = its in usual.walks() and dream_of(its, WAY_TO)
+            return {"ok": False, "why": str(e)} | (
+                {} if undo else {"now": f"To be better at it, {IN_HIS_HEAD}".format(steps) if steps else NOT_LIKE_THAT})
         if ask := got.get("ask"):
             return {"ok": False, "why": ask, "now": ASK_THEM.format(name, to)}
         self.set_t, self.last_set = time.monotonic(), got["name"]
@@ -2432,7 +2597,8 @@ class Talk:
             if part == again.part:
                 again.fell = False
                 if "gait" in ev.data:
-                    self.go(self._counts_along(again, job, FEELS_S + WALK.rock * WALK.period, WALK.period))
+                    how = gait.made(ev.data).walking  # he may have found a quicker way
+                    self.go(self._counts_along(again, job, FEELS_S + how.rock * how.period, how.period))
                 elif part in IN_ONE_PIECE:
                     with suppress(OSError, KeyError):  # he has made that move otherwise
                         self.go(self._counts_along(again, job, *beat(part)))
@@ -2889,27 +3055,39 @@ class Talk:
         return (name, then) if result == "failed" else ("", [])
 
     def dreamed(self, ev: bus.Event) -> bool | None:
-        """A move has come of what he tries out in his head, or he is through with it. Is that worth a word? None: not even
-        worth knowing. He dreams all night, and only what he was asked for is news: the first move that comes of it, one that
-        goes further, or that there is none. Of the others he just knows."""
+        """See `Dream.news`."""
         if ev.topic == "dreamed":
             self.learns.add(str(ev.data.get("name")))  # his body has never done it
-        if not self.dreaming or self.dreaming not in (ev.data.get("effect"), ev.data.get("about")):
-            return None
-        if ev.topic == "dreamed":
-            far = float(ev.data.get("value") or 0)
-            if further := self.came_of_it is None or far > self.came_of_it:
-                self.came_of_it = far
-            return further
-        if ev.data.get("state") != "over":
-            return None
-        self.dreaming, self.dreams_until = "", NEVER
-        if self.came_of_it is not None:
-            return None
-        if not self.promised:  # their wish is open again, and what he says about it now he is to do. Reminded of it once
-            self.called = False
+        news = self.hub.dream.news(ev)
+        if news and ev.topic == "dreamed" and ev.data.get("effect") in WAY_TO and not self.hub.dream.tries:
+            self.unasked_t = time.monotonic()
+        if news and ev.topic == "dreaming" and not self.promised and str(ev.data.get("about")) not in WAY_TO:
+            self.called = False  # their wish is open again, and what he says about it now he is to do. Reminded of it once
             self.used.clear()
-        return True
+        return news
+
+    def came_of(self, ev: bus.Event) -> str:
+        """What he is to do about the news that a daydream has brought something, or nothing, or that his carpet has decided."""
+        way, dream = next((k for k in map(ev.data.get, ("effect", "about", "what")) if k in WAY_TO), ""), self.hub.dream
+        if ev.topic == "learned":
+            return IS_THAT_NOW.format(SHOWN_BY.get(way, way)) if way and ev.data.get("better") else ""
+        if ev.topic == "dreamed":
+            return f". {THEN_TRY[dream.tries]}" if way else OFFER
+        return LOOKS_ON + NOT_THEIRS * dream.idea if way else NOT_IN_A_DREAM
+
+    @property
+    def dreams_until(self) -> float:
+        """So long the conversation is not closed for quiet. For better steps it would cost more than they are worth."""
+        return NEVER if (dream := self.hub.dream).about in WAY_TO else dream.until
+
+    def practised(self, ev: bus.Event) -> bool:
+        """Is it news that he is through with practising? Which way to walk is the better one he has told already."""
+        if ev.topic == "learned":
+            self.contests += "legs" in ev.data  # and not when his own way has thrown him too often since then
+            return True
+        told, self.contests = self.contests, 0 if ev.data.get("state") != "rests" else self.contests
+        return not told or ev.data.get("state") not in ("over", "waits") or ev.data.get("tried", 0) > told or (
+            "could not try" in str(ev.data.get("why")))
 
     async def _next(self) -> None:
         _, move, then = self.row

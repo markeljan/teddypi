@@ -176,6 +176,7 @@ class Brain:
         self.audio.speaker = StopWatch()
         self.engine = SimpleNamespace(handled=lambda: False, others_t=NEVER)
         self.last_stop_t, self.over, self.last_lines = NEVER, "", []
+        self.dream = voice_talk.Dream()
         self.convo = SimpleNamespace(tail=lambda n: [])
         self.now: dict = {}
 

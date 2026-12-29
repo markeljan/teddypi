@@ -61,6 +61,7 @@ from teddypi.core.paths import user_dir
 from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
 from teddypi.mind.tools import LOOKS_UP, for_the_web
+from teddypi.motion import usual
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
 from teddypi.teddyd.pulse import cut_off
@@ -79,7 +80,22 @@ from teddypi.voice.audio import (
     resample,
 )
 from teddypi.voice.live import SHUT_OUT, LiveBrain
-from teddypi.voice.talk import A_FEW, ABILITY_S, SONG, TUNE, TURNS, degrees, has_done, has_rung, part_of, turned, values
+from teddypi.voice.talk import (
+    A_FEW,
+    ABILITY_S,
+    OF_HIS,
+    SONG,
+    TUNE,
+    TURNS,
+    WAY_TO,
+    Dream,
+    degrees,
+    has_done,
+    has_rung,
+    part_of,
+    turned,
+    values,
+)
 
 log = logging.getLogger("teddypi.voice")
 
@@ -206,6 +222,7 @@ class Hub:
         self.new_dance = asyncio.Event()  # he has made one up
         self.in_silence: bus.Event | None = None  # the move that he is at, when it has no tune, or none yet
         self.dreamed = ""  # what he tried out in his head lately
+        self.dream = Dream()  # what somebody has asked him to think about
         self.news: list[str] = []  # what he found out and what came to an end while nobody talked to him: for the next talk
         self.broken: set[str] = set()  # what he has taught himself and does not work any more
         self.last_stop_latched = False
@@ -811,7 +828,12 @@ class Hub:
         rang = time.monotonic() - self.rang[0] < CALLED_S and self.rang[1]
         plays = self.sound and time.monotonic() < self.audio.speaker.tune_until and (
             f"What sounds in the room just now is you: you are playing {self.sound[2]}. \"Stop\" ends it.")
-        return " ".join(filter(None, [self.dreamed, *self.news[-5:], away, rang, plays]))
+        looks = self.dream.about in WAY_TO and time.monotonic() < self.dream.until and (
+            f"In your head you are looking for better steps ({self.dream.about}), because they have asked you to. When you "
+            "are through with it you tell them by yourself.")
+        found = {w["says"] for name, w in usual.walks().items() if name.startswith("new_")}
+        to_try = found and f"In your head you have found how to {', and how to '.join(sorted(found))}. `practise` tries that."
+        return " ".join(filter(None, [self.dreamed, to_try, looks, *self.news[-5:], away, rang, plays]))
 
     async def sleep_voice(self, why: str) -> None:
         async with self._voice_lock:
@@ -940,6 +962,8 @@ class Hub:
         self.fell |= ev.topic == "fell"
         if ev.topic.startswith("felt.") and self.engine.on_felt(ev.topic.partition(".")[2], text):
             return
+        if ev.topic in ("dreamed", "dreaming") and not self.live.talk:
+            return self.about_dreams(ev)
         if ev.topic == "learned" and not self.live.talk:
             self.news.append(f'At {time.strftime("%H:%M")} you found out about yourself: "{text}"')
         if ev.topic == "warn":  # teddyd does not repeat itself often; watch_body tells it
@@ -967,14 +991,31 @@ class Hub:
         elif ev.topic == "did":
             says = f"You are through with `{name}`: {says or why or 'it is done'}"
         else:
-            ok, asks = ev.data.get("ok"), ev.data.get("asks")
-            here = self.engine.someone_near if time.localtime().tm_hour in DAY else self.engine.stirred
-            if near := here(HERE_S) and not self.asleep:
-                asyncio.create_task(self.live.say(says if ok else f"{says} {why}".strip()))
-            says = f'What you were building, {ev.data.get("what")}: "{says if ok else f"{says} {why}".strip()}"' + (
-                " You have told them." if near else " Nobody was there to hear it, so tell them.") + (
-                    ' When they say yes, call `build` with about_it "keep".' if asks else "")
+            says, asks = says if ev.data.get("ok") else f"{says} {why}".strip(), ev.data.get("asks")
+            return self._tells_later(f'What you were building, {ev.data.get("what")}', says,
+                                     'When they say yes, call `build` with about_it "keep".' if asks else "")
         self.news.append(f'At {time.strftime("%H:%M")}: {says}')
+
+    def about_dreams(self, ev: bus.Event) -> None:
+        """Better steps take him longer than most talks do. When that is over by then, whoever has asked for them hears it all
+        the same."""
+        if not (self.dream.news(ev) and (way := WAY_TO.keys() & {ev.data.get("effect"), ev.data.get("about")})):
+            return
+        if ev.topic == "dreamed":
+            quicker = f"{more:.0f} percent quicker" if (more := float(ev.data.get("value") or 0)) > 2 else "steadier"
+            says = f"In my head I have found {ev.data.get('says')}. It is {quicker}. Shall I try it on the carpet?"
+        else:
+            says = "In my head I have found no better way yet. I will keep looking."
+        self._tells_later(f"What you were looking for in your head, better steps ({way.pop()})", says,
+                          "When they say yes, call `practise`." if ev.topic == "dreamed" else "")
+
+    def _tells_later(self, what: str, says: str, then: str = "") -> None:
+        """Nobody talks with him just now: he says it to whoever is still there, and has it for the next talk."""
+        here = self.engine.someone_near if time.localtime().tm_hour in DAY else self.engine.stirred
+        if near := here(HERE_S) and not self.asleep:
+            asyncio.create_task(self.live.say(says))
+        told = "You have told them." if near else "Nobody was there to hear it, so tell them."
+        self.news.append(f'At {time.strftime("%H:%M")}: {what}: "{says}" {told} {then}'.strip())
 
     def play_along(self, ev: bus.Event) -> None:
         """Some dances have a tune, and some gestures a sound, and he plays it from where he is in the move until that is over.
@@ -1142,8 +1183,9 @@ class Hub:
         while True:
             try:
                 got = (await asyncio.to_thread(lab.dreams, time.time() - DREAMS_S))["lately"]
-                last = "; ".join(f"{m['name']} ({m['says']})" for m in got["new"][-3:])
-                new = f"{len(got['new'])} became moves of yours, the last: {last}." if last else "Nothing new came of it."
+                new = [m for m in got["new"] if not OF_HIS.fullmatch(m["name"])]  # steps are not his before he has tried them
+                last = "; ".join(f"{m['name']} ({m['says']})" for m in new[-3:])
+                new = f"{len(new)} became moves of yours, the last: {last}." if last else "Nothing new came of it."
                 self.dreamed = got["tried"] and (
                     f"In the last {DREAMS_S // 3600} hours you tried out {got['tried']:,} movements in your head, in the "
                     f"simulator. {new}")

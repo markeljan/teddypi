@@ -8,6 +8,7 @@ from teddypi.workshop.shop import (
     keep,
     more,
     redo,
+    running,
     show,
     shows,
     start,
@@ -16,4 +17,5 @@ from teddypi.workshop.shop import (
     wait,
 )
 
-__all__ = ["branch", "branches", "bring_back", "builds", "keep", "more", "redo", "show", "shows", "start", "status", "undo", "wait"]
+__all__ = ["branch", "branches", "bring_back", "builds", "keep", "more", "redo", "running", "show", "shows", "start", "status",
+           "undo", "wait"]

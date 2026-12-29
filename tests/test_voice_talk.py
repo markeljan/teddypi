@@ -40,6 +40,7 @@ from teddypi.lab.moves import standing
 from teddypi.mind import accounts, models, pictures, when
 from teddypi.mind.memory import memory
 from teddypi.mind.models import Route
+from teddypi.motion import usual
 from teddypi.motion.grip import TOLD
 from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
@@ -2739,7 +2740,8 @@ def test_on_his_knees_his_arms_come_down_and_he_stays_there():
 
 def test_he_counts_what_his_body_has_done(monkeypatch):
     """Twelve squats are three goes for his body. Each number comes when one more is done, and not while anybody talks."""
-    monkeypatch.setattr("teddypi.voice.talk.WALK", SimpleNamespace(rock=1.0, period=0.1))
+    quickly = SimpleNamespace(walking=SimpleNamespace(rock=1.0, period=0.1))
+    monkeypatch.setattr("teddypi.voice.talk.gait.made", lambda row: quickly)
     monkeypatch.setattr("teddypi.voice.talk.FEELS_S", 0.0)
 
     async def run():
@@ -3180,7 +3182,7 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             did, moving = [], bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
             bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": {"move": "shrug"}}, src="workshop")
             news = (await soon(lambda: told("I can whistle now.")))[0]["text"]
-            assert "Tell them so" in news and SHOWS_IT in news and "When they want it again: `act` with shrug." in news
+            assert "Tell them just that" in news and SHOWS_IT in news and "When they want it again: `act` with shrug." in news
             once = (await h.eleven.calls("act", move="shrug"))["result"]
             assert once["doing"] == SAYING and once["then"] == ["shrug"] and not once["finished"]  # once is enough
             await h.eleven.speaks("I can whistle now. Look.", 1.2)
@@ -3964,11 +3966,191 @@ def test_he_talks_as_loud_as_he_is_told_to(house, capsys):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("about, kind", [
+    ("walk", "walk"), ("a quicker way to walk", "walk"), ("walk_forward", "walk"), ("walking backwards", "walk_back"),
+    ("walk fast", "walk_fast"), ("turn_left", "turn"), ("a quicker way to turn left", "turn"), ("turn slowly", "slow_turn"),
+    ("step sideways", "side_step"), ("a dance with a turn", "dance"), ("dance, then crouch", ""), ("wave_left", ""),
+    ("you walk too slowly", "walk"), ("step_left", "side_step"), ("come back quicker", "")])
+def test_what_kind_of_dream_somebody_means(about, kind):
+    from teddypi.lab.steps import KINDS
+    from teddypi.voice.talk import WAY_TO
+
+    assert WAY_TO.keys() == KINDS.keys()
+    assert talk.dream_of(about, ["crouch", "dance", *KINDS]) == kind
+
+
+def test_better_steps_take_him_longer_than_a_talk(house, monkeypatch):
+    """What he had found before he was asked is his answer. What comes later he tells by himself, also when the talk is over."""
+    found, text = [], "Worked out a better way to walk ahead in a daydream: 40 percent quicker. My body has not tried it yet"
+    kinds = {"crouch": "crouch N cm down", "walk": "a better, quicker way to walk ahead", "turn": "", "slow_turn": "",
+             "walk_fast": ""}
+
+    def lab(self, op, about=None, **_):
+        for quicker in found if op == "dream" else ():
+            bus.publish("dreamed", {"name": "new_walk_forward", "effect": about, "value": quicker, "text": text})
+        return {"moves": {"moves": []}, "dreams": {"about": kinds}, "dream": {"asked": True},
+                "practise": {"moves": ["walk", "crouch_4cm"], "minutes": 5}}[op]
+    monkeypatch.setattr("teddypi.core.client.LabClient.call", lab)
+
+    async def run():
+        async with house() as h:
+            async def dream(e, about="a quicker way to walk"):
+                got.append((await e.calls("daydream", about=about))["result"])
+                await e.speaks("I will think about it.", 0.4)
+            got, says = [], []
+            await ask(h, "Teddy, dream up a quicker way to walk.", dream)
+            assert "than you do now: turn, walk." in h.eleven.prompt and got[0]["thinking_about"] == "walk"
+            assert "five to ten minutes" in got[0]["it_takes"] and got[0]["finished"] is False
+            assert not h.hub.live.busy() and "better steps (walk)" in h.hub.lately()  # the talk may end meanwhile
+            h.eleven.got.clear()
+            bus.publish("dreamed", {"name": "new_walk_forward", "effect": "walk", "value": 40, "text": text})
+            told = (await soon(lambda: [m for m in h.eleven.got if "40 percent" in m.get("text", "")]))[0]
+            assert told["type"] == "user_message" and "Ask them whether you shall" in told["text"]
+            assert "ask them first" in (await h.eleven.calls("practise"))["result"]["why"]  # he had walked off, 1 of 7 times
+            assert (await ask(h, "Yes, try it.", lambda e: e.calls("practise")))["result"]["will_try"]
+
+            found[:] = [40]
+            await ask(h, "And a quicker one still?", dream)
+            assert got[-1]["you_have_found_already"] == text and got[-1]["now"] == talk.THEN_TRY[False]
+            for line, kind in (("Make your fast walk better, and show me.", "walk_fast"), ("Learn to walk faster.", "walk")):
+                await ask(h, line, partial(dream, about="walk_fast"))
+                assert got[-1]["thinking_about"] == kind and got[-1]["now"] == talk.THEN_TRY[True]
+            await ask(h, "Dream up a quicker walk, maybe with your knees bent.", partial(dream, about="walk"))
+            assert got[-1]["now"] == talk.THEIR_IDEA  # no daydream does that
+            nothing = h.hub.live.talk.came_of(bus.Event("dreaming", {"state": "over", "about": "walk"}))
+            assert talk.LOOKS_ON in nothing and "that is what you build" in nothing
+            h.eleven.got.clear()
+            for quicker, kind in ((30, "contextual_update"), (55, "user_message")):  # only a better one is worth a word
+                bus.publish("dreamed", {"name": "new_walk_forward", "effect": "walk", "value": quicker, "text": f"{quicker} %"})
+                assert (await soon(lambda: [m for m in h.eleven.got if f"{quicker} %" in m.get("text", "")]))[0]["type"] == kind
+
+            await ask(h, "Can you get up any faster after a fall?", partial(dream, about="walk"))
+            assert "`build` it" in got[-1]["why"]  # he had dreamed about walking then
+            monkeypatch.setattr(talk, "turns_quickly", lambda: False)
+            await ask(h, "Learn to turn better.", partial(dream, about="turn"))
+            assert got[-1]["thinking_about"] == "slow_turn" and got[-1]["instead_of"] == "walk"
+
+            async def show(e):
+                trying = (await e.calls("act", move="new_walk_forward", count=3))["result"]
+                assert trying["doing"] == "practising" and trying["will_try"] == [talk.ON_CARPET.format("walk"), "crouch_4cm"]
+            await ask(h, "Show me your new way to walk.", show)
+            t, compared = h.hub.live.talk, {"what": "walk", "legs": []}
+            for topic, data, news in (
+                    ("practising", {"state": "begins", "moves": 2}, True), ("learned", compared, True),
+                    ("practising", {"state": "over", "tried": 1}, False), ("learned", compared, True),
+                    ("practising", {"state": "over", "tried": 2}, True), ("practising", {"state": "over", "tried": 1}, True),
+                    ("learned", {"what": "walk", "better": False}, True),  # his own way has thrown him too often since
+                    ("practising", {"state": "over", "tried": 1}, True), ("learned", compared, True),
+                    ("practising", {"state": "over", "tried": 1, "why": "I could not try my new way to turn here"}, True)):
+                assert t.practised(bus.Event(topic, data)) is news  # which way is better he has told already
+            assert "`act` with walk_forward" in t.came_of(bus.Event("learned", {"what": "walk", "better": True}))
+            assert not t.came_of(bus.Event("learned", {"what": "walk", "better": False}))
+
+            found.clear()
+            await ask(h, "One more try with your walk.", dream)
+            await h.hub.sleep_voice("quiet")
+            monkeypatch.setattr(type(h.hub.live), "say", lambda self, text: says.append(text) or asyncio.sleep(0))
+            monkeypatch.setattr(h.hub.engine, "someone_near", lambda s: True)
+            monkeypatch.setattr(h.hub.engine, "stirred", lambda s: True)
+            bus.publish("dreamed", {"effect": "walk", "value": 40, "says": "a better way to walk ahead"})
+            await soon(lambda: says)
+            assert says == ["In my head I have found a better way to walk ahead. It is 40 percent quicker. Shall I try it on "
+                            "the carpet?"]
+            assert "You have told them. When they say yes, call `practise`." in h.hub.news[-1]
+            bus.publish("dreaming", {"state": "over", "about": "walk", "found": ["new_walk_forward"]})
+            await soon(lambda: not h.hub.dream.about)
+            assert len(says) == 1 and "better steps (walk)" not in h.hub.lately().replace(h.hub.news[-1], "")
+    asyncio.run(run())
+
+
+def test_too_slow_for_them_he_looks_for_a_better_way(house, monkeypatch):
+    """"Can you walk any faster?" "No." But he can look for a way in his head. And what he says he will build, he builds."""
+    async def run():
+        async with house() as h:
+            def told(words):
+                return [m for m in h.eleven.got if m.get("type") == "user_message" and words in m.get("text", "")]
+            await ask(h, "Teddy, can you walk any faster than that?", lambda e: e.speaks("No. That is as fast as I go.", 0.4))
+            assert await soon(lambda: told('`daydream` about "walk" now'))
+            h.eleven.got.clear()
+            await ask(h, "You walk too slowly.", lambda e: e.speaks("Which part of it is too slow?", 0.4))
+            assert await soon(lambda: told('`daydream` about "walk" now'))
+            h.hub.live.talk.pace = talk.Pace(True, True, True, t=time.monotonic())  # he has just turned
+            await ask(h, "Faster!", lambda e: e.speaks("I can try, but I may fall.", 0.4))
+            assert await soon(lambda: told('`daydream` about "turn" now'))
+
+            async def thinks(e):  # "make them faster in my programs"
+                got.append((await e.calls("think", task="How to turn quicker?"))["result"])
+                await e.speaks("I will look for one.", 0.4)
+            got = []
+            await ask(h, "Can you turn any quicker?", thinks)
+            assert not got[0]["ok"] and '`daydream` about "turn" now' in got[0]["why"]
+            await ask(h, "How do you find a better way to walk?", lambda e: e.speaks("In my head, and I can't tell more.", 0.4))
+            h.hub.dream = talk.Dream("walk", time.monotonic() + 60)  # he is looking for just that already
+            await ask(h, "Can you walk any quicker?", lambda e: e.speaks("No, I have not found it.", 0.4))
+            await ask(h, "Can you whistle?", lambda e: e.speaks("No. Not yet.", 0.4))
+            assert await soon(lambda: told("`build` it now")) and len(told("`daydream`")) == 2
+            await h.eleven.speaks("Then I will build it.", 0.4)
+            assert await soon(lambda: told('said "Then I will build it."'))
+            monkeypatch.setattr(talk.workshop, "running", lambda: at_work)
+            at_work = [{"name": "purr"}]
+            await ask(h, "Can you purr, too?", lambda e: e.speaks("I am building it.", 0.4))
+            at_work = []
+            await ask(h, "And can you hum?", lambda e: e.speaks("I am building that, too.", 0.4))
+            assert await soon(lambda: told('said "I am building that, too."')) and not told('said "I am building it."')
+            only = "They are short. If you have an idea, I will build it."
+            await ask(h, "Tell me about your legs.", lambda e: e.speaks(only, 0.4))
+            await soon(lambda: only in said())
+            await asyncio.sleep(1.2)
+            assert not told("They are short")
+    asyncio.run(run())
+
+
+def test_his_own_way_to_walk_is_how_he_walks(house, tmp_path):
+    """It has won on his carpet, so he is not learning it. "Walk like before", and he does, until they want it back."""
+    from teddypi.core.files import keep
+    from teddypi.lab.moves import file_digest, read_file
+
+    def found(name: str, says: str) -> None:
+        row = read_file(usual.MOVES / "walk_forward.json") | {"numbers": {"stride": 1.3}, "description": says}
+        for folder in user_dir(), tmp_path / "user":  # his body program has its own in tests
+            keep(path := folder / "moves" / f"{name}.json", row)
+            keep(path, row | {"verified": row["verified"] | {"digest": file_digest(path)}})
+
+    async def run():
+        found("my_walk_forward", "walk ahead my own way, 1.5 times as quickly as I was made to")
+        found("new_walk_forward", "walk ahead my own way, twice as quickly as I was made to")
+        usual.change("walk_forward", "my_walk_forward")
+        async with house() as h:
+            async def set_to(e, to):
+                got.append((await e.calls("settings", about="usual walk_forward", to=to))["result"])
+            got = []
+            await ask(h, "Teddy, are you there?", lambda e: e.speaks("Yes."))
+            assert "walk_forward (walk ahead my own way, 1.5 times" in h.eleven.prompt
+            assert "my_walk_forward" not in h.eleven.prompt and "new_walk_forward" not in h.eleven.prompt
+            assert "how to walk ahead my own way, twice as quickly as I was made to. `practise`" in h.eleven.prompt
+            assert not h.hub.live.talk.learns & {"walk_forward", "my_walk_forward"}
+            await ask(h, "Walk like before.", partial(set_to, to="default"))
+            assert got[-1]["usual walk_forward"] == "walk_forward" and "you_show_it" in got[-1]
+            await soon(lambda: not h.hub.body_now().busy, 30)
+            await ask(h, "No, your own way is better.", partial(set_to, to="my_walk_forward"))
+            assert got[-1]["usual walk_forward"] == "my_walk_forward" == usual.of("walk_forward")
+            await ask(h, "Always walk quickly from now on.", partial(set_to, to="walk_fast"))
+            assert not got[-1]["ok"] and '`daydream` about "walk" now' in got[-1]["now"]
+            await ask(h, "Like you did in your dream.", partial(set_to, to="new_walk_forward"))  # his carpet decides that
+            assert usual.of("walk_forward") == "my_walk_forward"
+            usual.change("walk_forward")
+            await ask(h, "I liked your own way better.", partial(set_to, to="own"))
+            assert got[-1]["usual walk_forward"] == "my_walk_forward" == usual.of("walk_forward")
+            await ask(h, "Walk like you used to.", lambda e: e.calls("settings", to="default"))  # which one he leaves out
+            assert usual.of("walk_forward") == "walk_forward"
+    asyncio.run(run())
+
+
 def test_he_practises_and_tells_how_it_went(house, monkeypatch):
     dreamed = []
     monkeypatch.setattr("teddypi.core.client.LabClient.call", lambda self, op, **a: {
         "moves": {"moves": []}, "dreams": {"about": {"crouch": "crouch N cm down"}},
-        "practise": {"moves": len(dreamed), "minutes": a.get("minutes")}}[op])
+        "practise": {"moves": [*dreamed], "minutes": a.get("minutes")}}[op])
 
     async def run():
         async with house() as h:
@@ -3976,7 +4158,7 @@ def test_he_practises_and_tells_how_it_went(house, monkeypatch):
                 assert "daydream" in (await e.calls("practise"))["result"]["why"]
                 dreamed.append("crouch_4cm")
                 got = (await e.calls("practise", minutes=3))["result"]
-                assert (got["ok"], got["will_try"], got["for_minutes_at_most"], got["finished"]) == (True, 1, 3, False)
+                assert (got["ok"], got["will_try"], got["for_minutes_at_most"], got["finished"]) == (True, dreamed, 3, False)
                 asked.set()
             asked = asyncio.Event()
             await h.somebody_says("Teddy, practise a little.", nothing)
