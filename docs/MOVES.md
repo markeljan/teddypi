@@ -566,9 +566,11 @@ and leaning them further ahead only threw him forward in typical worlds, 5 to 10
 not: 17 of 365. With another 1.5 degrees it is 2 of 365, and 4 of 380 in the other two kinds of worlds (before 2). What
 stays shaky are one leg and the crane, 5 to 6 of 89.
 
-**`kick_right_hard`** ("kick harder", 29 December) swings further back, then forward with the knee nearly straight: in the
-simulator the foot reaches 12 cm, not 6, and is almost twice as fast. Its hip was at its forward end already. He leans up
-to 24 degrees; it holds in 61 of 64 worlds, and in 512 worlds about as often as `kick_right` (477 and 480).
+**`kick_right_hard`** ("kick harder", 29 December), the first move that he has made for somebody by himself, swings further
+back, then forward with the knee nearly straight: in the simulator the foot reaches 12 cm, not 6, and is almost twice as fast.
+Its hip was at its forward end already. As his real walks were it threw him over backward in 38 of 211 worlds (`kick_right` in 3
+of 103), so the leg that he stands on leans him 1 degree further forward at the ankle and 2 at the hip since that evening:
+15 of 211, and as often as before in the other worlds. He leans up to 28 degrees.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
