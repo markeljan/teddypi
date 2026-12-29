@@ -2,7 +2,8 @@
 
 What was written in the last half minute is not on the disk yet then, and a new file can be there with nothing in it: the
 file system (ext4) writes its name first. So `keep` makes sure of a new one before it gets its name, and `kept` goes on
-without a file that says nothing. One damaged file never keeps him from starting.
+without a file that says nothing. One damaged file never keeps him from starting. A log that grows line by line can end in
+half a line or in zeros: `add` begins a new one there, or what comes next would be lost with it.
 """
 
 from __future__ import annotations
@@ -40,6 +41,14 @@ def kept(path: Path, default=None):
             _told.add(path)
             log.warning("%s is damaged, going on without it: %s", path, e)
         return default
+
+
+def add(path: Path, row: dict) -> None:
+    """One more line of JSON at the end of a log. Whoever reads it leaves out a line that makes no sense."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "ab+") as f:  # written at the end, read where it was sought
+        broken = f.seek(0, os.SEEK_END) and (f.seek(-1, os.SEEK_END), f.read(1))[1] != b"\n"
+        f.write(b"\n" * bool(broken) + json.dumps(row, separators=(",", ":")).encode() + b"\n")
 
 
 def stamp(*paths: Path) -> tuple:

@@ -19,7 +19,7 @@ import time
 import uuid
 from pathlib import Path
 
-from tonypi.core.files import keep, kept
+from tonypi.core.files import add, keep, kept
 from tonypi.motion.library import REPO_DATA_DIR
 
 from .moves import NAME_RE, MoveError, read_file, standing, validate
@@ -120,8 +120,7 @@ class Library:
     def note_trial(self, move: dict, trial: dict) -> None:
         """How it went on the body. It counts for the saved move if that is exactly this one, and if nothing else ended it."""
         with self._lock:
-            with open(self.root / "trials.jsonl", "a") as f:
-                f.write(json.dumps(trial) + "\n")
+            add(self.root / "trials.jsonl", trial)
             p = self.moves_dir / f"{move['name']}.json"
             if not trial["broken_off"] and (row := kept(p)) and row["move"] == move:
                 t = row.setdefault("trials", {"ok": 0, "failed": 0})

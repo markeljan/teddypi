@@ -13,6 +13,7 @@ from tonypi.lab.dream import moves_he_knows
 from tonypi.lab.library import Library
 from tonypi.lab.moves import standing
 from tonypi.lab.server import lab_token
+from tonypi.tonyd import server
 
 
 def test_a_new_file_is_on_the_disk_before_it_has_its_name(tmp_path, monkeypatch):
@@ -34,6 +35,21 @@ def test_a_damaged_file_counts_as_none_and_the_log_says_so_once(tmp_path, caplog
         path.write_bytes(damaged)
         assert files.kept(path) is None and files.kept(path, {}) == {}
     assert len(caplog.messages) == 1 and str(path) in caplog.messages[0]
+
+
+def test_a_log_that_was_cut_off_loses_no_line_that_comes_after(tmp_path, monkeypatch):
+    path = tmp_path / "logs" / "jobs.jsonl"
+    files.add(path, {"id": 1})
+    for cut_off in (bytes(101), b'{"id": 5, "sk'):  # as on 2026-12-28, and half a line
+        with open(path, "ab") as f:
+            f.write(cut_off)
+        files.add(path, {"id": 2})
+        files.add(path, {"id": 3})
+        assert [line for line in path.read_text().splitlines()][-2:] == ['{"id":2}', '{"id":3}']
+    monkeypatch.setattr(server, "JOBS_LOG", path)
+    assert server.Tonyd._last_logged_id() == 3
+    path.write_bytes(b'{"id": 6}\n' + bytes(50) + b'{"id": 7}\n')  # as it was written before
+    assert server.Tonyd._last_logged_id() == 7
 
 
 def test_he_starts_and_moves_although_everything_he_kept_is_damaged(tmp_path, request, monkeypatch):

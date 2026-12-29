@@ -29,7 +29,7 @@ from math import isfinite
 from pathlib import Path
 
 from tonypi.core import paths
-from tonypi.core.files import keep, kept
+from tonypi.core.files import add, keep, kept
 from tonypi.learn import gait, metrics
 from tonypi.learn.phone import Phone, PhoneError
 from tonypi.tonyd.client import TonydClient, TonydError
@@ -122,9 +122,7 @@ class Lab:
         return self.root / "ledger.jsonl"
 
     def _append(self, row: dict) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        with open(self.ledger_path, "a") as f:
-            f.write(json.dumps(row, separators=(",", ":")) + "\n")
+        add(self.ledger_path, row)
 
     def _load(self, name: str) -> dict:
         return kept(self.root / name, {})

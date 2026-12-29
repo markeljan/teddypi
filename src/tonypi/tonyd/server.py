@@ -47,6 +47,7 @@ from typing import NamedTuple
 
 from tonypi.core import bus, overlay
 from tonypi.core.feed import UNKNOWN, BodyFeedWriter, BodyState, Eye, flags
+from tonypi.core.files import add
 from tonypi.core.paths import robot_lock, run_dir, user_dir
 from tonypi.motion import neck
 from tonypi.motion.balance import LEGS
@@ -561,9 +562,7 @@ class Tonyd:
                                   "recoveries": (job.params or {}).get("recoveries", 0),
                                   "got_up_first": (job.params or {}).get("got_up_first", False)}, src="tonyd")
         try:
-            JOBS_LOG.parent.mkdir(parents=True, exist_ok=True)
-            with open(JOBS_LOG, "a") as f:
-                f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+            add(JOBS_LOG, rec)
         except OSError as e:
             log.warning("job log: %s", e)
 
@@ -594,7 +593,7 @@ class Tonyd:
             with open(JOBS_LOG, "rb") as f:
                 f.seek(0, os.SEEK_END)
                 f.seek(max(0, f.tell() - 8192))
-                lines = f.read().splitlines()
+                lines = f.read().replace(b"\0", b"").splitlines()  # zeros: he was switched off
         except OSError:
             return 0
         for line in reversed(lines):
@@ -1125,10 +1124,7 @@ class Tonyd:
         entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "id": sid, "offset": msg.get("offset"),
                  "limits": msg.get("limits"), "save": bool(msg.get("save")), "reason": reason, "now": got}
         log.warning("servo_calibrate %s", entry)
-        folder = self.body.studio.user_dir
-        folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / "servo-calibration-log.jsonl", "a") as f:
-            f.write(json.dumps(entry) + "\n")
+        add(self.body.studio.user_dir / "servo-calibration-log.jsonl", entry)
         return {"servo": sid, **got}
 
     # ---- the socket -------------------------------------------------------------------------------------------------
