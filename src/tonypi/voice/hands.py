@@ -19,6 +19,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Sequence
 
+from tonypi.core import settings
 from tonypi.core.client import BodyClient, BodyError
 
 ON = os.environ.get("TONYPI_HANDS", "1") == "1"
@@ -59,16 +60,26 @@ SIGNS = {  # what he writes in front of a sentence, when to, and the moves it st
     "😢": ("something sad", "sad"),
     "🤷": ("nobody knows", "shrug", "scratch_head"),
     "🤔": ("you think it over", "think_left", "think_right"),
+    "💡": ("you have an idea", "idea"),
     "👂": ("you did not hear that", "listen"),
+    "🙉": ("too loud", "cover_ears"),
     "🤫": ("a secret, or somebody sleeps", "hush"),
     "✋": ("wait, careful", "stop_hand_left", "stop_hand_right"),
     "🙅": ("no, out of the question", "no_way"),
     "😤": ("hands on your hips: you are not impressed", "hands_on_hips", "fold_arms"),
     "🤦": ("something silly was done", "facepalm"),
+    "😅": ("that was close, or hard work", "phew"),
     "👍": ("yes, you nod", "nod"),
+    "🤞": ("you promise it", "promise"),
     "🫡": ("an order, taken seriously", "salute_right", "salute_left"),
     "💪": ("somebody has to be strong", "flex"),
+    "🥺": ("you beg them", "beg"),
+    "🥶": ("it is cold", "cold"),
+    "🥱": ("it is late, or dull", "yawn", "what_time"),
+    "😴": ("somebody goes to sleep", "good_night"),
     "😋": ("something good to eat", "yummy"),
+    "🥂": ("you drink to somebody", "drink"),
+    "🤙": ("they are to call somebody", "call_me"),
     "🤝": ("you meet somebody new", "shake_hands"),
     "👈": ("you show where a thing is, on your left", "point_left"),
     "👉": ("you show where a thing is, on your right", "point_right"),
@@ -136,7 +147,8 @@ class Hands:
             rather = [move for move, words in RATHER[sign].items() if words.search(sentence)][:1]
             if end or sentence.count(" ") > 4:
                 break
-        for moves in rather, SIGNS[sign][1:]:
+        usual = settings.usual("wave") if sign == "👋" else ""
+        for moves in rather, [usual] if usual not in ("", "wave", "wave_right") else (), SIGNS[sign][1:]:
             if able := [move for move in moves if move not in self.learns()]:
                 return random.choice([move for move in able if move not in self._lately] or able)
         return ""
