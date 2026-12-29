@@ -83,8 +83,6 @@ def draw(room, tilt: float = way.TILT) -> np.ndarray:
     import mujoco as mj
 
     spec, box, solid = mj.MjSpec(), mj.mjtGeom.mjGEOM_BOX, {"contype": 0, "conaffinity": 0}
-    spec.visual.global_.offwidth = spec.visual.global_.offheight = SIDE
-    spec.visual.headlight.diffuse, spec.visual.headlight.ambient, spec.visual.map.znear = [0.35] * 3, [0.25] * 3, 0.01
     world, noise = spec.worldbody, np.random.default_rng(1)
     for name, colour, grain in (("carpet", (150, 143, 134), 16), ("wood", (112, 80, 52), 5)):
         texture = np.clip(np.array(colour) + noise.normal(0, grain, (256, 256, 1)), 0, 255).astype(np.uint8)
@@ -103,9 +101,18 @@ def draw(room, tilt: float = way.TILT) -> np.ndarray:
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
                            rgba=[*room.ink, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
+    return his_view(spec, tilt)
+
+
+def his_view(spec, tilt: float) -> np.ndarray:
+    """What he sees of this world when he stands in the middle of it and holds his head like that."""
+    import mujoco as mj
+
+    spec.visual.global_.offwidth = spec.visual.global_.offheight = SIDE
+    spec.visual.headlight.diffuse, spec.visual.headlight.ambient, spec.visual.map.znear = [0.35] * 3, [0.25] * 3, 0.01
     lens = neck.Lens.load()
     right_, down, _ = (neck.attitude(UPRIGHT) @ neck.axes(0.0, tilt) @ lens.seat).T
-    world.add_camera(name="his", pos=seen_from(UPRIGHT, 0.0, tilt).tolist(), xyaxes=[*right_, *(-down)], fovy=WIDE)
+    spec.worldbody.add_camera(name="his", pos=seen_from(UPRIGHT, 0.0, tilt).tolist(), xyaxes=[*right_, *(-down)], fovy=WIDE)
     model = spec.compile()
     data = mj.MjData(model)
     mj.mj_forward(model, data)
