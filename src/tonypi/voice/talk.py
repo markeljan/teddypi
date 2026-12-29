@@ -189,10 +189,12 @@ WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|reca
                   r"|\bdo you know how\b", re.I)
 CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not| not)\b|\b(?:don['’]t|do not) (?:know how|have)\b"
                     r"|\bi (?:could|can) (?:try|learn|build)\b", re.I)
-NOT_YET = ("<senses>You have said that you cannot do that. If a program could do it, `build` it now, and say so in a few "
-           "words. If none could, end your turn without a word.</senses>")
-PROMISED = ("<senses>You have said \"{}\", but you have used no tool, so nothing has begun. Do it now. If there is nothing to "
-            "do, end your turn without a word.</senses>")
+# ... unless it is in work: "Not yet. I am still building it."
+IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
+NOT_NO = ("<senses>You have said that you cannot do that. If a program could do it, `build` it now, and say so in a few "
+          "words. If none could, end your turn without a word.</senses>")
+PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
+            "nothing to do, end your turn without a word.</senses>")
 # After a look, when he has said hardly anything yet: asked what he saw and for a story, 6 of 12 times he told no story
 AND_THEN = " If they asked you for something else besides, do that now, too."
 # Asked for what he sees and for the day he told them the day at once, and with what he saw once more, 4 of 4 times. And where
@@ -694,7 +696,7 @@ class Talk:
         self.saying = ""  # his answer, on its way through the loudspeaker
         self.gone_on = 0  # how often he was told to go on with his story
         self.called = False  # he has used a tool since somebody said something: "Let me look..." is no story
-        self.used: set[str] = set()  # ... namely these
+        self.used: set[str] = set()  # ... namely these. "set": not only looked at a setting, but tried to change it
         self.promised = False  # ... or has been told that he has not, although he said that he would
         self.n_said = 0  # words of his, since somebody last said something to him
         self.times: list[float] = []  # when each of them is to be heard, as far as their sound has come and tells it
@@ -1063,14 +1065,14 @@ class Talk:
     def _leaves_it(self, text: str) -> str:
         """He says that he looks, that he builds it, or that his hands are ready to take it, and does nothing. Or he cannot do
         what they wish for, and that is all. What he is told about it then."""
-        if self.promised or self.only_a_word or self.row[1] or self.brain.busy():
+        if self.promised or self.only_a_word or self.row[1] or self.brain.answering():
             return ""
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
-        if not self.called and (PROMISE.search(last) or WILL_BUILD.search(text)
-                                or GIVEN.search(self.request) and READY.search(text)):
+        if WILL_BUILD.search(text) and not self.used & {"build", "think", "daydream", "practise"} or not self.called and (
+                PROMISE.search(last) or GIVEN.search(self.request) and READY.search(text)):
             return PROMISED
-        return NOT_YET if CANNOT.search(text) and WISH.search(self.request) and not (
-            self.used - {"recall", "feel"} or RISKY.search(self.request)) else ""
+        return NOT_NO if CANNOT.search(text) and WISH.search(self.request) and not (
+            self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request)) else ""
 
     def _was_said(self) -> None:
         text, self.saying = self.saying, ""
@@ -1086,7 +1088,7 @@ class Talk:
         same = f"{name} {json.dumps({k: v for k, v in args.items() if k != 'question'}, sort_keys=True)}"
         self.calls += 1
         self.called, self.called_t, self.will_see = True, t0, self.will_see or name == "see"
-        self.used.add(name)
+        self.used.add("set" if name == "settings" and (args.get("undo") or args.get("to") not in (None, "")) else name)
         try:
             # "Take a step back, look to your left, and tell me what is there" came as two calls at once: he looked while he
             # walked, and never told what he saw, 2 of 7 times (2026-12-25)
@@ -1333,7 +1335,7 @@ class Talk:
             else:
                 found = settings.find(about) or about and settings.find(self.request)
                 rows = [{"name": s["name"], "is": settings.spoken(s["value"], s.get("unit", "")), "what": s["says"]}
-                        for s in found]
+                        | ({"can_be": s["options"]} if s.get("options") else {}) for s in found]
                 if to in (None, ""):
                     return {"ok": True, "settings": rows or "nothing has been changed, you are as you were made", "now": IS_SET}
                 if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), "")):

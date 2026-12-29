@@ -79,6 +79,7 @@ def gpt_live(monkeypatch):
     monkeypatch.setenv("TONYPI_MODEL_VOICE", "codex:gpt-live-1.2")
     monkeypatch.setattr(models, "health", models._Health())
     monkeypatch.setattr(models, "missing", lambda via: "")
+    monkeypatch.setattr(models, "ready", lambda job="look": None)  # it would start a real `claude`
 
 
 @pytest.fixture

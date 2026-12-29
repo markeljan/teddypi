@@ -162,6 +162,8 @@ class Brain:
     def busy(self) -> bool:
         return False
 
+    answering = busy
+
     def play_music(self, name: str = "") -> tuple[float, str]:
         return 20.0, name or "a tune"
 

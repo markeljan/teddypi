@@ -111,7 +111,7 @@ TUNES_EVERY_S = 600  # a livelier dance takes the place of an old one without an
 LOOK_UP_DEG = 20  # whoever talks to him is far above him
 UPRIGHT_DEG = 20  # he stands when he leans less than that
 SIGHT_EVERY_S = float(os.environ.get("TONYPI_SIGHT_S", "1.0"))  # camera motion check (0 = off)
-LOOK_GAP_S = {"gemini": 8, "anthropic": 8}  # between two looks by a model; a subscription's route gets a minute
+LOOK_GAP_S = {"gemini": 8, "anthropic": 8, "claude": 20}  # between two looks by a model; any other route gets a minute
 HEARD_S = 60  # whoever is noticed this shortly before or after a reminder has heard it
 SET_S = 10  # what is said this soon after an alarm was set belongs to that: "One more minute. Thanks.", and they sleep on
 UP_S, DAY = 900, range(7, 22)  # at any other hour whoever was noticed this long ago is still up
@@ -120,6 +120,11 @@ LATE_S = 60  # whom he wakes later than this he tells the time anew
 WAKE_S, LOUDER = 20, 15  # to wake somebody: the second call comes after this long, and each is this many percent louder
 HERE_S = 150  # whoever he saw, heard or felt this long ago is still here: after 120 s without any motion he looks again
 SWITCH_LABEL = {"local": "the local agent", "live": "live mode"}
+
+
+def eyes_ready() -> None:
+    """The model that sees for him is running before he looks: then a look takes one second, not four."""
+    threading.Thread(target=models.ready, daemon=True).start()
 
 
 def wakes(text: str) -> bool:
@@ -611,6 +616,7 @@ class Hub:
                 return False
             self.voice, live.wake_reason, t0 = "starting", why, time.monotonic()
             log.info("waking the voice (%s)", why)
+            eyes_ready()
             try:
                 await asyncio.wait_for(live.start_voice(), VOICE_START_TIMEOUT_S)
             except Exception as e:
@@ -1110,6 +1116,7 @@ class Hub:
         self.asleep = kept(live_dir() / "asleep.json", {}).get("since", 0.0)
         self.audio.speaker.percent = kept(live_dir() / "volume.json", {}).get("percent", NORMAL)
         self.start_senses()
+        eyes_ready()
         Mind(self.remind).start()
         if self.live.was_restarted() and not self.asleep:
             self.say("I'm back.")
