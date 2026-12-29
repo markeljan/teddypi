@@ -239,7 +239,7 @@ function list(rows, choose, facts) {
   return { open: (tag) => open(tag), press: (name) => document.querySelectorAll("#moves [data-move]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.move === name))) };
 }
 
-const short = (name) => name.replace(/^(original\/|pose_|talk_)/, "");
+const short = (name) => name.replace(/^(original\/|pose_|talk_)/, "").replace(/^quick\b|^quick(?=_)/, "turn_quickly");
 function pairOf(name, named) {
   const other = /left/.test(name) ? name.replace("left", "right") : name.replace("right", "left");
   if (other === name || !named.has(other)) return null;
@@ -325,7 +325,7 @@ async function main() {
   function choose(name) {
     touched = true;
     ear ||= new AudioContext(); ear.resume();  // a page may make a sound once somebody has pressed something
-    const row = moves.get(name), count = COUNT[groupOf(row)] || 1;
+    const row = moves.get(name), count = name.startsWith("quick") ? 6 : COUNT[groupOf(row)] || 1;  // a quarter turn
     if (teddy.doing?.name === name) { teddy.stop(); menu.press(null); return note("He stops", ""); }
     if (row.begins && row.begins !== teddy.posture) {  // a get-up begins on the floor
       const [x, y] = teddy.place;
