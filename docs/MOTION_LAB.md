@@ -118,7 +118,8 @@ sends it through the same simulator and gate, and saves it as `wave_2`, `wave_3`
 everyday move (`teddypi-lab check --write --idle`, a process that gets only idle time), and from then on teddyd plays it by
 itself (docs/MOVES.md, "His usual wave, and another one"). Of a walk, `vary` changes how long the steps are: `tempo` and
 `size` both do, the check comes before the answer, and the new walk is a file in his own moves folder (docs/MOVES.md,
-"Bigger steps").
+"Bigger steps"). `by_heart.py` has done that check for the likely wishes when nobody was waiting for it; `strides/` in the
+lab's folder keeps what came of each.
 
 **`flow: true`** is for whatever should look alive, the gestures above all. Without it every keyframe is a full stop, and
 all joints begin and end together. With it every joint has a way of its own through the keyframes that name it

@@ -184,7 +184,6 @@ def test_he_learns_it_by_heart(lab):
     assert lab.by_heart.due() == ["wave_2"] and "wave_2" not in [m["name"] for m in book.list()]
     with bus.subscribe("skill_saved") as told:
         assert lab.by_heart.learn("wave_2")
-        lab.by_heart._learned(lab.library.get("wave_2")["move"])
         assert told.get(2).data["name"] == "wave_2"
     row = next(m for m in book.list() if m["name"] == "wave_2")
     assert row["ok"] and row["source"] == "self-made" and "wave" in row["tags"] and book.is_aside("wave_2")

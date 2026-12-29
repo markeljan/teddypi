@@ -7,19 +7,22 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import needs_model
+from conftest import needs_model, until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
-from teddypi.lab import contest, steps
+from teddypi.lab import by_heart, contest, steps
+from teddypi.lab.by_heart import ByHeart
 from teddypi.lab.contest import Contest
+from teddypi.lab.library import Library
 from teddypi.lab.moves import MoveError, file_digest, read_file
 from teddypi.lab.steps import FALL, KINDS, MOVES, Search, Steps, compared
 from teddypi.lab.vary import Changes
 from teddypi.motion import gait, going, usual
 from teddypi.motion.around import measured
+from teddypi.voice.changes import changes
 
 HIS = lambda name: user_dir() / "moves" / f"{name}.json"  # noqa: E731
 
@@ -308,13 +311,33 @@ def test_half_as_much_when_he_cannot_do_all_of_it(asks):
     assert asks("walk_backward", size=2)["move"] == "walk_backward_150" and asks.checked == ["walk_backward_180", "walk_backward_150"]
     with pytest.raises(MoveError, match="steps as long as that do not hold up"):
         asks("walk_backward_150", size=1.5)
-    assert asks("walk_forward", size=2)["move"] == "walk_forward_160" and len(asks.checked) == 5  # more was not worth a try
+    assert len(asks.checked) == 2  # he remembers what comes of steps like that
+    assert asks("walk_forward", size=2)["move"] == asks.checked[2] == "walk_forward_160"  # more is not worth a try
     for name, how, why in (("walk_fast", {"tempo": 1.25}, "no longer"), ("walk_forward", {"size": 1.03}, "no longer"),
                            ("walk_forward_160", {"size": 1.4}, "no longer"),
                            ("turn_left", {"tempo": 1.25}, "only when he walks"), ("walk_forward", {"swings": 3}, "only how long")):
         with pytest.raises(MoveError, match=why):
             asks(name, **how)
     assert sorted(p.stem for p in HIS("").parent.glob("*.json")) == ["walk_backward_150", "walk_forward_160"]
+
+
+def test_he_has_tried_the_likely_ones_before_anybody_asks(asks, monkeypatch):
+    said = ("take bigger steps", "slower", "a bit bigger", "a little slower", "much bigger steps", "half as fast")
+    assert [next(iter(changes(words).values())) for words in said] == pytest.approx(steps.LIKELY, abs=0.01)
+    names = [name for name, _ in steps.likely()]
+    assert names[:4] == ["walk_forward_140", "walk_backward_140", "step_left_140", "step_right_140"]
+    assert len(set(names)) == len(names) and "walk_fast_70" in names and "walk_fast_140" not in names
+    monkeypatch.setattr(by_heart, "REST_S", 0)
+    monkeypatch.setattr(ByHeart, "_check", staticmethod(lambda file: steps.check(None, [file], write=True)))
+    learns = ByHeart(Library(user_dir() / "lab"), None)
+    learns.start()
+    until(lambda: not list(steps.likely()), timeout=20)
+    assert asks.checked == names
+    assert asks("step_right", usually=True, size=1.4)["usual"]["value"] == "step_right_140"
+    assert asks("walk_forward", tempo=0.5)["move"] == "walk_forward_50" and asks.checked == names  # at once
+    learns.look()  # and what they may want next, from there
+    until(lambda: not list(steps.likely()), timeout=20)
+    assert sorted(asks.checked[len(names):]) == ["step_left_110", "step_right_110"]
 
 
 def test_from_now_on_to_both_sides_and_whatever_he_has_dreamed_is_void(asks, dreams):

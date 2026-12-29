@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,7 +36,7 @@ from teddypi.teddyd.record import SELDOM
 
 from .check import STEPS, check, walked
 from .gate import FALL_DEG
-from .moves import MoveError, read_file
+from .moves import MoveError, file_digest, read_file
 from .physics import SIDS, Trace
 from .sim import World
 from .vary import Changes
@@ -56,6 +56,7 @@ BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more 
 WAIT_S = 0.5  # between two looks whether the check is over
 OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
 SHORT, LONGER = 0.5, 0.07  # the least stride that somebody may ask for, and what nobody would call longer
+LIKELY = (1.4, 1 / 1.4, 1.25, 0.8, 2.0, 0.5)  # "bigger steps", "slower", "a bit bigger" ... (voice/changes.py)
 ORDER = [i for pair in zip(range(WORLDS // 2), range(WORLDS // 2, WORLDS)) for i in pair]  # of these two kinds by turns
 
 # What the numbers may be. A walk is calm, a step a second as he counts them aloud, and the quick one is quick.
@@ -497,8 +498,7 @@ def stretched(world: World, name: str, how: Changes, usually: bool = False) -> d
     kind = KINDS[about]
     was, why = kind.of(path)["stride"], f"his steps get no {'longer' if by > 1 else 'shorter'} than that"
     for much in (by, (1 + by) / 2):
-        goal = round(min(max(was, kind.longest), max(SHORT, was * much)), 1)
-        if abs(goal / was - 1) < LONGER:
+        if (goal := _goal(kind, was, much)) is None:
             break
         sides = {m: path if m == walk else usual.file(usual.of(m)) for m in (kind.moves if usually else (walk,))}
         new = {m: _with(world, kind, p, goal) for m, p in sides.items()}
@@ -521,27 +521,67 @@ def stretched(world: World, name: str, how: Changes, usually: bool = False) -> d
     raise MoveError(why)
 
 
+def _goal(kind: Kind, was: float, much: float) -> float | None:
+    """The stride of steps that are so many times as long as now. None: about the same."""
+    goal = round(min(max(was, kind.longest), max(SHORT, was * much)), 1)
+    return goal if abs(goal / was - 1) >= LONGER else None
+
+
 def _with(world: World, kind: Kind, path: Path, stride: float) -> tuple[str, dict]:
     """A walk with such steps: its name and its file, with `verified` when it has passed the check."""
+    name, row = _walk(kind, path, stride)
+    return name, row if "tested" in row else tried(name, row, lambda file: check(world, [file], write=True))
+
+
+def _walk(kind: Kind, path: Path, stride: float) -> tuple[str, dict]:
+    """The same before the check, or with `tested` when he knows already what comes of it."""
     row, made = read_file(path), kind.of(MOVES / f"{read_file(path)['gait']}.json")["stride"]
     walk, numbers = row["gait"], row.get("numbers", {}) | {"stride": stride}
     if numbers == {"stride": made}:
-        return walk, read_file(MOVES / f"{walk}.json")
+        return walk, read_file(everyday := MOVES / f"{walk}.json") | {"tested": as_now(everyday)}
     name = f"{walk}_{round(100 * stride)}"
-    if (known := usual.file(name)) and read_file(known).get("numbers") == numbers and usual.holds(known):
-        return name, read_file(known)
+    known = read_file(file := _strides() / f"{name}.json")
+    if known.get("numbers") == numbers and known["tested"] == as_now(file):
+        return name, known
     of = usual.file(row.get("like", {}).get("move", "")) or path
-    beside = round(stride / kind.of(of)["stride"], 2)
+    beside, more = round(stride / kind.of(of)["stride"], 2), round(100 * stride / made) - 100
+    return name, {"gait": walk, "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside},
+                  "description": f"{walk.replace('_', ' ').capitalize()} with steps {abs(more)} percent "
+                                 f"{'longer' if more > 0 else 'shorter'} than I was made to take"}
+
+
+def _strides() -> Path:
+    """Where the longer and shorter steps are that he has tried in his head, also those that do not hold up."""
+    return user_dir() / "lab" / "strides"
+
+
+def as_now(path: Path) -> list[str]:
+    """What a check of this file holds for: what it says, how he walks, and the simulator of his everyday moves."""
+    return [file_digest(path), read_file(MOVES / "stand.json")["verified"]["simulator"]]
+
+
+def tried(name: str, row: dict, check: Callable[[Path], object]) -> dict:
+    """This walk after the check of every everyday move, which writes `verified` into its file when it holds up."""
     with tempfile.TemporaryDirectory() as folder:
-        keep(file := Path(folder) / f"{name}.json",
-             {"gait": walk, "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside}})
-        check(world, [file], write=True)
-        row = read_file(file)
+        keep(file := Path(folder) / f"{name}.json", row)
+        check(file)
+        row = read_file(file) | {"tested": as_now(file)}
     if "verified" in row:
-        more = round(100 * stride / made) - 100
-        row["description"] = (f"{walk.replace('_', ' ').capitalize()} with steps {abs(more)} percent "
-                              f"{'longer' if more > 0 else 'shorter'} than I was made to take, about {_each(row):.0f} cm per count.")
-    return name, row
+        row["description"] += f", about {_each(row):.0f} cm per count."
+    keep(_strides() / f"{name}.json", row)
+    return row
+
+
+def likely() -> Iterator[tuple[str, dict]]:
+    """The longer and shorter steps that somebody may ask for next and that he has not tried yet: names and files. He tries
+    them on idle time (by_heart.py), so that he can walk like that as soon as they say it."""
+    for much in LIKELY:
+        for kind in KINDS.values():
+            for path in (usual.file(usual.of(move)) for move in kind.moves if "stride" in kind.numbers):
+                if goal := _goal(kind, kind.of(path)["stride"], much):
+                    name, row = _walk(kind, path, goal)
+                    if "tested" not in row:
+                        yield name, row
 
 
 def _each(row: dict) -> float:

@@ -560,10 +560,11 @@ side can be asked for differently as well. Only one thing changes in them, how l
 `lab/steps.py`), also when somebody wants him slower, because each step needs its time: with two fifths more of it he fell in
 12 of 288 simulated walks, with steps two fifths shorter in 7, with steps up to three fifths longer in 8 or 9, and as he
 walks now in 8. The new walk is called `walk_forward_140`, which is 40 % longer steps, and goes through the check of every
-everyday move before he takes the first one: some seconds, and none when he has had it before. The longest steps that pass
-take him 40 % further with each count, ahead and back, and 70 % to the side. `walk_fast` has the longest already, and turns
-stay as they are. "From now on" holds for the left and the right side together, and while it does he looks for no better
-steps of that kind by himself. "Walk like before" ends it.
+everyday move before he takes the first one. That takes some seconds, so he has tried whatever somebody is likely to say
+("bigger", "slower", "a bit", "much") before anybody asks: one a minute, on idle time, and anew when an update has changed how he
+walks. The longest steps that pass take him 40 % further with each count, ahead and back, and 70 % to the side. `walk_fast`
+has the longest already, and turns stay as they are. "From now on" holds for the left and the right side together, and while
+it does he looks for no better steps of that kind by himself. "Walk like before" ends it.
 
 `peekaboo` hides his face behind both hands, peeks past them and throws them open. In `air_guitar` his right hand strokes in
 time with his knees, the left one goes from fret to fret, and one big stroke ends it. `punch_right` and `punch_left` begin
