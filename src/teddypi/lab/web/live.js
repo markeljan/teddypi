@@ -8,7 +8,7 @@ const GROUPS = [["own", "Made up by himself"], ["greet", "Say hello"], ["feeling
 const START = { get_up_back: "on_back", get_up_front: "face_down" };  // everything else is imagined from the stand
 const APART = 0.25;  // the real one stands this far to the left of the imagined one, in metres
 const FAR = /^(.+)_(\d+)(cm|deg|s|x)$/;  // what he dreamed up: crouch_4cm, on_left_leg_9s, bob_3x
-const words = (name) => name.replaceAll("_", " ");
+const words = (name) => name.replace(/^quick_(left|right)$/, "turn $1 quickly").replaceAll("_", " ");
 
 // ---- the room ----------------------------------------------------------------------------------------------------
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -239,7 +239,7 @@ function shelf(rows) {
         last.append(steps.lastChild, make("span", { deg: "°", x: "×" }[unit] || unit)); steps.append(last);
         item.className = "far"; item.append(make("span", words(kind)), steps);
       } else if (m.name.includes("left") && other) {
-        item.append(make("span", words(m.name.replace(/_?left_?/, "_")).trim()), button(m, "left"), button(other, "right")); left.delete(other.name);
+        item.append(make("span", words(m.name).replace(/ ?\bleft\b/, "").trim()), button(m, "left"), button(other, "right")); left.delete(other.name);
       } else item.append(button(m, words(m.name)));
       list.append(item);
     }

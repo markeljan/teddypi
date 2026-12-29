@@ -28,7 +28,7 @@ from . import gate
 from .again import recordings, watch
 from .by_heart import ByHeart
 from .calibration import LAB_DIR, Calibration
-from .check import STEPS, walked
+from .check import QUARTER, STEPS, walked
 from .joints import JOINTS, resolve, table
 from .library import BASIC, Library
 from .moves import MoveError, compile_move, full_pose, mirror_move, read_file, standing, validate
@@ -480,7 +480,8 @@ class Lab:
                             "own": r["author"] != "basic", "done": r["trials"]["ok"] > 0, "why": None}
                 for r in self.library.list()}
         rows |= {name: {"name": name, "description": read_file(BASIC / f"{name}.json")["description"], "tags": ["walk"],
-                        "count": STEPS, "own": False, "done": False, "why": None} for name in WALKS}
+                        "count": QUARTER if name.startswith("quick") else STEPS, "own": False, "done": False, "why": None}
+                 for name in WALKS}
         if self.robot.available:
             for m in self.robot.moves():
                 if m["name"] in rows:

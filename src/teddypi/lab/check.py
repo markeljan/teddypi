@@ -46,6 +46,7 @@ GAIT_TILT_DEG, HANDS_TILT_DEG = 25, 25
 TOUCHES = ("body_", "jnt_", "dof_", "geom_", "actuator_")  # the numbers of a model that say how it moves
 ITS_WAY = 0.25  # a walk that goes less than this share of its usual way got nowhere, or the wrong way
 STEPS = 3  # how often the "*" part of a sequence is repeated
+QUARTER = 6  # counts of a quick turn, which he was given for a quarter
 
 
 def simulator(physics) -> str:
