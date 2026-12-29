@@ -1,13 +1,13 @@
 """Which model does which of Teddy's jobs best? All of them get the same questions, of which the answers are known.
 
     uv run python tools/model_eval/run.py draw FOLDER [--sets floor,find] [--coco DIR]     # the questions; needs the simulator
-    uv run python tools/model_eval/run.py ask FOLDER claude:claude-sonnet-5-6:low gemini:gemini-helium:low [--sets ...] [--first 5]
+    uv run python tools/model_eval/run.py ask FOLDER claude:claude-sonnet-5-6:low gemini:gemini-helium:low@floor,find [--first 5]
     uv run python tools/model_eval/run.py table FOLDER                                     # what has come out so far
 
 A route is via:model:effort as in mind/models.py, which also asks them, so a time is the one that Teddy would wait. Each route
 has its questions one after the other, and the routes run side by side. What is answered already is not asked again. Whoever
-runs this pays: a question to a plan uses it up a little, one to a key costs what the table says. The questions can be drawn
-on one computer and asked on another: FOLDER has everything.
+runs this pays: a question to a plan uses it up a little, one to a key costs what the table says (--most 2 stops these at two
+dollars). The questions can be drawn on one computer and asked on another: FOLDER has everything.
 
 Sets: floor, people (job look) · find, native, photo (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
 questions.py says what each of them is. `photo` and `people` are photographs: they need COCO's annotations_trainval2017.zip
@@ -90,16 +90,16 @@ def one(r: models.Route, q: dict, images: list[bytes]):
     return run(r, q["prompt"], q["system"] or models.PLAIN, q["schema"], images, WAIT_S, "web" if q["set"] == "search" else False)
 
 
-def ask(folder: Path, routes: list[models.Route], sets: list[str], first: int, again: int) -> None:
+def ask(folder: Path, routes: list[tuple[models.Route, list[str]]], first: int, again: int, most: float) -> None:
     asked, done = rows(folder / "questions.jsonl"), defaultdict(int)
     for a in rows(folder / "answers.jsonl"):
         if "error" not in a:
             done[a["route"], a["set"], a["id"]] += 1
     lock, models._slots = threading.Lock(), threading.BoundedSemaphore(99)  # nobody has to wait for another route here
-    models.ready = lambda job="look": None
+    models.ready, paid = (lambda job="look": None), [0.0]  # with the key
     _count()
 
-    def go(r: models.Route) -> None:
+    def go(r: models.Route, sets: list[str]) -> None:
         wrong = 0
         for q in asked:
             if q["set"] not in sets or q["id"] >= first or (r.model.startswith("gemini-decision") and not q["asks"]):
@@ -122,12 +122,13 @@ def ask(folder: Path, routes: list[models.Route], sets: list[str], first: int, a
                 row |= {"usd": round(_mine.usd, 6), "tokens": _mine.tokens, "warm": warm}
                 with lock, open(folder / "answers.jsonl", "a") as f:
                     f.write(json.dumps(row) + "\n")
-                if wrong >= 4:
-                    print(f"{r}: given up at {q['set']} {q['id']}: {row['error']}", flush=True)
+                    paid[0] += _mine.usd * (r.via == "gemini")
+                if wrong >= 4 or (r.via == "gemini" and paid[0] >= most):
+                    print(f"{r}: given up at {q['set']} {q['id']}: {row.get('error') or f'${paid[0]:.2f} spent'}", flush=True)
                     return
         print(f"{r}: through", flush=True)
 
-    them = [threading.Thread(target=go, args=(r,)) for r in routes if not (why := models.missing(r.via)) or print(f"{r}: {why}")]
+    them = [threading.Thread(target=go, args=(r, sets)) for r, sets in routes if not (why := models.missing(r.via)) or print(f"{r}: {why}")]
     for t in them:
         t.start()
     for t in them:
@@ -201,6 +202,7 @@ def main() -> None:
     p.add_argument("--sets", default="")
     p.add_argument("--first", type=int, default=10_000, help="only so many questions of each set")
     p.add_argument("--again", type=int, default=1, help="each question so many times")
+    p.add_argument("--most", type=float, default=2.0, help="dollars that the routes with a key may spend")
     p.add_argument("--coco", type=Path)
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
@@ -209,7 +211,8 @@ def main() -> None:
     if args.what == "draw":
         draw(args.folder, sets, args.coco)
     elif args.what == "ask":
-        ask(args.folder, models._routes(",".join(args.routes)), sets, args.first, args.again)
+        them = [r.partition("@") for r in args.routes]
+        ask(args.folder, [(models._routes(r)[0], its.split(",") if its else sets) for r, _, its in them], args.first, args.again, args.most)
     else:
         table(args.folder, args.json)
 
