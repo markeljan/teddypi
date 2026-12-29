@@ -25,7 +25,10 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 - Try what you have written once for real, as far as that goes here: run it, look at what comes out. A test only for what can
   break without anybody seeing it, and then a short one.
 - `python`, `pytest` and `teddy` in your shell use this copy, with a run and data folder of their own that are empty. His real
-  senses and memory, to read: `env -u TEDDYPI_RUN_DIR -u TEDDYPI_USER_DIR python ...`. Nothing you do may move him.
+  senses and memory, to read: `env -u TEDDYPI_RUN_DIR -u TEDDYPI_USER_DIR python ...`. Nothing you do may move him, speak aloud
+  or open the camera on the desk.
+- What moves him you try on a simulated one: `python -m teddypi.teddyd.server --sim &` in your shell, and a second later
+  `BodyClient()` there is his own body program with a body in the simulator (without a camera). End it when you are through.
 - A new package: `uv add NAME`, and `uv pip install NAME` to have it here at once. It has to run on his computer (ARM, 8 GB, no
   GPU). Models that need a GPU run at a provider: `teddypi.mind.models.ask`. A program that only the system has: `sudo apt-get
   install -y --no-install-recommends NAME`, and its name into `provision/provision.sh`, so that he has it after a new installation.

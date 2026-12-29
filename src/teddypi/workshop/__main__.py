@@ -1,4 +1,4 @@
-"""What shop.spawn starts: `python -m teddypi.workshop run|keep|finish|undo|branch|publish [NAME]`. And what tools/update.sh asks
+"""What shop.spawn starts: `python -m teddypi.workshop run|keep|finish|undo|branch|take_in|publish [NAME]`. And what tools/update.sh asks
 for when something that he had built himself does not fit the new version: `python -m teddypi.workshop bring_back BRANCH`."""
 
 import logging
@@ -19,7 +19,7 @@ def main() -> None:
             builder.publish_due()
         case "bring_back":
             print(shop.bring_back(*name)["says"])
-        case "keep" | "finish" | "undo":
+        case "keep" | "finish" | "undo" | "take_in":
             getattr(builder, what)(*name)
 
 

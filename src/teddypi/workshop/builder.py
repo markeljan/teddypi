@@ -405,6 +405,30 @@ class Build:
                         f"places. Run `git cherry-pick {was[0]}..{was[1]}` in your folder, bring both together and finish it:\n{e}")
         return ""
 
+    def _beside_main(self, commit: str) -> str:
+        """The copy is his main version now, with all that this commit has beside it as one commit on top. The commit below it."""
+        git("fetch", "-q", "origin", check=False)
+        self._remove()
+        git("worktree", "add", "-q", "-B", self.branch, str(self.tree), "main")
+        try:
+            git("rebase", "-q", "origin/main", cwd=self.tree)
+        except RuntimeError:  # what he has built himself does not fit the newest version: then on top of his own
+            git("rebase", "--abort", cwd=self.tree, check=False)
+        main, new = git("rev-parse", "HEAD", cwd=self.tree), git("log", "--reverse", "--format=%s", f"origin/main..{commit}").splitlines()
+        try:
+            git("merge", "-q", "--squash", commit, cwd=self.tree)
+        except RuntimeError as e:
+            self._work(f"`git merge --squash {commit[:9]}` has stopped in this folder, because main has changed in the same places. "
+                       f"What is new in it: {'; '.join(new)}\n\nBring both together, so that each still does what it is for. Change nothing "
+                       f"else.\n{e}")
+        git("add", "-A", cwd=self.tree)
+        if not git("status", "--porcelain", cwd=self.tree):
+            raise Failed("all of it is in my main version already. Tell me to go back to main")
+        if left := git("grep", "-lE", "^(<<<<<<<|>>>>>>>) ", cwd=self.tree, check=False):
+            raise Failed(f"main has changed in the same places, and nobody could bring both together: {left}")
+        git("commit", "-q", "-m", new[-1] if new else shop.called(self.b), *(["-m", "\n".join(new)] if len(new) > 1 else []), cwd=self.tree)
+        return main
+
     def _put_right(self) -> str:
         """He was switched off while this was put into him: out again, and then once more as a whole. The commit with it."""
         if not (half := self.b.get("merging")):
@@ -716,7 +740,7 @@ def change_over(name: str, want: str, back: bool = False) -> None:
                 was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
                 _version(want, was, before)
                 gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
-                ill = [] if gone else [part for part in _ill(WELL_S) if part not in ill]
+                ill = [] if gone else _ill(WELL_S, but=ill)
                 if gone := gone or [n for n in NEEDS if n in ill]:
                     _version(before, was, before)
                     _onto(was)
@@ -733,6 +757,40 @@ def change_over(name: str, want: str, back: bool = False) -> None:
         it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
                   was=was, published=1, says=f"{says}.", taken=back or None, **({"undone_at": time.time()} if back else {}))
         it._tell(True, undone=back)
+
+
+def take_in(name: str) -> None:
+    """They want to keep the branch that he runs: it goes into his main version as one commit, he goes with it, and from there to
+    GitHub. After that it is like anything else that he has built, and can be taken back."""
+    it = Build(name)
+    with it._watched(), shop.lock(name):
+        runs, at = git("branch", "--show-current"), git("rev-parse", "HEAD")
+        it.update(state="building", begun=time.time())
+        try:
+            main = it._beside_main(at)
+            if wrong := it._wrong(it._files()):
+                raise Failed(f"it does not work together with my main version: {wrong}")
+            files = git("diff", "--name-only", "--no-renames", at, it.branch).splitlines()  # what is different for him
+            it.update(state="starting")
+            parts.wait_until_free(who := parts.who(files), it.over)
+            with shop.lock("live"), parts.alone(who):
+                before = parts.pids()
+                git("switch", "-q", "-C", "main", it.branch)
+                os.sync()
+                if wrong := into_work(files, who, before):
+                    git("switch", "-q", *([runs] if runs else ["--detach", at]))
+                    into_work(files, who, parts.pids())
+                    raise Failed(f"it does not work together with my main version: {wrong}")
+        except (Failed, NotNow, RuntimeError, models.NoModel) as e:
+            it.update(state="live")
+            log.warning("%s: %s", name, e)
+            return it._tell(False, says=f"I run {shop.called(it.b)}, and it is not in my main version yet.",
+                            why=str(e).partition("\n")[0][:300])
+        it.update(state="live", live_at=time.time(), live=[[main, git("rev-parse", "main")]], published=0, tested=True, branch="",
+                  says=f"{shop.sentence(shop.called(it.b))} is in my main version now.")
+        it._tell(True)
+        it._remove()
+    publish(name)
 
 
 def _version(want: str, was: str, before: str) -> None:
@@ -761,9 +819,13 @@ def _version(want: str, was: str, before: str) -> None:
     raise RuntimeError("".join(said).strip()[-400:] or f"tools/update.sh: exit code {p.returncode}")
 
 
-def _ill(wait_s: float = 0) -> list[str]:
-    """The parts of him in which tools/health.py finds something wrong."""
-    return re.findall(r"^WRONG (\w+)", run(_python(), "tools/health.py", f"--wait={wait_s}", check=False), re.M)
+def _ill(wait_s: float = 0, but: list[str] = ()) -> list[str]:
+    """The parts of him in which tools/health.py finds something wrong, but those that nobody waits for."""
+    end = time.monotonic() + wait_s
+    while (ill := [part for part in re.findall(r"^WRONG (\w+)", run(_python(), "tools/health.py", "--wait=0", check=False), re.M)
+                   if part not in but]) and time.monotonic() < end:
+        time.sleep(1)
+    return ill
 
 
 def _onto(branch: str) -> None:

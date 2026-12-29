@@ -178,6 +178,9 @@ def keep(name: str = "", sure: bool = False) -> str:
             ev.t > b["asked"] + YES_S and ev.data.get("to_me", True)
             for ev in bus.recent("heard", n=5, max_age_s=time.time() - b["asked"] + 1)):
         raise ValueError(f"nobody has answered yet: {b['ask']}")
+    if b.get("branch") and b["branch"] != "main":
+        spawn("take_in", b["name"])
+        return "Then it goes into my main version, and stays."
     if not b.get("branch"):
         spawn("keep", b["name"])
     return "Then I use it from now on." if b["state"] == "asks" else "It stays."

@@ -103,7 +103,8 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 - **What one of his minds has changed by hand** in the running code: `teddy live "what it is"` takes it from there. The same way,
   without the agent.
 - **Any branch of his** ("run the branch with the new walk", "back to main"): `tools/update.sh` brings him there, and he says what
-  is wrong with it that was right before. Is his voice or his body gone with it, he goes back by himself.
+  is wrong with it that was right before. Is his voice or his body gone with it, he goes back by himself. "Keep it": the branch
+  goes into main as one commit, where main has changed in the same places an agent brings both together, and he goes with it.
 - **What he has built himself and what does not fit a new version** waits on a branch `own/...` (`tools/update.sh`), and he brings
   both together himself: `workshop.bring_back`, a build like any other. It was in him before, so he does not ask again.
 - He works on two things at a time, each in a process of its own (`teddypi-workshop-<name>`), so nothing is lost when his voice

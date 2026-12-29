@@ -626,6 +626,7 @@ print("WRONG voice      breaks off again and again" if os.path.exists("dumb") el
 
 def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
     monkeypatch.setattr(parts, "answers", lambda part, wait_s=0: part != "voice" or not teddy.has("deaf"))
+    monkeypatch.setattr(builder, "WELL_S", 0.1)
     (teddy.his / "tools").mkdir()
     (teddy.his / "tools/update.sh").write_text(OTHER_VERSION)
     (teddy.his / "tools/update.sh").chmod(0o755)
@@ -651,10 +652,9 @@ def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
     with pytest.raises(ValueError, match="nothing of that kind"):
         workshop.more("quicker")  # a branch is nothing that he has built just now
     assert "gone for a moment" in workshop.redo() and teddy.built.get(20).data["ok"] and teddy.has("walk")
-    assert workshop.keep() == "It stays."
 
     assert goes("new lab")["says"] == "I run the branch new-lab now, but something is wrong with my lab."
-    assert goes("main")["says"] == "I run my newest version now."
+    assert goes("main")["says"] == "I run my newest version now." and workshop.keep() == "It stays."
     assert "tell me to update myself" in goes("older")["says"] and goes("main")["ok"]
     for branch, why in (("new voice", "my voice does not come up with it"), ("newer voice", "my voice does not come up with it"),
                         ("no network", "uv: no network"), ("flying", "there is no branch")):
@@ -663,6 +663,50 @@ def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
         assert teddy.git("rev-parse", "HEAD") == main and "did not work out" in ev["says"]
     (teddy.his / "moving").touch()
     assert "Not now" in goes("new walk")["why"]
+
+
+def test_a_branch_that_they_want_to_keep_goes_into_main(teddy, monkeypatch, tmp_path):
+    monkeypatch.setattr(parts, "answers", lambda part, wait_s=0: True)
+    monkeypatch.setattr(parts, "started", lambda who, before: "")
+    teddy.uses["voice"] = {"mind.soul"}
+    soul = (teddy.his / "src/teddypi/mind/soul.py").read_text()
+    (teddy.his / "tools").mkdir()
+    (teddy.his / "tools/update.sh").write_text(OTHER_VERSION)
+    (teddy.his / "tools/update.sh").chmod(0o755)
+    teddy.commit("The way there", **{"tools/health.py": HEALTH})
+    teddy.git("switch", "-q", "-c", "claude/new-walk")
+    teddy.commit("A step", **{"walk": "one"})
+    teddy.commit("A better walk", **{"walk": "one, two", "src/teddypi/mind/soul.py": soul + "\nWALKS = 1\n"})
+    teddy.git("push", "-q", "origin", "main", "claude/new-walk")
+    teddy.git("switch", "-q", "main")
+    teddy.git("branch", "-q", "-D", "claude/new-walk")
+    other = tmp_path / "other"  # main goes on meanwhile, in the same place too
+    teddy.git("clone", "-q", str(teddy.github), str(other), cwd=tmp_path)
+    teddy.commit("A better bow", cwd=other, **{"bow": "deep", "src/teddypi/mind/soul.py": soul + "\nBOWS = 1\n"})
+    teddy.git("push", "-q", "origin", "main", cwd=other)
+
+    def bring_together(folder, how):
+        assert "<<<<<<<" in (folder / "src/teddypi/mind/soul.py").read_text()
+        (folder / "src/teddypi/mind/soul.py").write_text(soul + "\nBOWS = 1\nWALKS = 1\n")
+    teddy.agent((lambda folder, how: False, {}), (bring_together, {"ok": True, "title": "", "commit": "", "says": ""}))
+    workshop.branch("the new walk")
+    assert teddy.built.get(20).data["ok"] and teddy.has("walk") and not teddy.has("bow")
+    assert workshop.keep() == "Then it goes into my main version, and stays."
+    ev = teddy.built.get(20).data
+    assert not ev["ok"] and "not in my main version yet" in ev["says"] and teddy.has("walk") and not teddy.has("bow")  # nobody could
+    teddy.started.clear()
+    workshop.keep()
+    ev = teddy.built.get(20).data
+    assert ev["ok"], ev["why"]
+    assert ev["says"] == "The branch new-walk is in my main version now." and teddy.started == ["teddypi-voice"]
+    assert teddy.has("walk") and teddy.has("bow") and teddy.git("branch", "--show-current") == "main"
+    until(lambda: teddy.public("walk") == "one, two")
+    assert "BOWS = 1\nWALKS = 1" in teddy.public("src/teddypi/mind/soul.py")
+    assert teddy.git("log", "--format=%s", "-2", "main", cwd=teddy.github).splitlines() == ["A better walk", "A better bow"]
+    until(lambda: shop.load(ev["name"])["state"] == "kept")
+    workshop.undo()  # and from there it is like anything that he has built himself
+    assert teddy.built.get(20).data["undone"] and not teddy.has("walk") and teddy.has("bow")
+    until(lambda: teddy.public("walk") is None)
 
 
 def test_what_did_not_fit_a_new_version_comes_back_by_itself(teddy):

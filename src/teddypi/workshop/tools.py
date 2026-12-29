@@ -59,7 +59,8 @@ def build(what: str = "", said: str = "", then: Literal["start", "more", "status
     start: what = the wish, complete, with all they have said about it; said = the last lines of the talk. more: another word
     on it (what), also when it is done. status: how far it is. undo: stop it, or take it back. redo: in again what was taken
     back. keep: they want it to stay, or have said yes to your question about it. show: do what shows it. branch: run another
-    version of all of you (what = its name on GitHub, "main" is the way back). name: which one, when it is not the latest."""
+    version of all of you (what = its name on GitHub, "main" is the way back); keep after that takes it into main. name: which
+    one, when it is not the latest."""
     try:
         match then:
             case "start":
