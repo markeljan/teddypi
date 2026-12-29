@@ -190,6 +190,14 @@ def test_asked_for_better_steps_he_thinks_until_he_is_through(idle, monkeypatch,
     assert said[1]["found"] == ["new_walk_forward"]
 
 
+def test_on_the_command_line_he_ends_what_he_has_begun(idle, monkeypatch):
+    d, _ = idle
+    d.steps, d.about = Thinks(), "walk"
+    monkeypatch.setattr(d.mind, "round", lambda *a, **kw: pytest.fail("nobody has asked for that"))
+    d.run(0)
+    assert d.steps.about == ["walk"] * 3 and d.found == ["new_walk_forward"] and d.about is None
+
+
 def test_a_stop_for_his_body_does_not_end_the_dreams(idle):
     """Nothing moves while he dreams, and "stop!" on the way across the carpet has nothing to do with it. They end when
     somebody says so in words."""

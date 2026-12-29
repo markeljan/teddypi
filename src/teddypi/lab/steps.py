@@ -35,7 +35,7 @@ from teddypi.motion.library import REPO_DATA_DIR
 
 from .check import STEPS, walked
 from .gate import FALL_DEG
-from .moves import file_digest, read_file
+from .moves import read_file
 from .physics import SIDS, Trace
 
 log = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ MOVES = REPO_DATA_DIR / "moves"
 NEW, MINE = "new", "my"  # new_walk_forward is only dreamed so far, my_walk_forward has won on his carpet
 ROWS, WORLDS, HARD = 14, 8, 3  # rows of numbers in a round, worlds for each of them, and how many of these are hard
 FALL = 12.0  # what a fall costs, in walks as he does them now
+GOES_ON = 80.0  # mm at most after a stop: where his cables end his body program leaves him 10 cm (teddyd/leash.py)
 FIRST, ROUNDS = 0.08, 24  # how far he looks to begin with, as a share of what a number may be; rounds until he judges
 MEETS, COUNTS = 64, (3, 1, 5)  # worlds in which two rows meet, with each of these counts
 MEET_SEED = 1_000_000  # no search has seen these worlds, and every meeting has others
@@ -195,10 +196,20 @@ def measured(went: np.ndarray, seconds: np.ndarray, tilt: np.ndarray, usual: dic
             "aside": 0.004 * over(aside, 20)}
 
 
+def goes_on(trace: Trace, g: gait.Gait) -> np.ndarray:
+    """How far he still goes when he is told to stop, in mm [run]. He slows down evenly over `stops` steps, so he gets half
+    as far as at his best pace. When he was really told so in the middle of a long walk (2026-12-29, six rows in 48 worlds
+    each), one in ten got about that far and the others less."""
+    period, feet = round(g.period / trace.p.dt), (trace["l_pos"] + trace["r_pos"])[..., :2] / 2
+    count = np.linalg.norm(feet[:, period:] - feet[:, :-period], axis=-1).max(1, initial=0.0)
+    return 1000 * count * max(1, round(g.stops)) / 4
+
+
 def judge(trace: Trace, rows: list[dict], verdicts: list[dict], usual: dict,
-          asked: float | None) -> tuple[np.ndarray, np.ndarray]:
+          walk: gait.Walk | gait.Pivot) -> tuple[np.ndarray, np.ndarray]:
     """The sum of that for walks in his head, with what only the simulator knows: how far his feet come up, how much he
-    rocks, and whether his servos can do it. A fall costs FALL. And how quick he was."""
+    rocks, whether his servos can do it, and how soon he can stop. A fall costs FALL. And how quick he was."""
+    asked = walk.heading if walk.seconds is None else None
     went = np.array([[1000 * r["forward_m"], 1000 * r["left_m"], r["yaw_deg"]] for r in rows], float)
     tilt = np.array([r["max_tilt_deg"] for r in rows])
     parts = measured(went, np.array([q.ends[-1] for q in trace.programs]) * trace.p.dt, tilt, usual, asked)
@@ -207,6 +218,8 @@ def judge(trace: Trace, rows: list[dict], verdicts: list[dict], usual: dict,
     cost = (sum(parts.values()) + 0.08 * over(8.0, cleared(trace)) + 0.08 * over(rocks, 2.5)
             + 4 * over(np.array([r["torque_saturation_s"] for r in rows]), 0.14)
             + 0.5 * np.array([not v["passed"] for v in verdicts]))
+    if asked is None:
+        cost = cost + 0.05 * over(goes_on(trace, walk.walking), GOES_ON)
     return np.where((tilt > FALL_DEG) | ~trace.finite, FALL, np.nan_to_num(cost, nan=FALL)), -parts["slow"]
 
 
@@ -338,7 +351,7 @@ class Steps:
         drawn = {k: self.belief.worlds(WORLDS, k, OPEN) for k in {k for k, _ in some}}
         self.tried += len(some)
         return judge(*walked(self.world, row, self.cal, [drawn[k][i] for k, i in some], seed, count),
-                     read_file(MOVES / f"{move}.json")["verified"], walk.heading if walk.seconds is None else None)
+                     read_file(MOVES / f"{move}.json")["verified"], walk)
 
     def _meet(self, kind: Kind, numbers: dict[str, float], seed: int) -> Generator[None, None, dict | None]:
         """The best he has and what he has found now, in worlds that neither has seen: with a few steps, with one and

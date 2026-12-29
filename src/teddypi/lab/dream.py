@@ -708,11 +708,12 @@ class Dreamer:
                                      "knows": len(self.mind.elites)} | more)
 
     def run(self, seconds: float | None = None) -> None:
-        """Dream until `close`, or for this long whatever his body does."""
+        """Dream until `close`, or for this long whatever his body does, and then until he knows what has come of the steps
+        he was asked for."""
         begin, pause = time.monotonic(), 0.0
         self.until = begin + (seconds or 0.0)
         due = self.mind.rounds + self.HARVEST
-        while self.running and (seconds is None or time.monotonic() - begin < seconds):
+        while self.running and (seconds is None or time.monotonic() - begin < seconds or self.about in KINDS):
             self._listen()
             asked = seconds is not None or time.monotonic() < self.until or self.about in KINDS
             began = time.monotonic()

@@ -66,6 +66,16 @@ def test_better_is_clearly_better_and_no_more_falls():
     assert not compared(ways(-1, falls=30), ways(-0.7, falls=5))["better"]
 
 
+def test_who_needs_long_to_stop_goes_far_after_a_stop():
+    class Went(dict):
+        p = SimpleNamespace(dt=0.004)
+
+    at = 0.1 * np.arange(1000) * Went.p.dt  # 10 cm a second, that is 10.6 cm a count
+    feet = np.stack([np.zeros(1000), -at, np.zeros(1000)], -1)[None]
+    one, four = (steps.goes_on(Went(l_pos=feet, r_pos=feet), gait.Gait(period=1.06, stops=n))[0] for n in (1, 4))
+    assert one == pytest.approx(26.5, abs=0.1) and four == pytest.approx(106, abs=0.4) and one < steps.GOES_ON < four
+
+
 # ---- what becomes of it -------------------------------------------------------------------------------------------------
 
 

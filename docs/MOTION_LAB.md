@@ -211,13 +211,13 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   slow_turn), or the one he was asked for (`lab_dream`, the Dreams tab, `teddypi-lab dream --about walk`). In a round 14
   rows walk three counts each, in eight worlds: some of those he believes in, some he would guess, and up to three that
   have thrown him with some of the rows before. A walk costs less the quicker it is, and more when he leans, sways off his
-  way, hardly lifts his feet or drives a servo to its limit; a fall costs twelve times what a good walk is worth. After 24
-  rounds, or five minutes when somebody waits for it, the best numbers meet the ones he has now in 64 new worlds, with one
-  count, three and five. If they are at least 5 % better there and he falls no more often, and the check of all everyday
-  moves lets them pass, they are a move of his, `new_walk_forward` (`dreamed` says so). Tried on 2026-12-29 with what he
-  had learned of his body from 115 real moves: after five minutes of a computer with four cores he walked two thirds
-  quicker, in 256 more worlds with 2 falls instead of 1. When a fall cost only five he bought his speed with falls (8 in
-  128 instead of 2).
+  way, hardly lifts his feet, drives a servo to its limit or goes on for more than 8 cm after a stop (his cables leave him
+  10); a fall costs twelve times what a good walk is worth. After 24 rounds, or five minutes when somebody waits for it,
+  the best numbers meet the ones he has now in 64 new worlds, with one count, three and five. If they are at least 5 %
+  better there and he falls no more often, and the check of all everyday moves lets them pass, they are a move of his,
+  `new_walk_forward` (`dreamed` says so). Tried on 2026-12-29 with what he had learned of his body from 115 real moves:
+  after five minutes of a computer with four cores he walked two thirds quicker, in 256 more worlds with 2 falls instead
+  of 1. When a fall cost only five he bought his speed with falls (8 in 128 instead of 2).
   His body has the last word (`contest.py`): when he practises he walks the new way and the old way, by turns, four times
   each and always from his place, and quarter turns to the left and to the right. What came of it the carpet tells that he
   sees (`placed`), or his legs and his gyro where he does not recognize it. The better one stays, as `my_walk_forward`,
