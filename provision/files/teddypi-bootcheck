@@ -10,13 +10,19 @@ VOICE_SOCK=/run/teddypi/voice.sock
 mkdir -p /var/lib/teddypi /var/log/teddypi
 if [[ $1 == stop ]]; then date -Is > "$MARK"; exit 0; fi
 
+last=$(journalctl -b -1 -q -n 1 -o short-iso --no-pager 2>/dev/null | cut -d' ' -f1)
+[[ -n $last ]] && at=$(date -d "$last" '+ at %-I:%M %p on %A')
+warm=$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000))
 reason=""
 if journalctl -b -1 -q -t watchdog 2>/dev/null | grep -qiE "shutting down|reboot|returned"; then
   reason="the watchdog restarted him after a freeze"
-  text="My computer froze, and its watchdog has just woken me up again."
+  text="My computer froze$at, and its watchdog has just woken me up again."
+elif [[ ! -e $MARK ]] && ((warm < 40)); then  # it has 55 to 65 degrees while it runs, and 29 after a night without power
+  reason="he had no power for a while: his computer has $warm degrees"
+  text="My power went away$at, and I have just woken up again."
 elif [[ ! -e $MARK ]]; then
   reason="the last shutdown wasn't clean (hang, reset or power cut)"
-  text="My computer went off without warning, and I have just woken up again."
+  text="My computer went off without warning$at, and I have just woken up again."
 fi
 rm -f "$MARK"
 [[ -z $reason ]] && { echo "previous boot ended cleanly"; exit 0; }
