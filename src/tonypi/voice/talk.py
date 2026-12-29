@@ -332,8 +332,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
                                                       "itself how many. For turning: how many degrees, 10 to 180. "
                                                       "For looking somewhere: how many degrees further than now."},
           "how": {**_S, "description": "Only when they want it otherwise than you do it, in their words: \"a bit slower\", "
-                                       "\"bigger, and with the other hand\", \"five times to and fro\". Also for the move that "
-                                       "they have just seen."},
+                                       "\"bigger, and with the other hand\", \"five times to and fro\", \"like a queen\". "
+                                       "Also for the move that they have just seen."},
           "aloud": {"type": "boolean", "description": "true: when you are asked to count them. Then you say one, two, three "
                                                       "by yourself while your body goes."},
           "then": {"type": "array", "description": "What to do after it, when you are asked for more than one thing, in "
@@ -1196,7 +1196,7 @@ class Talk:
                 (base, made), count = self._lately(move) if again else (move, ""), int(args.get("count") or 0)
                 what = changes(how, made or usual.gestures().get(usual.stands_for(move), {}).get("says", ""))
                 if made and (new := changes(self.request, made)):  # "Bigger!" was "slower and bigger" to him, slow as it was
-                    what = {k: v for k, v in what.items() if k in new} or what
+                    what = {k: new[k] for k in what if k in new} or what
                 if not what:
                     return {"ok": False, "why": NO_WAY}
                 self.others.append((base, how, what, 0 if count == what.get("swings") else count))
@@ -1728,8 +1728,8 @@ class Talk:
                 if what.keys() <= {"tempo", "size"} and all(abs(like.get(k, 1) - before.get(k, 1)) < 0.03 for k in what):
                     return False, NO_FURTHER
                 self.made[like["move"]] = got, time.monotonic()
-                first = "wave_right" if like["move"].startswith("wave_") else like["move"]
-                word = next((w for w in usual.WORDS if usual.made_with(w) == first), first)
+                kinds = usual.gestures().get(like["move"], {}).get("tags", ())
+                word = next((w for w in usual.WORDS if w in kinds), like["move"])  # "always wave like that": any wave
                 text = MADE.format(got["move"], got["description"], word.replace("_", " "))
             if self.row[1] == doing:
                 self.row = (*self.row[:2], [*new, *self.row[2]])

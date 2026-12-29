@@ -2714,7 +2714,8 @@ def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
             assert told("call `settings` with about \"usual wave\" and to \"wave_left\"")
             await soon(lambda: not h.hub.live.talk.row[1], 12)
             # than what they have just seen, and not bigger once more because he says all that they have ever wished
-            await ask(h, "Even slower.", lambda e: slower(e, "slower and bigger", then=["bow"]))
+            await ask(h, "Even slower.", lambda e: slower(
+                e, "slower and bigger, though faster than usual", then=["bow"]))
             assert await soon(lambda: asked[1:]) == [("wave_left", {"tempo": 0.71})]
             # his joints go no slower: he is told, and bows all the same
             assert await soon(lambda: told("no different from before"), 5)
