@@ -39,6 +39,7 @@ from teddypi.core.paths import run_dir, user_dir
 WAIT_S = 20.0  # whoever asks him to do something waits so long. What takes longer goes on, and he tells it when it is done
 _new: list[tuple[str, str, object, Callable]] = []  # (module, what, with what, function), until the host has taken them over
 _call: contextvars.ContextVar[Call | None] = contextvars.ContextVar("call", default=None)
+_sound = ("", 0.0)  # of which file the last sound is, and when it is over
 
 
 class AbilityError(RuntimeError):
@@ -47,7 +48,11 @@ class AbilityError(RuntimeError):
 
 @dataclass(eq=False)
 class Call:
+    """Something of his at work, because somebody wants it or by itself."""
+
     name: str
+    file: str = ""
+    began: float = field(default_factory=time.monotonic)
     stop: threading.Event = field(default_factory=threading.Event)
 
 
@@ -121,20 +126,27 @@ def say(text: str) -> bool:
 def play(sound, rate: int = 24000) -> float:
     """Begin to play it on his speaker, beside whatever he says: samples from -1 to 1, or a WAV file. How many seconds it lasts.
     It takes the place of the one before, and "stop" ends it. AbilityError: too long while he would not hear a "stop" beside it."""
+    global _sound
     from teddypi.voice.client import VoiceClient
 
+    now, made = _call.get() or Call(""), None
     if not isinstance(sound, (str, Path)):
         import numpy as np
 
         pcm = (np.clip(np.asarray(sound, np.float32), -1, 1) * 32767).astype("<i2")
-        sound = run_dir() / "abilities.wav"
-        with wave.open(str(sound), "wb") as w:
+        sound = made = run_dir() / f"sound-{time.monotonic_ns()}.wav"
+        with wave.open(str(made), "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
             w.writeframes(pcm.tobytes())
     try:
-        return VoiceClient().call("play", wav=str(sound))["seconds"]
+        seconds = VoiceClient().call("play", wav=str(sound), by=now.name, timeout=20)["seconds"]
     except (RuntimeError, OSError) as e:
         raise AbilityError(str(e)) from e
+    finally:
+        if made:  # he has read it, and there it takes his memory
+            made.unlink(missing_ok=True)
+    _sound = now.file, time.monotonic() + seconds
+    return seconds
 
 
 # ---- to use them ----------------------------------------------------------------------------------------------------

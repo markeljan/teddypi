@@ -44,7 +44,7 @@ class Host:
         self.lock = threading.RLock()
         self.mend: Callable[[str, str], None] | None = None  # what to do about a mistake in one: (file, what it said)
         self.mended: set[tuple] = set()  # each version of a file once
-        self.stops = bus.subscribe("stopped", on_event=lambda ev: [c.stop.set() for c in list(self.calls)])
+        self.stops = bus.subscribe("stopped", on_event=lambda ev: [c.stop.set() for c in list(self.calls) if c.began < ev.mono])
         self.server: socket.socket | None = None
 
     # ---- the files --------------------------------------------------------------------------------------------------
@@ -75,9 +75,21 @@ class Host:
             return dict(self.wrong)
 
     def _forget(self, name: str) -> None:
+        """Also what it is at just now, and what is to be heard of it."""
         for end in self.runs.pop(name, ()):
             end()
         self.can = {k: a for k, a in self.can.items() if a["about"] != name}
+        for call in list(self.calls):
+            if call.file == name:
+                call.stop.set()
+        file, end = abilities._sound
+        if file == name and time.monotonic() < end:
+            threading.Thread(target=self._hush, daemon=True).start()
+
+    @staticmethod
+    def _hush() -> None:
+        with contextlib.suppress(abilities.AbilityError):
+            abilities.play([0.0] * 240)  # takes the place of the other
 
     def _read(self, name: str) -> None:
         module = f"{self.package}.{name}"
@@ -119,6 +131,8 @@ class Host:
 
     def _watch(self, name: str, what: str, by, fn: Callable) -> Callable[[], None]:
         def safely(*given) -> None:
+            self.calls.add(call := abilities.Call(fn.__name__, name))
+            before = abilities._call.set(call)
             try:
                 fn(*given)
             except (abilities.AbilityError, BodyError) as e:
@@ -127,6 +141,9 @@ class Host:
                 log.exception("%s.%s broke", name, fn.__name__)
                 bus.publish("broke", {"ability": name, "why": f"{type(e).__name__}: {e}"}, src="abilities")
                 self._mistake(name, e)
+            finally:
+                abilities._call.reset(before)
+                self.calls.discard(call)
         if what == "on":
             return bus.subscribe(*by, on_event=safely).close
         over = threading.Event()
@@ -152,7 +169,7 @@ class Host:
                 pass
             if not isinstance(given, dict):
                 given = {it["first"]: given} if it["first"] and given != "" else {}
-        call, out, done, late = abilities.Call(name), {}, threading.Event(), False
+        call, out, done, late = abilities.Call(name, it["about"]), {}, threading.Event(), False
 
         def run() -> None:
             abilities._call.set(call)

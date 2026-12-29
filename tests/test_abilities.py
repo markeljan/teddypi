@@ -6,12 +6,14 @@ import sys
 import textwrap
 import threading
 import time
+import wave
 
 import pytest
 
 from teddypi import abilities
 from teddypi.abilities.__main__ import Host
 from teddypi.core import bus
+from teddypi.voice.client import VoiceClient
 
 
 @pytest.fixture
@@ -130,6 +132,58 @@ def test_he_watches_for_something_or_does_it_again_and_again(his, tmp_path):
     bus.publish("felt.lifted", {})
     time.sleep(0.1)
     assert (tmp_path / "seen").read_text() == before
+
+
+def soon(what):
+    end = time.monotonic() + 3
+    while not what():
+        assert time.monotonic() < end, "it took too long"
+        time.sleep(0.01)
+
+
+def test_a_stop_ends_what_he_does_by_himself_too(his, tmp_path):
+    his.write("raining", f'''
+        seen = open({str(tmp_path / "seen")!r}, "a", buffering=1)
+
+        @on("felt")
+        def rain(event):
+            seen.write("rain\\n")
+            seen.write("to the end\\n" if wait(30) else "stopped\\n")
+
+        @on("stopped")
+        def sorry(event):  # what a stop has begun does not end with it
+            seen.write("sorry\\n" if wait(0.05) else "no\\n")
+    ''')
+    his.load()
+    bus.publish("felt", {})
+    soon((tmp_path / "seen").read_text)
+    bus.publish("stopped", {})
+    soon(lambda: sorted((tmp_path / "seen").read_text().split()) == ["rain", "sorry", "stopped"])
+
+
+def test_a_sound_says_whose_it_is_and_ends_with_what_has_made_it(his, tmp_path, monkeypatch):
+    played = []
+
+    def call(self, op, timeout=None, **given):
+        with wave.open(given["wav"]) as w:
+            played.append((op, given["by"], w.getnframes() / w.getframerate()))
+        return {"seconds": played[-1][2]}
+    monkeypatch.setattr(VoiceClient, "call", call)
+    his.write("raining", '''
+        @ability
+        def rain() -> str:
+            """Let it rain."""
+            while wait(play([0.1] * 24000 * 5)):
+                pass
+            return "the sun is out"
+    ''')
+    with bus.subscribe("did") as told:
+        assert abilities.do("rain", wait_s=0.5)["still"] and played == [("play", "rain", 5.0)]
+        assert not [*(tmp_path / "run").glob("sound-*")]  # ten minutes of it are 29 MB
+        (his.folder / "raining.py").unlink()  # "take that back"
+        his.load()
+        assert told.get(3).data["says"] == "the sun is out"
+    soon(lambda: played[1:] == [("play", "", 0.01)])
 
 
 def test_he_needs_to_say_what_it_is_for():
