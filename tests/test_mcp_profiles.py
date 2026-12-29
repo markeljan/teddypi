@@ -75,14 +75,14 @@ def test_the_whole_room_in_one_picture_for_his_mind_and_when_asked_for_his_human
 def test_his_mind_turns_him_and_sends_him_to_somebody_or_back(monkeypatch):
     asked = []
     for name in ('turn', 'face', 'come', 'go_back'):
-        monkeypatch.setattr(server.body, name, lambda *a, name=name: asked.append((name, *a)) or {'why': None})
+        monkeypatch.setattr(server.body, name, lambda *a, quick, name=name: asked.append((name, *a, quick)) or {'why': None})
     call = lambda tool, **args: asyncio.run(server.mcp.call_tool(tool, args))  # noqa: E731
     call('turn', to='left')
     call('turn', to='right', degrees=30)
-    call('turn', to='somebody')
-    call('go', to='somebody')
+    call('turn', to='somebody', quick=True)
+    call('go', to='somebody', quick=False)
     call('go', to='my_place')
-    assert asked == [('turn', 90), ('turn', -30), ('face',), ('come',), ('go_back',)]
+    assert asked == [('turn', 90, None), ('turn', -30, None), ('face', True), ('come', False), ('go_back', None)]
     for wrong in ({'to': 'up'}, {'to': 'left', 'degrees': 5}, {'to': 'left', 'degrees': 720}):
         with pytest.raises(Exception, match='validation error'):
             call('turn', **wrong)

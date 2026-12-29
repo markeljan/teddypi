@@ -114,22 +114,25 @@ def move(direction: Literal["forward", "backward", "turn_left", "turn_right", "s
 
 
 @_tool()
-def turn(to: Literal["left", "right", "somebody"], degrees: Annotated[float, Field(ge=10, le=360)] = 90) -> dict:
+def turn(to: Literal["left", "right", "somebody"], degrees: Annotated[float, Field(ge=10, le=360)] = 90,
+         quick: StrictBool | None = None) -> dict:
     """Turn on the spot by so many degrees, as his gyro counts them, right to about 9: 180 is "turn around", and what
-    look_around showed at "30 left" is left, 30. About 7 s for 45. to="somebody" ("look at me"): he looks ahead, left and
-    right for people, up to 40 s, and turns to the one who looks at him. why: what kept him from it."""
+    look_around showed at "30 left" is left, 30. About 12 s for 90, with quick ("quickly", "faster") 5. to="somebody"
+    ("look at me"): he looks ahead, left and right for people, up to 40 s, and turns to the one who looks at him. why:
+    what kept him from it. Without quick he turns as he always does (the setting "quick turns")."""
     with _robot():
-        return body.face() if to == "somebody" else body.turn(degrees if to == "left" else -degrees)
+        return body.face(quick=quick) if to == "somebody" else body.turn(degrees if to == "left" else -degrees, quick=quick)
 
 
 @_tool()
-def go(to: Literal["somebody", "my_place"]) -> dict:
+def go(to: Literal["somebody", "my_place"], quick: StrictBool | None = None) -> dict:
     """somebody ("come here"): he turns to whoever looks at him, looks down at the floor between them, walks up a few steps
     at a time and no further than it is free, looking again after each walk, and stops 70 cm in front of them. On his
     cables he goes only as far as they reach. my_place ("go back"): to where his cables were laid out, looking the way he
-    did there. Up to two minutes; stop ends it. why: what kept him from getting there."""
+    did there. Up to two minutes; stop ends it. quick: how he turns on the way, as in `turn`; he walks as always. why:
+    what kept him from getting there."""
     with _robot():
-        return body.come() if to == "somebody" else body.go_back()
+        return body.come(quick=quick) if to == "somebody" else body.go_back(quick=quick)
 
 
 Posture = Literal["stand", "stand_tall", "squat", "rest", "kneel", "sit_down", "lie_down"]
