@@ -38,6 +38,7 @@ Say = Callable[[str], None]
 HOT_SKIP_C = 81  # don't start a motion if a servo it uses is this hot
 HOT_STOP_C = 83  # stop a running motion (servo self-protects at 85)
 EVERYDAY_HOT_C, EVERYDAY_MV = 70, 10_900  # everyday moves need every servo below and the battery at or above this
+GIVES_MV = 600  # ... at rest. A step draws it down by 200, and that is no reason to go limp in the middle of it
 LOW_BATTERY_MV = 10_500
 EVERYDAY_TILT = 40  # guard angle of everyday moves
 POSTURE_TILT = 85  # ... and on the way to his knees or his seat (up to 65 in the simulator). He drops the last bit onto
@@ -189,7 +190,7 @@ class Body:
         if g is None or self.abort_reason or self.motor.halted:
             return
         s = self.senses
-        if g.everyday and (self.board.battery_mv or 0) < EVERYDAY_MV:
+        if g.everyday and (self.board.battery_mv or 0) < EVERYDAY_MV - GIVES_MV:
             self._trip("low_battery")
         elif any((s.temp[i] or 0) >= HOT_STOP_C for i in g.ids):
             self._trip("hot")
@@ -345,7 +346,7 @@ class Body:
             raise ValueError("my sense of balance (IMU) is silent, and without it I don't move")
         if (mv := self.board.battery_mv) is None:
             raise ValueError("I can't tell how full my battery is, and without that I don't move")
-        if mv < EVERYDAY_MV:
+        if mv < EVERYDAY_MV - (GIVES_MV if self.motor.goals else 0):  # with his motors on it shows less than it has
             raise ValueError(f"my battery is down to {mv / 1000:.2f} V, and below {EVERYDAY_MV / 1000} V I don't move")
         if silent := next((JOINT_NAMES[i] for i, t in self.temps().items() if t is None), None):
             raise ValueError(f"{self.numb() or f'my {silent} does not tell me how warm it is'}, and without that I don't move")

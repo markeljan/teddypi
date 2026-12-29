@@ -152,9 +152,10 @@ signs are PAB47's (another TonyPi) and fit him. Steps:
 
 1. **Zero**: usually nothing to do. The servos' own EEPROM offsets line the joints up, so the nominal zeros fit within two
    degrees. (A set captured by hand on 2026-12-09 was off by up to 13° at the knees and 12° at the hips, and every move in
-   degrees would have been bent by that.) `tools/health.py` says how flat both soles are whenever he stands; above 5 mm a
-   zero is wrong. To measure anyway: hold Teddy in the home pose the simulator shows (torque goes off) and capture all 16
-   counts; zeros more than 8° from the nominal ones are refused unless you insist. "nominal zeros" is the way back.
+   degrees would have been bent by that.) `tools/health.py` says how flat both soles are whenever he stands as he does by
+   himself (set down by hand he may stand on the edge of a foot); above 5 mm a zero is wrong. To measure anyway: hold
+   Teddy in the home pose the simulator shows (torque goes off) and capture all 16 counts; zeros more than 8° from the
+   nominal ones are refused unless you insist. "nominal zeros" is the way back.
    New zeros count at once, whoever writes them into the file: for teddyd with the next move, for the lab and the twin at
    their next look, for the dreamer with his next round.
 2. **Ranges**: torque off on one limb, move each joint through its comfortable range by hand; min/max (−3° margin)

@@ -25,6 +25,7 @@ from teddypi.motion import usual
 from teddypi.motion.beat import Beat
 from teddypi.motion.dancing import in_time
 from teddypi.motion.gait import MOVES as WALKS
+from teddypi.teddyd.movebook import near
 from teddypi.teddyd.studio import parse_frames
 
 from . import calibration as calib
@@ -153,12 +154,15 @@ class Lab:
 
     def soles_off_mm(self) -> float | None:
         """How far his soles are from lying flat, both in one plane; None when he does not stand still. On a flat floor
-        that says whether the joint zeros are right (Teddy, 2026-12-22: 1.7 with the nominal ones, 10 with a bad set)."""
+        that says whether the joint zeros are right (Teddy, 2026-12-22: 1.7 with the nominal ones, 10 with a bad set), as
+        long as he stands as he does by himself: set down by hand he may stand on the edge of a foot (12-29: 8.6)."""
         now = self.feed.latest(max_age=1.0) if self.feed else None
         if now is None or now.tilt > gate.UPRIGHT_DEG or max(map(abs, now.gyro)) > 10:
             return None
         pose = self.body_pose()
-        return None if pose is None else round(1000 * self.world.physics.soles_off(radians(pose)), 1)
+        if pose is None or not (near(pose, standing()) or self._in_stance()):
+            return None
+        return round(1000 * self.world.physics.soles_off(radians(pose)), 1)
 
     def status(self) -> dict:
         out = {"robot": self.robot.available and self.robot.ping(), "calibration": self.cal.summary()}

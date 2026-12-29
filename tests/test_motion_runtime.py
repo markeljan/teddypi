@@ -31,7 +31,7 @@ def everyday(tmp_path):
     robot._tripping, robot.asleep, robot.senses, robot.report = threading.Lock(), False, FakeSenses(), body_module.Report()
     robot.halts, robot.limps = [], []
     robot.motor = SimpleNamespace(halted=False, playing="step", halt=lambda freeze=True: robot.halts.append(freeze),
-                                  limp=lambda: robot.limps.append(True), ready=lambda: None)
+                                  limp=lambda: robot.limps.append(True), ready=lambda: None, goals={})
     robot.board = SimpleNamespace(battery_mv=11500)
     robot.studio = SimpleNamespace(calibration=lambda: {"trim": {}, "limits": {}}, user_dir=tmp_path)
     robot.notify, robot.in_hands = lambda topic, **data: None, lambda: False
@@ -489,7 +489,19 @@ def guarded(robot, everyday=True, tilt=EVERYDAY_TILT):
     return robot
 
 
-@pytest.mark.parametrize("battery", [10899, None])
+@pytest.mark.first
+def test_what_he_has_begun_he_ends_though_his_battery_gives_way_under_load(everyday):
+    """On 2026-12-29 it showed 10.90 V in the middle of a step and 11.1 V right after it, and he had gone limp."""
+    robot, calls = everyday
+    robot.board.battery_mv = 10_850
+    with pytest.raises(ValueError, match="down to 10.85 V, and below 10.9 V"):
+        robot.perform("walk_forward", 1, quiet)
+    robot.motor.goals = {1: 500}  # he has just moved, and holds himself
+    guarded(robot)._check()
+    assert robot.abort_reason is None and robot.perform("walk_forward", 1, quiet) and len(calls) == 3
+
+
+@pytest.mark.parametrize("battery", [10299, None])
 @pytest.mark.first
 def test_low_battery_midmotion_stops_unloads_and_never_recovers(everyday, battery):
     robot, calls = everyday
@@ -502,14 +514,14 @@ def test_low_battery_midmotion_stops_unloads_and_never_recovers(everyday, batter
 
 def test_raw_jobs_do_not_mind_the_battery(everyday):
     robot, _ = everyday
-    robot.board.battery_mv = 10800
+    robot.board.battery_mv = 10200
     guarded(robot, everyday=False, tilt=None)._check()
     assert robot.abort_reason is None
 
 
 def test_cancellation_takes_precedence_over_low_battery(everyday):
     robot, _ = everyday
-    robot.board.battery_mv, robot.motor.halted = 10800, True
+    robot.board.battery_mv, robot.motor.halted = 10200, True
     guarded(robot)._check()
     assert robot.abort_reason is None and robot.limps == []
 
@@ -928,7 +940,7 @@ def test_why_a_move_failed_is_in_its_record(library):
     teddy = library
     teddy.c.call("execute", skill="wave")
     until(lambda: 700 in teddy.arm())
-    teddy.board.battery_mv = 10_800
+    teddy.board.battery_mv = 10_200
     until(lambda: not teddy.c.state()["busy"])
     assert teddy.c.job()["state"] == "failed" and "battery" in teddy.c.job()["error"]
     until(lambda: not teddy.torque(), 0.1)

@@ -9,6 +9,7 @@ import os
 import subprocess
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -237,6 +238,24 @@ def test_a_real_stand_shows_whether_the_zeros_are_right(world):
     for sid, zero in captured.items():
         cal.set_joint(sid, zero=zero)
     assert world.physics.soles_off(radians(cal.pose_deg(stood))) > 0.008
+
+
+@needs_model
+def test_only_as_he_stands_by_himself_his_soles_tell_about_his_zeros(tmp_path, world):
+    """Limp in the middle of a step, and then set down by hand (2026-12-29): on the edge of a foot, and no zero was wrong."""
+    from teddypi.lab.service import Lab
+
+    cal, robot = Calibration(), FakeRobot()
+    stand = {i: cal.to_pulse(i, deg) for i, deg in standing().items()}
+    left = dict(enumerate((42, -108, 226, 133, 43, -4, -30, 2, 26, 54, -196, -116, 25, 12, 23, 2), 1))
+    lab = Lab(world, robot, cal, root=tmp_path, live=False)
+    lab.feed = SimpleNamespace(latest=lambda max_age: SimpleNamespace(tilt=5.2, gyro=(0.0, 0.0, 0.0)))
+    robot.raw = stand | {6: 700}  # wherever his arms are
+    assert lab.soles_off_mm() < 1
+    robot.raw = {i: at + left[i] for i, at in stand.items()}
+    assert lab.soles_off_mm() is None
+    robot.state_["in_stance"] = True  # if that is how he was shown to stand
+    assert lab.soles_off_mm() == pytest.approx(8.6, abs=0.5)
 
 
 # ---- moves -------------------------------------------------------------------------------------------------------
