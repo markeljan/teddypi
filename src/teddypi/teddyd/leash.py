@@ -7,6 +7,11 @@ so does each turn, which on some floors carries him off by centimetres. When he 
 puts it right again (`place.py`). Where he does not, he may after a while not go out again until somebody who sees him says
 that all is well (`seen`), or takes him up and puts him on his feet. The way home is always free.
 
+His legs do not feel when both feet slide. On his carpet each walk ahead takes him 5 or 6 cm further than they say, one step as
+much as five, steps to the side 5 cm less far, and steps back 1 or 2 (2026-12-29, 39 walks; nothing in his joints or his
+balance shows it, and in the simulator his legs are right). So the carpet teaches him these few centimetres for each way to
+walk (`learn`): of 6.9 cm that he was wrong after a walk ahead 4 remain, of 5.3 to the side 2.8.
+
 A move is judged before it begins (`check`). Where his feet slide, it takes him further than that, and a long turn on the
 spot takes him off as well: so his place counts while he walks and turns, too (`strained`), and there he puts his feet
 together and stops.
@@ -16,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import math
+import statistics
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -31,6 +37,9 @@ RISES = {"get_up_back": -0.04, "get_up_front": 0.23,  # how far ahead he stands 
 FELL = {"get_up_back": -0.18, "get_up_front": 0.18}  # ... of where he fell over (240 shoves from every side)
 RISE_STEPS = 10  # give or take: as much doubt as after so many steps
 TURN_DEG = 120  # the most he may be turned to one side, all turns together
+WAYS = {"ahead": (1, 0), "back": (-1, 0), "left": (0, 1), "right": (0, -1)}
+WALKS, SOON_M = 9, 0.05  # so many of his last walks that way say how far off his legs are, and that shows in the first 5 cm
+WRONG_M = 0.15  # further off than that he has mistaken the carpet
 SPARE_M = 0.1  # a turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated worlds, by 15 in one of ten
 
 
@@ -50,6 +59,17 @@ class Step(NamedTuple):
     @property
     def walks(self) -> bool:
         return math.hypot(self.forward_m, self.left_m) > 0.01
+
+    @property
+    def kind(self) -> str:
+        """Which of WAYS he walks, or "" when that is no walk."""
+        if self.once or not self.walks:
+            return ""
+        return max(WAYS, key=lambda way: WAYS[way][0] * self.forward_m + WAYS[way][1] * self.left_m)
+
+    def way(self, count: float) -> At:
+        """So far that takes him, as it was measured."""
+        return At(self.forward_m * count, self.left_m * count)
 
     @property
     def turns(self) -> bool:
@@ -109,6 +129,10 @@ class Leash:
         at = kept(reckoning, {})
         self.x, self.y, self.turned, self.walked = (at.get(k, 0.0) for k in ("x", "y", "turned", "walked"))
         self.laid = 0  # how often he began anew
+        # by `kind`: so much further than his legs said his last walks took him, metres ahead and to the left
+        self.walks: dict[str, list] = kept(settings.with_name("walks.json"), {})
+        # each move since he last looked at the carpet, how far his legs said it took him, and how he faced when it began
+        self.strode: list[tuple[Step, At | None, float]] = []
         self.heading: float | None = None  # what his gyro said when `turned` was last counted
 
     @property
@@ -144,6 +168,32 @@ class Leash:
         self.walked = max(0.0, self.walked - less)
         self._keep()
 
+    def _further(self, kind: str) -> tuple[float, float]:
+        """So much further than his legs say a walk that way takes him, metres ahead and to the left."""
+        ahead, left = zip([0.0, 0.0], *self.walks.get(kind, []))  # one walk alone does not convince him yet
+        return statistics.median(ahead), statistics.median(left)
+
+    def carried(self, step: Step, way: At | None) -> At | None:
+        """How far this has taken him when his legs say so."""
+        if way is None or step.kind not in self.walks:
+            return way
+        soon, (ahead, left) = min(1.0, math.hypot(way.x, way.y) / SOON_M), self._further(step.kind)
+        return At(way.x + soon * ahead, way.y + soon * left, way.turned)
+
+    def learn(self, strode: Sequence[tuple[Step, At | None, float]], last: At, at: At) -> None:
+        """The carpet shows that these moves have taken him from there to there. When it was one walk he knows how far off his
+        legs were."""
+        if len(strode) != 1:
+            return
+        (step, felt, faced), = strode
+        if not step.kind or felt is None or math.hypot(felt.x, felt.y) < SOON_M / 2:
+            return
+        way = at.since(last._replace(turned=faced))
+        off = [round(way.x - felt.x, 3), round(way.y - felt.y, 3)]
+        if math.hypot(*off) < WRONG_M:
+            self.walks[step.kind] = [*self.walks.get(step.kind, []), off][-WALKS:]
+            keep(self.settings.with_name("walks.json"), self.walks)
+
     def since(self, heading: float) -> float:
         """How far he has turned since that was last counted."""
         return 0.0 if self.heading is None else heading - self.heading
@@ -151,7 +201,7 @@ class Leash:
     def now(self, heading: float, began: float = 0.0, way: At | None = None,
             rose: Sequence[tuple[float, float]] = ()) -> At:
         """Where he is at this moment, also in the middle of a move, before `moved` counts it. began: his heading when its
-        steps began."""
+        steps began. way: what `carried` says."""
         x, y, _ = self.at.then(At(turned=self.since(began))).then(way) if way else self.at
         for ahead, turned in rose:
             to = math.radians(self.turned + turned)
@@ -172,8 +222,8 @@ class Leash:
         """ValueError when these steps would lead too far."""
         if not self.set["on"]:
             return
-        x, y = self._after(step, count := step.times(count))
-        far = math.hypot(x, y)
+        count = step.times(count)
+        far = math.hypot(*self.at.then(self.carried(step, step.way(count)))[:2])
         doubt = DOUBT_M * (self.walked + count * step.doubts)
         if step.walks and far > math.hypot(self.x, self.y) and far + doubt > self.reach:
             raise ValueError(f"after {self.walked:.0f} steps I'm not sure enough any more where I am. Somebody has to lift me "
@@ -191,27 +241,25 @@ class Leash:
         return self.set["on"] and math.hypot(at.x, at.y) > max(self.reach, math.hypot(self.x, self.y) + SPARE_M)
 
     def moved(self, step: Step, count: int, seconds: float, done: bool, turn_deg: float,
-              rose: Sequence[tuple[float, float]] = (), way: At | None = None) -> At:
+              rose: Sequence[tuple[float, float]] = (), way: At | None = None, got_up: float = 0.0) -> At:
         """A move is over: it ran for so long, and he turned so far. rose: getting up in between took him so far ahead
-        (`risen`), turned so far by then. way: how far his steps took him, as his legs say. Says where he is now, seen from
-        where it began."""
+        (`risen`), turned so far by then. way: how far his steps took him, as his legs say; got_up: so far he had turned
+        before the first of them. Says where he is now, seen from where it began."""
         start, count = self.at, step.times(count)
         share = 1.0 if done else min(1.0, max(0.0, seconds - step.sways_s / 2) / (step.seconds * count))
+        if step.goes or rose:
+            self.strode.append((step, None if rose else way, start.turned))
         if step.goes:
-            self.x, self.y = self.at.then(way)[:2] if way else self._after(step, count * share, turn_deg / 2)
+            from_there = At(turned=got_up) if way else At(turned=turn_deg / 2)
+            self.x, self.y = self.at.then(from_there).then(self.carried(step, way or step.way(count * share)))[:2]
             self.walked += count * share * step.doubts
         for ahead, turned in rose:
-            self.x, self.y = self._after(Step(ahead), 1, turned)
+            self.x, self.y = self.at.then(At(turned=turned)).then(At(ahead))[:2]
             self.walked += RISE_STEPS
         self.turned += turn_deg
         if step.goes or rose or abs(turn_deg) > 1:
             self._keep()
         return self.at.since(start)
-
-    def _after(self, step: Step, count: float, turn_deg: float = 0.0) -> tuple[float, float]:
-        way = math.radians(self.turned + turn_deg)
-        ahead, left = step.forward_m * count, step.left_m * count
-        return (self.x + ahead * math.cos(way) - left * math.sin(way), self.y + ahead * math.sin(way) + left * math.cos(way))
 
     def _keep(self) -> None:
         try:
@@ -222,4 +270,7 @@ class Leash:
     def public(self) -> dict:
         return {**self.set, "walked": round(self.walked), "away_cm": round(100 * math.hypot(self.x, self.y)),
                 "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y), "turned_deg": round(self.turned),
-                "goes_cm": int(100 * self.out)}
+                "goes_cm": int(100 * self.out),
+                # for whoever counts his steps: so much further each walk that way takes him, however many it has
+                "further_cm": {kind: round(100 * sum(a * b for a, b in zip(way, self._further(kind))), 1)
+                               for kind, way in WAYS.items() if kind in self.walks}}

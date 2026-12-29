@@ -61,6 +61,7 @@ MOVES = 20  # so many of his last moves he goes through for the one that took hi
 PLACE = "ahead_cm", "left_cm", "turned_deg"
 SAME = 2  # cm or degrees: the same place, in the whole numbers that his legs tell
 AHEAD, BACK, LEFT, RIGHT = "walk_forward", "walk_backward", "step_left", "step_right"
+WAYS = {AHEAD: "ahead", BACK: "back", LEFT: "left", RIGHT: "right"}  # teddyd/leash.py
 FAST = {AHEAD: "walk_fast"}
 TURN = "turn_left"  # what `may_go` is asked before a turn, to either side
 
@@ -358,36 +359,42 @@ def _meanwhile(turning: Turning, floor: Look, cm: float, was: Free | None = None
     """Somebody still reads his picture of the floor. He walks on, up to so many cm: as far as he knows the floor already
     (`was`), and once it is read as far as it lets him. Says how far that was."""
     known = 0.0 if _at_his_toes(was) else UNREAD_CM if was is None else max(UNREAD_CM, was.cm - SPARE_CM)
-    moves = [walks.get(AHEAD, AHEAD), AHEAD]
+    moves, more = [walks.get(AHEAD, AHEAD), AHEAD], _further(turning, AHEAD)
     each = [turning.per_count.setdefault(move, 100 * measured(move)) for move in moves]
     few = 3 * each[0] > known  # with a fast walk he would be there before it is read: first two of his usual steps
-    count = min(MOST, round(cm / each[few]), int(known / each[few]) if few and moves[0] != AHEAD else MOST)
-    if floor.done() or each[few] > known or count < 1:
+    count = min(MOST, round((cm - more) / each[few]), int((known - more) / each[few]) if few and moves[0] != AHEAD else MOST)
+    if floor.done() or more + each[few] > known or count < 1:
         return 0.0
-    return _steps(turning, moves[few], count, lambda gone: gone >= (floor.lets(how) if floor.done() else known) - STOPS_CM)
+    return _steps(turning, moves[few], count, more,
+                  lambda gone: gone >= (floor.lets(how) if floor.done() else known) - STOPS_CM)
+
+
+def _further(turning: Turning, move: str) -> float:
+    """So many cm each walk that way takes him further than its steps, or less far: his carpet has taught him that."""
+    return turning.body.teddyd.state().get("tether", {}).get("further_cm", {}).get(WAYS[move], 0.0)
 
 
 def _walk(turning: Turning, move: str, cm: float, free: Free | None = None, walks: dict[str, str] = {}) -> float:
     """So far at once, or as far as the floor is free and his cable lets him. Says how far that was, as his legs tell."""
-    usual = move
+    usual, more = move, _further(turning, move)
     for move in (walks.get(usual, usual), usual):  # his usual steps, where there is no room for one of the others
         each = turning.per_count.setdefault(move, 100 * measured(move))
         room = free.cm - (FAST_SPARE_CM if move in FAST.values() else SPARE_CM) if free else math.inf
-        if each <= min(cm, room):
+        if more + each <= min(cm, room):
             break
-    count = max(1, min(MOST, round(cm / each)))
-    if room < math.inf and (count := min(count, int(room / each))) < 1:
+    count = max(1, min(MOST, round((cm - more) / each)))
+    if room < math.inf and (count := min(count, int((room - more) / each))) < 1:
         raise BodyError(f"{free.what or 'something'} is right in front of me")
-    return _steps(turning, move, count)
+    return _steps(turning, move, count, more)
 
 
-def _steps(turning: Turning, move: str, count: int, enough: Callable[[float], bool] | None = None) -> float:
-    """So many of them, or as many as his cable lets him. enough: see `Turning.act`."""
+def _steps(turning: Turning, move: str, count: int, more: float, enough: Callable[[float], bool] | None = None) -> float:
+    """So many of them, or as many as his cable lets him. more: see `_further`. enough: see `Turning.act`."""
     while True:
         try:
             went = math.hypot(*(job := turning.act(move, count, enough=enough))["went_cm"])
-            if went / count > 1 and not job.get("cut"):
-                turning.per_count[move] = went / count
+            if (each := (went - more) / count) > 1 and not job.get("cut"):
+                turning.per_count[move] = each
             if move not in (AHEAD, BACK, LEFT, RIGHT) and falls(job):
                 turning.per_count[move] = math.inf  # the rest of the way as always
             return went

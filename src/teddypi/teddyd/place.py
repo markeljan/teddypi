@@ -65,6 +65,8 @@ class Places:
         self.leash, self.laid = leash, leash.laid
         self.known: list[Place] = []
         self.last: At | None = None  # where he was after the last look
+        self.here: Place | None = None  # ... and what he knows that from: a place that he recognized, or this new one
+        self.sure = False
 
     @property
     def due(self) -> bool:
@@ -74,11 +76,11 @@ class Places:
     def blind(self) -> None:
         """There is no picture, so it stays with the reckoning."""
         self._anew()
-        self.last = self.leash.at
+        self.last, self.here, self.sure, self.leash.strode = self.leash.at, None, False, []
 
     def _anew(self) -> None:
         if self.laid != self.leash.laid:
-            self.known, self.last, self.laid = [], None, self.leash.laid
+            self.known, self.last, self.laid, self.here, self.sure = [], None, self.leash.laid, None, False
 
     def look(self, bgr: np.ndarray, up, pan: float = 0.0, tilt: float = 0.0, joints: dict | None = None,
              pushed: bool = False) -> dict | None:
@@ -87,6 +89,7 @@ class Places:
         anywhere. Puts the reckoning right and says where he is, or None when he recognizes nothing."""
         self._anew()
         leash = self.leash
+        strode, leash.strode = leash.strode, []
         was, walked, now, got = leash.at, leash.walked, floor(bgr, up, pan, tilt, joints), None
         far = lambda p: math.dist(was[:2], p.at[:2]) / REACH_M + abs(was.turned - p.at.turned) / REACH_DEG  # noqa: E731
         near = sorted((p for p in self.known if far(p) < 1.2), key=lambda p: p.doubt + 5 * p.missed + 3 * far(p))
@@ -98,12 +101,16 @@ class Places:
             return None
         (at, points), doubt = got or (was, 0), walked
         if got:
+            if self.last and not pushed and (self.sure or p is self.here):
+                leash.learn(strode, self.last, at)
             p.missed, doubt = 0, min(walked, p.doubt + SIGHT)
             leash.placed(was, at, walked - doubt)
+        self.here, self.sure = None, got is not None
         if got and points < WEAK and not _far(at, p.at, CLOSE_M, CLOSE_DEG):
             p.at, p.floor, p.doubt = at, now, max(p.doubt, doubt)
         elif now and (not got or all(_far(at, q.at, CLOSE_M, CLOSE_DEG) for q in self.known)):
-            self.known = [*sorted(self.known, key=lambda q: q.doubt + 5 * q.missed)[:KEEP], Place(at, now, doubt)]
+            self.here = Place(at, now, doubt)
+            self.known = [*sorted(self.known, key=lambda q: q.doubt + 5 * q.missed)[:KEEP], self.here]
         self.last = leash.at
         return got and {"ahead_cm": round(100 * at.x, 1), "left_cm": round(100 * at.y, 1), "turned_deg": round(at.turned, 1),
                         "off_cm": round(100 * math.dist(at[:2], was[:2]), 1), "points": points}

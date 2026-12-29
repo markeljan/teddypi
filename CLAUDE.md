@@ -150,7 +150,8 @@ before `tools/bench.py`** or anything else that opens the board.
   120° to one side, reckoned from his legs (`teddyd/legs.py`) and the gyro (`teddyd/leash.py`), also in the middle of a move,
   which then ends with his feet together (guard `cables`); the way back is free. Set down on
   his feet by hand he starts anew. After steps, a turn or a fall he recognizes the carpet in his own camera's picture and
-  puts right where he thinks he is (`teddyd/place.py`, event `placed`). Where he can't, every step makes him less sure, until
+  puts right where he thinks he is (`teddyd/place.py`, event `placed`), and learns how much further than his legs say each
+  way to walk takes him there (`walks.json`). Where he can't, every step makes him less sure, until
   he may not go out any more; a look from outside settles that (`seen`). `tether {on,
   max_steps, reset, seen}` op / learning MCP tool. Turn it off when Teddy runs on battery.
 - Learning-profile internals, not an everyday tool path: writing moves (`studio.py`): user layer in `~/.local/share/teddypi/` (`motions/*.json` =

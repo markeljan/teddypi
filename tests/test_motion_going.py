@@ -14,7 +14,7 @@ from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
 from teddypi.motion import around
 from teddypi.motion.around import LEVEL_DEG, View, pixels
-from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, SPOT_CM, STOPS_CM,
+from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, SPOT_CM, STOPS_CM, WAYS,
                                   UNREAD_CM, come, go_back, go_to)
 from teddypi.motion.way import Free
 
@@ -30,8 +30,9 @@ THERE_M = NEAR_M + ABOUT_M
 class Body:
     """Walks and turns in a room, each step a little shorter than measured. x is ahead of his place, y left of it."""
 
-    def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9):
+    def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9, further={}):
         self.x, self.y, self.turned, self.cable_m, self.steps, self.did, self.jobs = x, y, turned, cable_m, steps, [], 6
+        self.further = further  # cm that each walk takes him further than its steps
         self.teddyd, self.head, self.most = self, 0.0, abs(turned)  # most: so far he was ever turned
 
     def now(self):
@@ -46,12 +47,13 @@ class Body:
         head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
                 "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
-                           "turned_deg": round(self.turned)}, "head": head}
+                           "turned_deg": round(self.turned), "further_cm": self.further}, "head": head}
 
     def leads(self, move, count):
         """Where to, and how far that is ahead and to the left."""
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
-        ahead, left = (d * count * self.steps for d in WAY.get(move, (0, 0)))
+        more = self.further.get(WAYS.get(move), 0) / 100
+        ahead, left = (d * count * self.steps + ((d > 0) - (d < 0)) * more for d in WAY.get(move, (0, 0)))
         a = math.radians(turned)
         x, y = self.x + ahead * math.cos(a) - left * math.sin(a), self.y + ahead * math.sin(a) + left * math.cos(a)
         if math.hypot(x, y) > max(self.cable_m, math.hypot(self.x, self.y)):
@@ -102,6 +104,14 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
     assert got.walked_cm > 0 and max(n for move, n in body.did if "quick" not in move) <= 5 and who.looks <= 12
     off = math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned
     assert abs(off) < 25  # and he looks at them
+
+
+def test_he_counts_his_steps_with_what_each_walk_adds():
+    body = Body(further={"ahead": 6.0, "back": -1.0}, steps=1.0)
+    assert go_to(body, 0.26, 0.0).there and body.did == [("walk_forward", 4)]
+    assert go_back(body).there and len(body.did) == 3 and abs(body.x) < 0.045
+    got = go_to(body, 0.6, 0.0, ahead=lambda turning, seen: Free(100 * (0.3 - body.x), "a box"))
+    assert not got.there and "a box" in got.why and 0.12 < body.x <= 0.3 - SPARE_CM / 100
 
 
 def test_whoever_is_near_already_only_gets_looked_at():
@@ -334,7 +344,8 @@ def test_nobody_reads_it_in_time_so_he_waits():
 
     got = go_to(body, 0.25, 0.0, ahead)
     assert got.there and body.did[:2] == [(AHEAD, 5), ("ready", 1)] and body.did[2][0] == AHEAD
-    assert stood == [pytest.approx(UNREAD_CM - STOPS_CM, abs=1.5)]
+    # he walks ten times as fast here as in truth: 2 cm between two looks at how far he is
+    assert stood == [pytest.approx(UNREAD_CM - STOPS_CM, abs=2.5)]
 
 
 def test_with_something_at_his_toes_he_takes_no_step_before_he_knows():

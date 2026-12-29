@@ -129,6 +129,28 @@ def test_what_he_sees_puts_his_reckoning_right(carpet, leash):
     assert 2 < len(places.known) < 9
 
 
+def test_the_carpet_teaches_him_how_far_a_walk_really_takes_him(carpet, leash, tmp_path):
+    """Both his feet slide, and that his legs do not feel: each walk takes him 6 cm further than they say."""
+    places, really, steps, off = Places(leash), HERE, Step(0.05), []
+    places.look(*carpet.seen(really))
+    for count in (3, 1, 5, 2):
+        leash.facing((leash.heading or 0.0) + 8.0)  # somebody turns him a little in between
+        really = really.then(At(0.0, 0.0, 8.0)).then(At(0.05 * count + 0.06, 0.01, -8.0))
+        leash.moved(steps, count, 2.0 * count, True, -8.0, way=At(0.05 * count, 0.0, -8.0))
+        off.append(places.look(*carpet.seen(really))["off_cm"])
+        leash.heading -= 8.0
+        assert near(leash.at, really)
+    assert off[0] > 5 and off[-1] < 2 and leash.public()["further_cm"]["ahead"] == pytest.approx(6, abs=1)
+    assert 0.05 < leash.now(leash.heading, leash.heading, leash.carried(steps, At(0.1))).since(leash.at).x - 0.1 < 0.07  # on the way
+    again = Leash(tmp_path / "tether.json", tmp_path / "leash.json")
+    again.change(max_steps=8)
+    again.check(steps, 5)
+    with pytest.raises(ValueError, match="too far for them"):  # six steps are not 30 cm, but 36
+        again.check(steps, 6)
+    for back in (Step(-0.05), Step(turn_deg=12.0), Step(0.0, 0.05)):  # nothing has taught him these
+        assert again.carried(back, At(-0.1, 0.02)) == At(-0.1, 0.02)
+
+
 def test_set_down_by_hand_he_begins_anew(carpet, leash):
     places = Places(leash)
     places.look(*carpet.seen(HERE))

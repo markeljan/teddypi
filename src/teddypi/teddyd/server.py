@@ -539,7 +539,7 @@ class Teddyd:
             job.hottest_after = None if hot is None else list(hot)
             now, got_up = self.body.senses.heading, self.leash.since(self.body.zero[0])  # ... before he took a step
             went = self.leash.moved(job.step, job.count, job.seconds, state == "done", self.leash.since(now), self.rose,
-                                    job.way and At(turned=got_up).then(job.way))
+                                    job.way, got_up)
             self.leash.heading, self.rose = now, []  # that is counted
             job.went_cm = None if job.frames is not None else [round(100 * went.x, 1), round(100 * went.y, 1)]
         job.battery_mv = self.body.board.battery_mv
@@ -648,7 +648,8 @@ class Teddyd:
         if job is None:
             self.place = self.leash.now(s.heading)
         elif job.started and not job.t_end:  # while his way is being counted he stays where he was
-            self.place = self.leash.now(s.heading, b.zero[0], b.went() if job.step.goes else None, self.rose)
+            way = self.leash.carried(job.step, b.went()) if job.step.goes else None
+            self.place = self.leash.now(s.heading, b.zero[0], way, self.rose)
         tilt = s.tilt or 0.0
         if tilt < UPRIGHT_DEG:
             self.upright_t, self.fall_rate, self.fall_hit = now, 0.0, 0.0

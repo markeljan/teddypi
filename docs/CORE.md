@@ -128,7 +128,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `felt.slid` | teddyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
 | `felt.hands` | teddyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
 | `moving` | teddyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |
-| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `guard` (what broke it off: tilt, hot, low_battery, no_imu or cables), `label` |
+| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say and the carpet has taught him; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `guard` (what broke it off: tilt, hot, low_battery, no_imu or cables), `label` |
 | `placed` | teddyd | After steps, a turn or a fall he has recognized the carpet: where he stands (`ahead_cm`, `left_cm`, `turned_deg` from where his cables were laid out), `off_cm` (so far off was what he had reckoned), `points` (places on the carpet that say so), `job` (the last one) |
 | `falling` | teddyd | He gave a move up because he falls: `tilt`, `ahead` (where the tilt is heading), `move` |
 | `fell`, `recovered` | teddyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
@@ -199,9 +199,15 @@ On the simulated Teddy, with a drawn room in front of his eyes (three kinds of c
 
 On a carpet without any pattern he recognizes two of three places and is 2 cm off on average, 10 at worst. In the dark one
 picture is mostly noise: there he lays up to twelve on top of each other, for two seconds. When it is quite dark, or with
-somebody's feet in front of him, he recognizes nothing and the reckoning goes on alone. On the real carpet he
-recognized it after both turns that he looked at (2026-12-23), 1.7 and 1.9 cm from where he had reckoned; the event
-`placed` tells how it goes on.
+somebody's feet in front of him, he recognizes nothing and the reckoning goes on alone.
+
+On the real carpet he recognized it after 45 of 54 moves (2026-12-29), and so it came out that his legs are wrong there: each
+walk ahead takes him 5 or 6 cm further than they say, one step as much as five, steps to the side 5 cm less far, steps back 1
+or 2. His recorded joints and his balance show nothing of it, neither on the way nor after it: both his feet must slide. So
+he learns from the carpet how much each way to walk adds, from his last nine walks that way between two looks (`walks.json`
+in the user dir; `tether.further_cm`), and all who ask how far he is or how many steps to take count with it. On the walks of
+that day, taken one after the other, it leaves 4 cm of 6.9 ahead, 2.8 of 5.3 to the side and 2.4 of 3.1 back. Not known yet:
+whether he slides the same way when he faces the other way, or always where the carpet's pile points.
 
 Hands that push him over the carpet are too soft for his sense of touch, and his cables would lie differently from what he
 thinks. So he looks again when something has shaken him and he has been still for 2 s since. When he has done nothing
