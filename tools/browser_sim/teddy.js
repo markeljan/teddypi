@@ -33,6 +33,8 @@ export function eased(from, to, ms, curve) {
   return out;
 }
 
+const took = (list) => list.reduce((ms, [more]) => ms + more, 0);
+
 // Servo frames [ms, 16 degrees] of a move's keyframes. A get-up gives every joint time to reach its first pose.
 export function frames(keys, start, waits = false) {
   const out = [];
@@ -746,7 +748,11 @@ export class Teddy {
     if (row.balance) return new Array(times).fill([() => this.toStand(), () => this.steered(this.balanced(row))]).flat();
     let here = false;
     const first = () => (here = this.beginsHere(row)) || row.raw ? this.recorded([]) : this.toStand();
-    const once = () => (this.begun = this.n, this.recorded(frames(row.keys, here ? this.joints : this.standing, row.to === "up"), guard));
+    const once = () => {
+      this.begun = this.n;
+      const own = frames(row.keys, here ? this.joints : this.standing, row.to === "up"), way = name === "stand" ? this.wayToStand() : [];
+      return this.recorded(took(way) > took(own) ? way : own, guard);  // out of the squat his knees need longer
+    };
     return new Array(times).fill([first, once]).flat();
   }
 
@@ -772,11 +778,14 @@ export class Teddy {
     return near(now, this.standing) || near(now, first) || row.keys.length === 1 && near(first, this.standing);
   }
 
-  // Into the pose every move begins in, unless he is in it but for what his weight bends.
-  toStand(stand = this.standing) {
-    const now = this.joints, ms = Math.max(...now.map((v, i) => Math.abs(v - stand[i]) * (ARM.test(this.body.joints[i]) ? 8 : 16)));
-    return this.recorded(ms > 100 ? eased(now, stand, round(ms), true) : []);
+  // Into the pose every move begins in, unless he is in it but for what his weight bends (teddyd/movebook.py).
+  wayToStand(stand = this.standing) {
+    const now = this.joints, [legs, arms] = this.facts.pace;
+    const ms = Math.max(...now.map((v, i) => Math.abs(v - stand[i]) * (ARM.test(this.body.joints[i]) ? arms : legs)));
+    return ms > 100 ? eased(now, stand, round(ms), true) : [];
   }
+
+  toStand(stand) { return this.recorded(this.wayToStand(stand)); }
 
   // guard: leaning further than this many degrees he gives it up as a fall. 0: he may lean as he likes.
   recorded(list, guard = GUARD_TILT) {
