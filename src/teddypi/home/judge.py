@@ -30,7 +30,7 @@ WHERE = {
     "required": ["visible", "whole", "feet", "box", "pose", "faces", "place", "floor_cm", "cables", "cable_at",
                  "somebody", "seen"],
     "properties": {
-        "visible": {"type": "boolean", "description": "Teddy is in the picture"},
+        "visible": {"type": "boolean", "description": "the robot is in the picture"},
         "whole": WHOLE, "feet": FEET, "box": BOX,
         "pose": {"type": "string", "enum": ["standing", "kneeling", "sitting", "lying", "held", "unclear"],
                  "description": "standing: upright on his feet, with straight or with bent knees"},
@@ -52,10 +52,10 @@ WHERE = {
         "somebody": {"type": "string", "enum": ["nobody", "in the picture", "within his reach"],
                      "description": "a person or an animal, also when only a part of them can be seen"},
         "seen": {"type": "string", "description": "what matters for his next step, in one plain sentence"}}}
-LOOK = """A camera on the desk took this picture of the room. Find Teddy in it, a 37 cm tall humanoid robot, and say \
-where he is. His place is {place}: he may walk only there, and the cables that go to him must stay connected. To tell \
-his front from his back: his face has one eye, a camera, his bent knees point to the front, and the cables leave him at \
-his back.
+LOOK = """A camera on the desk took this picture of the room. Find the robot Teddy in it, a 37 cm tall humanoid, and \
+say where he is. His place is {place}: he may walk only there, and the cables that go to him must stay connected. To \
+tell his front from his back: his face has one eye, a camera, his bent knees point to the front, and the cables leave \
+him at his back.
 
 Say only what the picture shows. What is cut off, hidden or too dark is "unclear"; do not guess."""
 HIS = ("forward", "right", "back", "left")  # clockwise too, a quarter turn each

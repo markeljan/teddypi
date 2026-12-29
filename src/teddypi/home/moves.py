@@ -37,7 +37,7 @@ VERDICT = {
     "type": "object", "additionalProperties": False,
     "required": ["visible", "did_it", "score", "fell", "seen", "fix", "whole", "place", "him", "people"],
     "properties": {
-        "visible": {"type": "boolean", "description": "Teddy is in the pictures well enough to judge the move"},
+        "visible": {"type": "boolean", "description": "the robot is in the pictures well enough to judge the move"},
         "did_it": {"type": "string", "enum": ["yes", "partly", "no", "unclear"]},
         "score": {"type": "integer", "description": "0 = nothing like the move, 100 = complete, clean and steady"},
         "fell": {"type": "boolean"},
@@ -47,9 +47,9 @@ VERDICT = {
         "people": {"type": "string", "enum": ["nobody", "somebody", "a face", "undressed"],
                    "description": "who else is in either picture, also at its edge or far away. a face: one that could be "
                                   "recognized. undressed: somebody not fully dressed, or a moment nobody wants kept"}}}
-PROMPT = """The first picture shows {n} moments in reading order, taken by a camera on the desk, of Teddy, a 37 cm tall \
-humanoid robot. Each is labelled with the seconds since his move began (minus = before it). The second picture shows him \
-and what is around him after it; "whole", "place" and "him" are about that one. His place is {place}.
+PROMPT = """The first picture shows {n} moments in reading order, taken by a camera on the desk, of the robot Teddy, a \
+37 cm tall humanoid. Each is labelled with the seconds since his move began (minus = before it). The second picture shows \
+him and what is around him after it; "whole", "place" and "him" are about that one. His place is {place}.
 
 He was asked to do: {move}{about}
 It took {seconds:.1f} s. His own sensors say: {felt}.{holes}
