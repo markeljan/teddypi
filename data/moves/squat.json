@@ -16,19 +16,19 @@
     "left_hip_roll": -0.8,
     "left_hip_pitch": -84.9,
     "left_knee": 138.5,
-    "left_ankle_pitch": -52.8,
+    "left_ankle_pitch": -55.8,
     "left_ankle_roll": 0.8,
     "right_hip_roll": -0.0,
     "right_hip_pitch": -84.9,
     "right_knee": 138.5,
-    "right_ankle_pitch": -52.8,
+    "right_ankle_pitch": -55.8,
     "right_ankle_roll": 0.0
    },
    "hold_ms": 300
   },
   {
    "ease": "smooth",
-   "ms": 1300,
+   "ms": 1800,
    "pose": {
     "left_shoulder_pitch": 4.0,
     "left_shoulder_roll": 10.0,
@@ -53,7 +53,7 @@
   "legs"
  ],
  "verified": {
-  "digest": "3e367c2a1d65275b77cd",
+  "digest": "e916fd116e8a0fb65a73",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 11.6,

@@ -462,7 +462,16 @@ lean 3 or 4. `rest`, the squat, sits further ahead as well. These 26 in fresh wo
 | before | 1 | 24 | 56 |
 | now | 3 | 6 | 1 |
 
-`reach_down_left` and `reach_down_right` gain nothing by it (10 of 288): they squat low within a second.
+**Deep knees threw him, too**, backward again, and already on the way down, however slowly he went. The ankles alone are not
+enough there: he has to lean over his feet from the hips as well. So in `squat`, `crouch`, `reach_down_left` and
+`reach_down_right` both ankles lean him 3 degrees further forward now, and his hips 7 when he reaches down and 2 in `crouch`.
+`squat` comes up in 1.8 seconds, not in 1.3, and the other two in 1.3, not in 0.9. In `model`, the row of photo poses, the
+ankles lean 1.5 degrees more in every pose. These five in fresh worlds, 480 tries in each kind:
+
+| falls | typical worlds | as his own lab believes | as his real walks were |
+|---|---|---|---|
+| before | 0 | 7 | 45 |
+| now | 0 | 0 | 13 |
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
