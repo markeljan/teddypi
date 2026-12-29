@@ -38,7 +38,6 @@ Say = Callable[[str], None]
 HOT_SKIP_C = 81  # don't start a motion if a servo it uses is this hot
 HOT_STOP_C = 83  # stop a running motion (servo self-protects at 85)
 EVERYDAY_HOT_C, EVERYDAY_MV = 70, 10_900  # everyday moves need every servo below and the battery at or above this
-GIVES_MV = 600  # ... at rest. A step draws it down by 200, and that is no reason to go limp in the middle of it
 LOW_BATTERY_MV = 10_500
 EVERYDAY_TILT = 40  # guard angle of everyday moves
 POSTURE_TILT = 85  # ... and on the way to his knees or his seat (up to 65 in the simulator). He drops the last bit onto
@@ -70,7 +69,8 @@ class Guard:
     feels: bool = False  # his arms feel for something between his hands, or hold it
     over: int = 0
     falling: int = 0
-    tight: bool = False  # his cables end here: he is putting his feet together
+    walks: bool = False  # what ends a walk puts his feet together first, unless he is falling or too hot
+    ends: str = ""  # ... and this is it: his cables or his battery
 
 
 @dataclass
@@ -190,7 +190,7 @@ class Body:
         if g is None or self.abort_reason or self.motor.halted:
             return
         s = self.senses
-        if g.everyday and (self.board.battery_mv or 0) < EVERYDAY_MV - GIVES_MV:
+        if self._too_low(g) and not g.walks:
             self._trip("low_battery")
         elif any((s.temp[i] or 0) >= HOT_STOP_C for i in g.ids):
             self._trip("hot")
@@ -200,6 +200,9 @@ class Body:
             g.falling = g.falling + 1 if s.ahead > g.tilt + FALL_AHEAD_DEG and tilt > 12 else 0
             if g.falling >= 3 or g.over >= FALL_HOLD_S * 100:
                 self._trip("tilt")
+
+    def _too_low(self, g: Guard) -> bool:
+        return g.everyday and (self.board.battery_mv or 0) < EVERYDAY_MV
 
     def _check_imu(self) -> None:
         """While something plays, at least 10 times a second (player thread): a guard needs its sense of balance."""
@@ -299,12 +302,13 @@ class Body:
                 self.notify("moving", job=self.job, move=m.name, to_floor=self.book.near_the_floor(m.name),
                             **(m.plan if isinstance(m, Steered) else {"frames": [[f.ms, f.pos] for f in m.frames]}))
                 guard.feels = isinstance(m, Steered) and m.tells is not None
+                guard.walks = isinstance(m, Steered) and m.finish is not None
                 steer = functools.partial(self._steer, m, guard, say)
                 if not (self.motor.control(m.name, steer) if isinstance(m, Steered) else self.motor.play(m)):
                     break
-                if guard.tight:
+                if guard.ends:
                     with self._tripping:  # he may fall in this very moment
-                        self.abort_reason = self.abort_reason or "cables"
+                        self.abort_reason = self.abort_reason or guard.ends
                     break
             else:
                 return not (self.cancelled.is_set() or self.abort_reason)
@@ -324,9 +328,10 @@ class Body:
         return False
 
     def _steer(self, m: Steered, guard: Guard, say: Say, dt: float) -> dict[int, int] | None:
-        """The next targets of a move that watches where he leans. A walk ends where his cables do, on both feet."""
-        if m.finish and self.strained():
-            guard.tight = True
+        """The next targets of a move that watches where he leans. A walk ends where his cables or his battery do, on both
+        feet: on 2026-12-29 it drew the battery down to 10.90 V, and he went limp with one foot in the air."""
+        if m.finish and (ends := "cables" if self.strained() else "low_battery" if self._too_low(guard) else guard.ends):
+            guard.ends = ends
             m.finish()
         targets = m.step(self.senses, dt)
         if m.tells and (text := m.tells()):
@@ -346,7 +351,7 @@ class Body:
             raise ValueError("my sense of balance (IMU) is silent, and without it I don't move")
         if (mv := self.board.battery_mv) is None:
             raise ValueError("I can't tell how full my battery is, and without that I don't move")
-        if mv < EVERYDAY_MV - (GIVES_MV if self.motor.goals else 0):  # with his motors on it shows less than it has
+        if mv < EVERYDAY_MV:
             raise ValueError(f"my battery is down to {mv / 1000:.2f} V, and below {EVERYDAY_MV / 1000} V I don't move")
         if silent := next((JOINT_NAMES[i] for i, t in self.temps().items() if t is None), None):
             raise ValueError(f"{self.numb() or f'my {silent} does not tell me how warm it is'}, and without that I don't move")

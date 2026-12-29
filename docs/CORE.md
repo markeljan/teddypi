@@ -233,9 +233,9 @@ No brain is needed for these and none can switch them off:
   comparison with them stay as the move wants them.
 - **Limits**: hot servos, an empty battery, a silent IMU, changed servo settings, the charger's cable. A refusal is the
   reason in his own words, for a voice to pass on: "my battery is down to 10.80 V, and below 10.9 V I don't move". One that
-  began with "tethered:" had him tell people that his cable had stopped him, whatever came after it. The battery's limit
-  counts at rest: a step draws it down by 0.2 V, so what he has begun he ends, unless it gives way by 0.6 V. (Until
-  2026-12-29 he went limp in the middle of that step.)
+  began with "tethered:" had him tell people that his cable had stopped him, whatever came after it. A step draws the battery
+  down by 0.2 V, so in the end it is a walk that reaches its limit first: he puts his feet together with one more step, as
+  where his cables end. (Until 2026-12-29 he went limp with one foot in the air.)
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),

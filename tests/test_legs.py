@@ -2,14 +2,18 @@
 
 import itertools
 import math
+import time
 
 import numpy as np
 import pytest
 from conftest import needs_model, until
 from test_teddyd import simulated
 
-from teddypi.core import bus
+from teddypi.core import bus, settings
 from teddypi.core.feed import BodyFeed
+from teddypi.core.paths import run_dir
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.moves import standing
 from teddypi.motion.gait import SOLE_BACK, SOLE_DOWN, SOLE_OUT, leg
 from teddypi.teddyd.client import TeddydError
 from teddypi.teddyd.leash import At
@@ -170,3 +174,22 @@ def test_where_his_cables_end_he_stops_on_both_feet(move, most_cm):
         with pytest.raises(TeddydError, match="too far"):
             c.call("act", move="walk_forward")
         assert c.call("act", move="walk_backward", wait=True, timeout=20)["job"]["state"] == "done"  # home he may
+
+
+@needs_model
+@pytest.mark.parametrize("move", ["walk_forward", "quick_left"])
+def test_where_his_battery_ends_a_walk_he_stops_on_both_feet(move, monkeypatch):
+    """It showed 10.90 V in the middle of a step, and he went limp with one foot in the air (2026-12-29)."""
+    with simulated() as (_, c):
+        until(lambda: c.state()["posture"] == "standing")
+        monkeypatch.setenv("TEDDYPI_USER_DIR", str(run_dir() / "user"))
+        walk = c.call("act", move=move, count=5)["job"]["id"]
+        time.sleep(1.5)
+        assert settings.change("battery limit", 12.0)["ok"]  # the simulated one shows 11.8
+        job = until(lambda: (job := c.call("job", id=walk)["job"])["state"] != "running" and job, 5)
+        assert job["state"] == "failed" and job["params"]["guard"] == "low_battery" and "battery" in job["error"], job
+        assert job["max_tilt_deg"] < 20 and job["params"]["recoveries"] == 0 and c.state(fresh=True)["posture"] == "standing"
+        now = c.joints()["raw"]
+        stand = {str(i): Calibration().to_pulse(i, deg) for i, deg in standing().items()}
+        assert max(abs(now[i] - stand[i]) for i in stand) < 40, now  # his feet side by side, as after any walk
+        assert "don't move" in c.call("act", move=move, wait=True)["job"]["error"]

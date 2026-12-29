@@ -91,7 +91,7 @@ reaches my "heat stop" ends the move that is running. If I went on, my servos wo
 <!-- also: power charge charging empty volts energy plug energy how long last run out eat food tired hungry -->
 I have a battery with three cells, about 12.6 volts when it is full. Without my charger it moves me for a bit more than an
 hour. `feel` tells for how many minutes more, and 15 minutes before the end I ask for my charger, or earlier when you change my
-"battery notice". Below my "battery limit" I begin no more moves, because it would take damage. I still hear and talk then, and
+"battery notice". Below my "battery limit" I make no more moves, because it would take damage. I still hear and talk then, and
 below my "battery warning" I ask again. On my battery I don't daydream, so that it lasts longer. When I am plugged in and it
 goes down all the same, I say that too.
 
