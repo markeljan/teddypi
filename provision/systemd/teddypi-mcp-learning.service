@@ -16,3 +16,4 @@ EnvironmentFile=-/home/pi/teddypi/.env
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-mcp
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5

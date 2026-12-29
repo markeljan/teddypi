@@ -455,7 +455,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
                 if not given or not secrets.compare_digest(given, token):
                     return HTMLResponse(NO_KEY, status_code=401)
                 response = await call_next(request)
-                if request.query_params.get("token"):
+                if request.query_params.get("token") or "text/html" in request.headers.get("accept", ""):
                     # kept, or his human has to ask for the link again; "lax": a link in a message opens the page, but
                     # nothing that another site sends does anything here
                     response.set_cookie("lab_token", token, httponly=True, samesite="lax", max_age=400 * 86400)

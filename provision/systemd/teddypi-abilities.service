@@ -11,6 +11,7 @@ EnvironmentFile=-/home/pi/teddypi/.env
 ExecStart=/home/pi/teddypi/.venv/bin/python -m teddypi.abilities
 Restart=always
 RestartSec=3
+TimeoutStopSec=5
 # He writes this code himself, so it comes after his body and his voice, and goes first when memory runs out
 Nice=5
 MemoryMax=2G

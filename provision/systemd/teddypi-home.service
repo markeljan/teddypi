@@ -18,6 +18,7 @@ EnvironmentFile=-/etc/teddypi/gemini.env
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-home serve
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
 # it only watches: below the body, the voice and the MCP server
 Nice=5
 OOMScoreAdjust=100

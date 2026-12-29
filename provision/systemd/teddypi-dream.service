@@ -11,6 +11,7 @@ Environment=MALLOC_MMAP_THRESHOLD_=262144
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-lab dream --threads 3
 Restart=on-failure
 RestartSec=30
+TimeoutStopSec=5
 # Only what nobody else wants. The program itself waits while he moves, on a low battery and when the computer is warm.
 Nice=19
 CPUSchedulingPolicy=idle

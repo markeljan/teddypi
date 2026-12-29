@@ -16,6 +16,7 @@ Restart=on-failure
 # the body (safety, stop) is the last thing to kill under memory pressure
 OOMScoreAdjust=-900
 RestartSec=3
+TimeoutStopSec=10
 # the body's safety loop must not starve behind LLM inference
 Nice=-5
 

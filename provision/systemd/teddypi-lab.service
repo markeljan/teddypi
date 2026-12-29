@@ -16,6 +16,7 @@ EnvironmentFile=-/home/pi/teddypi/.env
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-lab serve --host 0.0.0.0 --port 8770
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
 # a dashboard: below teddyd/voice/MCP when memory runs out
 OOMScoreAdjust=0
 

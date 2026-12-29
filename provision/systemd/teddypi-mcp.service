@@ -24,6 +24,8 @@ Restart=on-failure
 # robot MCP: keep it over dev jobs and the LLM
 OOMScoreAdjust=-500
 RestartSec=5
+# It would wait for whoever has a question open, a minute and a half on 2026-12-28, and until it is back he is deaf
+TimeoutStopSec=3
 
 [Install]
 WantedBy=multi-user.target

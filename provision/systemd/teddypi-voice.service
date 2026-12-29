@@ -18,6 +18,7 @@ EnvironmentFile=-/run/teddypi/voice.env
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-voice
 Restart=always
 RestartSec=5
+TimeoutStopSec=5
 OOMScoreAdjust=-500
 
 [Install]
