@@ -430,12 +430,15 @@ address is what goes on the page, and Google wants the whole of it again after s
   their own words.
 - **"Take bigger steps."** Of a walk only how long his steps are can change (docs/MOVES.md), and new ones he tries in his
   head first, some seconds, so he is told to say that before. How many steps and how big the code reads from their own
-  words (`how_many` and `strides` in `voice/changes.py`): "two big steps to the left" were ten to him, without a word that
-  they were to be big, "not such big ones" were "a little longer than usual", and "can you take a giant step?" was a
-  daydream about a quicker walk (20 talks, 2026-12-29). With such steps he goes on until they want it otherwise
-  (`Talk.strides`), under the plain name of the walk, so that "and back" and "faster" know it. Only "always" or "from now
-  on" makes a setting of it, whatever tool he takes: he had kept "a bit slower, please" for good, and "always take small
-  steps from now on" he had promised and not kept, 4 of 4 times, because he wrote "default" for it.
+  words (`how_many` and `strides` in `voice/changes.py`), for "a step to the left, and then two big ones ahead" from the
+  part about each: "two big steps to the left" were ten to him, without a word that they were to be big, "not such big
+  ones" were "a little longer than usual", and "can you take a giant step?" was a daydream about a quicker walk (30 talks,
+  2026-12-29). With such steps he goes on until they want it otherwise (`Talk.strides`), also to somebody and back to his
+  place ("walk to me with long strides"), under the plain name of the walk, so that "faster" knows it. "And back" is as
+  far as he has come, not as many steps: after 20 cm with big ones he had gone 26 back. Only "always" or "from now on"
+  makes a setting of it, whatever tool he takes: he had kept "a bit slower, please" for good, and "always take small steps
+  from now on" he had promised and not kept, 4 of 4 times, because he wrote "default" for it. When he sets it for two of
+  his walks at once, "undo that" is about both.
 - **A word as he begins.** When he had once begun to move or to look without a word, he did so for the rest of the
   conversation: 14 of 73 answers, 10 of them in 2 of 9 conversations, with up to 18 s of silence (2026-12-25). Since the
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76

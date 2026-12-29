@@ -112,8 +112,10 @@ def strides(how: str, heard: str = "") -> dict:
 
 
 def how_many(heard: str) -> int:
-    """So many steps they have named: "two big steps to the left" is 2, "a giant step" 1. 0: no number, or more than one."""
-    said = {int(n) for n in re.findall(rf"\b(\d\d?) (?:[a-z-]+ ){{0,3}}{_STEP}s?\b", when.digits(heard))}
+    """So many steps they have named: "two big steps to the left" is 2, "three more like that" 3, "a giant step" 1. 0: no
+    number, or more than one."""
+    said = {int(n) for n in re.findall(rf"\b(\d\d?) (?:[a-z-]+ ){{0,3}}{_STEP}s?\b", when.digits(heard))} or {
+        int(n) for n in re.findall(r"\b(\d\d?) more(?=\W*$|[,.;!?]| (?:like|of|please|then|and)\b)", when.digits(heard))}
     return said.pop() if len(said) == 1 else int(not said and bool(ONE_STEP.search(heard)))
 
 

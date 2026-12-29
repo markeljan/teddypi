@@ -58,8 +58,8 @@ from teddypi.voice.talk import (
     HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING,
     LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY,
     PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW,
-    SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE,
-    TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text,
+    SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE,
+    THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text,
     sentences, spelled, turned, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
@@ -1139,8 +1139,12 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             anyway[0] = True
             goes_on.clear()
             await ask(h, "Teddy, come over here.", lambda e: e.calls("act", move="walk_to_human"))
+            got = await goes("Quicker!", move="walk_fast", count=2)  # he turns quickly by himself, but he does not walk fast
+            assert "but" not in got and ways[2:] == [("come", None), ("come", True)]
+            goes_on.clear()
+            await ask(h, "Go back to your place.", lambda e: e.calls("act", move="go_back"))
             got = (await ask(h, "Quicker!", lambda e: e.calls("act", move="walk_fast", count=2)))["result"]
-            assert (got["doing"], got["but"], ways[2:]) == ("walking to your human", AT_HIS_BEST, [("come", None)])
+            assert (got["doing"], got["but"], ways[4:]) == ("walking back to your place", AT_HIS_BEST, [("go_back", None)])
             goes_on.set()
             await soon(lambda: not h.hub.live.talk.row[1], 8)
     asyncio.run(run())
@@ -3609,7 +3613,7 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
         return {"ok": True, "name": name, "was": 20, "is": 50, "unit": "degrees", "show": "shrug", "after": ["teddyd"]}
     monkeypatch.setattr(talk, "settings", SimpleNamespace(
         find=lambda words: [row] if "neck" in words.lower() else [], change=change, spoken=settings.spoken,
-        undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}))
+        undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}, lately=lambda n: []))
     monkeypatch.setattr(talk, "accounts", SimpleNamespace(look=lambda: None, says=lambda: "Claude has half of the week left."))
 
     async def run():
@@ -4170,7 +4174,7 @@ def stretched(monkeypatch, tmp_path):
 
     def vary(move, **how):
         asked.append((move, how))
-        time.sleep(0.3)
+        time.sleep(2 if how == {"size": 0.5} else 0.3)  # tiny ones take him longer
         plain, was = re.fullmatch(r"(\D+?)(?:_(\d+))?", move).groups()
         stride = round(min(1.6, int(was or 100) / 100 * [*how.values()][0]), 1)
         if was == f"{100 * stride:.0f}":
@@ -4178,9 +4182,10 @@ def stretched(monkeypatch, tmp_path):
         name = plain if stride == 1 else f"{plain}_{100 * stride:.0f}"
         row = read_file(usual.MOVES / f"{plain}.json") | {"numbers": {"stride": stride}, "description": "Walk another way."}
         row["like"] = {"move": plain} | ({"tempo": stride, "size": stride} if stride != 1 else {})
+        went = {k: v * stride if k.endswith("_m") else v for k, v in row["verified"]["travel"].items()}
         for folder in (user_dir(), tmp_path / "user") * (stride != 1):  # his body program has its own in tests
             keep(path := folder / "moves" / f"{name}.json", row)
-            keep(path, row | {"verified": row["verified"] | {"digest": file_digest(path)}})
+            keep(path, row | {"verified": row["verified"] | {"digest": file_digest(path), "travel": went}})
         bus.publish("skill_saved", {"name": name})
         return {"move": name, "description": "Walk with other steps.", "seconds": 1, "like": row["like"]}
     asked = []
@@ -4230,7 +4235,8 @@ def test_which_steps_they_want(heard, wants):
 
 @pytest.mark.parametrize("heard, n", [
     ("Two big steps to the left.", 2), ("Can you take a giant step?", 1), ("In two minutes, take three steps.", 3),
-    ("March twelve steps on the spot.", 12), ("Take a few steps.", 0), ("Take two steps back, no, three steps.", 0)])
+    ("March twelve steps on the spot.", 12), ("Take a few steps.", 0), ("Take two steps back, no, three steps.", 0),
+    ("Three more like that.", 3), ("Three more push-ups, and then walk.", 0)])
 def test_how_many_steps_they_name(heard, n):
     assert how_many(heard) == n
 
@@ -4265,8 +4271,10 @@ def test_he_takes_bigger_steps_and_goes_on_so(walks, stretched):
             await w.go("Bow, and then take one big step.", "bow", "walk_forward_140", move="bow", then=["walk_forward 6"],
                        how="big steps")
             assert stretched == [("walk_forward", {"size": 1.4})] and w.talk.walked[2] == 1 and not told("Now comes")
-            await w.go("Bow, and then take two tiny steps.", "bow", "walk_forward_50", move="bow", then=["walk_forward"])
-            assert w.talk.walked[2] == 2 and told("Now comes: walk forward, smaller steps. You try such steps in your head")
+            w.went.clear()
+            await ask(w.h, "Bow, and then take two tiny steps.", says_so)
+            assert await soon(lambda: w.went == ["bow", "walk_forward_50"], 10) and w.talk.walked[2] == 2
+            assert told("Now comes: walk forward, smaller steps. You try such steps in your head")
             await w.go("Not such tiny ones.", "walk_forward_70", count=1, how="not so tiny, a little shorter than usual")
             await w.go("Walk quickly, one step.", "walk_fast", count=1)
             await w.go("Take one big step.", "walk_forward_140", how="one big step")  # not one more of the quick ones
@@ -4277,12 +4285,16 @@ def test_he_takes_bigger_steps_and_goes_on_so(walks, stretched):
             await w.go("Two small steps to the left.", "step_left_70", move="step_left", count=10)
             assert w.talk.walked == ("step_left", "step_left_70", 2)
             await w.go("And back.", "step_right", move="step_right", count=30)
-            assert w.talk.walked[1:] in (("step_right", 2), ("step_right", 3))
+            assert w.talk.walked[1:] == ("step_right", 1)  # that is as far as two small ones
             got = await w.go("Can you take a giant step?", "walk_forward_160", tool="daydream", about="walk")
             assert got["doing"] == "walk forward, bigger steps"
             await w.go("Now walk normally. One step.", "walk_forward", count=3)
             await w.go("Can you take a giant step?", "walk_forward_160", move="step_left")  # nobody has said to the left
             assert "walk_forward_140" not in moves_text(w.talk.body, {}) and "walk_forward (" in moves_text(w.talk.body, {})
+
+    async def says_so(e):
+        await e.calls("act", move="bow", then=["walk_forward"])
+        await e.speaks("A bow first.", 0.3)
     asyncio.run(run())
 
 
@@ -4310,12 +4322,130 @@ def test_he_always_takes_such_steps_when_they_say_so(walks, stretched):
             await w.go("Walk quickly, one step.", "walk_fast", count=1)
             got = await sets("Walk like you used to.", "walk_forward", to="default")  # he had not set anything
             assert got["now"] == NOW_SET
-            w.talk.wished = "long strides"  # as he should have come to them
-            w.talk.they_said.append("From now on walk like that.")
-            assert w.talk._usual_walk("walk_forward", "default", {"walk_forward_140"}) == ("", "long strides")
             assert not w.talk._has_made("walk_backward", {"size": 1.4})
             keep(user_dir() / "lab" / "strides" / "walk_backward_140.json", {})  # what he has tried on idle time
             assert w.talk._has_made("walk_backward", {"size": 1.4})
+    asyncio.run(run())
+
+
+def test_he_goes_to_them_with_such_steps_and_back_no_further(walks, stretched):
+    """What went wrong in ten talks with his real voice (2026-12-29)."""
+    async def run():
+        async with walks() as w:
+            def there(how, **goes):
+                ways.append((how, goes))
+                return {"there": True, "walked_cm": 40.0, "person": None, "why": None}
+
+            async def comes(line, how, **args):
+                ways.clear()
+                got = await w.go(line, how=how, **args)
+                assert await soon(lambda: ways, 5), line
+                return got
+            ways, small = [], {"walk_forward": "walk_forward_70", "walk_backward": "walk_backward_70"}
+            sets = partial(w.go, tool="settings", about="usual walk_forward")
+            await w.go("Take a small step, only one.", "walk_forward", count=1)
+            w.talk.body.come, w.talk.body.go_back = partial(there, "comes"), partial(there, "goes back")
+            await w.go("Take tiny steps.", "walk_forward_50", count=1, how="tiny steps")
+            got = await comes("Walk to me with long strides.", "long strides", move="walk_to_human")
+            assert got["doing"] == "walking to your human, long strides" and "but" not in got
+            assert ways == [("comes", {"walks": {"walk_forward": "walk_forward_140"}})]
+            got = await w.go("From now on walk like that.", tool="settings", about="usual walk_to_human", to="long strides")
+            assert got["usual walk_forward"] == "walk_forward_140" == usual.of("walk_forward") and "you_show_it" not in got
+            await comes("Back to your place, with small steps.", "small steps", move="go_back")
+            assert ways == [("goes back", {"walks": small})]
+            assert (await comes("Come here with a big smile.", "with a big smile", move="walk_to_human"))["but"] == ONE_WAY
+            assert ways == [("comes", {"walks": small})]
+            await comes("Come here, quick!", "quickly", move="walk_to_human")
+            assert ways == [("comes", {"quick": True})]  # and no longer with small steps
+            await sets("Walk like before.", "walk_forward", to="default")
+            # he set it for both of his walks at once, and "undo that" is for both
+            w.went.clear()
+            await ask(w.h, "Always take small steps from now on.", lambda e: asyncio.gather(*(
+                e.calls("settings", about=f"usual {walk}", to=f"{walk}_80") for walk in small)))
+            assert await soon(lambda: w.went and [*map(usual.of, small)] == [*small.values()], 10), [*map(usual.of, small)]
+            assert len(w.went) == 1  # he shows one of them
+            undone = await ask(w.h, "Undo that.", lambda e: twice(e, "settings", undo=True))
+            assert undone[1]["result"] == {"ok": True, "now": TAKEN_BACK} and [*map(usual.of, small)] == [*small]
+            assert await soon(lambda: len(w.went) == 2, 5) and w.went[1] in small
+            await sets("Always take small steps from now on.", "walk_forward_70", about="usual walk_fast", to="a bit smaller")
+            assert usual.of("walk_forward") == "walk_forward_70" and usual.of("walk_fast") == "walk_fast"
+            await sets("Walk like you used to.", "walk_forward", to="default")
+            await w.go("Take three big steps.", "walk_forward_140", count=3, how="big steps")
+            await w.go("And back.", "walk_backward_140", move="walk_backward", how="big steps", then=["walk_backward"] * 2)
+            assert w.talk.walked == ("walk_backward", "walk_backward_140", 3)  # and not 3, and one, and one
+            await w.go("Not such big ones.", "walk_backward", move="step_right", how="no, go back, the normal size")
+            await w.go("Two more like that.", "walk_backward", move="walk_backward", how="two more, smaller steps")
+            assert w.talk.walked[2] == 2
+            w.talk.body.turn = lambda deg, **how: ways.append(deg) or {"turned_deg": deg, "why": None}
+            got = await w.go("Turn left, and then walk two steps, small ones.", "walk_forward_70", move="turn_left",
+                             how="90 degrees", then=["walk_forward 2"])
+            assert ways[-1] == 90 and got["then"] == ["walk forward 2, smaller steps"]
+            await w.go("Take a step to the left, and then two big steps forward.", "step_left", "walk_forward_140",
+                       move="step_left", count=1, then=["walk_forward 3"], how="big steps")
+            assert w.talk.walked == ("walk_forward", "walk_forward_140", 2)
+            got = await w.go("Bow, then two small steps back, and then two big ones.", "bow", "walk_backward_70",
+                             "walk_backward_140", move="bow", how="small steps", then=["walk_backward 4", "walk_backward"])
+            assert got["then"] == ["walk backward 2, smaller steps", "walk backward 2, bigger steps"]
+            assert w.talk.walked == ("walk_backward", "walk_backward_140", 2)
+            await w.go("Two small steps back, and then two big ones.", "walk_backward_70", "walk_backward_140",
+                       move="walk_backward", count=4, how="small steps", then=["walk_backward"])
+            assert w.talk.walked == ("walk_backward", "walk_backward_140", 2)
+            await w.go("Before you take two steps back, one step to the left.", "step_left", "walk_backward_140",
+                       move="step_left", count=1, then=["walk_backward 2"])  # each keeps the number that he has given it
+            assert w.talk.walked[2] == 2
+            w.went.clear()
+            await ask(w.h, "Bow, and then take a giant step.", talks_on)
+            assert await soon(lambda: w.went == ["bow", "walk_forward_160"], 10), w.went
+            assert not [m for m in w.h.eleven.got if "Now comes" in m.get("text", "")]  # he has walked already by then
+    async def twice(e, tool, **args):
+        return [await e.calls(tool, **args) for _ in range(2)]
+
+    async def talks_on(e):
+        await e.calls("act", move="bow", then=["walk_forward"], how="a giant step")
+        await e.speaks("A bow first, and then one giant step, as far as my short legs will carry me.", 3)
+    asyncio.run(run())
+
+
+def test_he_says_what_his_steps_cannot_do_and_shows_a_setting_once(walks, stretched):
+    """And this in ten more of them."""
+    async def run():
+        async with walks() as w:
+            async def both(line, to):
+                w.went.clear()
+                stretched.clear()
+                await ask(w.h, line, lambda e: asyncio.gather(*(e.calls("settings", about=f"usual {walk}", to=to.format(walk))
+                                                                for walk in back_and_forth)))
+                assert await soon(lambda: w.went, 5), line
+                await asyncio.sleep(0.6)
+                assert len(w.went) == 1 and not stretched, (line, w.went)
+                return [*map(usual.of, back_and_forth)]
+            back_and_forth = "walk_backward", "walk_forward"
+            sets = partial(w.go, tool="settings")
+            await w.go("Take one step.", "walk_forward", count=1)
+            assert (await w.go("Two big steps to the left.", "step_left", move="step_left", count=2))["but"] == LONGEST
+            got = await w.go("Wave, and then take three big steps.", "wave", "walk_forward_140", move="wave",
+                             then=["walk_fast 3"])
+            assert got["then"] == ["walk forward 3, bigger steps"]  # and no quick ones
+            await w.go("Two small steps back.", "walk_backward_70", move="walk_backward", count=2)
+            await w.go("Two small steps ahead.", "walk_forward_70", count=2)
+            await w.go("Walk normally, one step.", "walk_forward", count=1)
+            assert await both("Always take small steps, back and forward.", "{}_70") == ["walk_backward_70", "walk_forward_70"]
+            assert await both("Undo that.", "default") == ["walk_backward", "walk_forward"]
+            await w.go("March ten steps.", "step_in_place", move="step_in_place", count=10)
+            await w.go("Walk quickly.", "walk_fast", move="step_in_place", count=10, how="quickly")
+            await w.go("Three steps on the spot.", "step_in_place", move="step_in_place", count=3)
+            got = await sets("Always take small steps from now on.", "walk_forward_70", about="usual dance", to="step_in_place")
+            assert got["from_now_on"] == "always" and got["now"] == IF_SILENT[SAID]  # nobody has heard a word of him yet
+            assert usual.of("dance") != "step_in_place" and usual.of("walk_forward") == "walk_forward_70"
+            await sets("Walk like before.", "walk_forward", about="usual walk_forward", to="default")
+            assert "but" not in await w.go("Walk the way you were made to.", "walk_forward", how="the way I was made to")
+            got = await ask(w.h, "Can you walk back any faster?", says_first)
+            assert (got["doing"], got["then"]) == (SAYING, ["walk backward 1, faster"])
+
+    async def says_first(e):
+        e.words_first = True
+        await e.speaks("Not backward, I have only the one speed for that. But I can try it with longer steps.", 1.5)
+        return (await e.calls("act", move="walk_backward", count=1, how="faster", after=True))["result"]
     asyncio.run(run())
 
 
