@@ -23,6 +23,8 @@ import json
 import os
 import socket
 import sys
+import threading
+import time
 from pathlib import Path
 
 from teddypi.core import overlay
@@ -48,6 +50,28 @@ def build(no_robot: bool = False, sock: str | None = None, live: bool = False):
         else:
             print("teddyd not reachable: simulator-only mode", file=sys.stderr)
     return Lab(World(), robot, live=live)
+
+
+def meets_his_body(lab, link) -> None:
+    """His body belongs to the lab as soon as his body program answers. Both start at the same moment, and it may need
+    longer."""
+    from teddypi.core.paths import user_dir
+
+    from .recorder import Recorder
+    from .twin import Twin
+
+    def meet() -> None:
+        while not link.ping():
+            time.sleep(0.5)
+        lab.meet(link)
+        Twin(lab)
+        Recorder(lab.feed, user_dir() / "recordings", lambda: lab.emit("recorded"))
+        print("Motion Lab: his body program answers", flush=True)
+
+    if link.ping():
+        meet()
+    else:
+        threading.Thread(target=meet, name="lab-body", daemon=True).start()
 
 
 def practise(minutes: float | None, keep_on: bool) -> None:
@@ -193,23 +217,19 @@ def main(argv=None) -> None:
         segno.make(url, error="m").terminal(compact=True)
         return
     if args.cmd == "serve":
-        from teddypi.core.paths import user_dir
-
         from .agent import MODEL, LabAgent
-        from .recorder import Recorder
+        from .robot import RobotLink
         from .server import lab_token, serve
-        from .twin import Twin
 
-        lab = build(args.no_robot, args.teddyd, live=True)
-        if lab.robot.available:
-            Twin(lab)
-            Recorder(lab.feed, user_dir() / "recordings", lambda: lab.emit("recorded"))
+        lab = build(no_robot=True, live=True)
+        if not args.no_robot:
+            meets_his_body(lab, RobotLink(args.teddyd))
         agent = LabAgent(lab, model=args.model or MODEL, effort=args.effort)
         loopback = args.host in ("127.0.0.1", "localhost", "::1")
         token = os.environ.get("TEDDYPI_LAB_TOKEN") or (None if loopback else lab_token(lab.library.root))
         where = f"http://{'127.0.0.1' if loopback else args.host}:{args.port}/"
         key = "; the address with its key: teddypi-lab link" if token else ""  # never here: this goes into the system's log
-        print(f"Motion Lab: {where}  (robot: {'connected' if lab.robot.available else 'simulator only'}{key})", flush=True)
+        print(f"Motion Lab: {where}  (robot: {'connected' if lab.robot.available else 'not there yet'}{key})", flush=True)
         overlay.follow("lab")
         serve(lab, agent, args.host, args.port, token)
         return

@@ -78,6 +78,11 @@ class Lab:
         if live:
             self.by_heart.start()
 
+    def meet(self, robot) -> None:
+        """The body it works with from now on."""
+        self.feed = BodyFeed()
+        self.robot = robot
+
     @property
     def cal(self) -> Calibration:
         """The joints' zeros as they are in the file now, whoever wrote them."""

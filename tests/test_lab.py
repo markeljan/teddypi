@@ -7,6 +7,7 @@ import json
 import math
 import os
 import subprocess
+import threading
 import time
 
 import numpy as np
@@ -118,6 +119,23 @@ class FakeRobot:
 
     def stop(self, latch=False):
         self.state_["stop_latched"] = latch
+
+
+def test_the_lab_takes_his_body_up_when_his_body_program_answers_later(tmp_path, world, monkeypatch):
+    """Both start at the same moment. A lab that came first stayed without him until somebody started it again."""
+    from teddypi.lab import cli, recorder, twin
+    from teddypi.lab.service import Lab
+
+    began = []
+    monkeypatch.setattr(twin, "Twin", lambda lab: began.append(lab.robot.available))
+    monkeypatch.setattr(recorder, "Recorder", lambda feed, folder, saved: began.append(feed is not None))
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    lab, body, answers = Lab(world, root=tmp_path / "lab", live=False), FakeRobot(), iter([False, False, False, True])
+    body.ping = lambda: next(answers, True)
+    assert not lab.status()["robot"] and lab.body_pose() is None
+    cli.meets_his_body(lab, body)
+    [t.join(5) for t in threading.enumerate() if t.name == "lab-body"]
+    assert lab.robot is body and lab.status()["robot"] and began == [True, True]
 
 
 def test_a_move_for_his_feet_is_refused_while_he_kneels():

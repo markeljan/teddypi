@@ -73,6 +73,8 @@ def camera() -> str:
 
 def lab() -> str:
     w = LabClient().call("world", timeout=5)
+    if not w["body"]:
+        raise Wrong("it runs without his body: his body program does not answer it")
     k, off = w["stiffness"], w["soles_off_mm"]
     if off is not None and off > SOLES_OFF_MM:
         raise Wrong(f"joint zeros: he stands, but his soles are {off} mm from lying flat (docs/MOTION_LAB.md)")

@@ -515,7 +515,7 @@ def brain_app(lab) -> Starlette:
 
     ops = {
         "moves": moves, "dreams": lambda b: lab.dreams(b.get("since")),
-        "world": lambda b: lab.belief.summary() | {"soles_off_mm": lab.soles_off_mm()},
+        "world": lambda b: lab.belief.summary() | {"soles_off_mm": lab.soles_off_mm(), "body": lab.robot.available},
         "try": lambda b: lab.try_move(b.get("move"), b.get("name"), execute=b.get("run") is True),
         "frames": lambda b: lab.simulate_frames(**b),
         "run": lambda b: lab.run_move(b["name"], b.get("wait") is not False),
