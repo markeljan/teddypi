@@ -123,18 +123,19 @@ def _row(name: str, row: dict) -> Setting:
                    most=tuple(most) if most else None, **row)
 
 
-def _moves() -> list[Setting]:
-    """Which move he means by a name that several could have (motion/usual.py)."""
+def _moves(named: str = "") -> list[Setting]:
+    """Which move he means by a name that several could have (motion/usual.py), or by one of his gestures: `named`."""
     try:
         from tonypi.motion import usual
     except ImportError:
         return []
 
     def of(name: str) -> Callable:
-        return lambda: next((r["value"], r["default"]) for r in usual.all() if r["name"] == name)
+        return lambda: (usual.stands_for(name), usual.made_with(name))
 
+    rows = usual.all() if not named else [{"name": named, "says": "", "options": ()}] if named in usual.gestures() else []
     return [Setting(f"usual {r['name']}", r["says"], has=(of(r["name"]), functools.partial(usual.change, r["name"])),
-                    options=tuple(r["options"]), show=r["name"], also="move default always") for r in usual.all()]
+                    options=tuple(r["options"]), show=r["name"], also="move default always") for r in rows]
 
 
 def usual(name: str) -> str:
@@ -194,6 +195,8 @@ def _named(name: str) -> Setting:
     said, listed = " ".join(name.replace("_", " ").split()).lower(), _listed()
     if s := next((s for s in listed if s.name.lower() == said), None):
         return s
+    if said.startswith("usual ") and (own := _moves(said[6:].replace(" ", "_"))):  # "always bow like that"
+        return own[0]
     module, _, constant = name.strip().rpartition(":")
     constant, _, way = constant.partition(".")
     fits = [c for c in _all_constants() if c[1] == constant and module in ("", c[0])]

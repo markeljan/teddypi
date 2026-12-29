@@ -38,12 +38,14 @@ from tonypi.mind import accounts, models, pictures, soul, when
 from tonypi.mind import tools as memory_tools
 from tonypi.mind.memory import memory, working_memory
 from tonypi.mind.tools import Tool
+from tonypi.motion import usual
 from tonypi.motion.around import GLANCES, NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels
 from tonypi.motion.gait import WALK
 from tonypi.motion.grip import TOLD, Numbers
 from tonypi.motion.tunes import TUNES
 from tonypi.tonyd.pulse import ports
 from tonypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
+from tonypi.voice.changes import AS_EVER, COMPARED, changes
 from tonypi.voice.hands import Hands
 from tonypi.voice.songs import SONGS
 
@@ -74,7 +76,9 @@ SONG = {f"play_{name}": name for name in SONGS}
 LOCKED = ("your neck has locked itself and goes neither up nor down ({}). Only your human can take that off: they have to "
           "look at your neck, and then tell you that it is free. Ask them for that")
 # Names that the body's own list does not have
-MADE_HERE = {FACE, COME, HOME, LOOK_AT, ARMS_DOWN, NECK, FREE_NECK, TUNE, *SONG, "get_up"}
+ANOTHER = "another_way"  # one of his moves, but slower, bigger ...: he has yet to make it
+THEIR_WAY = "that move, the way they want it"
+MADE_HERE = {FACE, COME, HOME, LOOK_AT, ARMS_DOWN, NECK, FREE_NECK, TUNE, *SONG, ANOTHER, "get_up"}
 MEASURES = {"knee_bends"}  # moves for tools/. Asked for squats he took this one, 2 of 3 times, 20 s each (2026-12-25)
 TO_THE_FLOOR = ("lie_down", "sit_down", "kneel", "push_ups", "get_up")  # out of these he may want to get up at once
 LEANING_DEG = 20  # from there on he does not stand any more
@@ -149,6 +153,13 @@ ABOUT_IT = {"keep": "Keep for good what you have built last, so that no update t
             "undo": "Take back what you have built last, so that you are as you were before."}
 BUILDS = "Say in a few words that you are building it, and go on with them. When it is there you notice it by yourself."
 NO_DREAM = "that is not something you can dream about, only ways to move. If you cannot do it yet, `build` it"
+LATELY_S = 180  # "even slower": than what he has made out of the move so lately
+MADE = ("What you do now is a new move of yours, `{0}`: {1}. If they want it always like that, call `settings` with about "
+        "\"usual {2}\" and to \"{0}\".")
+NO_FURTHER = "It is no different from before: your joints go no further than that, and no quicker. Say so"
+NO_WAY = ("in a moment you can make a move slower, quicker, bigger or smaller, go to and fro so many times, or take the other "
+          "hand. If another move of yours is like that, `act` with it, and if none is, `build` it")
+ONE_WAY = "this one you can do only as you always do. Tell them so"
 SAME_DEG = 2.0  # nobody sees a difference
 GLANCE_DEG = GLANCES[1]  # his head turns so far to see what is on one side: his lens sees 45 degrees further
 ASIDE_S = 120  # after so long, where he looks is ahead
@@ -320,6 +331,9 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
           "count": {"type": "integer", "description": f"How many steps or repeats, 1 to {MOST}; nothing for a move that says "
                                                       "itself how many. For turning: how many degrees, 10 to 180. "
                                                       "For looking somewhere: how many degrees further than now."},
+          "how": {**_S, "description": "Only when they want it otherwise than you do it, in their words: \"a bit slower\", "
+                                       "\"bigger, and with the other hand\", \"five times to and fro\". Also for the move that "
+                                       "they have just seen."},
           "aloud": {"type": "boolean", "description": "true: when you are asked to count them. Then you say one, two, three "
                                                       "by yourself while your body goes."},
           "then": {"type": "array", "description": "What to do after it, when you are asked for more than one thing, in "
@@ -503,7 +517,7 @@ def asks_more(question: str, than: str, words: str) -> bool:
 
 def together(steps: Iterable[str]) -> list[str]:
     """The same moves as he is told of them: "squat 5", "squat 5" are ten squats."""
-    steps = [SEES if move_of(s) == SEES else s for s in steps]
+    steps = [SEES if move_of(s) == SEES else THEIR_WAY if move_of(s) == ANOTHER else s for s in steps]
     rows = [(name, list(same)) for name, same in itertools.groupby(steps, key=lambda s: move_of(s) or s)]
     return [step for name, same in rows for step in (same if len(same) == 1 or name in BY_NUMBER else [
         f"{name} {sum(int(s.partition(' ')[2] or 1) for s in same)}"])]
@@ -560,7 +574,7 @@ def learning(rows: list[dict]) -> set[str]:
     names = set()
     for m in rows:
         done, fell = (m.get("went") or {}).get("done", 0), (m.get("went") or {}).get("fell", 0)
-        first = 1 if m.get("source") == "self-made" else OFTEN if m["name"] in LEARNING else 0
+        first = 1 if m.get("source") == "self-made" and not m.get("like") else OFTEN if m["name"] in LEARNING else 0
         if done < first or fell * SELDOM > done + fell and (first or fell > 1):
             names.add(m["name"])
     return names | {go for go, takes in TAKES.items() if names & takes}
@@ -614,7 +628,7 @@ def moves_text(body: BodyClient) -> str:
         name, text = m["name"], MAKERS_NOTE.sub("", m.get("description") or "")
         text = f"{name.replace('_', ' ')} on the spot by `count` degrees" if name in TURNS else (
             text + ", to a tune that you play" * (name in TUNES))
-        which = 2 * (m.get("source") == "self-made") + bool(m.get("learns"))
+        which = 2 * (m.get("source") == "self-made" and not m.get("like")) + bool(m.get("learns"))
         told[which, name], twin = text, mirrored(name)
         if text and twin != name and told.get((which, twin)) == mirrored(text):  # said just before, in the same list
             text = "the other side"
@@ -686,6 +700,8 @@ class Talk:
         self.wholes = 0  # moves made of many: their jobs count down from here
         self.sights: list[tuple[dict, str, bool]] = []  # looks of a row: with which eye, what he is to see, is it to be kept
         self.whole_t = NEVER  # when the last one of them was over
+        self.others: list[tuple[str, str, dict, int]] = []  # moves to do another way: which, how, that in numbers, how often
+        self.made: dict[str, tuple[dict, float]] = {}  # what he has made last out of "wave", and when
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
         self.dreaming = ""  # the kind of move he was asked to think about, until he is through with it
         self.came_of_it: float | None = None  # ... and how far the best move goes that has come of it, if one has
@@ -1172,6 +1188,19 @@ class Talk:
                                             "somewhere else. Do it only when your human asks for it again", "now": SAID}
             if RISKY.search(self.request) and HANDS.keys() & map(move_of, (move, *then)):
                 return NOT_IN_HANDS
+            how, as_ever = str(args.get("how") or ""), False
+            if move == "clap" and args.get("count") and not how and not args.get("aloud"):  # three claps, not all of it thrice
+                how = f"{args['count']} times"
+            if how and not AS_EVER.search(how) and not (as_ever := move not in {*usual.WORDS, *usual.gestures()}):
+                again = COMPARED.search(f"{how} {self.request}") or "swings" in changes(how)
+                (base, made), count = self._lately(move) if again else (move, ""), int(args.get("count") or 0)
+                what = changes(how, made or usual.gestures().get(usual.stands_for(move), {}).get("says", ""))
+                if made and (new := changes(self.request, made)):  # "Bigger!" was "slower and bigger" to him, slow as it was
+                    what = {k: v for k, v in what.items() if k in new} or what
+                if not what:
+                    return {"ok": False, "why": NO_WAY}
+                self.others.append((base, how, what, 0 if count == what.get("swings") else count))
+                move, args["count"] = ANOTHER, len(self.others)
             # turned to them he looks at them, and once more takes 3 s
             then = [s for before, s in itertools.pairwise((move, *then)) if s != LOOK_AT or move_of(before) not in (FACE, COME)]
             todo = [s for s in (move, *then) if not self._has_looked(s)]
@@ -1211,6 +1240,8 @@ class Talk:
                 got["now"] = own_up.format(" and ".join(n for kind, n in learns.items() if kind in new))
             if got["ok"] and move in HANDS and self.row[1] == move:
                 got["now"] = f"{HANDS[move]} {got['now']}"
+            if got["ok"] and as_ever:
+                got["but"] = ONE_WAY
             if got["ok"] and now and self.n_said < LONG:
                 got["now"] = f"{got['now'].removesuffix(SAID).removesuffix(AND_THEN)} {SAY_NOW.format(', '.join(now))}".strip()
             return got
@@ -1268,8 +1299,8 @@ class Talk:
             if now == was and to != "normal":
                 return {"ok": False, "why": f"you talk at {now} percent already" + (
                     ", louder you cannot" if now == LOUDEST else ", softer nobody would hear you" if now == SOFTEST else "")}
-            usual = ", as loud as usual" if now == NORMAL else ""
-            return {"ok": True, "you_talk_at": f"{now} percent{usual}", "now": "A word, so that they hear it."} | (
+            ever = ", as loud as usual" if now == NORMAL else ""
+            return {"ok": True, "you_talk_at": f"{now} percent{ever}", "now": "A word, so that they hear it."} | (
                 {"music": "gets no louder than usual, so that you still hear \"stop\""} if now > NORMAL else {})
         if name == "settings":
             return self._settings(str(args.get("about") or ""), args.get("to"), bool(args.get("undo")))
@@ -1338,10 +1369,16 @@ class Talk:
                         | ({"can_be": s["options"]} if s.get("options") else {}) for s in found]
                 if to in (None, ""):
                     return {"ok": True, "settings": rows or "nothing has been changed, you are as you were made", "now": IS_SET}
-                if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), "")):
+                word = about.lower().partition("usual ")[2]
+                if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), word and about)):
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
+                if word and not settings.AS_MADE.match(str(to)) and not spelled(str(to), {*usual.WORDS, *usual.gestures()}):
+                    its = word.replace(" ", "_")
+                    base, made = self._lately(its)
+                    what = changes(str(to), made)  # "a bit slower", "like that"
+                    to = self.body.vary(base, **what)["move"] if what else to if base == its else base
                 got = settings.change(name, to, why=self.request, by="voice")
-        except ValueError as e:
+        except (ValueError, BodyError) as e:
             return {"ok": False, "why": str(e)}
         if ask := got.get("ask"):
             return {"ok": False, "why": ask, "now": ASK_THEM.format(name, to)}
@@ -1370,7 +1407,7 @@ class Talk:
 
     def built(self, ev: bus.Event) -> None:
         """What he has built is there, or it did not work. He shows it at once."""
-        self.built_t, show = time.monotonic(), str(ev.data.get("show") or "")
+        self.built_t, show = time.monotonic(), str((ev.data.get("show") or {}).get("move") or "")
 
         async def tells() -> None:
             await self.news(str(ev.data.get("says") or ""))
@@ -1613,6 +1650,8 @@ class Talk:
                     return got  # whoever looks at the picture for him ends that
             self.looking = "" if self.looking == eye else self.looking
             return got
+        if move == ANOTHER:
+            return self._make(*self.others[count - 1], then)
         if move != BACK and move in {*ALL_OF_HIM, *WAYS}:
             self.ahead = NEVER, 0.0
         if move in ALL_OF_HIM:
@@ -1664,6 +1703,38 @@ class Talk:
             return got | begun(doing, itertools.dropwhile(lambda s: move_of(s) == move, then), times=again and again.n,
                                you_count=self.aloud and (COUNTS if again else "" if then else COUNTS_NOT))
         return got
+
+    def _lately(self, move: str) -> tuple[str, str]:
+        """What he has just made out of that move, for "even slower", and what it looks like. Else the move itself."""
+        does = usual.stands_for(move)
+        like = next((m.get("like") for m in self.body.moves() if m["name"] == does), None) or {"move": does}
+        made, t = self.made.get(like["move"], ({}, NEVER))
+        return (made["move"], made["description"]) if time.monotonic() - t < LATELY_S else (move, "")
+
+    def _make(self, move: str, how: str, what: dict, times: int, then: list[str]) -> dict:
+        """He makes a new move out of one that he has, in about a second, and does it."""
+        doing = f"{re.sub(r'_[0-9]+$', '', move).replace('_', ' ')}, {how}"
+
+        def make() -> tuple[bool, str]:
+            before = next((m for m in self.body.moves() if m["name"] == usual.stands_for(move)), {}).get("like") or {}
+            try:
+                got = self.body.vary(move, **what)
+            except BodyError as e:
+                if what.keys() != {"swings"}:
+                    return False, re.sub(r"\bhe\b", "you", re.sub(r"\bhis\b", "your", str(e)))
+                new, text = in_goes(f"{move} {what['swings']}", set()), ""  # nothing goes to and fro in it: all of it, then
+            else:
+                like, new = got["like"], [got["move"]] * max(1, times)
+                if what.keys() <= {"tempo", "size"} and all(abs(like.get(k, 1) - before.get(k, 1)) < 0.03 for k in what):
+                    return False, NO_FURTHER
+                self.made[like["move"]] = got, time.monotonic()
+                first = "wave_right" if like["move"].startswith("wave_") else like["move"]
+                word = next((w for w in usual.WORDS if usual.made_with(w) == first), first)
+                text = MADE.format(got["move"], got["description"], word.replace("_", " "))
+            if self.row[1] == doing:
+                self.row = (*self.row[:2], [*new, *self.row[2]])
+            return True, text
+        return self._turns(doing, then, make)
 
     def says_first(self, after: bool) -> int:
         """He has written so much before he asked for a move that so many words of his are to be heard first: a joke and then a
@@ -2136,7 +2207,7 @@ class Talk:
         """A move is over. The next one of the row begins, unless this one was cut short. Returns what went wrong and what was
         to come after it."""
         mine, name, then = self.row
-        if not (job == mine if mine else move == name):  # the lab does not tell the number of the job
+        if not (job == mine if mine else move in (name, usual.of(name))):  # the lab does not tell the number of the job
             return "", []
         self.went = result
         if result == "cancelled":

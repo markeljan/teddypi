@@ -302,6 +302,13 @@ paste on the page. No password ever comes to him.
   `build` hands what he cannot do yet to his deep half, which has his code and a shell, and he says so when it is there.
   When he has only said no to something they wish for, the code tells him once to build it, if a program could do it
   (`NOT_YET`). Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no.
+- **"A bit slower, and with the other hand."** `act` takes `how`, in their words. `voice/changes.py` makes numbers of them
+  without a model, `BodyClient.vary` makes the move in a second or two (docs/MOVES.md), and he does it while he says so.
+  He is told the name of the new move, so "always like that" is one call of `settings` ("usual wave", or any other
+  gesture): 6 of 6 times. Of 24 such wishes he did 23 at once and began to build one ("like a queen"), with the first
+  sound after 0.6 s (2026-12-28, his voice without his body). With every new wish he says all the older ones again
+  ("slower and bigger" for "Bigger!", 6 of 6 times). So of a move that he has just made he changes only what stands in
+  their own words.
 - **A word as he begins.** When he had once begun to move or to look without a word, he did so for the rest of the
   conversation: 14 of 73 answers, 10 of them in 2 of 9 conversations, with up to 18 s of silence (2026-12-25). Since the
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76

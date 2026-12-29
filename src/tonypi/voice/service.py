@@ -186,6 +186,7 @@ class Hub:
         self.tunes = Tunes(user_dir() / "lab/moves")  # to his dances
         self.played, self.for_itself = 0, False  # so many without the dance, and the last one was such a one
         self.new_dance = asyncio.Event()  # he has made one up
+        self.in_silence: bus.Event | None = None  # the move that he is at, when it has no tune, or none yet
         self.dreamed = ""  # what he tried out in his head lately
         self.news: list[str] = []  # what he found out and what came to an end while nobody talked to him: for the next talk
         self.last_stop_latched = False
@@ -791,7 +792,7 @@ class Hub:
         self.senses = True
         loop = self._loop = asyncio.get_running_loop()
         bus.subscribe("felt", "moving", "moved", "stopped", "fell", "recovered", "dreamed", "dreaming", "practised",
-                      "practising", "learned", "warn", "home", "seen", "built",
+                      "practising", "learned", "warn", "home", "seen", "built", "skill_saved",
                       on_event=lambda ev: loop.call_soon_threadsafe(self.on_event, ev))
 
     def on_event(self, ev: bus.Event) -> None:
@@ -805,8 +806,10 @@ class Hub:
                 self.live.talk.body_says(ev)
         if ev.topic in ("moving", "stopped"):
             return
-        if ev.topic == "dreamed" and ev.data.get("effect") == "dance":
+        if ev.topic == "skill_saved" or ev.topic == "dreamed" and ev.data.get("effect") == "dance":
             self.new_dance.set()
+        if ev.topic == "skill_saved":
+            return
         if ev.topic == "built":
             if self.live.talk:
                 self.live.talk.built(ev)
@@ -834,6 +837,7 @@ class Hub:
         """Some dances have a tune, and he plays it from where he is in the move until that is over. The microphone is as
         good as closed meanwhile, so he does it only while the second pair of ears hears a "stop"."""
         notes = self.tunes.get(str(ev.data.get("move"))) if ev.topic == "moving" and self.reading else None
+        self.in_silence = ev if ev.topic == "moving" and notes is None else None
         if notes is not None:
             self.for_itself = False
             self.audio.speaker.play(notes[round((time.monotonic() + SPEAKER_S - ev.mono) * OUT_RATE):])
@@ -887,6 +891,8 @@ class Hub:
                 log.exception("a tune")
             if (took := time.monotonic() - t0) > 0.2:  # else there was nothing new
                 log.info("tunes written in %.1f s", took)
+                if self.in_silence:  # he dances already
+                    self.play_along(self.in_silence)
             with suppress(TimeoutError):
                 await asyncio.wait_for(self.new_dance.wait(), TUNES_EVERY_S)
 

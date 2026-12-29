@@ -6,13 +6,14 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
 
 - `service.py`: the hub. It owns the USB mic and speaker and the voice socket, wakes a voice when someone starts
   talking, looks up at them, lets the voice sleep again, and stops the body.
-- `talk.py`: what every fast voice shares: its prompt (soul, role, moves, memory, now) and the 14 tools it acts with
+- `talk.py`: what every fast voice shares: its prompt (soul, role, moves, memory, now) and the 16 tools it acts with
   (`TOOLS`). `eleven.py` is my own voice at
   ElevenLabs, and with its key nobody else speaks for me. `gemini_live.py` (Google) and `codex.py` (ChatGPT) are for a Tony
   without one, or when the owner puts them into `TONYPI_MODEL_VOICE`. The list: `mind/models.py`, job `voice`, first one
   that works.
   `eleven.read_along` is a second pair of ears: ElevenLabs tells what it heard only when the turn is over, and "stop"
   cannot wait for that.
+- `changes.py`: "a bit slower, and with the other hand" in numbers, for a new move out of one that I have.
 - `whom.py`: who was that said to? Claude is asked while people are still talking. What was for somebody else I neither
   answer nor do. It never touches a stop or the latch.
 - `live.py`: the deep half: Codex thread L, the `tony_*` tools, background workers, the autonomy host. `think` in a fast

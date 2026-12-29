@@ -100,6 +100,9 @@ class Body:
     def act(self, move: str, wait: bool = False) -> dict:
         return {"look": {"why": ""}}
 
+    def vary(self, move: str, **how) -> dict:
+        return {"move": f"{move}_2", "description": f"{move}, another way", "like": {"move": move, **how}, "seconds": 3}
+
     def tools(self) -> dict:
         return {}
 

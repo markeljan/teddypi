@@ -41,6 +41,7 @@ from tonypi.motion.neck import RANGE, Look
 from tonypi.motion.tunes import tune_to
 from tonypi.voice import eleven, songs, talk
 from tonypi.voice.audio import MIC_CHUNK, NEVER, Audio, Speaker
+from tonypi.voice.changes import changes
 from tonypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from tonypi.voice.gemini_live import GeminiTalk
 from tonypi.voice.live import LiveBrain, aloud
@@ -116,14 +117,15 @@ def test_what_his_body_has_done_he_offers():
     dream = "self-made"
     rows = [row("bow"), row("wave", 3, 1), row("squat", 8, 2), row("turn_left", 3), row("turn_right", 2),
             row("kick_left", 9, 1), row("kick_right", 8, 1), row("crouch_2cm", 1, 0, dream), row("crouch_3cm", 2, 0, dream),
-            row("crouch_4cm", 0, 0, dream), row("salute", 1, 1, dream)]
+            row("crouch_4cm", 0, 0, dream), row("salute", 1, 1, dream),
+            row("bow_2", source=dream) | {"like": {"move": "bow", "tempo": 0.8}}]  # made out of a move that he knows
     goes = {"face_human", "walk_to_human", "go_back"}
     assert learning(rows) == {"squat", "turn_right", *goes, "kick_right", "crouch_4cm", "salute"}
     walks = [row("turn_left", 3), row("walk_forward", 4), row("walk_backward", 1)]
     assert learning(walks) == {"walk_backward", "go_back"}  # and so he comes when he is called, and may say that he can
     assert not learning([row("turn_left", 3), row("turn_right", 12, 1)])  # and so he turns to whoever is there, too
     can, own, not_yet, dreams, _ = moves_text(SimpleNamespace(moves=lambda: rows, tools=dict)).splitlines()[2:]
-    assert "bow, wave, turn_left" in can and "kick_left" in can and "crouch" not in can and "squat" not in can
+    assert "bow, wave, turn_left" in can and "kick_left, bow_2" in can and "crouch" not in can and "squat" not in can
     assert own.endswith("done them: crouch_2cm/3cm.") and dreams.endswith("first: crouch_4cm, salute.")
     assert not_yet.endswith("face_human (turn to whoever is there), walk_to_human (walk up to whoever is there and stop in "
                             "front of them), go_back (walk back to your place, where your cables are laid out), squat, "
@@ -2664,12 +2666,104 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             await asyncio.sleep(1)
             assert len(told("`build` it now")) == 1
 
-            bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": "shrug"}, src="workshop")
+            bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": {"move": "shrug"}}, src="workshop")
             assert await soon(lambda: told("I can whistle now."))
             await soon(lambda: h.hub.body_now().move == "shrug", 5)
             await ask(h, "Take it back.", lambda e: e.calls("build", about_it="undo"))
             assert "back" in begun[1]
     asyncio.run(run())
+
+
+def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
+    """He makes a new move out of the one they have seen and does it, and "always like that" makes it his usual one."""
+    asked = []
+
+    def vary(move, **how):  # the lab's part, and there is no lab here
+        asked.append((move, how))
+        if move == "bow" and "swings" in how:
+            raise BodyError("he cannot do that: nothing goes to and fro in it")
+        time.sleep(0.3)
+        if how.get("tempo", 1) > 3:
+            raise BodyError("he cannot do that: his joints go no further")
+        made, of = {"wave": "wave_left", "clap": "shrug"}.get(move, "wave_small"), "clap" if move == "clap" else "wave_right"
+        return {"move": made, "description": "with the right hand, slower", "like": {"move": of, "tempo": 0.8}, "seconds": 3}
+
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+            did, moving = [], bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
+
+            def told(words):
+                return [m for m in h.eleven.got if words in m.get("text", "")]
+
+            async def slower(e, how="a bit slower", **more):
+                got = await e.calls("act", move="wave", how=how, **more)
+                await e.speaks("Slower, then.", 0.4)
+                return got["result"]
+            await h.somebody_says("Nobody in particular.", lambda e: e.speaks("No.", 0.3))
+            await soon(lambda: "No." in said())
+            body = h.hub.live.talk.body
+            rows, like = body.moves(), {"like": {"move": "wave_right", "tempo": 0.8}}
+            monkeypatch.setattr(body, "vary", vary)
+            monkeypatch.setattr(body, "moves", lambda: [m | like if m["name"] == "wave_left" else m for m in rows])
+            t = time.monotonic()
+            got = await ask(h, "Wave at me, a bit slower.", slower)
+            assert got["doing"] == "wave, a bit slower" and not got["finished"] and time.monotonic() - t < 1.5
+            await soon(lambda: "wave_left" in did, 8)
+            assert asked == [("wave", {"tempo": 0.8})]
+            assert told("call `settings` with about \"usual wave\" and to \"wave_left\"")
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            # than what they have just seen, and not bigger once more because he says all that they have ever wished
+            await ask(h, "Even slower.", lambda e: slower(e, "slower and bigger", then=["bow"]))
+            assert await soon(lambda: asked[1:]) == [("wave_left", {"tempo": 0.71})]
+            # his joints go no slower: he is told, and bows all the same
+            assert await soon(lambda: told("no different from before"), 5)
+            await soon(lambda: "bow" in did, 8)
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            assert "wave_small" not in did
+
+            async def always(e):
+                got = await e.calls("settings", about="usual wave", to="like that")
+                await e.speaks("From now on.", 0.4)
+                return got["result"]
+            assert (await ask(h, "Always wave like that.", always))["usual wave"] == "wave_left"
+            await soon(lambda: did.count("wave_left") == 2, 8)
+            await soon(lambda: not h.hub.live.talk.row[1], 12)  # a name that stands for another move ends, too
+            back = await ask(h, "Back to the normal one.", lambda e: e.calls("settings", about="usual wave", to="default"))
+            assert back["result"]["usual wave"] == "wave_right" and not asked[2:]
+            await soon(lambda: "wave_right" in did, 8)
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            await ask(h, "The other hand, please.", lambda e: slower(e, "slower, with the left hand"))
+            assert await soon(lambda: asked[2:]) == [("wave_left", {"other_hand": True})]
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            await ask(h, "Clap three times.", lambda e: e.calls("act", move="clap", count=3))  # and not all of it three times
+            assert await soon(lambda: asked[3:]) == [("clap", {"swings": 3})]
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+
+            async def no_way(e):
+                got = await e.calls("act", move="wave", how="upside down")
+                await e.speaks("Not like that.", 0.4)
+                return got["result"]
+            assert "`build` it" in (await ask(h, "Wave upside down.", no_way))["why"]
+            assert "but" in (await ask(h, "Nod slowly.", lambda e: e.calls("act", move="nod", how="slowly")))["result"]
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            await ask(h, "Bow twice.", lambda e: e.calls("act", move="bow", how="twice"))
+            assert (await soon(lambda: h.hub.live.talk.row[1] == "bow" and h.hub.live.talk.repeats)).n == 2
+            moving.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("words, numbers", [
+    ("slower", {"tempo": 0.71}), ("a tiny bit slower", {"tempo": 0.8}), ("much slower", {"tempo": 0.5}),
+    ("faster", {"tempo": 1.4}),
+    ("half as fast", {"tempo": 0.5}), ("not so fast", {"tempo": 0.71}), ("that was too big", {"size": 0.71}),
+    ("a little bigger, and slower", {"size": 1.25, "tempo": 0.71}), ("twice as big", {"size": 2.0}), ("deeper", {"size": 1.4}),
+    ("smaller, and with the other hand", {"size": 0.71, "other_hand": True}), ("with your left hand", {"other_hand": True}),
+    ("with your right hand", {}), ("five times to and fro", {"swings": 5}), ("only twice", {"swings": 2}),
+    ("99 times", {"swings": 12}),
+    ("like a queen", {"tempo": 0.71}), ("a bit livelier", {"tempo": 1.25, "size": 1.25}), ("upside down", {}), ("once", {})])
+def test_their_words_in_numbers(words, numbers):
+    assert changes(words, "wave hello with the right hand") == numbers
 
 
 def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
