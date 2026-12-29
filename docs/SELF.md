@@ -107,8 +107,9 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). While he makes the copy, a model that answers in
    half a second says whether the wish is something small (`Build._whose`): the quick agents get that, because somebody waits, and
    what has several parts gets those who think longer. `workshop/guide.md` is what it is told, and
-   which places in his papers and code speak of the wish (`mind/myself.py`). It sees nothing of him move and cannot reach what runs.
-   It makes what does it, and nothing else: no tests, no papers.
+   which places in his papers and code speak of the wish (`mind/myself.py`). It cannot reach what runs: what moves him it tries on a
+   simulated Teddy, what sees in a drawn room (`tools/model_eval/playroom.py`). It makes what does it, and nothing else: no tests, no
+   papers.
 2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked? And where it is about what
    protects him: do the tests with the mark `first` pass (he stops and stays stopped, lets go when he is hot or falls, his neck is
    locked when it does not follow)? 40 tests, some ten seconds, all other tests come later.

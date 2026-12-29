@@ -373,10 +373,14 @@ class Build:
     def _watch(self) -> None:
         """Hears whoever says stop, has another word for the agent, or goes on with it in a process of its own."""
         while not self.over.wait(0.4):
-            if shop._flag(self.name, "stop").exists() or shop.load(self.name).get("spawned") != self.mine:
-                self.over.set()
-            if self.over.is_set() or len(shop.load(self.name)["words"]) > self.given:
+            if self._ended() or len(shop.load(self.name)["words"]) > self.given:
                 self.agent.set()
+
+    def _ended(self) -> bool:
+        """Has somebody said stop just now, or does another process go on with it?"""
+        if shop._flag(self.name, "stop").exists() or shop.load(self.name).get("spawned") != self.mine:
+            self.over.set()
+        return self.over.is_set()
 
     def _mine(self) -> bool:
         """Is it at work, and nobody else at it by now?"""
@@ -437,7 +441,7 @@ class Build:
             self._at("testing")
             files = [] if (wrong := self._commit(self._line(got))) else self._files()
             wrong = wrong or self._wrong(files) or self._tests([[self._base(), self.branch]], first=True)
-            if self.over.is_set():
+            if self._ended():
                 raise Stopped
             if not (task := self._put_right_by(wrong) or self._more()):
                 return files
@@ -517,7 +521,7 @@ class Build:
             self.update(given=self.given, lacks=None, agent={"task": self.b["wish"], "route": str(done.route), "session": done.session,
                                                  "steps": [*(before.steps if before else []), *done.steps][-agents.KEEPS:]})
             before = done
-            if self.over.is_set():
+            if self._ended():
                 raise Stopped
             if not (task := self._more()):
                 if not done.ok:
@@ -698,7 +702,7 @@ class Build:
                 self._at("starting", waits_for={"teddyd": "body"}.get(busy[0], busy[0]))
                 parts.wait_until_free(who, self.over, self.quiet)
                 self._at("starting", waits_for="")
-            if self.over.is_set():
+            if self._ended():
                 raise Stopped
             with shop.lock("live"):
                 if wrong := self._on_top_of(head := git("rev-parse", "HEAD")):

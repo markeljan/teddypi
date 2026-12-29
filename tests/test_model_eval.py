@@ -1,6 +1,7 @@
 """The model test (tools/model_eval): whoever is right there is really right."""
 
 import asyncio
+import subprocess
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +15,9 @@ import playroom
 import questions
 import streaming
 from google.genai import types
+
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.motion.around import look_around
 
 
 def test_things_are_named_in_whatever_words():
@@ -67,6 +71,22 @@ def test_a_room_is_the_same_each_time_and_he_can_walk_up_to_what_is_in_it():
     x, y = np.array([first.x, first.y]) + way / np.hypot(*way) * (first.half + 0.3)
     he.at = (x, y, float(np.degrees(np.arctan2(first.y - y, first.x - x))))
     assert jobs.came(he, "")[0] and jobs.faced(he, "")[0]
+
+
+def test_whoever_builds_him_something_with_eyes_tries_it_in_that_room():
+    """workshop/guide.md: his body program and his camera there, for any other program."""
+    room = subprocess.Popen([sys.executable, playroom.__file__, "3"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert "the chair: 1.28 m, 177 degrees to his right" in "".join(room.stdout.readline() for _ in range(8))
+        him = BodyClient()
+        views = look_around(him, (0, 150)).views
+        assert [round(v.heading / 150) for v in views] == [0, 1] and views[0].bgr.std() > 10 < np.abs(views[0].bgr.astype(int) - views[1].bgr).mean()
+        assert him.act("wave", wait=True)["state"] == "done" and him.act("walk_forward", 2)["went_cm"][0] > 5
+        with pytest.raises(BodyError, match="unknown move fly"):
+            him.act("fly")
+    finally:
+        room.kill()
+        room.wait()
 
 
 def test_on_the_live_line_a_new_picture_follows_everything_that_he_does(monkeypatch):

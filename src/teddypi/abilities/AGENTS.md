@@ -47,7 +47,8 @@ def look(): ...
 - A mistake that shows only later (`KeyError`, `TypeError` ...) goes to his workshop by itself, and he puts it right. So let it
   break rather than catch everything, and use `AbilityError` for what can happen any day.
 - Try it here: `python -c "from teddypi.abilities import NAME; print(NAME.FUNCTION())"`, or all of it with
-  `python -m teddypi.abilities &` and `teddy do FUNCTION arg=value`.
+  `python -m teddypi.abilities &` and `teddy do FUNCTION arg=value`. For his eyes and feet there is a drawn room, in a run dir of
+  its own: `python tools/model_eval/playroom.py 3 &` says what stands where in it.
 
 ## What there is to build with
 ```python

@@ -9,28 +9,40 @@ turns and looks in it. For the questions and the errands of the model test (ques
 
 Room coordinates: metres, x and y on the floor, headings in degrees, + = to the left. He is not simulated here: a step takes
 him as far as it takes him in the simulator on average, give or take a tenth, and what stands in his way ends it.
+
+For other programs, an ability that looks around for example, it is his body program and his camera, in a run dir of its own:
+
+    export TEDDYPI_RUN_DIR=/tmp/playroom; python tools/model_eval/playroom.py 3 &       # says what stands where
+    python -c "from teddypi.abilities import things; print(things.find_thing('the blue book'))"
 """
 
 from __future__ import annotations
 
+import argparse
 import itertools
+import json
 import math
+import os
 import random
+import socketserver
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import BodyState, EyeWriter
+from teddypi.core.feed import BodyFeedWriter, BodyState, EyeWriter
 from teddypi.core.paths import run_dir
 from teddypi.lab.sim import ensure_gl
 from teddypi.motion import neck
 from teddypi.motion.around import measured
+from teddypi.motion.library import REPO_DATA_DIR
+from teddypi.teddyd import sock_path
 from teddypi.teddyd.place import seen_from
 
 UPRIGHT = (-1.0, 0.0, 0.0)
@@ -397,3 +409,48 @@ class He(BodyClient):
             out["note"] = f"stopped: {hit} is in the way"
         bus.publish("moved", {"move": move, "job": job, "result": "done"})
         return out
+
+
+class _Asks(socketserver.StreamRequestHandler):
+    """Somebody who talks to his body program, a line of JSON for each request."""
+
+    def handle(self) -> None:
+        for line in self.rfile:
+            asked = json.loads(line)
+            op, rid = asked.pop("op"), asked.pop("rid", None)
+            try:
+                says = {"ok": True, **self.server.he.teddyd.call(op, **asked)}
+            except Exception as e:  # noqa: BLE001 - his body program tells whoever has asked, too
+                says = {"ok": False, "error": str(e)}
+            self.wfile.write((json.dumps({"rid": rid, **says}) + "\n").encode())
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="His body program and his camera in a drawn room, for whatever sees or walks.")
+    ap.add_argument("room", nargs="?", type=int, default=3, help="the same number is the same room")
+    room = Room(ap.parse_args().room)
+    if not os.environ.get("TEDDYPI_RUN_DIR"):
+        ap.error("it needs a folder of its own: export TEDDYPI_RUN_DIR=/tmp/playroom")
+    run_dir().mkdir(parents=True, exist_ok=True)
+    he = He(room)
+    he.can += sorted({p.stem for p in (REPO_DATA_DIR / "moves").glob("*.json")} - set(he.can))
+    Path(sock_path()).unlink(missing_ok=True)
+    asks = socketserver.ThreadingUnixStreamServer(sock_path(), _Asks)
+    asks.he, asks.daemon_threads = he, True
+    threading.Thread(target=asks.serve_forever, daemon=True).start()
+    print(f"He stands in a room of {2 * WALLS:.1f} m by {2 * WALLS:.1f} m. From there, to the middle of each thing:")
+    for t in room.things:
+        far, left = room.far(t, he.at)
+        print(f"  {t.name}: {far:.2f} m, {abs(left):.0f} degrees to his {'left' if left > 0 else 'right'}")
+    print("There is one door, and a picture on each of the other walls.", flush=True)
+    feels = BodyFeedWriter()
+    try:
+        while True:
+            feels.write(he.now())
+            time.sleep(0.02)
+    except KeyboardInterrupt:
+        he.close()
+
+
+if __name__ == "__main__":
+    main()
