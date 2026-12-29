@@ -1,12 +1,10 @@
-"""Settings and paths. ~/.config/teddypi/home.json (chmod 600: it holds Homebridge's password), written by
-provision/homebridge.sh:
+"""Settings and paths. The constants here are what somebody may tell him to change, under the names that they have in
+config/settings.yaml (core/settings.py): they are read where they are used, so a change counts at once.
+
+The rest is in ~/.config/teddypi/home.json (chmod 600: it holds Homebridge's password), written by provision/homebridge.sh:
 
     {"homebridge": {"url": "http://127.0.0.1:8581", "username": "teddy", "password": "..."},
      "desk_camera": "Desk",      the camera that watches Teddy; empty = the only one, or the one called desk
-     "daily_minutes": 120,       most live view a day (without it: 120, or 10 for a camera on batteries)
-     "auto_watch": true,         open the desk camera by itself, while Teddy moves and when a conversation begins (without it
-                                 only for who asks for a picture, a look, a test or a film)
-     "place": "the carpet",      where Teddy may walk, in words that a vision model finds in the desk camera's picture
      "allow": ["Front door"]}    locks, garage doors and alarms the agent may switch; only the owner edits this
 """
 
@@ -24,6 +22,11 @@ DATA = Path(os.environ.get("TEDDYPI_HOME_DATA", Path.home() / ".local/share/tedd
 EYE_URL = os.environ.get("TEDDYPI_DESK_EYE", "http://127.0.0.1:8771")
 FILES = ("photo", "sheet", "clip")  # what is kept of a scored move, next to the words
 
+AUTO_WATCH = False  # whether the desk camera opens unasked, while he moves and when somebody begins to talk to him
+DAILY_MINUTES = 120.0  # so long a camera may be open: Blink may suspend an account that looks far more than usual
+BATTERY_MINUTES = 10.0  # and one on batteries: Blink's two years on one set include 98 minutes of live view in all
+PLACE = "the carpet"  # where he may walk, in words that a vision model finds in the desk camera's picture
+
 
 def load() -> dict:
     try:
@@ -35,7 +38,7 @@ def load() -> dict:
 
 
 def place() -> str:
-    return load().get("place") or "the carpet"
+    return PLACE
 
 
 def scored(folder: Path, job: int = 0) -> Iterator[dict]:

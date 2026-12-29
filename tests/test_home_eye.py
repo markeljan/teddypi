@@ -10,7 +10,7 @@ pytest.importorskip("cv2")
 
 from home_fakes import HomeKitCamera, Replay, camera_service, film  # noqa: E402
 
-from teddypi.home import hap  # noqa: E402
+from teddypi.home import hap, settings  # noqa: E402
 from teddypi.home.eye import EyeConfig, LiveEye, NoPicture  # noqa: E402
 
 QUICK = {"linger_s": 0.2, "retry_s": (0.05, 0.1), "blocked_s": 5.0}
@@ -146,16 +146,21 @@ def test_what_only_the_owner_can_fix_is_not_tried_again_and_again(make):
     assert eye.frame(5) and len(flaky.streams) == 3 and eye.status()["problem"] == ""
 
 
-def test_the_daily_limit_holds_across_restarts(make, tmp_path):
+def test_the_daily_limit_holds_across_restarts(make, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DAILY_MINUTES", 10)
     state = tmp_path / "eye.json"
     state.write_text(json.dumps({"day": time.strftime("%Y-%m-%d"), "seconds": 600.0, "sessions": 4, "count": 9}))
     camera = Camera(film(60))
-    eye = make(camera, state_file=state, daily_minutes=10)
+    eye = make(camera, state_file=state)
     eye.watch(30)
     until(lambda: eye.status()["state"] == "blocked")
     assert "10 minutes" in eye.status()["problem"] and camera.streams == []
+    monkeypatch.setattr(settings, "DAILY_MINUTES", 20)  # somebody gives him more, and it counts today
+    eye.watch(30)
+    assert eye.frame(5) and eye.status()["today"]["limit"] == 20
+    eye.close()
     state.write_text(json.dumps({"day": "2020-01-01", "seconds": 600.0, "sessions": 4, "count": 9}))
-    eye = make(camera, state_file=state, daily_minutes=10)
+    eye = make(camera, state_file=state)
     eye.watch(30)
     assert eye.frame(5).session == 10  # a new day; the numbering goes on
     eye.close()

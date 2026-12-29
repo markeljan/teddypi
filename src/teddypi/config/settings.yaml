@@ -228,6 +228,33 @@ watching:
   most: [0, 3600]
   also: camera see notice eyes sight
 
+# ---- the camera on the desk
+
+desk camera by itself:
+  says: Whether the camera on the desk also opens unasked, when he moves or somebody begins to talk to him.
+  at: "home.settings:AUTO_WATCH"
+  usual: false
+  risk: Then it often films this room and whoever is in it, and the pictures go through Blink's cloud.
+  also: film watch record outside blink video automatically every move privacy unasked
+
+desk camera minutes:
+  says: So many minutes a day the camera on the desk may be open.
+  at: ["home.settings:DAILY_MINUTES", "home.settings:BATTERY_MINUTES"]
+  unit: minutes
+  usual: [0, 120]
+  most: [0, 1440]
+  none: 1440
+  risk: Blink may lock the account when somebody looks that much, and then nobody here can use its cameras.
+  also: film watch video blink limit daily live view time
+
+walking place:
+  says: Where he may walk, in words that fit what the camera on the desk sees.
+  at: "home.settings:PLACE"
+  usual: the carpet
+  none: the whole floor
+  risk: Nobody has tried yet how I walk there.
+  also: carpet floor rug area leave stay allowed where
+
 # ---- by himself
 
 wander time:

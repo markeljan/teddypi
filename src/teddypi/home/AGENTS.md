@@ -17,9 +17,9 @@
 
 ## Rules
 - It only watches. No import of anything that can move Teddy, and no reading of the desk picture in a control loop.
-- One session per camera, opened only while somebody holds a watch, and never by itself unless `auto_watch` is on (off by
-  default; owner, 2026-12-24: only when somebody asks). Never poll a camera, never add a retry without a
-  growing pause, never sign in again from code: Blink limits and suspends accounts for that.
+- One session per camera, opened only while somebody holds a watch, and never by itself unless the setting "desk camera
+  by itself" is on (off by default; owner, 2026-12-24: only when somebody asks). Never poll a camera, never add a retry
+  without a growing pause, never sign in again from code: Blink limits and suspends accounts for that.
 - Never pass on a picture that may be old as live. `still`, `age_s` and `no_verdict` exist for this.
 - People live in that room. Once it is known where he is, a model sees only him and what is right around him
   (`media.reach`). Of a move that nobody asked to film only his part of the picture is kept, without sound, and nothing

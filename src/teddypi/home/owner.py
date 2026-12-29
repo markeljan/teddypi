@@ -152,14 +152,12 @@ def _stop(*_) -> None:
 
 
 def _sign_in(hb: Homebridge) -> None:
-    from .service import PLUGGED_IN_MINUTES
-
     now = (hb.config(BLINK) or [{}])[0]
     before = {k: now.get(k) for k in ("username", "password")}
     have = [c.name for c in hb.cameras() if c.maker == "Blink"] if before["password"] else []
     if have and input(f"Blink is signed in already ({', '.join(have)}). Sign in again? [y/N] ").strip().lower() != "y":
         return _choose(hb)
-    print(NOTE.format(minutes=settings.load().get("daily_minutes") or PLUGGED_IN_MINUTES))
+    print(NOTE.format(minutes=settings.DAILY_MINUTES))
     said, typed, since = "", False, time.time()
     _when_ended(_stop)
     try:
@@ -225,8 +223,8 @@ def _choose(hb: Homebridge) -> None:
         pick = cameras[int(n) - 1]
     _save({**settings.load(), "desk_camera": pick.name})
     if pick.battery:
-        print(f"{pick.name} runs on batteries. Live view empties them quickly, so Teddy looks at most 10 minutes a day. "
-              "Plugged into USB power it can be more (daily_minutes in the settings).")
+        print(f"{pick.name} runs on batteries. Live view empties them quickly, so Teddy looks at most "
+              f"{settings.BATTERY_MINUTES:.0f} minutes a day. Plugged into USB power it can be more: just tell him.")
     print(f"Opening {pick.name} ...")
     from .cli import check
 

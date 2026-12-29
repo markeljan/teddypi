@@ -15,6 +15,8 @@ cv2 = pytest.importorskip("cv2")
 
 from home_fakes import BLINK_SETTINGS, HomeKitCamera, Page, camera_service, film, service  # noqa: E402
 
+from teddypi.core import overlay  # noqa: E402
+from teddypi.core import settings as his  # noqa: E402
 from teddypi.core.files import keep  # noqa: E402
 from teddypi.core.paths import user_dir  # noqa: E402
 from teddypi.home import desk, homebridge, judge, moves, scan, settings  # noqa: E402
@@ -126,8 +128,8 @@ def home(monkeypatch, tmp_path):
     page = Page([camera_service("Desk", camera.port), json.loads(json.dumps(LAMP)), json.loads(json.dumps(LOCK))])
     monkeypatch.setattr(settings, "CONFIG", tmp_path / "home.json")
     monkeypatch.setattr(settings, "DATA", tmp_path / "data")
-    settings.CONFIG.write_text(json.dumps({
-        "homebridge": {"url": page.url, "username": "teddy", "password": "right"}, "auto_watch": True}))
+    settings.CONFIG.write_text(json.dumps({"homebridge": {"url": page.url, "username": "teddy", "password": "right"}}))
+    monkeypatch.setattr(settings, "AUTO_WATCH", True)
     monkeypatch.setattr(home_service, "_about", lambda move: "raises one arm")
     home = home_service.Home()
     server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (home_service.Handler,), {"home": home}))
@@ -141,13 +143,36 @@ def home(monkeypatch, tmp_path):
     server.shutdown()
 
 
-def test_nobody_is_filmed_unless_somebody_wants_it(home):
-    settings.CONFIG.write_text(json.dumps({"homebridge": settings.load()["homebridge"]}))
+def test_nobody_is_filmed_unless_somebody_wants_it(home, monkeypatch):
+    monkeypatch.setattr(settings, "AUTO_WATCH", False)
     now = time.time()
     for topic, data in (("heard", {"text": "Teddy?"}), ("moving", {"move": "wave_left"}), ("state", {"mode": "active"}),
                         ("moved", {"move": "turn_left", "job": 1, "t_start": now, "t_end": now})):
         home._on_event(SimpleNamespace(topic=topic, src="teddyd", data=data))
     assert home.desk.status()["watching"] == [] and home.desk.session is None and not home._look_now.is_set()
+
+
+def test_what_somebody_tells_him_about_the_camera_counts_at_once(home, monkeypatch, tmp_path):
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setattr(overlay, "_own", {})
+    for name, value in (("AUTO_WATCH", False), ("DAILY_MINUTES", 120.0), ("PLACE", "the carpet")):
+        monkeypatch.setattr(settings, name, value)  # as they are made, and so again after this
+    overlay.follow("home")
+
+    def watched():
+        home._on_event(SimpleNamespace(topic="state", src="teddyd", data={"mode": "active"}))
+        return [w["who"] for w in home.desk.status()["watching"]]
+
+    asks = his.change("desk camera by itself", "on")
+    assert not asks["ok"] and "films this room" in asks["ask"] and watched() == []
+    done = his.change("desk camera by itself", "on", sure=True)
+    assert done["ok"] and "after" not in done and watched() == ["auto"]
+    assert his.change("desk camera by itself", "off")["ok"], "that needs no question"
+    assert home.desk.status()["watching"] == [] == watched(), "nor does it finish what it had begun by itself"
+    assert his.change("desk camera minutes", 0)["was"] == 120 and home.desk.status()["today"]["limit"] == 0
+    assert "lock the account" in his.change("desk camera minutes", "no limit")["ask"]
+    assert not his.change("walking place", "the wooden floor")["ok"] and settings.place() == "the carpet"
+    assert his.change("walking place", "the wooden floor", sure=True)["ok"] and settings.place() == "the wooden floor"
 
 
 def test_the_service_shows_the_desk(home):
@@ -158,7 +183,7 @@ def test_the_service_shows_the_desk(home):
     assert desk.get("sheet", last=1.0, n=4).data[:2] == b"\xff\xd8"
     status = desk.get("status").json()
     assert status["homebridge"]["cameras"][0]["name"] == "Desk" and status["eyes"]["desk"]["state"] == "live"
-    assert home.desk.cfg.daily_minutes == home_service.PLUGGED_IN_MINUTES
+    assert status["eyes"]["desk"]["today"]["limit"] == 120
     assert home.eye("Desk") is home.desk  # by its own name it is the same live view, not a second viewer
     with pytest.raises(desk.HomeError, match="which camera") as e:
         desk.get("picture", camera="garage")
@@ -315,8 +340,8 @@ SEEN = {"visible": True, "whole": True, "feet": True, "box": [400, 500, 600, 800
         "seen": "He stands on the carpet."}
 
 
-def test_where_he_is_and_whether_he_may_walk(home):
-    settings.CONFIG.write_text(json.dumps({**settings.load(), "place": "the blue rug"}))
+def test_where_he_is_and_whether_he_may_walk(home, monkeypatch):
+    monkeypatch.setattr(settings, "PLACE", "the blue rug")
     asked = []
     home.ask = lambda prompt, images, schema: asked.append((prompt, len(images), schema)) or SEEN
     here = desk.where()
@@ -469,7 +494,7 @@ def test_the_last_look_is_remembered_until_he_goes_somewhere(home):
     happens("felt.slid", text="Someone moved me 12 cm back.", cm=12)
     assert known() is None and home.scorer.known(home._away) == []
     home._talked, home._where = 0.0, {}
-    home.desk._today["seconds"] = 0.61 * 60 * home.desk.cfg.daily_minutes
+    home.desk._today["seconds"] = 0.61 * 60 * settings.DAILY_MINUTES
     happens("heard", text="Hello?")
     assert not home._look_now.is_set()  # the rest of the day's minutes is for who asks
 

@@ -38,7 +38,7 @@ For sound, Audio Streaming must be on in the Blink app (the camera's settings, P
 - One viewer at a time. While the owner watches in the Blink app, Teddy may get no picture, and the other way round.
 - On batteries live view is precious: Blink's "two years" include 98 minutes of it in all
   ([product page](https://manuals.plus/asin/B086DL32R3)). The daily limit is therefore 10 minutes for a camera on
-  batteries and 120 for one on USB power (`daily_minutes`).
+  batteries and 120 for one on USB power (the setting "desk camera minutes").
 - [Blink's terms](https://blinkforhome.com/terms-of-service) forbid other programs, and accounts have been limited
   for too much polling and too many sign-ins. So the camera opens only when needed, and nothing repeats a sign-in.
 - Some cameras get a relay that only Blink's app can play
@@ -56,9 +56,9 @@ For sound, Audio Streaming must be on in the Blink app (the camera's settings, P
 | A terminal | `teddypi-home status`, `teddypi-home picture > now.jpg`, `teddypi-home where`, `teddypi-home check`, `teddypi-home film > night.mp4` (his best moves as one film) |
 
 A look opens the camera (some seconds, at most half a minute) and it stays open for 30 s; `watching` keeps it open for
-the length of its block. It does not open by itself: people live in that room. With `auto_watch` true in the settings it
-does, while Teddy moves and when a conversation with him begins, until 60 % of the day's minutes are used up; the rest is
-for who asks. The last 4 minutes stay in memory, still encoded, so a move can be cut out afterwards.
+the length of its block. It does not open by itself: people live in that room. With the setting "desk camera by itself" on
+it does, while Teddy moves and when a conversation with him begins, until 60 % of the day's minutes are used up; the rest
+is for who asks. The last 4 minutes stay in memory, still encoded, so a move can be cut out afterwards.
 
 ## Judging moves
 
@@ -130,7 +130,7 @@ counts gets lost. Only when he is not there does the model get the whole view.
 
 A look takes about 20 seconds, nearly all of it thinking (`claude-opus-5-6`, low effort; medium was no better at this), and
 up to 20 more while the camera opens: far too long to wait for before every few steps.
-With `auto_watch` the service therefore looks by itself when somebody begins to talk to him, and again when he has gone
+Where it may open by itself the service therefore looks when somebody begins to talk to him, and again when he has gone
 somewhere while he is talked to or was asked about it: not once 60 % of the day's minutes are used up, and not when his
 cable setting (`tether`) is off, because then he may walk where nobody sees him. Without it the first walk waits for a
 look. And a look stays good while he goes on: what he walked and turned since then, as his body feels it (`went_cm`
@@ -180,10 +180,14 @@ Limits that do not depend on a prompt:
 - Homebridge's plugins cannot open Teddy's serial port, cameras, microphone or GPIO
   (`provision/files/homebridge-teddypi.conf`).
 
-## Settings: `~/.config/teddypi/home.json` (chmod 600)
+## Settings
 
-`desk_camera` (its name), `daily_minutes`, `auto_watch` (false), `place` (where Teddy may walk), `allow` (devices the agent
-may switch although they are guarded), and `homebridge` (Teddy's login, written by the setup). Changes count at once.
+Three of them can be changed by telling him, or with `teddy set` (docs/SELF.md), and count at once: "desk camera by
+itself" (off), "desk camera minutes" (120 a day, 10 for a camera on batteries) and "walking place" (the carpet). He asks
+back before the camera opens unasked, before it is open for longer than usual, and before he walks anywhere else.
+
+The rest is in `~/.config/teddypi/home.json` (chmod 600): `desk_camera` (its name) and `homebridge` (Teddy's login), both
+written by the setup, and `allow` (devices the agent may switch although they are guarded), which only the owner edits.
 
 ## When there is no picture
 
@@ -195,7 +199,7 @@ the sessions with their length, pictures and losses.
 | Blink is not signed in | The owner signs in: `ssh -t pi@teddypi.local teddypi-home blink` |
 | Homebridge has no camera yet | Blink refused the sign-in or has no camera: `teddypi-home log` says which |
 | an old still picture instead of live video | The cloud gave no live view it can play: offline, battery empty, in use in the app, or the unsupported relay |
-| today's ... minutes are used up | It starts again tomorrow; `daily_minutes` changes it |
+| today's ... minutes are used up | It starts again tomorrow; `teddy set "desk camera minutes" 150` changes it |
 | no sound arrived | Audio Streaming is off in the Blink app |
 
 ## Checked so far

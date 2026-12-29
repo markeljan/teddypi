@@ -192,8 +192,9 @@ Yes, on the web. A quick question takes about ten seconds, and you can go on tal
 
 ## What does the camera on the desk do?
 <!-- also: desk camera outside see yourself blink film video watch room home -->
-It shows me from outside. I open it only when somebody asks for a look, a test or a film, because its pictures go through
-the maker's cloud, and people live in this room.
+It shows me from outside, when somebody asks for a look, a test or a film. Its pictures go through the maker's cloud, and
+people live in this room. So "desk camera by itself" says whether I may open it unasked as well, and "desk camera minutes"
+how long it is open in a day.
 
 ## Can you switch things in the house?
 <!-- also: home devices lights lamp plug smart homebridge homekit sensor heating turn on -->

@@ -23,7 +23,7 @@ import numpy as np
 
 from teddypi.core.files import keep, kept
 
-from . import media
+from . import media, settings
 from .rtp import AccessUnit
 
 log = logging.getLogger("teddypi.home.eye")
@@ -47,7 +47,6 @@ class EyeConfig:
     stall_s: float = 10.0
     still_s: float = 8.0  # an unchanging picture this long is a placeholder, not a camera
     max_watch_s: float = 1800.0
-    daily_minutes: float = 120.0  # Blink may suspend accounts that stream far more than usual
     retry_s: tuple[float, ...] = (2, 5, 15, 45, 120, 300)
     blocked_s: float = 300.0  # wait after a refusal only the owner can fix
     setup_s: float = 10.0  # and while there is no camera in Homebridge at all
@@ -110,6 +109,7 @@ class LiveEye:
         self.sessions: deque[Session] = deque(maxlen=20)
         self.session: Session | None = None
         self.problem = ""
+        self.battery = False  # whoever opens it knows
         self._watches: dict[str, tuple[float, str]] = {}
         self._idle_since = 0.0
         self._state = "off"
@@ -168,6 +168,10 @@ class LiveEye:
         self._idle_since = self._idle_since or now
         return now - self._idle_since < self.cfg.linger_s
 
+    def minutes(self) -> float:
+        """So long it may be open today, as it is set this moment."""
+        return settings.BATTERY_MINUTES if self.battery else settings.DAILY_MINUTES
+
     # ---- reading -------------------------------------------------------------------------------------------------
 
     def status(self) -> dict:
@@ -181,7 +185,7 @@ class LiveEye:
                 "watching": [{"who": k, "why": w, "for_s": round(t - now)} for k, (t, w) in self._watching().items()],
                 "retry_in_s": round(left) if left > 0 and self._watches else None,
                 "session": asdict(s) if s else None,
-                "today": {"minutes": round(self._today["seconds"] / 60, 1), "limit": self.cfg.daily_minutes,
+                "today": {"minutes": round(self._today["seconds"] / 60, 1), "limit": self.minutes(),
                           "sessions": self._today["sessions"]},
                 "recent": [asdict(x) for x in list(self.sessions)[-5:]],
             }
@@ -305,9 +309,9 @@ class LiveEye:
                     self._set_state("off")
                     self._cond.wait(1.0)
                     continue
-                if self._today["seconds"] >= self.cfg.daily_minutes * 60 and self._today["day"] == _day():
-                    self.problem = (f"today's {self.cfg.daily_minutes:.0f} minutes of live view are used up "
-                                    f"(daily_minutes in the home settings)")
+                if self._today["seconds"] >= (most := self.minutes()) * 60 and self._today["day"] == _day():
+                    self.problem = (f"today's {most:.0f} minutes of live view are used up "
+                                    "(that is his setting desk camera minutes)")
                     self._set_state("blocked")
                     self._cond.wait(5.0)
                     continue
@@ -417,7 +421,7 @@ class LiveEye:
                 units = list(self._incoming)
                 self._incoming.clear()
             now = time.time()
-            if self._today["seconds"] + now - s.started > cfg.daily_minutes * 60:
+            if self._today["seconds"] + now - s.started > self.minutes() * 60:
                 return "daily limit"
             if not units:
                 silent = now - max(stream.last_at, s.started)

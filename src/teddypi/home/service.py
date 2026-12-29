@@ -56,8 +56,6 @@ UP = ("get_up", "push_ups")  # ... after these not ...
 HANDS = ("felt.lifted", "felt.tilted", "felt.turned", "felt.slid", "felt.set_down", "fell")  # ... and after these neither
 SWAY_CM = 2  # his feet stay where they are, and yet his body reckons with so much after some moves
 MISSED_S = 3600.0  # he does not say more often than this that his camera does not show him any more
-BATTERY_MINUTES = 10.0  # Blink's two years on one set of batteries include 98 minutes of live view in all
-PLUGGED_IN_MINUTES = 120.0
 
 
 class Home:
@@ -79,6 +77,7 @@ class Home:
         # asked where he stands
         self._lost = self._away = self._began = self._rests = self._talked = self._asked = 0.0
         self._looks, self._look_now = threading.Lock(), threading.Event()
+        overlay.when_changed("home.settings:AUTO_WATCH", self._by_itself)
         threading.Thread(target=self._look_ahead, name="home-looks", daemon=True).start()
         threading.Thread(target=self._follow_devices, name="home-devices", daemon=True).start()
         self._events = self.bus.subscribe("moving", "moved", "mode", "home.watch", "heard", "felt", "fell",
@@ -129,8 +128,7 @@ class Home:
         camera = hb.camera(config.get("desk_camera", "") if name == "desk" else name)
         if camera.maker == "Blink" and not signed_in(hb):
             raise HomebridgeError("setup", SIGN_IN)
-        self._eyes[name].cfg.daily_minutes = float(config.get("daily_minutes") or (
-            BATTERY_MINUTES if camera.battery else PLUGGED_IN_MINUTES))
+        self._eyes[name].battery = camera.battery
         return hb.open(camera, on_video, on_audio)
 
     def _looking(self, camera: str, seconds: float = LOOK_S) -> LiveEye:
@@ -174,9 +172,15 @@ class Home:
     def _may_watch(self) -> bool:
         """Whether to open the desk camera though nobody asked for it: only where the owner wants that. The rest of the day's
         minutes is for who asks."""
-        config, today = settings.load(), self.desk.status()["today"]
-        return bool(config.get("auto_watch") and config.get("homebridge")) and (
-            today["minutes"] < SHARE * today["limit"])
+        if not settings.AUTO_WATCH or not settings.load().get("homebridge"):
+            return False
+        today = self.desk.status()["today"]
+        return today["minutes"] < SHARE * today["limit"]
+
+    def _by_itself(self) -> None:
+        """Somebody has said whether it may do that. If not, it does not go on with it either."""
+        if not settings.AUTO_WATCH:
+            self.desk.release("auto")
 
     @staticmethod
     def _on_cables() -> bool:
