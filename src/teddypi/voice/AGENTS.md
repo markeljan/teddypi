@@ -6,7 +6,7 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
 
 - `service.py`: the hub. It owns the USB mic and speaker and the voice socket, wakes a voice when someone starts
   talking, looks up at them, lets the voice sleep again, and stops the body.
-- `talk.py`: what every fast voice shares: its prompt (soul, role, moves, memory, now) and the 16 tools it acts with
+- `talk.py`: what every fast voice shares: its prompt (soul, role, moves, memory, now) and the 17 tools it acts with
   (`TOOLS`). `eleven.py` is my own voice at
   ElevenLabs, and with its key nobody else speaks for me. `gemini_live.py` (Google) and `codex.py` (ChatGPT) are for a Teddy
   without one, or when the owner puts them into `TEDDYPI_MODEL_VOICE`. The list: `mind/models.py`, job `voice`, first one

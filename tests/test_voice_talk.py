@@ -21,6 +21,8 @@ from google.genai import types
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosedError
 
+from teddypi import abilities
+from teddypi.abilities.__main__ import Host
 from teddypi.brain import cli, store
 from teddypi.companion.hearing import Hearing
 from teddypi.companion.sight import Percept
@@ -47,11 +49,12 @@ from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON,
-    HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD,
-    NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW,
-    SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN,
-    WAITING, WHICH, WISH, YOU_COUNT, Talk, in_rows, learning, moves_text, sentences, spelled)
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, CHANGES_OVER, COUNTS,
+    COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS,
+    IS_SET, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST,
+    REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
+    SHOWS_IT, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH,
+    YOU_COUNT, Talk, in_rows, learning, moves_text, sentences, spelled, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2616,16 +2619,30 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
         assert CANNOT.search(text), text
     for text in ("Yes. I can dance, too.", "Whistling. Listen.", "I know five waves."):
         assert not CANNOT.search(text), text
-    begun = []
+    asked = []
 
-    async def thinks(task):
-        begun.append(task)
-        return {"ok": True, "started": True}
+    def shop(name, says):
+        return lambda *given: asked.append((name, *given)) or says
+
+    def undo(name):
+        if name == "the flute":
+            raise ValueError("I have built nothing called the flute")
+        if asked[-1] == ("undo", name):
+            raise ValueError("my whistle is out already. Only if they want \"My neck\" out as well: name='neck'")
+        return shop("undo", "I take it back.")(name)
+
+    def keep_it():
+        asked.append(("keep",))
+        raise ValueError("nobody has answered yet: Shall I use it?")
+    monkeypatch.setattr(talk, "workshop", SimpleNamespace(
+        start=shop("start", {"name": "whistle", "says": "I am on it."}), more=shop("more", "Good, I build it like that."),
+        status=shop("status", "I have been at work on my whistle for two minutes."),
+        undo=undo, redo=shop("redo", "I put it back in."), branch=shop("branch", {"name": "b", "says": "I change over."}),
+        builds=lambda: [{"name": "neck"}, {"name": "whistle"}], keep=keep_it))
 
     async def run():
         async with house() as h:
             monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
-            monkeypatch.setattr(h.hub.live, "think", thinks)
 
             def told(words):
                 return [m for m in h.eleven.got if words in m.get("text", "")]
@@ -2641,15 +2658,16 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             assert len(told("`build` it now")) == 1  # once is enough
 
             async def builds(e):
-                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"].startswith("nothing")
-                assert (await e.calls("build", what="whistle a tune"))["result"]["now"] == BUILDS
-                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"].startswith("it is begun")
-                h.hub.live.workers["t1"] = {"title": "Whistling", "status": "done", "started": time.monotonic() - 130}
-                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"] == [
-                    "Whistling: done, begun 2 minutes ago"]
+                got = await e.calls("build", what="whistle a tune")
+                assert got["result"] == {"ok": True, "says": "I am on it.", "now": BUILDS}
+                assert "two minutes" in (await e.calls("build", about_it="how_far"))["result"]["you_work_on"]
+                assert (await e.calls("build", about_it="more", what="louder"))["result"]["ok"]
                 await e.speaks("I am building it.", 0.4)
             await ask(h, "Then teach yourself to whistle.", builds)
-            assert len(begun) == 1 and "whistle a tune" in begun[0] and "live" in begun[0]
+            (_, what, lately), *more = asked
+            assert what == "whistle a tune"
+            assert "They: Then teach yourself to whistle." in lately and "You: No. Not yet." in lately
+            assert more == [("status",), ("more", "louder")]
             await soon(lambda: "I am building it." in said())
             await ask(h, "Can you whistle now?", lambda e: e.speaks("Not yet. I am still building it.", 0.4))
             await soon(lambda: "Not yet. I am still building it." in said())
@@ -2668,11 +2686,170 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             await asyncio.sleep(1)
             assert len(told("`build` it now")) == 1
 
+            bus.publish("built", {"ok": True, "asks": True, "says": "It is ready. Shall I use it?", "show": {"move": "bow"}},
+                        src="workshop")  # they have to say yes first
+            assert "call `build` with about_it \"keep\"" in (await soon(lambda: told("Shall I use it?")))[0]["text"]
+            await h.eleven.speaks("It is ready. Shall I use it?", 0.4)
+            keeps = await ask(h, "Yes.", lambda e: e.calls("build", about_it="keep"))
+            assert keeps["result"] == {"ok": False, "why": "nobody has answered yet: Shall I use it?"}
+            did, moving = [], bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
             bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": {"move": "shrug"}}, src="workshop")
-            assert await soon(lambda: told("I can whistle now."))
+            news = (await soon(lambda: told("I can whistle now.")))[0]["text"]
+            assert "Tell them so" in news and SHOWS_IT in news and "When they want it again: `act` with shrug." in news
+            once = (await h.eleven.calls("act", move="shrug"))["result"]
+            assert once["doing"] == SAYING and once["then"] == ["shrug"] and not once["finished"]  # once is enough
+            await h.eleven.speaks("I can whistle now. Look.", 1.2)
+            assert h.hub.body_now().move != "shrug"  # his words come first
             await soon(lambda: h.hub.body_now().move == "shrug", 5)
+            await soon(lambda: not h.hub.body_now().busy, 12)
+            await asyncio.sleep(0.3)
+            assert did == ["shrug"] and not h.hub.live.talk.row[1]
+            moving.close()
             await ask(h, "Take it back.", lambda e: e.calls("build", about_it="undo"))
-            assert "back" in begun[1]
+            assert asked[-1] == ("undo", "")
+            again = await ask(h, "Take it back.", lambda e: e.calls("build", about_it="undo"))
+            assert again["result"] == {
+                "ok": False, "why": "my whistle is out already. Only if they want \"My neck\" out as well: what='neck'"}
+            strange = await ask(h, "And the flute.", lambda e: e.calls("build", about_it="undo", what="the flute"))
+            assert strange["result"]["there_is"] == ["neck", "whistle"]
+            back = await ask(h, "No, put it back in.", lambda e: e.calls("build", about_it="redo"))
+            assert back["result"] == {"ok": True, "says": "I put it back in.", "now": SAID} and asked[-1] == ("redo", "")
+            for given in ({"what": "other ears"}, {}):
+                over = await ask(h, "Now that branch.", lambda e, given=given: e.calls("build", about_it="branch", **given))
+                assert over["result"] == {"ok": True, "says": "I change over.", "now": CHANGES_OVER}
+                assert asked[-1] == ("branch", given.get("what", "main"))
+            bus.publish("built", {"ok": False, "says": "My whistle did not work out.", "why": "The sound is missing."},
+                        src="workshop")
+            assert await soon(lambda: told("My whistle did not work out. The sound is missing."))
+
+            async def looks_it_up(e):  # a wish about himself that no setting can do
+                await e.calls("settings", about="toes")
+                await e.speaks("I walk on my feet. There is no setting for that.", 0.4)
+            await ask(h, "Walk on your toes from now on.", looks_it_up)
+            await soon(lambda: told("`build` it now")[1:], 6)
+    asyncio.run(run())
+
+
+TAUGHT = '''
+from teddypi.abilities import ability
+import time
+
+@ability
+def roll(sides: int = 6) -> str:
+    """Roll a die. sides: how many it has."""
+    return f"It is a {sides}."
+
+@ability
+def hum(seconds: float = 1.5) -> str:
+    """Hum for a while."""
+    time.sleep(seconds)
+    return "That was my new song."
+
+@ability
+def fail():
+    """Never works."""
+    time.sleep(1.2)
+    raise RuntimeError("no string")
+'''
+
+
+def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
+    """What comes of it at once is the answer to his call, and what takes longer he is told when it is over."""
+    (tmp_path / "taught").mkdir()
+    (tmp_path / "taught" / "__init__.py").touch()
+    (tmp_path / "taught" / "games.py").write_text(TAUGHT)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert values("sides=8, loud = 'yes'") == {"sides": "8", "loud": "yes"} and values("8") == "8"
+    assert values("https://example.com/?a=b") == "https://example.com/?a=b"
+
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
+            host = Host(tmp_path / "taught", "taught")
+            threading.Thread(target=host.serve, daemon=True).start()
+            did, moving = [], bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
+
+            def told(words):
+                return [m for m in h.eleven.got if words in m.get("text", "")]
+
+            def does(name, **more):
+                async def then(e):
+                    got = await e.calls("ability", name=name, **more)
+                    await e.speaks("There.", 0.3)
+                    return got["result"]
+                return then
+            await soon(lambda: abilities.known())
+            got = await ask(h, "Roll a die.", does("roll", given="sides=8"))
+            prompt = h.eleven.prompt
+            assert "- `roll` (sides): Roll a die." in prompt and "- `fail`: Never works." in prompt
+            assert got["came_of_it"] == "It is a 8." and "Tell them" in got["now"]
+            got = await ask(h, "Roll a sword.", does("sword"))
+            assert not got["ok"] and "hum, roll" in got["why"] and "`build`" in got["why"]
+            assert (await ask(h, "Shrug.", does("shrug")))["doing"].startswith("shrug")  # one of his moves
+
+            async def hums(e):  # as one of his moves, and then something else
+                got = await e.calls("act", move="hum", then=["bow"])
+                await e.speaks("Listen.", 0.3)
+                return got["result"]
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
+            got = await ask(h, "Hum something, and then bow.", hums)
+            assert (got["doing"], got["then"], got["finished"]) == ("hum", ["bow"], False) and "bow" not in did
+            assert (await soon(lambda: told("That was my new song.")))[0]["type"] == "user_message"
+            await soon(lambda: "bow" in did, 5)
+            await soon(lambda: h.hub.body_now().busy)
+            await soon(lambda: not (h.hub.body_now().busy or h.hub.live.talk.row[1]), 12)
+
+            async def two_calls(e):  # as his model does it
+                got = [await e.calls("ability", name="hum", given="2"), await e.calls("act", move="bow", after=True)]
+                await e.speaks("Listen.", 0.3)
+                return got[1]["result"]
+            t = h.hub.live.talk
+            assert (await ask(h, "Hum, and then bow.", two_calls))["then"] == ["bow"]
+            assert t.at_work and t.row[1] == "hum" and not t.turning and did.count("bow") == 1  # not before it is over
+            await soon(lambda: did.count("bow") == 2, 5)
+            assert not t.at_work
+            row = t.row = 99, "walk_forward", ["wave"]  # his feet go on while he rolls a die
+            assert (await asyncio.to_thread(t._does, "roll", []))["came_of_it"] == "It is a 6." and t.row == row
+            t.row = None, "", []
+            await soon(lambda: not h.hub.body_now().busy, 12)
+            h.hub.live.talk.given["hum"] = {"seconds": 4}
+            await ask(h, "Once more, and then bow.", hums)
+            await h.somebody_says("Stop.", seconds=0.8)
+            await soon(lambda: not h.hub.live.talk.at_work)
+            await asyncio.sleep(0.3)  # nothing comes after a stop, no bow and no word
+            assert did.count("bow") == 2 and not h.hub.live.talk.row[1]
+            assert [m["type"] for m in told("That was my new song.")] == ["user_message"] * 2 + ["contextual_update"]
+            await ask(h, "Now the other one.", does("fail"))
+            assert "no string" in (await soon(lambda: told("fail did not work")))[0]["text"]
+            bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
+            bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
+            await soon(lambda: told("`watch`, does not work any more"))
+            await asyncio.sleep(0.2)
+            assert len(told("`watch`, does not work any more")) == 1 and not h.hub.news
+            moving.close()
+            host.end()
+    asyncio.run(run())
+
+
+def test_what_is_built_while_nobody_talks_he_tells_whoever_is_there(house, monkeypatch):
+    async def run():
+        async with house() as h:
+            spoken = []
+
+            async def say(text):
+                spoken.append(text)
+            monkeypatch.setattr(h.hub.live, "say", say)
+            here = [False]
+            for asks in ("someone_near", "stirred"):  # by day and by night
+                monkeypatch.setattr(h.hub.engine, asks, lambda s: here[0])
+            bus.publish("built", {"ok": True, "what": "my whistle", "says": "I can whistle now."}, src="workshop")
+            await soon(lambda: h.hub.news)
+            here[0] = True
+            bus.publish("built", {"ok": True, "asks": True, "what": "my stop", "says": "Shall I use it?"}, src="workshop")
+            await soon(lambda: h.hub.news[1:])
+            assert spoken == ["Shall I use it?"]
+            assert "my whistle: \"I can whistle now.\" Nobody was there to hear it, so tell them." in h.hub.news[0]
+            assert "You have told them. When they say yes, call `build` with about_it \"keep\"." in h.hub.news[1]
     asyncio.run(run())
 
 
@@ -2796,7 +2973,8 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             assert got["settings"] == [{"name": "neck sideways", "is": "20 degrees", "what": "How far his head turns."}]
             got = await sets("Let it go to fifty.", about="neck limit", to="50")
             assert not got["ok"] and got["settings"][0]["name"] == "neck sideways" and got["now"] == WHICH and not asked
-            assert (await sets("Make it warm.", about="Neck sideways", to="warm"))["why"] == "neck sideways needs a number"
+            got = await sets("Make it warm.", about="Neck sideways", to="warm")
+            assert got["why"] == "neck sideways needs a number" and "`build` it" in got["now"]
             got = await sets("Fifty, I said.", about="neck sideways (degrees)", to="50")
             assert not got["ok"] and got["why"].endswith("Really 50 degrees?") and 'to "50"' in got["now"] and not changed
             got = await sets("Yes.", about="neck sideways", to="50")
@@ -2806,6 +2984,11 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             assert (await sets("Take that back.", undo=True))["neck sideways"] == "20 degrees"
             assert "you were made" in (await sets("What have you changed?"))["settings"]
             assert (await sets("How much of your plans is left?", about="plans"))["is_left"].startswith("Claude has half")
+            got = await sets("How do you know that you are falling?", about="falling")  # and how he works
+            assert "fall" in got["how_you_work"] and not got["how_you_work"].startswith("[") and got["now"] == IN_HIS_WORDS
+            got = await sets("Where is your neck set?", about="neck limit")
+            assert "how_you_work" not in got and got["now"] == IS_SET
+            assert (await sets("Turn your head quicker, please.", about="neck limit"))["now"] == SET_OR_BUILD
     asyncio.run(run())
 
 

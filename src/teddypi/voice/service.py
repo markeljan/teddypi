@@ -189,6 +189,7 @@ class Hub:
         self.in_silence: bus.Event | None = None  # the move that he is at, when it has no tune, or none yet
         self.dreamed = ""  # what he tried out in his head lately
         self.news: list[str] = []  # what he found out and what came to an end while nobody talked to him: for the next talk
+        self.broken: set[str] = set()  # what he has taught himself and does not work any more
         self.last_stop_latched = False
         self.unlatching: threading.Thread | None = None
         self.wake_failures = self.brain_failures = 0  # in a row
@@ -792,7 +793,7 @@ class Hub:
         self.senses = True
         loop = self._loop = asyncio.get_running_loop()
         bus.subscribe("felt", "moving", "moved", "stopped", "fell", "recovered", "dreamed", "dreaming", "practised",
-                      "practising", "learned", "warn", "home", "seen", "built", "skill_saved",
+                      "practising", "learned", "warn", "home", "seen", "built", "did", "broke", "skill_saved",
                       on_event=lambda ev: loop.call_soon_threadsafe(self.on_event, ev))
 
     def on_event(self, ev: bus.Event) -> None:
@@ -810,11 +811,8 @@ class Hub:
             self.new_dance.set()
         if ev.topic == "skill_saved":
             return
-        if ev.topic == "built":
-            if self.live.talk:
-                self.live.talk.built(ev)
-            else:
-                asyncio.create_task(self.live.say(str(ev.data.get("says") or "")))
+        if ev.topic in ("built", "did", "broke"):
+            self.about_himself(ev)
             return
         if ev.topic == "felt.hands":  # what he does himself, and nobody has touched him
             if self.live.talk:
@@ -832,6 +830,33 @@ class Hub:
             self.untold[str(ev.data.get("kind") or text[:12])] = noticed
         else:
             self.live.happened(ev)
+
+    def about_himself(self, ev: bus.Event) -> None:
+        """What has become of what he builds, and of what he has taught himself (docs/SELF.md). While nobody talks with him it
+        waits for the next talk. That something is built he says at once to whoever is still there, and at night to nobody who
+        lies still."""
+        name, talk = str(ev.data.get("ability") or ""), self.live.talk
+        says, why = str(ev.data.get("says") or ""), str(ev.data.get("why") or "")
+        if ev.topic == "broke":  # one that watches for something breaks again and again
+            if name in self.broken:
+                return
+            self.broken.add(name)
+            says = f"What you have taught yourself, `{name}`, does not work any more: {why}. You can `build` it anew."
+            if talk:
+                return talk.go(talk.tell(f"<senses>{says}</senses>", answer=False))
+        elif talk:
+            return talk.did(ev) if ev.topic == "did" else talk.built(ev)
+        elif ev.topic == "did":
+            says = f"You are through with `{name}`: {says or why or 'it is done'}"
+        else:
+            ok, asks = ev.data.get("ok"), ev.data.get("asks")
+            here = self.engine.someone_near if time.localtime().tm_hour in DAY else self.engine.stirred
+            if near := here(HERE_S) and not self.asleep:
+                asyncio.create_task(self.live.say(says if ok else f"{says} {why}".strip()))
+            says = f'What you were building, {ev.data.get("what")}: "{says if ok else f"{says} {why}".strip()}"' + (
+                " You have told them." if near else " Nobody was there to hear it, so tell them.") + (
+                    ' When they say yes, call `build` with about_it "keep".' if asks else "")
+        self.news.append(f'At {time.strftime("%H:%M")}: {says}')
 
     def play_along(self, ev: bus.Event) -> None:
         """Some dances have a tune, and he plays it from where he is in the move until that is over. The microphone is as

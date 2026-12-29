@@ -28,13 +28,14 @@ from operator import itemgetter
 
 import numpy as np
 
+from teddypi import abilities, workshop
 from teddypi.companion import sight
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, settings
 from teddypi.core.client import LOOKS, WAYS, BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.home import desk
-from teddypi.mind import accounts, models, pictures, soul, when
+from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import memory, working_memory
 from teddypi.mind.tools import Tool
@@ -139,19 +140,40 @@ NOT_IN_HANDS = {"ok": False, "why": "nothing hot, sharp or full comes into your 
                                     "Say no, and where they can put it"}
 # "Let it go to thirty degrees": he refused, 4 of 4 times, and sent himself daydreaming to learn to whistle (2026-12-28)
 IS_SET = "Tell them the one that they mean, in one short sentence."
+A_QUESTION = re.compile(r"\?|^\W*(?:(?:teddy|tony|and|so|please)\W+)*(?:what|how|why|which|where|when|who|whose|is|are|does|did"
+                        r"|do (?:you|i|we|they)|have you|can|could|will|would|tell|show|explain|list|read"
+                        r"|i (?:want|would like|like) to know)\b", re.I)
+# "Get up quicker after a fall": he looked it up, and that there was no setting for it was the end of it, 3 of 4 times
+SET_OR_BUILD = ("If they want something otherwise, do it now: `settings` once more, with `to`, or `build` when none of these "
+                "can do it. Else tell them the one that they mean, in one short sentence.")
+HOW_HE_WORKS = re.compile(r"\b(?:why|explain|how (?:do|does|did|come|are)|what (?:are|do|else|happens|makes))\b", re.I)
+IN_HIS_WORDS = "Answer what they have asked from that, in a sentence or two of your own."
 WHICH = ("Nothing has changed yet. Call `settings` again with the exact name of the one they mean. If it is none of these, "
          "`build` it.")
 NOW_SET = "Tell them what it is now, in one short sentence."
+NOT_LIKE_THAT = "If they want something that this setting cannot do, `build` it now, with all they have said about it."
 ASK_THEM = ("Ask them just that. Nothing has changed yet: when they say yes, call `settings` again with about \"{}\" and to "
             "\"{}\".")
 LEFT = re.compile(r"\b(?:credits?|plans?|subscriptions?|quota|usage|tokens?|allowance)\b", re.I)
 LEFT_S = 4.0  # so long he waits for the newest of it, and then he tells what he knew before
-BUILD = ("You cannot do this yet: {}\nBuild it into yourself now, try it out and make it live. Nobody reviews it and nobody "
-         "has to be asked, except when it costs money. When it is there, show it and say so in one short sentence.")
-BUILD_S = 900  # after that he does not wait for it any more
-ABOUT_IT = {"keep": "Keep for good what you have built last, so that no update takes it away.",
-            "undo": "Take back what you have built last, so that you are as you were before."}
+TALK_LINES = 12  # so much of what was said last goes with a wish into his workshop
 BUILDS = "Say in a few words that you are building it, and go on with them. When it is there you notice it by yourself."
+CHANGES_OVER = ("Tell them so in a few words. You begin when nobody has said anything for some seconds, and you are back a "
+                "minute after that.")
+IS_BUILT = "What you have been building is there: \"{}\" Tell them so in a few words."
+SHOWS_IT = " You show it right after these words."
+# "The purr is ready. Listen. That was the purr." And he was still looking around, 2 of 2 times (2026-12-28)
+SHOWS_LATER = (" You show it by yourself when you are through with what you are doing now. Until then nobody has seen or "
+               "heard it.")
+# Asked for his new purr a minute later, he looked up whether he had one, 1 of 3 times
+IS_CALLED = " When they want it again: `{}` with {}."
+ASKS_FIRST = ("What you have been building is ready, and you have to ask them one thing first: \"{}\" Ask them just that. "
+              "When they say yes, call `build` with about_it \"keep\", and when they say no, with about_it \"undo\".")
+NOT_BUILT = "What you have been building has come to nothing: \"{}\" Tell them so."
+ABILITY_S = 0.3  # what comes of it so soon is the answer to his call. Until then he does not say a word
+CAME_OF_IT = "You are through with `{}`, and this has come of it: {}"
+NOT_TAUGHT = "you have not taught yourself that. What there is: {}. If it is something new, `build` it"
+SAYS_IT = "Tell them what has come of it."
 NO_DREAM = "that is not something you can dream about, only ways to move. If you cannot do it yet, `build` it"
 LATELY_S = 180  # "even slower": than what he has made out of the move so lately
 MADE = ("What you do now is a new move of yours, `{0}`: {1}. If they want it always like that, call `settings` with about "
@@ -176,7 +198,7 @@ NOT_A_WORD = "They have not heard a word from you yet. Say something now, if onl
 IF_SILENT = {SAID: NOT_A_WORD.format("what you are doing"),
              SEEN_LATER: SEEN_LATER.removesuffix(SAID) + NOT_A_WORD.format("that you are looking")}
 PATIENCE_S = 20  # so long a call may wait for its answer: ElevenLabs gives up after 30
-IN_TURN = {"act", "look", "see"}  # one after the other, in the order in which he asks for them
+IN_TURN = {"act", "ability", "look", "see"}  # one after the other, in the order in which he asks for them
 STOPPED = {"ok": False, "why": "you have been stopped"}
 GOODNIGHT = "Say a word of goodnight, if you have not said it yet. Then you are asleep."
 LONG = 15  # words: a joke, and not "Looking."
@@ -199,7 +221,7 @@ WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|reca
                   r"|\bteach yourself\b|\blearn (?:to|how)\b|\bi(?:['’]d| would)? (?:wish|want|like) you\b"
                   r"|\bdo you know how\b", re.I)
 CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not| not)\b|\b(?:don['’]t|do not) (?:know how|have)\b"
-                    r"|\bi (?:could|can) (?:try|learn|build)\b", re.I)
+                    r"|\bi (?:could|can) (?:try|learn|build)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
 # ... unless it is in work: "Not yet. I am still building it."
 IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
 NOT_NO = ("<senses>You have said that you cannot do that. If a program could do it, `build` it now, and say so in a few "
@@ -396,24 +418,35 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
          "what you were asked to remind somebody of. For \"go to sleep until I call you\", \"hibernate\", \"leave me alone for "
          "a while\". Not for a goodnight, and not for \"be quiet\": then you only say nothing.",
          {}, (), None),
-    Tool("settings", "How you are set: your limits and safeties, what you do by yourself, how much is left of the plans and "
-         "credits you think with. Look it up when they ask how something is set, and change it when they ask you to: it counts "
-         "at once.",
+    Tool("settings", "How you are set, and how you work: your limits and safeties, what you do by yourself, how much is left "
+         "of the plans and credits you think with. Look it up when they ask how something is set or how you do it, and "
+         "change it when they ask you to: it counts at once.",
          {"about": {**_S, "description": f"Its name: {', '.join(settings.names())}. Or in two or three words what it is about, "
-                                         "for anything else in your programs. Empty: what has been changed."},
+                                         "for anything else in your programs. Empty: what has been changed. Or one of these "
+                                         f"questions, when they want to know how you work: {' '.join(myself.questions())}"},
           "to": {**_S, "description": "Only to change it: the new value. A number, a name, on or off, \"no limit\", or "
                                       "\"default\" for how it was made."},
           "undo": {"type": "boolean", "description": "true: take back what you have changed last."}}, (), None),
     Tool("build", "Change your own programs, for what you cannot do yet, or not the way they want it. You write it, try it out "
          "and use it at once. That takes some minutes, you go on talking meanwhile, and you notice when it is there.",
          {"what": {**_S, "description": "What you will be able to do then, with everything that they have said about it."},
-          "about_it": {**_S, "enum": ["how_far", "keep", "undo"],
-                       "description": "Only for what you are building or have built: how far you are, keep it for good, or "
-                                      "take it back."}}, (), None),
+          "about_it": {**_S, "enum": ["how_far", "more", "keep", "undo", "redo", "branch"],
+                       "description": "Only for what you are building or have built. how_far: how far you are. more: they "
+                                      "want something about it otherwise, and that stands in `what`. keep: it is to stay, or "
+                                      "they say yes to what you have asked them about it. undo: take it back, or stop. redo: "
+                                      "put in again what you have taken back. For these two, `what` is its name when it is "
+                                      "not the latest. branch: run another branch of your programs. `what` names it, and "
+                                      "\"main\" is the way back."}},
+         (), None),
+    Tool("ability", "Do something that you have taught yourself. All of it stands under \"What you have taught yourself\". "
+         "When nothing does, there is nothing yet.",
+         {"name": {**_S, "description": "Which one, as it is called there."},
+          "given": {**_S, "description": "What it takes, as `name=value`, with commas between them. Only what is to be "
+                                         "otherwise than by itself."}}, (), None),
     Tool("think", "Give something to your slower, deeper mind and go on talking: anything you are not sure of, facts, "
          "news, weather, the web, plans, a newer version of you, your phone, the house, learning a new "
-         "move, long work. Not a story, however long: you tell it yourself. You will hear yourself say the answer when it "
-         "is ready.",
+         "move, long work. Not a joke or a story, however long: you tell it yourself. You will hear yourself say the "
+         "answer when it is ready.",
          {"task": {**_S, "description": "The whole task in plain words, with what your human said and wants to have at "
                                         "the end."}}, ("task",), None),
 )}
@@ -568,6 +601,22 @@ def mirrored(text: str) -> str:
     return re.sub(r"(?<![a-z])(left|right)(?![a-z])", lambda m: "right" if m[0] == "left" else "left", text)
 
 
+def values(text: str) -> dict[str, str] | str:
+    """"tune=sad, loud=yes" as he writes it. Anything else is for the first thing that the ability takes."""
+    if not re.match(r"\s*\w+\s*=", text):
+        return text.strip()
+    pairs = (part.partition("=") for part in re.split(r",\s*(?=\w+\s*=)", text))
+    return {name.strip(): value.strip(" \"'`") for name, _, value in pairs}
+
+
+def taught_text(can: Iterable[dict]) -> str:
+    """What he has taught himself, as he reads it."""
+    rows = [f"- `{a['name']}`" + (f" ({', '.join(takes)})" if (takes := (a.get("takes") or {}).get("properties")) else "") +
+            f": {' '.join(a['says'].split())[:300]}" for a in can]
+    return "\n".join(["# What you have taught yourself\n\nFor `ability`, and what you can do, show and offer like your moves:",
+                      *rows]) if rows else ""
+
+
 def learning(rows: list[dict]) -> set[str]:
     """What he is still learning. His body counts how often it has done each move, in the version that he has, and how often it
     fell. A dream has to have come true once. Of anything else one fall says little: somebody may have pushed him."""
@@ -700,6 +749,9 @@ class Talk:
         self.wholes = 0  # moves made of many: their jobs count down from here
         self.sights: list[tuple[dict, str, bool]] = []  # looks of a row: with which eye, what he is to see, is it to be kept
         self.whole_t = NEVER  # when the last one of them was over
+        self.taught: dict[str, dict] = {}  # what he has taught himself (abilities/), by name
+        self.given: dict[str, dict | str] = {}  # ... and what he does the next of them with
+        self.at_work: dict[str, float] = {}  # those that he has begun and that take a while, and since when
         self.others: list[tuple[str, str, dict, int]] = []  # moves to do another way: which, how, that in numbers, how often
         self.made: dict[str, tuple[dict, float]] = {}  # what he has made last out of "wave", and when
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
@@ -831,7 +883,9 @@ class Talk:
         know = working_memory(MEMORY_CHARS, ids=True, own=LESSONS)
         with suppress(BodyError, OSError):
             self.learns = learning(self.body.moves())
-        return soul.prompt("voice", self.MORE, moves_text(self.body), f"# What you know now\n\n{know}" if know else "",
+        self.taught = self._can()
+        return soul.prompt("voice", self.MORE, moves_text(self.body), taught_text(self.taught.values()),
+                           f"# What you know now\n\n{know}" if know else "",
                            f"# Now\n\n{now}" + (f" You are listening because: {why}." if why else ""))
 
     async def tell(self, text: str, answer: bool = True, more: str = "", about: str = "") -> None:
@@ -1087,7 +1141,8 @@ class Talk:
         if WILL_BUILD.search(text) and not self.used & {"build", "think", "daydream", "practise"} or not self.called and (
                 PROMISE.search(last) or GIVEN.search(self.request) and READY.search(text)):
             return PROMISED
-        return NOT_NO if CANNOT.search(text) and WISH.search(self.request) and not (
+        wish = WISH.search(self.request) or "settings" in self.used and not A_QUESTION.search(self.request)
+        return NOT_NO if wish and CANNOT.search(text) and not (
             self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request)) else ""
 
     def _was_said(self) -> None:
@@ -1177,6 +1232,15 @@ class Talk:
             if name != "recall":
                 self.clock_t = NEVER  # asked right after it when that is, he does not know the new time yet
             return {"ok": True, "result": memory_tools.call(name, args)}
+        if name == "ability":
+            if (own := "_".join(str(args.get("name") or "").lower().split())) not in self.taught:
+                self.taught = self._can()  # it can be quite new
+            if own in self.taught:
+                if own not in self.by_itself:  # else it is about to begin, with what belongs to it
+                    self.given[own] = values(str(args.get("given") or ""))
+            elif own not in {m["name"] for m in self.body.moves()} | MADE_HERE | HEAD_MOVES.keys():
+                return {"ok": False, "why": NOT_TAUGHT.format(", ".join(self.taught) or "nothing yet")}
+            name, args = "act", {"move": own}
         if name == "act":
             move, *then = [spelled(str(s), POINTS) or str(s)
                            for s in (args.get("move"), *(args.get("then") or [])) if s] or [""]
@@ -1207,6 +1271,9 @@ class Talk:
             left = [s for s in todo if not spelled(s, self.by_itself)]
             if not left and (self.by_itself or not todo):
                 # it is under way, or over: told so he still asked for it 4 of 16 times, and bowed twice
+                _, doing, to_come = self.row
+                if move in map(move_of, to_come) and move != doing:
+                    return begun(doing, to_come)
                 return begun(move, then=then) | {"finished": not self.row[1]} | self._seen_now()
             if self.view and len(left) < len(todo):
                 args["count"], (move, *then) = args.get("count") if left[0] == move else 0, left
@@ -1368,7 +1435,11 @@ class Talk:
                 rows = [{"name": s["name"], "is": settings.spoken(s["value"], s.get("unit", "")), "what": s["says"]}
                         | ({"can_be": s["options"]} if s.get("options") else {}) for s in found]
                 if to in (None, ""):
-                    return {"ok": True, "settings": rows or "nothing has been changed, you are as you were made", "now": IS_SET}
+                    asks = about if HOW_HE_WORKS.search(about) else self.request
+                    works = re.sub(r"^\[.*?\] ", "", myself.how(asks, 1)) if HOW_HE_WORKS.search(asks) else ""
+                    return {"ok": True, **({"how_you_work": works} if works else {}),
+                            "settings": rows or "nothing has been changed, you are as you were made",
+                            "now": IN_HIS_WORDS if works else IS_SET if A_QUESTION.search(self.request) else SET_OR_BUILD}
                 word = about.lower().partition("usual ")[2]
                 if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), word and about)):
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
@@ -1379,7 +1450,7 @@ class Talk:
                     to = self.body.vary(base, **what)["move"] if what else to if base == its else base
                 got = settings.change(name, to, why=self.request, by="voice")
         except (ValueError, BodyError) as e:
-            return {"ok": False, "why": str(e)}
+            return {"ok": False, "why": str(e)} | ({} if undo else {"now": NOT_LIKE_THAT})
         if ask := got.get("ask"):
             return {"ok": False, "why": ask, "now": ASK_THEM.format(name, to)}
         self.set_t = time.monotonic()
@@ -1390,31 +1461,107 @@ class Talk:
             {"but_only_after_a_new_start_of": got["after"]} if got.get("after") else {})
 
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
-        """What he cannot do yet his deep half builds: it has his code, a shell and the web, and knows what was just said."""
+        """What he cannot do yet he builds in his workshop (docs/SELF.md), and goes on talking."""
         if about_it == "undo" and self.set_t > self.built_t:
             return await asyncio.to_thread(self._settings, "", None, True)
-        if about_it == "how_far" or not (what or about_it):
-            now = time.monotonic()
-            works = [f"{w['title']}: {w['status']}, begun {round((now - w['started']) / 60)} minutes ago"
-                     for w in self.brain.workers.values()]
-            begun = now < self.built_t + BUILD_S
-            return {"ok": True, "you_work_on": works or (
-                "it is begun, and nothing has come of it yet" if begun else "nothing at the moment")}
-        got = await self.brain.think(ABOUT_IT.get(about_it) or BUILD.format(what))
-        if got["ok"]:
-            self.built_t = time.monotonic()
-        return got | ({"now": BUILDS} if got["ok"] else {})
+        try:
+            if about_it == "how_far" or not (what or about_it):
+                return {"ok": True, "you_work_on": await asyncio.to_thread(workshop.status),
+                        **({"you_have_taught_yourself": ", ".join(self.taught)} if self.taught else {})}
+            if about_it == "keep":  # what he has asked them about last, however he calls it
+                says = await asyncio.to_thread(workshop.keep)
+            elif about_it in ("undo", "redo"):
+                says = await asyncio.to_thread(getattr(workshop, about_it), what)
+            elif about_it == "branch":
+                says = (await asyncio.to_thread(workshop.branch, what or "main"))["says"]
+            else:
+                says = await asyncio.to_thread(workshop.more, what or self.request) if about_it else (
+                    await asyncio.to_thread(lambda: workshop.start(what, self._said_lately())))["says"]
+        except ValueError as e:
+            there_is = [b["name"] for b in await asyncio.to_thread(workshop.builds)][:6] if what else []
+            return {"ok": False, "why": str(e).replace("name=", "what="), **({"there_is": there_is} if there_is else {})}
+        self.built_t = time.monotonic()
+        return {"ok": True, "says": says, "now": {"keep": SAID, "undo": SAID, "redo": SAID, "branch": CHANGES_OVER}.get(
+            about_it, BUILDS)}
+
+    def _said_lately(self) -> str:
+        """So that nothing they want gets lost on the way into his workshop."""
+        lines = self.brain.convo.tail(TALK_LINES)
+        return "\n".join(f"{'You' if line['role'] == 'assistant' else 'They'}: {line['text']}" for line in lines)
 
     def built(self, ev: bus.Event) -> None:
-        """What he has built is there, or it did not work. He shows it at once."""
-        self.built_t, show = time.monotonic(), str((ev.data.get("show") or {}).get("move") or "")
+        """What he has been building is there, or it did not work, or he has to ask them first. He shows it at once."""
+        self.built_t, says, ok = time.monotonic(), str(ev.data.get("says") or ""), bool(ev.data.get("ok"))
+        show = (ok and not ev.data.get("asks") and ev.data.get("show")) or {}
 
         async def tells() -> None:
-            await self.news(str(ev.data.get("says") or ""))
-            if show and ev.data.get("ok"):
-                await self.hub.pause()
-                await asyncio.to_thread(self._do, "act", {"move": show})
-        self.go(tells())
+            self.taught = await asyncio.to_thread(self._can)
+            if ok and ev.data.get("undone"):
+                return await self.tell(f"<senses>{says}</senses>", answer=False)
+            if not ok:
+                return await self.news(NOT_BUILT.format(f"{says} {ev.data.get('why') or ''}".strip()))
+            if ev.data.get("asks"):
+                return await self.news(ASKS_FIRST.format(says))
+            step = str(show.get("move") or show.get("ability") or "")
+            if step in self.taught:
+                self.given[step] = show.get("given") or ""
+            self.by_itself |= {step} - {""}  # told of his new purr he purred at once, and then he showed it
+            _, doing, then = self.row
+            if step:  # after what he is doing now, and after his words
+                self.row = (*self.row[:2], [*then, step]) if doing else (None, SAYING, [step])
+            called = IS_CALLED.format("ability", f'the name "{step}"') if step in self.taught else IS_CALLED.format("act", step)
+            await self.news(IS_BUILT.format(says) + ((SHOWS_LATER if doing else SHOWS_IT) + called) * bool(step))
+            if step and not doing:
+                await self._when_said(0)
+        self.later(tells())
+
+    # ---- what he has taught himself -----------------------------------------------------------------------------
+
+    def _can(self) -> dict[str, dict]:
+        """All of it by name (docs/SELF.md). What is called like one of his moves is that move."""
+        can = {a["name"]: a for a in abilities.known()}
+        with suppress(BodyError, OSError):
+            can = {name: a for name, a in can.items() if name not in {m["name"] for m in self.body.moves()}} if can else can
+        return can
+
+    def _does(self, name: str, then: list[str]) -> dict:
+        """What comes of it at once is the answer to his call. Of the rest the event `did` tells (`did`). A walk goes on."""
+        beside, began = self.row[1] and not then, time.monotonic()
+        self.at_work[name] = began
+        job = None if beside else self._whole(name, then)  # before it begins, or it could be over before that
+        try:
+            got = abilities.do(name, self.given.pop(name, ""), wait_s=ABILITY_S)
+        except abilities.AbilityError as e:
+            got = {"ok": False, "why": str(e)}
+        if got["ok"] and got.get("still"):
+            return begun(name.replace("_", " "), then)
+        self.at_work.pop(name, None)
+        if job and self.row[0] == job:
+            then = self.row[2]
+            goes_on = then and got["ok"] and not self._stopped_since(began)
+            self.row = (None, then[0], then[1:]) if goes_on else (None, "", [])
+            if goes_on:
+                self.later(self._next())
+        if not got["ok"]:
+            return {"ok": False, "why": str(got.get("why"))}
+        says = got.get("says")
+        return {"ok": True, "you_did": name.replace("_", " "), **({"then": together(then)} if then else {}),
+                **({"came_of_it": says, "now": SAYS_IT} if says else {"now": SAID})}
+
+    def did(self, ev: bus.Event) -> None:
+        """Something that he has taught himself took a while, and it is over."""
+        name, ok, (job, doing, _) = str(ev.data.get("ability")), bool(ev.data.get("ok")), self.row
+        mine, says = (began := self.at_work.pop(name, None)) is not None, str(ev.data.get("says") or "")
+        if mine and self._stopped_since(began):  # nothing more comes after it, and he is quiet
+            ok, mine, result = True, False, "cancelled"
+        else:
+            result = "done" if ok else "failed"
+        wrong, left = self.moved(job, "", result) if job and doing == name else ("", [])
+        if mine and not ok:
+            self.went_wrong(f"{name.replace('_', ' ')} did not work: {ev.data.get('why')}", wrong or name, left)
+        elif ok and says:
+            text = CAME_OF_IT.format(name, says)
+            self.later(self.news(text) if mine else self.tell(f"<senses>{text}</senses>", answer=False))
 
     def _sees(self, args: dict, question: str, keep: bool, then: list[str]) -> dict:
         """He looks, from where he is now."""
@@ -1537,8 +1684,9 @@ class Talk:
     @property
     def began(self) -> bool:
         """He is at something that he has begun in this very answer. "Look left, and then wave" are two calls for some models,
-        and the wave began 0.3 s after the look, before his eyes had seen that his head turns (3 of 3 times, 2026-12-24)."""
-        return bool(self.at_it and self.row[1])
+        and the wave began 0.3 s after the look, before his eyes had seen that his head turns (3 of 3 times, 2026-12-24). What
+        he has taught himself is mostly something to hear, and he can do it beside his moves."""
+        return bool(self.at_it and self.row[1] and self.row[1] not in self.at_work)
 
     @property
     def request(self) -> str:
@@ -1602,7 +1750,7 @@ class Talk:
         steps, words = [f"{move} {count}" if count else move, *then], self.says_first(talks_first)
         if then or film or after and doing or words or count > 1 or " " in move:
             rows = self.body.moves()
-            known = {m["name"] for m in rows} | MADE_HERE | HEAD_MOVES.keys()
+            known = {m["name"] for m in rows} | MADE_HERE | HEAD_MOVES.keys() | self.taught.keys()
             if strange := [s for i, s in enumerate(steps)
                            if not spelled(s, known) and (not i or move_of(s) and s not in (*TOOLS, "look_around"))]:
                 return {"ok": False, "why": f"no such move: {', '.join(strange)}"}
@@ -1652,6 +1800,8 @@ class Talk:
             return got
         if move == ANOTHER:
             return self._make(*self.others[count - 1], then)
+        if move in self.taught:
+            return self._does(move, then)
         if move != BACK and move in {*ALL_OF_HIM, *WAYS}:
             self.ahead = NEVER, 0.0
         if move in ALL_OF_HIM:
@@ -1897,7 +2047,7 @@ class Talk:
     @property
     def turning(self) -> bool:
         """He is at one of those, or about to turn back: what he sees now is not yet what he is to look at."""
-        return (self.row[0] or 0) < 0 or self.row[1] == BACK
+        return (self.row[0] or 0) < 0 and self.row[1] not in self.at_work or self.row[1] == BACK
 
     def _turn(self, move: str, count: int, then: list[str]) -> dict:
         """To somebody, to his place, or by so many degrees."""
@@ -2269,6 +2419,8 @@ class Talk:
         self.by_itself.add(name)  # told what he saw he bowed once more, and he was just bowing, 1 of 5 times (2026-12-25)
         self._goes_on_to(name)
         got = await asyncio.to_thread(self._begin, name, int(count or 0), then)
+        if got.get("came_of_it"):
+            await self.news(CAME_OF_IT.format(name, got["came_of_it"]))
         if not got["ok"] and got["why"].startswith(THERE):  # as good as done
             self.row = (None, name, then)
             self.moved(None, name, "done")

@@ -165,7 +165,7 @@ class FakeEleven:
         if rest_s:
             await sounds(text[n:], rest_s)
 
-    async def calls(self, name: str, timeout: float = 5, **args) -> dict:
+    async def calls(self, name: str, /, timeout: float = 5, **args) -> dict:
         """Use one of his tools and wait for its answer."""
         self.asked += 1
         call = f"call{self.asked}"

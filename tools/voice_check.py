@@ -38,6 +38,7 @@ from teddypi.mind import models  # noqa: E402
 from teddypi.mind.memory import memory  # noqa: E402
 from teddypi.teddyd.head import SAYS  # noqa: E402
 from teddypi.teddyd.movebook import SHIPPED  # noqa: E402
+from teddypi.voice import talk as voice_talk  # noqa: E402
 from teddypi.voice.audio import CHUNK_S, MIC_CHUNK, MIC_RATE, NEVER, Audio  # noqa: E402
 
 LINES = ["Teddy, what are you doing?", "Wave at me.", "What do you see?", "Walk three steps forward.", "Stop.",
@@ -136,6 +137,37 @@ class Body:
         pass
 
 
+class Workshop:
+    """Says yes to every wish, and builds nothing."""
+
+    def start(self, what: str, said: str = "") -> dict:
+        return {"name": "it", "says": "I am on it, and I tell you when it works."}
+
+    def more(self, what: str) -> str:
+        return "Good, I build it like that."
+
+    def status(self) -> str:
+        return "I am building nothing right now."
+
+    def keep(self) -> str:
+        return "It stays."
+
+    def undo(self, name: str = "") -> str:
+        return "I take it back."
+
+    def redo(self, name: str = "") -> str:
+        return "I put it back in."
+
+    def builds(self) -> list[dict]:
+        return []
+
+    def branch(self, name: str = "main") -> dict:
+        return {"name": "it", "says": "I change over, and I am gone for a moment."}
+
+
+voice_talk.workshop = Workshop()
+
+
 class Brain:
     """What the voice service is to a conversation. Writes down when things happen."""
 
@@ -144,7 +176,7 @@ class Brain:
         self.audio.speaker = StopWatch()
         self.engine = SimpleNamespace(handled=lambda: False, others_t=NEVER)
         self.last_stop_t, self.over, self.last_lines = NEVER, "", []
-        self.workers: dict = {}
+        self.convo = SimpleNamespace(tail=lambda n: [])
         self.now: dict = {}
 
     def on_words(self, text: str, final: bool) -> None:

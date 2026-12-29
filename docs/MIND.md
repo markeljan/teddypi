@@ -6,7 +6,7 @@ that.
 
 ```
 microphone ─> companion engine ─ wakes ─> THE QUICK HALF: a live voice (ElevenLabs, voice/eleven.py)
-camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 16 tools
+camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 17 tools
 body ──────>   stops the body itself         │ think                         ▲ the answer, spoken
                                              ▼                               │
                                            THE DEEP HALF: Codex or Claude (voice/live.py, docs/BRAIN.md)
@@ -300,9 +300,24 @@ paste on the page. No password ever comes to him.
   counts as their yes only when somebody has spoken since. The answer to the call names that next call word for word
   (`ASK_THEM`): without that he only turned his head to the side, 1 of 2 times. The names with their units stand in the
   tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`).
-  `build` hands what he cannot do yet to his deep half, which has his code and a shell, and he says so when it is there.
-  When he has only said no to something they wish for, the code tells him once to build it, if a program could do it
-  (`NOT_YET`). Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no.
+  `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is there (event `built`)
+  he says so and shows it, after what he is doing and after his words, and asks first where the workshop wants a yes.
+  While nobody talks to him he says it to whoever is still near, and tells it again at the next talk
+  (`Hub.about_himself`). When he has only said no to something they wish for, the code tells him once to build it, if a
+  program could do it (`NOT_NO`). Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot
+  coffee stayed a no. "Get up quicker after a fall" he only looked up among his settings, and that none of them does it
+  was the end of it, 3 of 4 times. Now the answer to such a look names both next calls, when it was a wish and no question
+  (`SET_OR_BUILD`, `A_QUESTION`): built 4 of 4 times. "Map this room and remember it" begins a map and not only a look
+  around, 3 of 3 times. What he has built he takes out again and puts back in, by its name, and `build` also runs any
+  other branch of his ("run the branch with the new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice
+  without his body).
+- **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
+  his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
+  `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,
+  and nothing comes after it. He did 12 of 12 such wishes at once (2026-12-28, his voice without his body).
+- **How he works.** Asked how or why he does something, `settings` answers from docs/HOW_I_WORK.md (`mind/myself.py`), in
+  10 to 70 ms and with the settings that belong to it. The questions that it knows stand in the tool: 16 of 16 answers
+  were right, the first sound after 0.55 s.
 - **"A bit slower, and with the other hand."** `act` takes `how`, in their words. `voice/changes.py` makes numbers of them
   without a model, `BodyClient.vary` makes the move in a second or two (docs/MOVES.md), and he does it while he says so.
   He is told the name of the new move, so "always like that" is one call of `settings` ("usual wave", or any other
