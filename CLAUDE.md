@@ -88,7 +88,7 @@ were 160 from the factory files until 2026-10-29, which pulled the right arm out
 docs/MOVES.md has every move, how it was made and how sure we are of it. Everyday moves are the files in `data/moves/`
 (Motion Lab format, simulator degrees): `stand`, `rest`, `kneel` (both hands free, legs off), `sit_down`, `lie_down`,
 `lie_down_front`, a get-up from each of them, ten walks and turns (`walk_fast`, `quick_left` and `quick_right` are twice
-as quick), `brace` (he stands firm when a push is to be expected), 94 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
+as quick), `brace` (he stands firm when a push is to be expected), 95 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
 people say with their hands, 75 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
 punches; `dance`, and `dance_disco`, `macarena`, `ymca` and `chicken_dance`, each to a tune of his own from
 `motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks

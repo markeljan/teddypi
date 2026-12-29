@@ -17,7 +17,7 @@ shown and what it still has to confirm.
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many. He speeds up and slows down over several of them |
 | `quick_left`, `quick_right` | `data/moves/`, steered by `motion/gait.py` `Pivot` | A quarter turn in half the time: a few big twists with one long step between them |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| 95 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
@@ -565,6 +565,10 @@ Looked at like that, `pose_hip` (3 falls of 239), `pose_disco` (4), `knee_bends`
 and leaning them further ahead only threw him forward in typical worlds, 5 to 10 times in 127. The row of photo poses was
 not: 17 of 365. With another 1.5 degrees it is 2 of 365, and 4 of 380 in the other two kinds of worlds (before 2). What
 stays shaky are one leg and the crane, 5 to 6 of 89.
+
+**`kick_right_hard`** ("kick harder", 29 December) swings further back, then forward with the knee nearly straight: in the
+simulator the foot reaches 12 cm, not 6, and is almost twice as fast. Its hip was at its forward end already. He leans up
+to 24 degrees; it holds in 61 of 64 worlds, and in 512 worlds about as often as `kick_right` (477 and 480).
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
