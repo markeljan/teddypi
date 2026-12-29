@@ -170,6 +170,21 @@ def test_a_long_thing_is_not_in_its_own_way(he, monkeypatch, called, there):
         assert any(m.startswith("turn_") for m, _ in him.did)  # around what lies before it
 
 
+def test_he_notices_that_something_holds_him(he, monkeypatch):
+    """His shoulder is at a chair, where his eyes don't see it."""
+    him = he(("the red ball", 1.2, 0.0, 0.045))
+    real = him.room.blocked
+    monkeypatch.setattr(him.room, "blocked", lambda x, y: real(x, y) or ("the chair" if x > 0.2 and abs(him.at[2]) < 20 else None))
+    assert things.go_to_thing("the red ball")["there"]
+    far, _ = him.room.far(him.room.things[0], him.at)
+    assert far < 0.42 and any(m.startswith("turn_") for m, _ in him.did) and len(him.bumps) < 4
+    him = he(("the red ball", 1.2, 0.0, 0.045))
+    monkeypatch.setattr(him.room, "blocked", lambda x, y: "the chair" if (x, y) != him.at[:2] else None)
+    with pytest.raises(AbilityError, match="something holds me"):
+        things.go_to_thing("the red ball")
+    assert sum(m == "walk_forward" for m, _ in him.did) < 8
+
+
 def test_what_nobody_can_pass_ends_it(he, monkeypatch):
     him = he(BALL)
     monkeypatch.setattr(way, "_ask", lambda prompt, jpeg: him.looks(prompt, jpeg) | {"free_cm": 12, "what": "a black cable"})

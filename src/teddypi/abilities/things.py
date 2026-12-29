@@ -35,7 +35,7 @@ NAMED_CM = 40  # and also this far before it when what ends the floor is called 
 INKS = set("red blue green yellow orange white black purple brown grey gray pink".split())
 SMALL_WORDS = INKS | set("a an the of on in at with and or my your his her its some small big large little other end edge side".split())
 UNKNOWN_M = 1.0  # so far away is what he sees without the floor under it
-WAIT_S = 20  # for the model
+WAIT_S = 10  # for one model, and then the next one is asked
 
 WHERE = """This is what Teddy, a robot 37 cm tall, sees with the camera in his head. Where in the picture is this: {what}? \
 Point at it. If there are several, take the one that is nearest to him. Look closely: what is only alike does not count, a blue \
@@ -82,7 +82,10 @@ def spot(what: str, view: View, asker: Callable[[str, bytes], dict] | None = Non
 
 def _ask(prompt: str, jpeg: bytes) -> dict:
     try:
-        return ask(prompt, [jpeg], SEEN, job="point", timeout=WAIT_S)
+        try:
+            return ask(prompt, [jpeg], SEEN, job="point", timeout=WAIT_S)
+        except NoModel:  # the one that kept him waiting rests now
+            return ask(prompt, [jpeg], SEEN, job="point", timeout=WAIT_S)
     except NoModel as e:
         raise BodyError(f"I can't tell what I see right now: {e}") from e
 
@@ -252,6 +255,7 @@ def go_to_thing(what: str) -> dict:
 def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
     """Up to it: how he saw it last, and how many cm he walked. AbilityError or BodyError: why he is not there."""
     walked, detours = 0.0, 0
+    cm, sure = None, False  # his last walk, and whether he saw before it how far it was
     pool = ThreadPoolExecutor(1)
     try:
         for _ in range(LOOKS):
@@ -274,11 +278,18 @@ def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
                 now = spot(what, eyes.glance(0.0 if eyes.neck_turns else None, LEVEL))
                 if now is None:
                     raise AbilityError(f"I don't see {what} any more")
-                now = now if now.far is not None else replace(now, far=UNKNOWN_M)
-            seen = now
-            left_cm, each = 100 * (seen.far - NEAR_M), eyes.per_count.setdefault(going.AHEAD, 100 * measured(going.AHEAD))
+            each = eyes.per_count.setdefault(going.AHEAD, 100 * measured(going.AHEAD))
+            held = cm is not None and (cm < each / 2 or sure and now.far is not None and 100 * (now.far - seen.far) > max(8, 0.6 * cm))
+            sure, cm, seen = now.far is not None, None, now if now.far is not None else replace(now, far=UNKNOWN_M)
+            left_cm = 100 * (seen.far - NEAR_M)
             if left_cm < each / 2:
                 return seen, walked
+            if held:  # he has walked and is no nearer: he pushes against something that his eyes don't see
+                if (detours := detours + 1) > 3:
+                    raise AbilityError(f"something holds me, and I don't get any nearer to {what}")
+                walked += (cm := _around(eyes, "what holds me"))
+                seen = _nearer(eyes, seen, cm)
+                continue
             if abs(eyes.off(seen)) > going.ASTRAY_DEG:
                 continue
             itself = 100 * (seen.far - way.TOES) <= free.cm + (NAMED_CM if _same(free.what, f"{what} {seen.called}") else ITSELF_CM)
