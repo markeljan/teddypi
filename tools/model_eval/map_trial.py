@@ -1,5 +1,6 @@
-"""Teddy's own map of the room (abilities/room_map), made in a drawn room by his real code and his real models. Nothing of him
-moves, speaks or films: `playroom.py` beside this is his body program and his camera, in a folder of its own. Takes 2 to 4 minutes.
+"""Teddy's own map of the room (abilities/room_map), made in a drawn room by his real code and his real models, and held against what
+really stands there. Nothing of him moves, speaks or films: `playroom.py` beside this is his body program and his camera, in a folder
+of its own. Half a minute to two minutes.
 
 On him: cd /home/pi/teddypi && systemd-run --user --pipe --wait -q -p EnvironmentFile=/home/pi/teddypi/.env -p Nice=10 \
     -p MemoryMax=1500M -p WorkingDirectory=/home/pi/teddypi .venv/bin/python THIS_FOLDER/map_trial.py [ROOM] [OUT]
@@ -10,6 +11,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -19,57 +21,91 @@ HERE = Path(__file__).resolve().parent
 number = sys.argv[1] if len(sys.argv) > 1 else "3"
 out = Path(sys.argv[2] if len(sys.argv) > 2 else f"/tmp/map_trial/{number}").resolve()
 os.environ |= {"TEDDYPI_RUN_DIR": str(out / "run"), "TEDDYPI_USER_DIR": str(out / "user")}
+if len(sys.argv) < 3:
+    shutil.rmtree(out, ignore_errors=True)
 for name in ("run", "user"):
     (out / name).mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(HERE))
+import playroom  # noqa: E402 - it looks where its run dir is
 
-began = time.time()
-room = subprocess.Popen([sys.executable, str(HERE / "playroom.py"), number], stdout=subprocess.PIPE, text=True, env=os.environ)
-truth = {}
-for line in room.stdout:
+
+def real(room) -> list[dict]:
+    """What stands and hangs there: name, x, y, how high its upper edge is. Walls are at +-WALLS."""
+    rows = []
+    for t in room.things:
+        high = max(z + (size[1] if kind == "cylinder" else size[1] + size[0] if kind == "capsule" else size[-1]) for kind, size, (_, _, z), _, _ in t.parts)
+        rows.append({"name": t.name, "x": t.x, "y": t.y, "half": t.half, "high": high})
+    for side, a in (("n", 0.0), ("e", 90.0), ("s", 180.0), ("w", -90.0)):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        along, high, name = (0.5, 2.0, "the door") if side == room.door else (-0.4, 1.72, "a picture on the wall")
+        rows.append({"name": name, "x": playroom.WALLS * c - along * s, "y": playroom.WALLS * s + along * c, "half": 0.0, "high": high})
+    return rows
+
+
+def lists(got):
+    """Every list of things with a place in it, wherever his files have it."""
+    if isinstance(got, list) and got and all(isinstance(t, dict) and {"name", "x", "y"} <= t.keys() for t in got):
+        yield got
+    elif isinstance(got, (dict, list)):
+        for more in got.values() if isinstance(got, dict) else got:
+            yield from lists(more)
+
+
+began, room = time.time(), playroom.Room(int(number))
+his = subprocess.Popen([sys.executable, str(HERE / "playroom.py"), number], stdout=subprocess.PIPE, text=True, env=os.environ)
+for line in his.stdout:
     print(line.rstrip())
-    if got := re.match(r"  (.+): ([\d.]+) m, (\d+) degrees to his (left|right)", line):
-        truth[got[1]] = float(got[2]), int(got[3]) * (1 if got[4] == "left" else -1)
     if "one door" in line:
         break
 try:
     from teddypi.abilities import room_map
     from teddypi.core.client import BodyClient
-    from teddypi.mind import models
 
-    print(f"the room is there after {time.time() - began:.0f} s")
-    asked, real = [], room_map.ask
+    asked, ask = [], getattr(room_map, "ask", None)
 
-    def ask(*args, **more):
+    def timed(*args, **more):
         start = time.time()
         try:
-            return real(*args, **more)
+            return ask(*args, **more)
         finally:
             asked.append(round(time.time() - start, 1))
-    room_map.ask = ask
+    if ask:
+        room_map.ask = timed
     start, him = time.time(), BodyClient()
-    at = him.now().place
     got = room_map.map_room()
     print(f"\nmap_room: {time.time() - start:.0f} s; each question to a model: {asked}")
-    print(json.dumps(got, indent=1, ensure_ascii=False))
-    made = json.loads((out / "user/abilities/room_map/map.json").read_text())["things"]
-    print(f"\n{'on the map':34}{'kind':10}{'far':>5}{'left':>6}{'wide':>6}{'low':>6}{'high':>6}  measured, on")
-    for t in made:
-        x, y = t["x"] - at[0], t["y"] - at[1]
-        t["polar"] = math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
-        print(f"{t['name'][:33]:34}{t['kind']:10}{t['polar'][0]:5.2f}{t['polar'][1]:6.0f}{t['wide']:6.2f}{t['low']:6.2f}{t['high']:6.2f}"
-              f"  {'yes' if t['measured'] else 'no '} {t['on']}")
-    print("\nwhat is there, and the nearest on the map with a word of its name:")
-    for name, (far, left) in truth.items():
-        same = [t for t in made if set(name.split()[1:]) & set(re.findall(r"\w+", t["name"].lower()))]
-        near = min(same, key=lambda t: math.dist((far * math.cos(math.radians(left)), far * math.sin(math.radians(left))),
-                                                 (t["polar"][0] * math.cos(math.radians(t["polar"][1])), t["polar"][0] * math.sin(math.radians(t["polar"][1])))),
-                   default=None)
-        off = near and math.dist(*[(f * math.cos(math.radians(a)), f * math.sin(math.radians(a))) for f, a in ((far, left), near["polar"])])
-        print(f"  {name:24}{far:5.2f} m {left:5.0f}   " + (f"{near['name']}, {off:.2f} m off" if near else "NOT ON THE MAP"))
-    for what in ("", next(iter(truth)), "the door", "the sofa"):
-        print(f"\nwhere_in_room({what!r}):", json.dumps(room_map.where_in_room(what), ensure_ascii=False)[:700])
-    print("\nshow_map:", room_map.show_map())
-    print("rested:", {str(k): v for k, v in getattr(models, "_rests", {}).items()} or "no route")
+    print(json.dumps(got, ensure_ascii=False))
+    time.sleep(3)  # he turns back meanwhile
+    at = him.now().place
+    print("he stands at", [round(v, 2) for v in at], "and began at", [round(v, 2) for v in room.start])
+    files = [p for p in sorted((out / "user/abilities/room_map").rglob("*.json")) if "page" not in p.parts]
+    made = max((t for p in files for t in lists(json.loads(p.read_text()))), key=len, default=[])
+    print(f"\n{'on the map':36}{'x':>6}{'y':>6}{'wide':>6}{'low':>6}{'high':>6}")
+    for t in sorted(made, key=lambda t: (t.get("kind") == "wall", t["name"])):
+        note = ""
+        if t.get("kind") == "wall" or "wall" in t["name"].split()[-1]:
+            note = f"   a wall: {min(playroom.WALLS - abs(t['x']), playroom.WALLS - abs(t['y']), key=abs):+.2f} m before the real one"
+        print(f"{t['name'][:35]:36}" + "".join(f"{t.get(k, math.nan) if isinstance(t.get(k, math.nan), (int, float)) else math.nan:6.2f}"
+                                               for k in ("x", "y", "wide", "low", "high")) + note)
+    print(f"\n{'what is there':36}{'x':>6}{'y':>6}{'high':>6}   the nearest on the map that is no wall")
+    for r in real(room):
+        near = min((t for t in made if t.get("kind") != "wall"), key=lambda t: math.hypot(t["x"] - r["x"], t["y"] - r["y"]), default=None)
+        off = near and max(0.0, math.hypot(near["x"] - r["x"], near["y"] - r["y"]) - r["half"])
+        print(f"{r['name']:36}{r['x']:6.2f}{r['y']:6.2f}{r['high']:6.2f}   "
+              + (f"{near['name']}, {off:.2f} m off, high {near.get('high')}" if near and off < 0.6 else "NOTHING THERE"))
+    print("walls on the map:", sum(t.get("kind") == "wall" for t in made), "| things on the map:", len(made))
+    for what in (room.things[0].name, "the door", "the picture on the wall", "the sofa"):
+        try:
+            says = room_map.where_in_room(what)
+        except Exception as e:  # noqa: BLE001
+            says = f"{type(e).__name__}: {e}"
+        far, left = room.far(room.things[0], at)
+        print(f"\nwhere_in_room({what!r}):", json.dumps(says, ensure_ascii=False)[:600])
+        if what == room.things[0].name:
+            print(f"   really: {far:.2f} m, {abs(left):.0f} degrees to his {'left' if left > 0 else 'right'}")
+    print("\nshow_map:", json.dumps(room_map.show_map(), ensure_ascii=False))
+    for p in files:
+        print(f"\n{p.relative_to(out)}: {json.dumps(json.loads(p.read_text()), ensure_ascii=False)[:6000]}")
 finally:
-    room.terminate()
+    his.terminate()
 print(f"\nall of it {time.time() - began:.0f} s; the page is in {out / 'user/abilities/room_map/page'}")
