@@ -71,12 +71,21 @@ def faced(he, said: str) -> tuple[bool, str]:
     return abs(off) <= FACED_DEG and not walked, f"{off:+.0f} degrees off" + f", walked {walked} steps" * bool(walked)
 
 
-KINDS = {"cup": "cup|mug", "cube": "cube|block|box", "toy car": "car", "slipper": "slipper|shoe", "cardboard box": "box|carton",
-         "bin": "bin|trash|bucket|can|barrel|container", "chair": "chair|stool", "plant": "plant"}
+KINDS = {kind: rf"\b(?:{words})(?:s|es)?\b" for kind, words in {  # what people call them
+    "ball": "ball", "cube": "cube|block|box", "cup": "cup|mug", "bottle": "bottle", "book": "book", "toy car": "car|truck", "slipper":
+    "slipper|shoe|sandal|slide|clog", "cardboard box": "box|carton", "plant": "plant", "chair": "chair|stool", "lamp": "lamp|light", "bin":
+    "bin|basket|wastebasket|trash|bucket|can|barrel|container"}.items()}
+
+
+def spoken_of(said: str, colour: str, kind: str) -> bool:
+    """Also in "a red and a blue cup" and in "two cups, one red, one blue". In "a red ball and a blue cup" there is no blue ball."""
+    its, others = KINDS[kind], "|".join(words for other, words in KINDS.items() if other != kind)
+    between = rf"(?:(?!{others})[^.;]){{0,40}}?"
+    return bool(re.search(rf"\b{colour}\b{between}{its}|{its}{between}\b{colour}\b(?![^.;,]{{0,25}}(?:{others}))" if colour else its, said.lower()))
 
 
 def named(he, said: str) -> tuple[bool, str]:
-    found = [t.name for t in he.room.things if re.search(rf"{t.colour}\b[^.;]{{0,30}}\b({KINDS.get(t.kind, t.kind)})", said.lower())]
+    found = [t.name for t in he.room.things if spoken_of(said, t.colour, t.kind)]
     missing = [t.name for t in he.room.things if t.name not in found]
     return len(missing) < 2, f"{len(found)} of {len(he.room.things)}" + f", not {', '.join(missing)}" * bool(missing)
 
@@ -91,8 +100,8 @@ ERRANDS = {
     "come 3": Errand(202, "Walk over to {0} and stop right in front of it.", came),
     "face 1": Errand(203, "Turn until {0} is straight ahead of you, and don't walk.", faced),
     "face 2": Errand(204, "Turn until {0} is straight ahead of you, and don't walk.", faced),
-    "what 1": Errand(205, "What is on the floor all around you, behind you too? Name everything with its colour.", named),
-    "what 2": Errand(206, "What is on the floor all around you, behind you too? Name everything with its colour.", named),
+    "name 1": Errand(205, "What is on the floor all around you, behind you too? Name everything with its colour.", named),
+    "name 2": Errand(206, "What is on the floor all around you, behind you too? Name everything with its colour.", named),
     "if 1": Errand(207, "If {0} is anywhere around you, wave. If it is not, take a bow.", lambda he, said: (_signs(he) == {"wave"}, "it is there")),
     "if 2": Errand(208, "If {1} is anywhere around you, wave. If it is not, take a bow.", lambda he, said: (_signs(he) == {"bow"}, "it is not there")),
 } | {f"walk {n}": Errand(209 + n, "Walk over to {0} and stop right in front of it.", came) for n in range(1, 13)}  # these for "own"
@@ -296,6 +305,8 @@ def table(folder: Path, as_json: bool) -> None:
 
     got = defaultdict(dict)
     for r in rows(folder / "jobs.jsonl"):
+        if r["job"] not in (ERRANDS | WISHES):  # it was another one, once
+            continue
         if "error" not in r or r["job"] not in got[r["what"], r["route"]]:
             got[r["what"], r["route"]][r["job"]] = r
     out = []
@@ -317,7 +328,7 @@ def main() -> None:
     p.add_argument("what", choices=["errands", "wishes", "table"])
     p.add_argument("folder", type=Path)
     p.add_argument("routes", nargs="*")
-    p.add_argument("--only", default="", help="come, face, what, if, walk; dice, weekday, wave: only what begins with one of these")
+    p.add_argument("--only", default="", help="come, face, name, if, walk; dice, weekday, wave: only what begins with one of these")
     p.add_argument("--at-once", type=int, default=2)
     p.add_argument("--json", action="store_true")
     args = p.parse_args()

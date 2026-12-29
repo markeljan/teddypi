@@ -292,6 +292,10 @@ def photo(n: int = 45) -> Iterator[Question]:
             break
 
 
+# where the points on the face that COCO gives tell it wrongly; looked at one by one. "" = nobody could say
+BY_EYE = {344268: "away", 221291: "away", 273760: "away", 559543: "away", 413552: "facing", 421455: ""}
+
+
 def people(n: int = 24) -> Iterator[Question]:
     """Is somebody there, and do they look at him (companion/sight.py)? A third looks at the camera, a third does not, and
     in the last third there is nobody."""
@@ -312,6 +316,7 @@ def people(n: int = 24) -> Iterator[Question]:
                 kind = "facing"
             elif not nose and not left_eye and not right_eye and (left_ear or right_ear):
                 kind = "away"
+        kind = BY_EYE.get(number, kind)
         if not kind or not wanted[kind]:
             continue
         wanted[kind] -= 1

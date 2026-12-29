@@ -20,7 +20,7 @@ pgrep -f "$H/$WHAT.py" > /dev/null && { echo "$WHAT is still going on"; exit 1; 
 free=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 [ "$free" -ge 1500 ] || { echo "only $free MB of memory are free"; exit 1; }
 if [ -d $D ]; then git -C $D fetch -q --depth 1 origin "$BRANCH" && git -C $D reset -q --hard FETCH_HEAD
-else git clone -q --depth 1 --branch "$BRANCH" https://github.com/markeljan/tonypi $D; fi || exit 1
+else git clone -q --depth 1 --branch "$BRANCH" https://github.com/markeljan/teddypi $D; fi || exit 1
 set -a; for f in $R/.env /etc/teddypi/*.env; do [ -r "$f" ] && . "$f"; done; set +a
 export PYTHONPATH=$D/src
 cat > $H/$WHAT.py <<'EOF_ASK'

@@ -1,5 +1,5 @@
 # What Teddy hears in a room, line by line (made up). "!" was said to him, "-" to somebody else, "." to him but needs no answer;
-# "T" is what he says or does himself. For tools/model_eval.py, set `whom`.
+# "T" is what he says or does himself. For tools/model_eval/run.py, set `whom`.
 
 [doctor]
 ! Teddy, remind me what I wanted to do this morning.

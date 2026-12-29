@@ -1,5 +1,5 @@
 """A drawn room with things in it whose names and places are known, seen through Teddy's own lens, and a Teddy who walks,
-turns and looks in it. For tools that try out his eyes and his mind (model_eval.py, errand_eval.py): nothing here is real.
+turns and looks in it. For the questions and the errands of the model test (questions.py, jobs.py): nothing here is real.
 
     room = Room(3)                                   # the same number gives the same room
     eyes = Eyes(room)                                # needs the simulator (docs/MOTION_LAB.md)
@@ -85,9 +85,17 @@ def _parts(kind: str, rgb: tuple) -> tuple[float, list]:
             return 0.08, [("box", (0.075, 0.032, 0.016), (0, 0, 0.032), (0, 0, 0), rgb),
                           ("box", (0.036, 0.027, 0.014), (-0.008, 0, 0.061), (0, 0, 0), (0.55, 0.72, 0.85)),
                           ("box", (0.034, 0.028, 0.003), (-0.008, 0, 0.077), (0, 0, 0), rgb), *wheels]
-        case "slipper":
-            return 0.13, [("box", (0.12, 0.042, 0.009), (0, 0, 0.009), (0, 0, 0), dark),
-                          ("ellipsoid", (0.07, 0.044, 0.045), (0.055, 0, 0.018), (0, 0, 0), rgb)]
+        case "slipper":  # a sole, round at both ends, and a cap over the toes that is open to the heel
+            sole = [("cylinder", (0.040, 0.008), (-0.085, 0, 0.008), (0, 0, 0), dark), ("box", (0.08, 0.040, 0.008), (-0.005, 0, 0.008), (0, 0, 0), dark),
+                    ("cylinder", (0.045, 0.008), (0.075, 0, 0.008), (0, 0, 0), dark),
+                    ("ellipsoid", (0.10, 0.034, 0.004), (-0.02, 0, 0.0165), (0, 0, 0), tuple(0.5 + 0.5 * c for c in rgb))]
+            cap = []
+            for x, wide, high in ((0.0, 0.042, 0.052), (0.02, 0.044, 0.050), (0.04, 0.045, 0.045), (0.06, 0.044, 0.038), (0.08, 0.040, 0.030), (0.098, 0.030, 0.022)):
+                arc = [(wide * math.cos(a), 0.012 + high * math.sin(a)) for a in np.linspace(0, math.pi, 8)]
+                for (y1, z1), (y2, z2) in itertools.pairwise(arc):  # its middle, half its length, and its lean about x
+                    cap.append(("capsule", (0.0115, math.hypot(y2 - y1, z2 - z1) / 2), (x, (y1 + y2) / 2, (z1 + z2) / 2),
+                                (math.atan2(y1 - y2, z2 - z1), 0, 0), rgb))
+            return 0.13, [*sole, *cap]
         case "cardboard box":
             return 0.17, [("box", (0.13, 0.10, 0.09), (0, 0, 0.09), (0, 0, 0), BROWN),
                           ("box", (0.1305, 0.018, 0.0906), (0, 0, 0.0905), (0, 0, 0), (0.78, 0.66, 0.47))]
