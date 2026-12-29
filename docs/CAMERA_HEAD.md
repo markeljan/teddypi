@@ -44,6 +44,8 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   it goes further, he may try, but not too far). From 20 degrees he goes on 3 at a time, to 40 at most or to that limit. A step of which the camera sees less than two
   thirds ended at something: back at once, and from then on he stays 4 degrees short of it. Dark, pushed, stopped or
   overruled, he knows no more than before. What he found is in `neck.json`; other programs ask `neck.limits()`.
+- Whether the lens data and the degrees of the neck are right, `tools/neck_lens.py` finds out from eleven small looks at the
+  room, and nothing has to be measured for it: for a new neck servo, another camera, or when camera and neck don't agree.
 - Somebody who carries him, or stands up in front of him, changes the view like a servo that shoots off. That is probably
   how his sound tilt servo came to be locked on 2026-12-23. So he starts only while the view holds still. After a step that
   looks wrong the head goes back; when the old view does not return, a small step the other way shows whether the head
