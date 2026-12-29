@@ -19,7 +19,7 @@ running() { systemctl is-active -q "$1"; }
 his_own() { [[ $(git rev-list "$1" --not origin/main) == $(git rev-list "$1" --not --exclude='origin/teddy/*' --remotes) ]]; }
 
 main() {
-  local want=${1:-main} branch= goal= before own loose= mine=() waits=() unit script to voice= parts=() well=0 files=provision/files
+  local want=${1:-main} branch= goal= before own loose= there leaves mine=() waits=() unit script to voice= parts=() well=0 files=provision/files
   local repo=${TEDDYPI_REPO:-/home/pi/teddypi}
   local was=${repo/teddypi/tonypi}
   if [[ $was != "$repo" && ! -L $was && -d $was ]]; then # he still has his old name
@@ -96,17 +96,26 @@ PY
     git log --oneline "$loose" --not --remotes
   fi
   for own in "${mine[@]}"; do
-    if git rebase -q "$branch" "$own" &> /dev/null; then
+    # What his workshop has put on GitHub is in the new version. Git knows it again only while the lines around it are the same,
+    # and otherwise he would have it twice: when he wrote it and what he called it stay the same
+    there=$(git log --format='%at %s' "$own..$goal")
+    leaves=$(git log --format='%H %at %s' "$goal..$own" | while read -r commit name; do
+      if grep -qxFe "$name" <<< "$there"; then echo "/^pick $commit/d"; fi
+    done)
+    if GIT_SEQUENCE_EDITOR="sed -i -e '1i noop' -e '$leaves'" \
+        git -c core.abbrev=40 rebase -q -i --empty=drop "$branch" "$own" &> /dev/null; then
+      loose=$(git log --oneline "$branch..HEAD")
       git switch -q -C "$branch"
       git branch -q -D "own/$own"
-      echo "His own changes, on top of the new version:"
+      if [[ $loose ]]; then echo "His own changes, on top of the new version:"; fi
     else
       git rebase --abort
       git switch -q "$branch"
       waits+=("own/$own")
       echo "His own changes do not fit the new version. They wait on the branch own/$own:"
+      loose=$(git log --oneline "$own" --not "$goal")
     fi
-    git log --oneline "$own" --not "$goal"
+    if [[ $loose ]]; then echo "$loose"; fi
   done
   uv sync -q --all-extras
   if [[ ! -f src/teddypi/__init__.py ]]; then # a version from before December 28, 2026, when all of him had another name

@@ -90,13 +90,33 @@ def test_he_gets_the_new_version_and_the_way_back(teddy):
 
 
 def test_what_he_changed_himself_stays_on_top_of_the_new_version(teddy):
-    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
     teddy.commit(teddy.source, "faster", walk="fast\n")
     code, said = teddy.update()
     assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n")
-    assert "on top of the new version" in said and f"{own} live: says good morning" in said
+    his = teddy.git(teddy.his, "rev-parse", "--short", "HEAD")
+    assert "on top of the new version" in said and f"{his} live: says good morning" in said
     teddy.git(teddy.source, "pull", "-q", str(teddy.his), "main")  # once it is in everybody's version there is nothing to tell
     assert "own changes" not in teddy.update()[1] and not teddy.git(teddy.his, "log", "origin/main..main")
+
+
+def test_what_he_has_put_on_github_himself_does_not_come_twice(teddy):
+    """A paragraph of his stood in his notes twice (2026-12-29): on GitHub it had got other lines above it."""
+    notes = "a\nb\nc\nd\n"
+    teddy.commit(teddy.source, "notes", notes=notes)
+    assert teddy.update()[0] == 0
+    teddy.commit(teddy.his, "A harder kick", notes=notes + "\nkick\n")
+    made = teddy.git(teddy.his, "log", "-1", "--format=%aI")
+    teddy.commit(teddy.source, "more notes", notes=notes + "e\nf\ng\nh\n")
+    teddy.env["GIT_AUTHOR_DATE"] = made
+    teddy.commit(teddy.source, "A harder kick", notes=notes + "e\nf\ng\nh\n\nkick\n")
+    del teddy.env["GIT_AUTHOR_DATE"]
+    code, said = teddy.update()
+    assert code == 0 and teddy.has("notes").count("kick") == 1 and "own changes" not in said
+    assert teddy.git(teddy.his, "rev-parse", "HEAD") == teddy.git(teddy.source, "rev-parse", "HEAD") and teddy.on() == "main"
+    teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")  # and what is not there yet stays his
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    assert "live: says good morning" in teddy.update()[1] and teddy.has("talk") == "good morning\n"
 
 
 def test_what_does_not_fit_the_new_version_waits_on_a_branch(teddy):
@@ -112,11 +132,11 @@ def test_what_does_not_fit_the_new_version_waits_on_a_branch(teddy):
 def test_a_commit_is_main_as_far_as_that_one_when_it_is_newer(teddy):
     """A version that somebody has tried goes to him by its commit, while main may go on. Nothing of his own stays behind."""
     old = teddy.git(teddy.his, "rev-parse", "--short", "HEAD")
-    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
     tried = teddy.commit(teddy.source, "faster", walk="fast\n")
     teddy.commit(teddy.source, "faster still", walk="very fast\n")
     code, said = teddy.update(tried)
-    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n") and f"{own} live: says" in said
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n") and "live: says" in said
     assert teddy.git(teddy.his, "branch", "--format=%(refname:short)") == teddy.on() == "main"
     assert teddy.update(old)[0] == 0 and (teddy.has("walk"), teddy.has("talk")) == ("slow\n", "hello\n")  # exactly that one
     assert teddy.update()[0] == 0 and (teddy.has("walk"), teddy.has("talk")) == ("very fast\n", "good morning\n")
@@ -131,13 +151,13 @@ def test_what_he_changed_while_a_commit_was_checked_out_is_not_left_behind(teddy
     teddy.commit(teddy.source, "faster", walk="fast\n")
     code, said = teddy.update()
     assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n")
-    assert f"{own} live: says good morning" in said and teddy.git(teddy.his, "branch", "--format=%(refname:short)") == "main"
+    assert "live: says good morning" in said and teddy.git(teddy.his, "branch", "--format=%(refname:short)") == "main"
     # and now his main has gone on already while he runs the old version once more, with something new of his own
     assert teddy.update(old)[0] == 0
-    also = teddy.commit(teddy.his, "live: nods", nod="twice\n")
+    teddy.commit(teddy.his, "live: nods", nod="twice\n")
     code, said = teddy.update()
     assert code == 0 and (teddy.has("walk"), teddy.has("talk"), teddy.has("nod")) == ("fast\n", "good morning\n", "twice\n")
-    assert f"{also} live: nods" in said and not teddy.brings_back()
+    assert "live: nods" in said and not teddy.brings_back()
     assert teddy.update(old)[0] == 0
     own = teddy.commit(teddy.his, "auto: walks slower", walk="very slow\n")
     for where in ("main", old):
