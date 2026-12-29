@@ -211,7 +211,8 @@ def test_pi_works_on_the_google_plan_and_then_on_the_key(agent, tmp_path):
     assert ran["env"]["GEMINI_API_KEY"] == "made-up" and "ANTHROPIC_API_KEY" not in ran["env"] and "--no-mcp" not in a
     assert a[a.index("--model") + 1] == "google/gemini-4-neon:medium" and "People at Google" not in " ".join(a)
     assert {"mcp__teddypi__say", "mcp__teddypi__move"} <= set(a[a.index("--exclude-tools") + 1].split(","))
-    assert "8765" in (tmp_path / "home/pi/mcp.json").read_text()
+    his = json.loads((tmp_path / "home/pi/mcp.json").read_text())["mcpServers"]["teddypi"]
+    assert "8765" in his["url"] and his["exposure"] == "direct"  # or he sees no pictures
     accounts.allow("gemini", 1.7)
     with pytest.raises(models.NoModel, match="gemini:gemini-4-neon:medium: the free credit is used up"):
         agents.work("And again.", agent.cwd)
