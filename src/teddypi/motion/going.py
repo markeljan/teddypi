@@ -57,6 +57,9 @@ STOPS_CM = 1  # so far he still goes when he stops in the middle of a step
 AGAIN_CM = 30  # with so little left of the floor he has seen he looks again, unless he knows what is there
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
 SOON = 5  # times 50 ms, until everybody has heard what that has shown
+MOVES = 20  # so many of his last moves he goes through for the one that took him where he stands
+PLACE = "ahead_cm", "left_cm", "turned_deg"
+SAME = 2  # cm or degrees: the same place, in the whole numbers that his legs tell
 AHEAD, BACK, LEFT, RIGHT = "walk_forward", "walk_backward", "step_left", "step_right"
 FAST = {AHEAD: "walk_fast"}
 TURN = "turn_left"  # what `may_go` is asked before a turn, to either side
@@ -282,16 +285,22 @@ def _where(body: BodyClient) -> dict:
 
 
 def standing_at(body: BodyClient) -> tuple[float, float, float] | None:
-    """Where he stands by the carpet that he sees, once he has looked at it after his last move: cm ahead of his place, cm to
-    the left of it, and degrees to the left. None: he does not recognize it."""
-    _where(body)
-    last = bus.recent("moved", n=1)
-    for _ in range(SOON):
+    """Where he stands by the carpet that he sees, once he has looked at it after his last steps: cm ahead of his place, cm to
+    the left of it, and degrees to the left. None: he does not recognize it, or somebody has given him another place since."""
+    at = _where(body)
+    went = [ev.data["job"] for ev in bus.recent("moved", n=MOVES) if _took_him(ev.data)]
+    for _ in range(SOON if went else 0):
         seen = bus.recent("placed", n=1)
-        if last and seen and seen[0].data["job"] == last[0].data["job"]:
-            return tuple(seen[0].data[k] for k in ("ahead_cm", "left_cm", "turned_deg"))
+        if seen and seen[0].data["job"] >= went[-1]:
+            there = tuple(seen[0].data[k] for k in PLACE)
+            return there if max(abs(at[k] - there[n]) for n, k in enumerate(PLACE)) < SAME else None
         time.sleep(0.05)
     return None
+
+
+def _took_him(moved: dict) -> bool:
+    """He stands elsewhere since. After a wave, or when he only bent his knees, he does not look at the carpet again."""
+    return bool(moved.get("recoveries")) or abs(moved.get("turn_deg") or 0) >= 2 or max(map(abs, moved.get("went_cm") or [0])) >= 1
 
 
 class Look:

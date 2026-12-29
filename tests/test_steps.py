@@ -384,7 +384,7 @@ class Body:
         pass
 
     def state(self):
-        return {"tether": {"looking": False}}
+        return {"tether": dict(zip(going.PLACE, self.at)) | {"looking": False}}
 
     def room_ahead(self):
         self.looked += 1
@@ -395,8 +395,9 @@ class Body:
         return {"there": True, "why": None}
 
     def _told(self, move, at):
+        went = [a - b for a, b in zip(at, self.at)]
         self.jobs, self.at = self.jobs + 1, at
-        bus.publish("moved", {"job": self.jobs, "move": move})
+        bus.publish("moved", {"job": self.jobs, "move": move, "went_cm": went[:2], "turn_deg": went[2]})
         if self.sees:
             bus.publish("placed", {"job": self.jobs, "ahead_cm": at[0], "left_cm": at[1], "turned_deg": at[2]})
 
@@ -484,8 +485,13 @@ def test_where_the_carpet_says_he_is():
     assert going.standing_at(body) is None
     body._told("walk_forward", [3.0, -1.0, 4.0])
     assert going.standing_at(body) == (3.0, -1.0, 4.0)
-    bus.publish("moved", {"job": 999, "move": "wave"})
-    assert going.standing_at(body) is None  # that was before
+    bus.publish("moved", {"job": 998, "move": "ready", "went_cm": [0.0, 0.2], "turn_deg": 0.4})
+    assert going.standing_at(body) == (3.0, -1.0, 4.0)  # he has only bent his knees for a look at the floor
+    body.at = [0.0, 0.0, 0.0]
+    assert going.standing_at(body) is None  # somebody has given him another place
+    body.at = [3.0, -1.0, 4.0]
+    bus.publish("moved", {"job": 999, "move": "walk_forward", "went_cm": [5.0, 0.2], "turn_deg": 0.4})
+    assert going.standing_at(body) is None  # he has gone on since and not recognized the carpet
 
 
 @needs_model
