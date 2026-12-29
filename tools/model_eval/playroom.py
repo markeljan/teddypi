@@ -10,11 +10,13 @@ turns and looks in it. For the questions and the errands of the model test (ques
 Room coordinates: metres, x and y on the floor, headings in degrees, + = to the left. He is not simulated here: a step takes
 him as far as it takes him in the simulator on average, give or take a tenth, and what stands in his way ends it.
 
-For other programs, an ability that looks around for example, it is his body program and his camera, in a run dir of its own:
+For other programs, an ability that looks around for example, it is his body program and his camera, in a run dir of its own.
+There he is on his cables, as the real one is: no further than half a metre, and no more than 120 degrees to one side.
 
     export TEDDYPI_RUN_DIR=/tmp/playroom; python tools/model_eval/playroom.py 3 &       # says what stands where
     python -c "from teddypi.abilities import things; print(things.find_thing('the blue book'))"
     kill %1; python tools/model_eval/playroom.py 5 --at 0.3 -0.2 90 &                   # carried into another room
+    kill %1; python tools/model_eval/playroom.py 5 --turned 100 &     # his cables let him turn 20 degrees further to the left
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from teddypi.motion import neck
 from teddypi.motion.around import measured
 from teddypi.motion.library import REPO_DATA_DIR
 from teddypi.teddyd import sock_path
+from teddypi.teddyd.leash import STEP_M, At, Leash, Step
 from teddypi.teddyd.place import seen_from
 
 UPRIGHT = (-1.0, 0.0, 0.0)
@@ -337,9 +340,10 @@ class _Teddyd:
 
 class He(BodyClient):
     """Teddy in that room, for whatever works with a BodyClient. What he did is in `did`, where he is in `at`, how long his
-    body would have been busy with it in `body_s`, what he walked into in `bumps`."""
+    body would have been busy with it in `body_s`, what he walked into in `bumps`. turned: he is on his cables, and has turned so
+    far to the left since they were laid out. None: nothing holds him."""
 
-    def __init__(self, room: Room, eyes: Eyes | None = None, light: float = 1.0) -> None:
+    def __init__(self, room: Room, eyes: Eyes | None = None, light: float = 1.0, turned: float | None = None) -> None:
         super().__init__()
         self._drawer = ThreadPoolExecutor(1)  # what draws belongs to the thread that has made it
         self.room, self.eyes, self.light = room, eyes or self._drawer.submit(Eyes, room).result(), light
@@ -349,6 +353,10 @@ class He(BodyClient):
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
         self.body_s, self.dice = 0.0, random.Random(room.seed)
+        self.leash = None if turned is None else Leash(run_dir() / "tether.json", run_dir() / "leash.json")
+        if self.leash:
+            self.leash.reset()
+            self.leash.turned = turned
         self.can = ["walk_forward", "walk_backward", "step_left", "step_right", "turn_left", "turn_right", "stand", "ready", "wave",
                     "point_left", "point_right", "point_forward_left", "point_forward_right", "bow", "clap", "arms_up"]
         self._picture, self._over = self.sees(), threading.Event()
@@ -384,7 +392,7 @@ class He(BodyClient):
         return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
                 "head": {"locked": {}, "goal_deg": dict(self.goal), "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
-                "tether": {"on": False}}
+                "tether": self.leash.public() if self.leash else {"on": False}}
 
     def _look(self, pan: float | None, tilt: float | None) -> dict:
         for axis, deg in (("pan", pan), ("tilt", tilt)):
@@ -401,9 +409,17 @@ class He(BodyClient):
     def _do(self, move: str, count: int, job: int) -> dict:
         if move not in self.can:
             raise BodyError(f"unknown move {move}")
+        side = {"turn_left": 1, "quick_left": 1, "turn_right": -1, "quick_right": -1}.get(move, 0)
+        way = WAYS.get(move, (0, 0))
+        does = Step(STEP_M * way[0], STEP_M * way[1], side * measured(move) if side else 0.0)
+        if self.leash:
+            try:
+                self.leash.check(does, count)
+            except ValueError as e:
+                raise BodyError(str(e)) from None
         self.did.append((move, count))
         x, y, heading = self.at
-        went, turned, hit = [0.0, 0.0], 0.0, None
+        began, went, turned, hit = heading, [0.0, 0.0], 0.0, None
         if move in WAYS:
             each = measured(move)
             for _ in range(20 * count):
@@ -418,13 +434,15 @@ class He(BodyClient):
                     break
                 x, y, went = nx, ny, [went[0] + 100 * step * ahead, went[1] + 100 * step * left]
             self.body_s += 0.6 * count + 1.2
-        elif move.startswith("turn_"):
-            turned = measured(move) * count * self.dice.uniform(0.85, 1.12) * (1 if move == "turn_left" else -1)
-            self.body_s += 0.9 * count + 1.2
+        elif side:
+            turned = side * measured(move) * count * self.dice.uniform(0.85, 1.12)
+            self.body_s += (0.9 if move.startswith("turn_") else 0.4) * count + 1.2
         else:
             self.body_s += 3.0
         self.at = (x, y, heading + turned)
         self._picture = self.sees()
+        if self.leash:
+            self.leash.moved(does, count, 0.0, True, self.at[2] - began, way=At(went[0] / 100, went[1] / 100))
         out = {"id": job, "skill": move, "state": "done", "said": "", "went_cm": [round(v, 1) for v in went],
                "yaw_deg": round(self.at[2] - heading + turned if move in WAYS else turned, 1), "seconds": 0.0, "max_tilt_deg": 5.0}
         if hit:
@@ -450,6 +468,9 @@ class _Asks(socketserver.StreamRequestHandler):
 def main() -> None:
     ap = argparse.ArgumentParser(description="His body program and his camera in a drawn room, for whatever sees or walks.")
     ap.add_argument("room", nargs="?", type=int, default=3, help="the same number is the same room")
+    ap.add_argument("--turned", type=float, default=0.0, metavar="DEG", help="so far he has turned to the left since his cables were "
+                                                                            "laid out: 120 are the most to each side")
+    ap.add_argument("--free", action="store_true", help="no cables hold him")
     ap.add_argument("--at", nargs=3, type=float, metavar=("X", "Y", "DEG"), help="somebody sets him down there: metres from the "
                                                                                  "middle of the room, and which way he looks")
     args = ap.parse_args()
@@ -461,7 +482,7 @@ def main() -> None:
         if there := room.blocked(*args.at[:2]):
             ap.error(f"{getattr(there, 'name', there)} is there")
     run_dir().mkdir(parents=True, exist_ok=True)
-    he = He(room)
+    he = He(room, turned=None if args.free else args.turned)
     he.can += sorted({p.stem for p in (REPO_DATA_DIR / "moves").glob("*.json")} - set(he.can))
     Path(sock_path()).unlink(missing_ok=True)
     asks = socketserver.ThreadingUnixStreamServer(sock_path(), _Asks)

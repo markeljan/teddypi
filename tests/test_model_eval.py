@@ -81,9 +81,10 @@ def test_whoever_builds_him_something_with_eyes_tries_it_in_that_room():
     try:
         assert "the chair: 1.28 m, 177 degrees to his right, up to 0.90 m" in "".join(iter(room.stdout.readline, "That is all.\n"))
         him = BodyClient()
-        views = look_around(him, (0, 150)).views
-        assert [round(v.heading / 150) for v in views] == [0, 1] and views[0].bgr.std() > 10 < np.abs(views[0].bgr.astype(int) - views[1].bgr).mean()
+        views = look_around(him, (0, 100)).views
+        assert [round(v.heading / 100) for v in views] == [0, 1] and views[0].bgr.std() > 10 < np.abs(views[0].bgr.astype(int) - views[1].bgr).mean()
         assert him.act("wave", wait=True)["state"] == "done" and bus.recent("felt.set_down", n=1)
+        assert "my cables would wind around me" in him.turn(150)["why"]  # as the real one
         him.turn(-him.now().place[2])
         was, went = him.now().place, him.act("walk_forward", 3)["went_cm"][0] / 100
         time.sleep(0.1)
