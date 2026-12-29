@@ -16,7 +16,7 @@ about something else, the small models that run on the robot itself.
 | tells whether a move has worked (`judge`) | `claude-opus-5-6`, `gpt-6.2-sol` or `gemini-4-neon` | nearly the same; more thinking did not help any of them |
 | goes to a thing, turns to it, says what is around him (a whole job, with his tools) | Claude Code with `claude-sonnet-5-6` | 9 of 9 like Opus and Codex, in half the time and fewer steps |
 | walks up to a thing with his own ability, `go_to_thing` | the robotics model points, `claude-sonnet-5-6` reads the floor | 12 of 12, like `gemini-helium` and `claude-opus-5-6`, which take longer for each look |
-| looks something up in the web while somebody waits (`search`) | `gemini-helium` low with Google's key | right every time and there in 3 s, for a fifth of a cent. On the plans all take 7 to 8 s, `claude-sonnet-5-6` was never wrong and comes next |
+| looks something up in the web while somebody waits (`search`) | `gemini-helium` low with Google's key | right every time and there in 3 s, for a fifth of a cent; in a talk the answer begins 3.4 s after the question. On the plans all take 7 to 8 s, `claude-sonnet-5-6` was never wrong and comes next |
 | builds something small into himself while somebody waits (`small`) | Claude Code with `claude-sonnet-5-6` | everybody got everything right. `gemini-helium` is as quick, but left a test broken, and `gpt-6.2-sol` took three times as long |
 
 ## One question, one answer
