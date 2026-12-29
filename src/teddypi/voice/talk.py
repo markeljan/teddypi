@@ -46,7 +46,19 @@ from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
-from teddypi.voice.changes import AS_EVER, COMPARED, FURTHER, TO_ITS_END, WAY, angle, changes, further, quicker
+from teddypi.voice.changes import (
+    AS_EVER,
+    COMPARED,
+    FURTHER,
+    PARTS,
+    QUICK,
+    TO_ITS_END,
+    WAY,
+    angle,
+    changes,
+    further,
+    quicker,
+)
 from teddypi.voice.hands import Hands
 from teddypi.voice.songs import SONGS
 
@@ -89,10 +101,13 @@ LEANING_DEG = 20  # from there on he does not stand any more
 ON_FEET, GOES_ON = "you are on your feet, there is nothing to get up from", ". What you are doing goes on"
 BACK = "turn_back"  # and what comes after a look aside
 SEES = "see"  # a look, as one of a row: from where the moves before it have taken him
-TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back"}  # by degrees, not by steps
+QUICK_TURNS = "quick_left", "quick_right"
+STILL = re.compile(r"\b(?:(?:fast|quick|slow)er|even|still|too|much)\b", re.I)  # than he has just gone
+TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back",  # by degrees, not by steps
+         "quick_left": "turning left quickly", "quick_right": "turning right quickly"}
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
 ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
-ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"}
+ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"} | dict.fromkeys(QUICK_TURNS, "turn")
 ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
 LEADS = {*WAYS, *TURNS} - {BACK}  # the next way: one of these
 HEAD = {"left": "turning your head to the left", "right": "turning your head to the right", "up": "looking up",
@@ -100,12 +115,12 @@ HEAD = {"left": "turning your head to the left", "right": "turning your head to 
 HEAD_MOVES = {f"look_{way}": way for way in HEAD} | {"look_center": "ahead"}  # the same as moves for `act`
 EYES = (*HEAD_MOVES, "look_around")  # "look_far" is a gesture
 ELSEWHERE = (*ALL_OF_HIM, *WAYS, *TO_THE_FLOOR, "stand", "rest", *EYES)  # after these he sees something else than before
-TO_SEE = "turn_", "face_", "get_up", *EYES  # with these he comes to see something
+TO_SEE = "turn_", "quick_", "face_", "get_up", *EYES  # with these he comes to see something
 TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
 # With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
-LEARNING = {"turn_left", "turn_right", "walk_forward", "walk_backward", "walk_fast", "brace", "kick_left", "kick_right",
-            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
-TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAYS} - {"walk_fast"}}  # made of these
+LEARNING = {*QUICK, *QUICK.values(), "walk_backward", "brace", "kick_left", "kick_right", "one_leg_left", "one_leg_right",
+            "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
+TAKES = {FACE: {"turn_left", "turn_right"}, COME: QUICK.keys(), HOME: {*QUICK, *WAYS} - {"walk_fast"}}  # made of these
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
 POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
 THERE = "your head is there already"
@@ -129,7 +144,7 @@ HANDS = {"take": "Your open hands come up in front of you, and there is nothing 
                  "hands.",
          "pick_up": "You reach for what stands right before your toes, and you have nothing yet. If it stands anywhere else, "
                     "tell them to put it there."}
-TO_DO = {"take": "to take things", "pick_up": "to pick things up"}
+TO_DO = {"take": "to take things", "pick_up": "to pick things up"} | dict.fromkeys(QUICK_TURNS, "to turn that quickly")
 HANDS_DEG = -46  # his head goes down so far to see what he holds: ahead there is only the top of it
 IT = re.compile(r"\b(?:it|this|that|these|those|hands?|hold(?:ing)?)\b", re.I)  # ... when they ask about that
 WITH_FULL_HANDS = {*HEAD_MOVES, *SWINGS, TUNE, *SONG}
@@ -625,7 +640,7 @@ def faces(steps: Iterable[str], side: str = "") -> str:
     """The side to which such steps turn him, or his head: from then on that is straight ahead of him."""
     for s in steps:
         if s.startswith((*EYES, *ALL_OF_HIM)):
-            side = m[1] if (m := re.match(r"(?:turn|look)_(left|right)\b", s)) else ""
+            side = m[1] if (m := re.match(r"(?:turn|quick|look)_(left|right)\b", s)) else ""
     return side
 
 
@@ -646,6 +661,27 @@ def together(steps: Iterable[str]) -> list[str]:
     rows = [(name, list(same)) for name, same in itertools.groupby(steps, key=lambda s: move_of(s) or s)]
     return [step for name, same in rows for step in (same if len(same) == 1 or name in BY_NUMBER else [
         f"{name} {sum(int(s.partition(' ')[2] or 1) for s in same)}"])]
+
+
+def degrees(count: int) -> int:
+    """Of a turn. Up to five are steps."""
+    return (count * STEP_DEG if count <= 5 else count) or TURN_DEG
+
+
+def turned(body: BodyClient, move: str, deg: float, came: float = 0.0) -> tuple[bool, str]:
+    """He turns so far, and that takes as many turns as it takes: whether he got there, and what he notices. came: so far he
+    had turned before they wanted it at another pace, + = left."""
+    off = deg if move.endswith("left") else -deg
+    got = body.turn(off, quick=True) if move in QUICK_TURNS else body.turn(off)
+    went, why = came + got["turned_deg"], got["why"]
+    # "quickly", or he believes that he was as slow as ever, 1 of 3 times (2026-12-29)
+    side, pace = "left" if went > 0 else "right", ", quickly" * (move in QUICK_TURNS)
+    text = f"You have turned {abs(went):.0f} degrees to the {side}{pace}"
+    if not why or abs(went) > 0.8 * abs(came + off):  # told that his cable ended a few degrees short of it, he turned back
+        return True, text + "."
+    if abs(went) <= 3:
+        return False, f"You have not turned: {why}"
+    return False, f"{text}: {why.removesuffix('. I can turn the other way')}"  # it leads nowhere near there, and he tried
 
 
 def begun(doing: str, then: Iterable[str] = (), now: str = SAID, **more) -> dict:
@@ -777,7 +813,7 @@ def moves_text(body: BodyClient, noises: Mapping[str, tuple[str, np.ndarray]]) -
     told: dict[tuple[int, str], str] = {}
     for m in (m for m in rows if m.get("ok")):
         name, text = m["name"], MAKERS_NOTE.sub("", m.get("description") or "")
-        text = f"{name.replace('_', ' ')} on the spot by `count` degrees" if name in TURNS else (
+        text = f"turn{TURNS[name].removeprefix('turning')} on the spot by `count` degrees" if name in TURNS else (
             text + ", to a tune that you play" * (name in TUNES) + (
                 f", and what they hear is {noises[name][0]}" if name in noises else ""))
         which = 2 * (m.get("source") == "self-made" and not m.get("like")) + bool(m.get("learns"))
@@ -912,6 +948,8 @@ class Talk:
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
         self.learns = {*TAKES, *LEARNING}  # what he is still learning, as far as his body has told
         self.owned_up: set[str] = set()  # ... and what he has said so of: turning, walking ...
+        self.was_quick: tuple[set[str], float] = set(), NEVER  # the quick ones of his last turns or walks, and when
+        self.last_turn = "", 0, 0.0, NEVER  # what he was doing, so many degrees, + = left, which way he faces then, and when
         self.astray = False  # he has left out a walk or a turn, and nobody has said anything to him since
         self._tasks: set[asyncio.Task] = set()
 
@@ -1383,7 +1421,7 @@ class Talk:
             steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s] or [""]
             move, *then = [spelled(s, POINTS) or s for s in self._gives(steps, bool(args.get("after")))]
             if move in TURNS and TO_ME.search(self.request) and FACE not in then and (
-                    move == BACK or move[5:] not in self.request.lower()):
+                    move == BACK or move.partition("_")[2] not in self.request.lower()):
                 move, args["count"] = FACE, 0
             if self.astray and (lost := [s for s in (move, *then) if spelled(s, LEADS)]):
                 return {"ok": False, "why": f"you have left that out: {', '.join(lost)}. From where you are now it would lead "
@@ -1392,7 +1430,7 @@ class Talk:
                 return NOT_IN_HANDS
             if move in A_FEW and not args.get("count") and not ONLY_ONE.search(self.request):
                 args["count"] = A_FEW[move]
-            how, as_ever = str(args.get("how") or ""), False
+            (move, *then), how, as_ever = *self._at_their_pace([move, *then], str(args.get("how") or "")), False
             if move == "clap" and args.get("count") and not how and not args.get("aloud"):  # three claps, not all of it thrice
                 how = f"{args['count']} times"
             if how and not AS_EVER.search(how) and not (as_ever := move not in {*usual.WORDS, *usual.gestures()}):
@@ -2102,6 +2140,27 @@ class Talk:
                                you_count=self.aloud and (COUNTS if again else "" if then else COUNTS_NOT))
         return got
 
+    def _at_their_pace(self, steps: list[str], how: str) -> tuple[list[str], str]:
+        """"Turn left quickly", "a quick ninety", "faster": there is another way to go for that, and "and back" after it is as
+        quick. Nothing is left of `how` then, unless he has just gone that way and they want it quicker still."""
+        names, now, (was, t) = [move_of(s) for s in steps], time.monotonic(), self.was_quick
+        if not (goes := {*names} & {*QUICK, *QUICK.values()}):
+            self.was_quick = (set(), NEVER) if {FACE, COME, HOME} & {*names} else self.was_quick
+            return steps, how
+        others = stems(" ".join({*names} - goes))  # "wave quickly, and then turn left"
+        there = ", ".join(part for part in re.split(PARTS, self.request) if not stems(part) & others)
+        pace, lately = names[0] in goes and quicker(how) or quicker(there), now - t < LATELY_S
+        ways = {quick: go for go, quick in QUICK.items()} if 0 < pace < 1 else {
+            go: quick for go, quick in QUICK.items() if pace or lately and any(quick[:4] == w[:4] for w in was)}
+        able = {m["name"] for m in self.body.moves() if m.get("ok")} if ways else set()
+        steps = [s.replace(n, ways[n], 1) if ways.get(n) in able else s for s, n in zip(steps, names)]
+        quick = {move_of(s) for s in steps} & {*QUICK.values()}
+        self.was_quick = quick, now
+        if pace and names[0] in goes:
+            still = lately and bool(quick) == bool(was) and STILL.search(there)
+            how = how or "at another pace" if still or bool(quick) != (pace > 1) else ""
+        return steps, how
+
     def _is_that_anyway(self, move: str, how: str) -> bool:
         """His drums, but "a drum roll": there is one in it. He refused, built one, and left out the bow that was to come after
         it, 1 of 3 times (2026-12-29)."""
@@ -2310,10 +2369,18 @@ class Talk:
         """To somebody, to his place, or by so many degrees."""
         if go := {FACE: self._to_human, COME: self._up_to_human, HOME: self._to_his_place, BACK: self._back}.get(move):
             return self._turns(ALL_OF_HIM[move], then, go)
-        deg = (count * STEP_DEG if count <= 5 else count) or TURN_DEG
-        if deg == 180 and (cable := self.body.teddyd.state()["tether"])["on"]:  # the same on both sides, but for his cable
-            move = "turn_right" if cable["turned_deg"] > 0 else "turn_left"
-        return self._turns(TURNS[move], then, partial(self._by_degrees, deg if move == "turn_left" else -deg))
+        (doing, was, end, t), now, s = self.last_turn, time.monotonic(), self.body.now()
+        (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
+        if not count and side in doing and doing != TURNS[move] and now - t < LATELY_S:
+            count = abs(was)  # "No, quicker than that"
+        off = degrees(count) * (1 if side == "left" else -1)
+        if s and self.row[1] == doing != TURNS[move] and (off == was or abs(off) == 180 == abs(was)) and (end - at) * was > 0:
+            off, came = end - at, was - (end - at)  # "Faster!", while he turns: what is left of it
+        elif abs(off) == 180 and side not in self.request.lower() and (cable := self.body.teddyd.state()["tether"])["on"]:
+            off = -180 if cable["turned_deg"] > 0 else 180  # both sides are the same, but for his cable
+        move = f"{pace}_{'left' if off > 0 else 'right'}"
+        self.last_turn = TURNS[move], round(came + off), at + off, now
+        return self._turns(TURNS[move], then, partial(turned, self.body, move, abs(off), came))
 
     def _turns(self, doing: str, then: list[str], turn: Callable[[], tuple[bool, str]], **more) -> dict:
         """He begins something that takes as many turns as it takes. turn: whether he got there, and what he notices. His
@@ -2359,16 +2426,6 @@ class Talk:
             return True, text
         return False, f"You {f'have walked {went} cm and ' if went else ''}are not back at your place: {got['why']}"
 
-    def _by_degrees(self, deg: float) -> tuple[bool, str]:
-        got = self.body.turn(deg)
-        went, why = got["turned_deg"], got["why"]
-        text = f"You have turned {abs(went):.0f} degrees to the {'left' if went > 0 else 'right'}"
-        if not why or abs(went) > 0.8 * abs(deg):  # told that his cable ended a few degrees short of it, he turned back
-            return True, text + "."
-        if abs(went) <= 3:
-            return False, f"You have not turned: {why}"
-        return False, f"{text}: {why.removesuffix('. I can turn the other way')}"  # it leads nowhere near there, and he tried
-
     def _head_is(self) -> str:
         """Asked how far it was turned he had only what he had heard of it last, and made up the rest (2026-12-28)."""
         head = self.body.teddyd.state()["head"]
@@ -2406,7 +2463,8 @@ class Talk:
             off = max(deg, STEP_DEG) * (1 if way == "left" else -1) if more else self._aside(way, deg or LOOK_DEG)
             if abs(off) < NEAR_DEG:
                 return {"ok": True, "looking": way}
-            return self._turns(TURNS.get(f"turn_{way}", TURNS[BACK]), then, partial(self._by_degrees, off))
+            move = "turn_left" if off > 0 else "turn_right"
+            return self._turns(TURNS[move if way != "ahead" else BACK], then, partial(turned, self.body, move, abs(off)))
         if way != "ahead":
             self.looked, axis, sign = way, "pan" if pan else "tilt", 1 if (pan or tilt) > 0 else -1
             now = sign * head["head_deg"][axis]  # to that side, as all that follows

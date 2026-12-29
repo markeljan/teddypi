@@ -54,10 +54,10 @@ from teddypi.voice.talk import (
     ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT,
     CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT,
     IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO, NOT_HIS_HEAD, NOT_IN_A_DREAM,
-    NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING,
-    SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED,
-    TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat, in_goes,
-    in_rows, learning, moves_text, sentences, spelled, values)
+    NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT,
+    SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING,
+    STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat,
+    in_goes, in_rows, learning, moves_text, sentences, spelled, turned, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -129,13 +129,16 @@ def test_what_his_body_has_done_he_offers():
     assert learning(rows) == {"squat", "turn_right", *goes, "kick_right", "crouch_4cm", "salute"}
     walks = [row("turn_left", 3), row("walk_forward", 4), row("walk_backward", 1)]
     assert learning(walks) == {"walk_backward", "go_back"}  # and so he comes when he is called, and may say that he can
-    assert not learning([row("turn_left", 3), row("turn_right", 12, 1)])  # and so he turns to whoever is there, too
+    turns = [row("turn_left", 3), row("turn_right", 12, 1), row("quick_right", 1)]
+    assert learning(turns) == {"quick_right"}  # and so he turns to whoever is there, too, as well as ever
+    rows.append(row("quick_right"))
     can, own, not_yet, dreams, _ = moves_text(SimpleNamespace(moves=lambda: rows, tools=dict), {}).splitlines()[2:]
     assert "bow, wave, turn_left" in can and "kick_left, bow_2" in can and "crouch" not in can and "squat" not in can
     assert own.endswith("done them: crouch_2cm/3cm.") and dreams.endswith("first: crouch_4cm, salute.")
     assert not_yet.endswith("face_human (turn to whoever is there), walk_to_human (walk up to whoever is there and stop in "
                             "front of them), go_back (walk back to your place, where your cables are laid out), squat, "
-                            "turn_right (turn right on the spot by `count` degrees), kick_right.")
+                            "turn_right (turn right on the spot by `count` degrees), kick_right, quick_right (turn right "
+                            "quickly on the spot by `count` degrees).")
 
 
 # ---- the agent in the owner's workspace -------------------------------------------------------------------------------
@@ -939,6 +942,57 @@ def test_what_he_sees_he_is_told_with_how_far_he_got(house, monkeypatch):
             assert (one, two) == ("contextual_update", "user_message")  # once, and not twice, he has something to say
             assert "118 degrees" in turned and "as far as my cable" in turned and "A bookshelf." in seen
             sees.cancel()
+    asyncio.run(run())
+
+
+def test_quickly_he_goes_another_way(house, monkeypatch):
+    went, faces, goes_on, now = [], [10.0], threading.Event(), BodyClient.now
+    goes_on.set()
+
+    def turn(body, deg, quick=False):
+        went.append((deg, quick))
+        if quick:
+            goes_on.set()
+        return {"turned_deg": deg, "why": None} if goes_on.wait(5) and (quick or faces[0] == 10) else {
+            "turned_deg": faces[0] - 10, "why": "I was given something else to do"}
+    monkeypatch.setattr(BodyClient, "turn", turn)
+    monkeypatch.setattr(BodyClient, "now", lambda body: (s := now(body)) and replace(s, heading=faces[0]))
+
+    async def run():
+        async with house() as h:
+            async def goes(words, **args):
+                got = (await ask(h, words, lambda e: e.calls("act", **args)))["result"]
+                await soon(lambda: not h.hub.live.talk.row[1], 8)
+                return got
+            got = await goes("Do a quick turn to your left, please.", move="turn_left", count=90)
+            assert got["doing"] == "turning left quickly" and "to turn that quickly" in got["now"] and "but" not in got
+            got = await goes("Faster!", move="turn_left", count=90, how="faster")
+            assert got["but"] == ONE_WAY  # that is as quick as he turns
+            got = await goes("Slower than that.", move="quick_left", count=90, how="slower")
+            assert got["doing"] == "turning left" and "but" not in got
+            await goes("No, do that quicker.", move="turn_left", how="quicker")
+            assert went.pop() == (90, True)  # as far as he has just turned
+            await goes("And now to the other side.", move="turn_right", count=45)
+            assert went.pop() == (-45, True)  # the pace stays, until they want another
+            await goes("Turn right, there is no rush.", move="turn_right", count=45)
+            await goes("Wave quickly, and then turn left.", move="wave", then=["turn_left 60"])
+            await goes("Wave, and then hurry up and turn around.", move="wave", then=["turn_left 180", "say something nice"])
+            assert went == [(90, True), (90, True), (90, False), (-45, False), (60, False), (180, True)]
+            got = (await ask(h, "Walk one step forward, quickly.", lambda e: e.calls("act", move="walk_forward", count=1,
+                                                                                    how="quickly")))["result"]
+            assert got["doing"] == "walk_fast" and "but" not in got
+
+            assert not await asyncio.to_thread(h.hub.does, "quick_right 180") and went[-1] == (-180, True)  # at five o'clock
+
+            await soon(lambda: not h.hub.live.talk.row[1], 8)
+            goes_on.clear()
+            await ask(h, "Turn to the right.", lambda e: e.calls("act", move="turn_right", count=90))
+            faces[0], n = -20.0, len(h.eleven.got)  # after 30 degrees of it
+            got = await goes("Faster!", move="turn_right", count=90, how="faster")
+            assert got["doing"] == "turning right quickly" and went[-2:] == [(-90, False), (-60, True)]
+            await soon(lambda: "You have turned 90 degrees to the right, quickly." in str(h.eleven.got[n:]), 5)
+            monkeypatch.setattr(BodyClient, "turn", lambda *_: {"turned_deg": 0, "why": "my cable is too short"})
+            assert await asyncio.to_thread(h.hub.does, "turn_left") == "You have not turned: my cable is too short"
     asyncio.run(run())
 
 
@@ -2503,19 +2557,26 @@ def test_what_goes_wrong_later_does_not_end_the_conversation(house):
 def test_he_turns_around_to_the_side_where_his_cable_is_longer():
     did, cable = [], {}
     talk = ElevenTalk(Brain(), ROUTE, Account(ROUTE))
-    talk.body = SimpleNamespace(teddyd=SimpleNamespace(state=lambda: {"tether": cable}))
-    talk._turns = lambda doing, then, turn: did.append((doing, turn.args[0]))
-    for on, turned, count in ((True, 40, 180), (True, -40, 180), (False, 40, 180), (True, 40, 90)):
-        cable |= {"on": on, "turned_deg": turned}
-        talk._turn("turn_left", count, [])
-    assert did == [("turning right", -180), ("turning left", 180), ("turning left", 180), ("turning left", 90)]
+    talk.body = SimpleNamespace(teddyd=SimpleNamespace(state=lambda: {"tether": cable}), now=lambda: None)
+    talk._turns = lambda doing, then, turn: did.append(turn.args[1:3])
+    for move, on, side, count in (("turn_left", True, 40, 180), ("quick_left", True, 40, 180), ("turn_right", True, -40, 180),
+                                  ("turn_left", False, 40, 180), ("turn_left", True, 40, 90)):
+        cable |= {"on": on, "turned_deg": side}
+        talk._turn(move, count, [])
+    assert did == [("turn_right", 180), ("quick_right", 180), ("turn_left", 180), ("turn_left", 180), ("turn_left", 90)]
+    cable |= {"on": True, "turned_deg": 40}
+    talk.they_said.append("Turn left, all the way round.")
+    talk._turn("turn_left", 180, [])  # and not to the other side
+    assert did.pop() == ("turn_left", 180)
     talk.body.turn = lambda deg: {"turned_deg": deg * got, "why": "my cables would wind around me. I can turn the other way"}
     got = 0.9  # told why it was not all of it, he turned back
-    assert talk._by_degrees(180) == (True, "You have turned 162 degrees to the left.")
+    assert turned(talk.body, "turn_left", 180) == (True, "You have turned 162 degrees to the left.")
     got = 0.5
-    assert talk._by_degrees(-180) == (False, "You have turned 90 degrees to the right: my cables would wind around me")
+    assert turned(talk.body, "turn_right", 180) == (
+        False, "You have turned 90 degrees to the right: my cables would wind around me")
     got = 0  # "turn back": the other way leads there
-    assert talk._by_degrees(-60) == (False, "You have not turned: my cables would wind around me. I can turn the other way")
+    assert turned(talk.body, "turn_right", 60) == (
+        False, "You have not turned: my cables would wind around me. I can turn the other way")
 
 
 def test_on_his_knees_his_arms_come_down_and_he_stays_there():
@@ -3255,7 +3316,9 @@ def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
     ("slower", {"tempo": 0.71}), ("a tiny bit slower", {"tempo": 0.8}), ("much slower", {"tempo": 0.5}),
     ("faster", {"tempo": 1.4}),
     ("half as fast", {"tempo": 0.5}), ("not so fast", {"tempo": 0.71}), ("that was too big", {"size": 0.71}),
-    ("don't move that fast", {"tempo": 0.71}), ("don't you want to do that faster", {"tempo": 1.4}),
+    ("don't move that fast", {"tempo": 0.71}), ("there is no need to hurry", {"tempo": 0.71}),
+    ("no rush, take your time", {"tempo": 0.71}),
+    ("don't you want to do that faster", {"tempo": 1.4}),
     ("a little bigger, and slower", {"size": 1.25, "tempo": 0.71}), ("twice as big", {"size": 2.0}), ("deeper", {"size": 1.4}),
     ("smaller, and with the other hand", {"size": 0.71, "other_hand": True}), ("with your left hand", {"other_hand": True}),
     ("with your right hand", {}), ("five times to and fro", {"swings": 5}), ("only twice", {"swings": 2}),

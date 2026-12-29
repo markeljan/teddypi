@@ -54,7 +54,7 @@ from teddypi.companion.attention import (
 from teddypi.companion.engine import EARLY_S
 from teddypi.companion.sight import look
 from teddypi.core import bus, overlay
-from teddypi.core.client import BodyClient, LabClient
+from teddypi.core.client import BodyClient, BodyError, LabClient
 from teddypi.core.feed import BodyFeed, BodyState, Eye
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
@@ -78,7 +78,7 @@ from teddypi.voice.audio import (
     resample,
 )
 from teddypi.voice.live import SHUT_OUT, LiveBrain
-from teddypi.voice.talk import A_FEW, ABILITY_S, SONG, TUNE, has_done, has_rung, part_of, values
+from teddypi.voice.talk import A_FEW, ABILITY_S, SONG, TUNE, TURNS, degrees, has_done, has_rung, part_of, turned, values
 
 log = logging.getLogger("teddypi.voice")
 
@@ -655,9 +655,11 @@ class Hub:
                 got = {"ok": self.play_music(SONG.get(name, ""))[0] > 0, "why": "nobody would hear a \"stop\" beside it"}
             elif can := next((a for a in abilities.known() if a["name"] == name), None):
                 got = abilities.do(name, values(how, can), wait_s=ABILITY_S)
+            elif name in TURNS:
+                got = dict(zip(("ok", "why"), turned(BodyClient(), name, degrees(int(how or 0)))))
             else:
                 got = BodyClient().call_tool("act", {"move": name, "count": int(how or A_FEW.get(name, 1))})
-        except (abilities.AbilityError, OSError, ValueError) as e:
+        except (abilities.AbilityError, BodyError, OSError, ValueError) as e:
             got = {"ok": False, "why": str(e)}
         log.info("by himself: %s: %s", what, got)
         return "" if got["ok"] else str(got["why"])

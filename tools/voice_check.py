@@ -121,7 +121,7 @@ class Body:
     def face(self) -> dict:
         return {"found": True, "turned_deg": 0, "why": None}
 
-    def turn(self, deg: float) -> dict:
+    def turn(self, deg: float, quick: bool = False) -> dict:
         return {"turned_deg": deg, "why": None}
 
     def look_around(self) -> dict:

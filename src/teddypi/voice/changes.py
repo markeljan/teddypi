@@ -8,7 +8,7 @@ import re
 
 from teddypi.mind import when
 
-FASTER, SLOWER = r"fast|quick|speed|hurr|brisk", r"slow"
+FASTER, SLOWER = r"fast|quick|speed|hurr|brisk|rush", r"slow|take your time"
 BIGGER, SMALLER = r"big|larg|wid(?:e|er)\b|high|broad|great|exaggerat|deep", r"small|tin(?:y|ier)|narrow|lower|short"
 # how a mood looks: quicker or slower, bigger or smaller
 MOODS = ((r"energ|enthusias|live|wild|excit|happ|cheer|joy", 1, 1), (r"gentl|soft|tired|sleep|sad|shy|lazi|bored", -1, -1),
@@ -17,12 +17,14 @@ A_BIT = r"\b(?:a|just) (?:(?:tiny|little) )?(?:bit|little|tad|touch)\b|\bslightl
 MUCH = (r"\b(?:much|very|really|a lot|lots|way|far|extremely|super|as \w+ as (?:possible|you can)|twice|double|half"
         r"|\w+ times as)\b")
 # "not so fast" is slower, and so is "don't turn it that fast", but "don't you want to do that faster?" is not
-TOO = (r"\btoo\b|\bless\b|(?:\bnot|n['’]t) (?:so|that|as|too)\b"
+TOO = (r"\btoo\b|\bless\b|(?:\bnot|n['’]t) (?:so|that|as|too)\b|\b(?:no|not|don['’]t|without)(?: \w+){0,3} (?:hurr|rush)"
        rf"|\b(?:don['’]t|do not)\b.*\b(?:so|that) (?:{FASTER}|{SLOWER}|{BIGGER}|{SMALLER})(?!\w*er\b)")
 OFTEN = r"\b(twice|\w+(?= (?:times|swings|waves)\b))(?!(?: times)? as\b)"
 PARTS = r"[,;.!?]|\b(?:and|but|then)\b"
 TIMES = {when.number(n): n for n in range(2, 13)} | {"twice": 2}
 COMPARED = re.compile(r"\b(?:\w{3,}er|more|less|even|still|too|not (?:so|that|as))\b", re.I)  # with how he has just done it
+# Asked for a quick turn, he turned as slowly as ever (2026-12-28). These take half the time, and are not as sure
+QUICK = {"turn_left": "quick_left", "turn_right": "quick_right", "walk_forward": "walk_fast"}
 AS_EVER = re.compile(r"^\W*(?:(?:just|only|please|as|like|a|the|same|one|once|now|again|before|always|usual|normal(?:ly)?|time"
                      r"|with|your|left|right|hand|arm)\W*)*$", re.I)
 ANGLE = re.compile(r"(\b(?:another|further|more|extra) )?\b(\d{1,3}) ?(?:°|deg(?:ree)?s?\b)( (?:more|further|farther)\b)?")

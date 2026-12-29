@@ -53,6 +53,7 @@ def _to_do(do: str) -> str:
     as `Hub.does` needs it. Nothing if he has nothing of that name."""
     from teddypi import abilities
     from teddypi.core.client import BodyClient, BodyError
+    from teddypi.voice.changes import QUICK, quicker
     from teddypi.voice.songs import SONGS
 
     words = re.sub(r"^(?:an?|the)\s", "", do.replace("(", " ").strip(" .`)"), flags=re.I).split()
@@ -65,7 +66,9 @@ def _to_do(do: str) -> str:
         name, rest = "_".join(words[:n]).lower().strip("`,:"), " ".join(words[n:])
         if name in own:
             return f"{name} {rest}".strip()
-        if name in can - {"turn_left", "turn_right"}:  # the number of these is not how often
+        if name in can:
+            if quicker(rest) > 1 and QUICK.get(name) in can:  # "turn_right 90 quickly"
+                name = QUICK[name]
             return " ".join([name, *re.findall(r"\d+", rest)[:1]])
     return ""
 

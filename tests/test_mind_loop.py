@@ -192,7 +192,7 @@ def test_what_he_is_to_do_at_a_time(monkeypatch):
 
     monkeypatch.setattr("teddypi.abilities.known", lambda: [{"name": "rain"}])
     monkeypatch.setattr("teddypi.core.client.BodyClient", lambda: SimpleNamespace(
-        moves=lambda: [{"name": n} for n in ("bow", "push_ups", "dance", "turn_left")]))
+        moves=lambda: [{"name": n} for n in ("bow", "push_ups", "dance", "turn_left", "quick_left")]))
     got = ask(text="Sam wants the rain every evening at ten.", remind_at="22:00", every="day", do="rain(seconds=600)")
     assert got.startswith("Noted as n1. You will do `rain seconds=600` by yourself ") and "every day from then on" in got
     assert ", every day, and you do `rain seconds=600` by yourself)" in memory().working()
@@ -203,7 +203,8 @@ def test_what_he_is_to_do_at_a_time(monkeypatch):
     ask(changes="n2", remind_at="22:30")  # only this once, and nor does he forget what he is to do
     assert [(n["does"], n["every"]) for n in memory().notes()] == [("bow", "day"), ("bow", "")]
     assert "wake them with `play_lullaby` " in ask(remind_at="07:00", wake=True, do="play lullaby")
-    for do, does in (("push ups 10", "push_ups 10"), ("a dance", "dance"), ("turn_left 90", ""), ("play_nothing", "")):
+    for do, does in (("push ups 10", "push_ups 10"), ("a dance", "dance"), ("turn left by 90 degrees", "turn_left 90"),
+                     ("turn_left 90 quickly", "quick_left 90"), ("bow quickly", "bow"), ("play_nothing", "")):
         got = ask(remind_at="10 minutes", do=do)
         assert (f"do `{does}` by yourself in 10 minutes, once" in got) if does else "`build`, with the time in" in got, do
     assert ask(do="bow", text="Bow.") == "Not noted: give the time as remind_at too."
