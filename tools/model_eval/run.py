@@ -32,9 +32,14 @@ from teddypi.mind import accounts, models  # noqa: E402
 
 THE_NEXT_S = 3.0  # between two questions to a `claude` that waits for them: he does not look all the time either
 WAIT_S = 90
-# dollars per million tokens read and written, where it is not what accounts.py counts with
+# dollars per million tokens read and written, where it is less than what accounts.py counts with
 UNTIL_NEW_YEAR = {"gemini-robotics": (1, 5), "gemini-3.8-flash": (0.75, 3.75), "gemini-3.6-flash": (0.75, 3.75), "gemini-3.5-flash-lite": (0.3, 2.5)}
 _mine = threading.local()  # what the answer that this thread waits for has cost
+
+
+def price(model: str, read: float, wrote: float) -> float:
+    per = next((p for name, p in (*UNTIL_NEW_YEAR.items(), *accounts.USD.items()) if model.startswith(name)), (0, 0))
+    return ((read or 0) * per[0] + (wrote or 0) * per[1]) / 1e6
 
 
 def rows(path: Path) -> list[dict]:
@@ -69,8 +74,7 @@ def _count() -> None:
     spend, heard = accounts.spend, accounts.heard
 
     def spent(account: str, model: str, read: float, wrote: float, usd: float = 0.0) -> None:
-        per = next((p for name, p in (UNTIL_NEW_YEAR | accounts.USD).items() if model.startswith(name)), (0, 0))
-        _mine.usd = getattr(_mine, "usd", 0.0) + usd + ((read or 0) * per[0] + (wrote or 0) * per[1]) / 1e6
+        _mine.usd = getattr(_mine, "usd", 0.0) + usd + price(model, read, wrote)
         _mine.tokens = [a + int(b or 0) for a, b in zip(getattr(_mine, "tokens", (0, 0)), (read, wrote), strict=True)]
         spend(account, model, read, wrote, usd)
 

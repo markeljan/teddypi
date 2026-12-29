@@ -21,7 +21,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
-import functools
 import json
 import logging
 import os
@@ -665,13 +664,19 @@ def _decision(r: Route, about: str, questions: dict, images: list[bytes], timeou
     return {name: a.noul if a.type == "noul" else a.probabilities for name, a in got.answers.items()}
 
 
-@functools.lru_cache(maxsize=1)
+_lines, _line = {}, threading.Lock()
+
+
 def _google(key: str):
-    """The line to it stays open: a new one would take as long as a quick answer. v1beta: v1 does not know Google's previews, and
-    the model for robots is one."""
+    """The line to it stays open: a new one would take as long as a quick answer. One at a time makes it, because a client that
+    nobody keeps hangs up in the middle of its question. v1beta: v1 does not know Google's previews, and the model for robots
+    is one."""
     from google import genai
 
-    return genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+    with _line:
+        if key not in _lines:
+            _lines[key] = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+        return _lines[key]
 
 
 def _guess(r: Route, about: str, questions: dict, images: list[bytes], timeout: float) -> dict:

@@ -7,6 +7,7 @@ import signal
 import stat
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -349,6 +350,18 @@ def test_yes_or_no_in_a_moment_and_from_who_has_to_write_it(tools, monkeypatch):
                         seen.append(schema) or {"fell": 4, "where": {"floor": 60, "chair": 20}})
     assert models.decide("His camera.", questions) == {"fell": 0.04, "where": {"floor": 0.75, "chair": 0.25}}
     assert "Did he fall?" in seen[0]["properties"]["fell"]["description"] and seen[0]["required"] == ["fell", "where"]
+
+
+def test_whoever_asks_google_first_shares_one_line_to_it(monkeypatch):
+    """A client that nobody keeps hangs up in the middle of its question, and v1 does not know the model for robots."""
+    from google import genai
+
+    made = []
+    monkeypatch.setattr(genai, "Client", lambda **how: time.sleep(0.05) or made.append(how) or SimpleNamespace())
+    monkeypatch.setattr(models, "_lines", {})
+    with ThreadPoolExecutor(4) as pool:
+        lines = list(pool.map(models._google, ["x"] * 4))
+    assert len(made) == 1 and len({id(line) for line in lines}) == 1 and made[0]["http_options"] == {"api_version": "v1beta"}
 
 
 def test_every_job_has_a_subscription_or_needs_a_key():
