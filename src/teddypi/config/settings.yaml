@@ -165,6 +165,12 @@ cable:
   risk: Without that limit I walk on, and pull out my charger and my network or fall over them.
   also: tether leash charger network free plugged limit
 
+stay on wi-fi:
+  says: Whether he joins his Wi-Fi again by himself when he has lost it. Off, he has to be told each time.
+  usual: false
+  risk: Then I look after my network by myself, and when its port has stopped I switch it off and on for some seconds.
+  also: wifi wireless internet online connected connection reconnect rejoin join lose lost network
+
 cable steps:
   says: How many steps he may go away from where his cables were laid out.
   unit: steps

@@ -271,7 +271,8 @@ No brain is needed for these and none can switch them off:
 - **Wi-Fi**: when it is weak it throws him out now and then, and NetworkManager does not always go back to it. On 2026-12-29
   it did not try once in ten minutes while his cable was out, so he had no voice. The same service joins it again: after 10
   to 20 seconds, then every two minutes at the latest, only a network that he joins by himself, and never one that somebody
-  has left on purpose (`nmcli device disconnect`).
+  has left on purpose (`nmcli device disconnect`). His human switches the service on by telling him to stay on his Wi-Fi
+  (setting "stay on wi-fi"; he asks back once).
 - **Torque off** 1.5 s after the last job. Every move of the library begins and ends with bent knees (`ready`), which stays
   up limp; if he has a stance, he goes into it first. Out of any other pose, the low squat of `rest` too, he gets ready
   before a move (`movebook._from_here`).

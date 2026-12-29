@@ -52,6 +52,7 @@ def test_every_setting_is_there_and_can_be_told(s):
     ("heat protection", "heat limit"), ("how far can you walk from your cable", "cable steps"),
     ("how close do you come to me", "distance to people"), ("safety limits", "heat limit"),
     ("default stand", "own stand"), ("how you stand when idle", "own stand"), ("your custom stance", "own stand"),
+    ("connect to the wifi", "stay on wi-fi"), ("make sure your Wi-Fi is also connected and configured", "stay on wi-fi"),
     ("always turn that fast", "quick turns"), ("how fast do you turn", "quick turns"), ("quick turns", "quick turns")])
 def test_he_finds_what_people_mean(words, name):
     assert name in [r["name"] for r in settings.find(words)][:3]
@@ -84,6 +85,20 @@ def test_how_he_stands_around(monkeypatch):
         settings.change("own stand", "on")
     assert settings.change("own stand", "off", default=True)["default"] == "That is how I am made already."
     assert settings.find("own stand")[0]["value"] is False and settings.lately()[0]["is"] is False
+
+
+def test_he_looks_after_his_wifi_only_when_somebody_has_said_yes(tmp_path, monkeypatch):
+    calls, fake = tmp_path / "calls", tmp_path / "systemctl"
+    fake.write_text(f'#!/bin/sh\necho "$*" >> {calls}\n[ $1 = is-enabled ] && cat {tmp_path}/is || echo "$1"d > {tmp_path}/is\n')
+    fake.chmod(0o755)
+    (tmp_path / "is").write_text("disabled\n")
+    monkeypatch.setenv("TEDDYPI_SYSTEMCTL", str(fake))
+    assert "Do you really want stay on wi-fi to be on?" in settings.change("stay on wi-fi", "on")["ask"]
+    assert not [line for line in calls.read_text().splitlines() if "enable " in line]
+    a_yes("stay on wi-fi")
+    assert settings.change("stay on wi-fi", "on")["is"] is True and settings.find("wifi")[0]["value"] is True
+    assert settings.undo()["is"] is False
+    assert [line for line in calls.read_text().splitlines() if "able " in line] == [f"{do} --now teddypi-net" for do in ("enable", "disable")]
 
 
 def test_changed_and_back():

@@ -119,8 +119,16 @@ def _own_stand() -> tuple[Callable, Callable]:
             lambda value: BodyClient().own_stance(value))
 
 
+def _wifi() -> tuple[Callable, Callable]:
+    """The keeper of his network, a service that runs only where somebody wants it (provision/files/teddypi-net-check)."""
+    from teddypi.workshop.parts import systemctl
+
+    return (lambda: (systemctl("is-enabled", "teddypi-net", check=False) == "enabled", False),
+            lambda value: systemctl("enable" if value else "disable", "--now", "teddypi-net"))
+
+
 ELSEWHERE = {"cable": lambda: _cable("on"), "cable steps": lambda: _cable("max_steps"), "volume": _volume,
-             "own stand": _own_stand}
+             "own stand": _own_stand, "stay on wi-fi": _wifi}
 
 
 @functools.lru_cache(maxsize=2)
