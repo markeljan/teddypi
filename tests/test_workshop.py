@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -329,14 +330,65 @@ def test_the_same_place_was_changed_by_somebody_else(tony):
 def test_what_one_of_his_minds_has_changed_by_hand(tony):
     (tony.his / "src/tonypi/abilities/whistle.py").write_text(WHISTLE)
     (tony.his / "notes.txt").write_text("not a part of it")
-    workshop.start("Whistles", by_hand=True)
-    assert tony.built.get(20).data["ok"] and not tony.told
-    assert tony.git("log", "-1", "--format=%s") == "Something new" and tony.git("status", "--porcelain") == "?? notes.txt"
+    name = workshop.start("Whistles", by_hand=True)["name"]
+    assert workshop.wait(name, 20) == "\"Whistles\" is in me: it works." and not tony.told
+    assert tony.git("log", "-1", "--format=%s") == "Whistles" and tony.git("status", "--porcelain") == "?? notes.txt"
     (tony.his / "src/tonypi/abilities/whistle.py").write_text("import nothing_of_that_name\n")
-    workshop.start("Whistles better", by_hand=True)
-    ev = tony.built.get(20).data
-    assert not ev["ok"] and "nothing_of_that_name" in ev["why"]
+    assert "No module named 'nothing_of_that_name'" in workshop.wait(workshop.start("Whistles better", by_hand=True)["name"], 20)
     assert "nothing_of_that_name" in (tony.his / "src/tonypi/abilities/whistle.py").read_text()  # it is still there to go on with
+    assert tony.built.get(0.1) is None  # whoever has changed it knows how it went
+
+
+def test_what_was_changed_by_hand_and_breaks_him_waits_on_its_branch(tony, monkeypatch):
+    tony.uses["voice"] = {"motion.neck"}
+    monkeypatch.setattr(parts, "started", lambda who, before: "tonypi-voice does not come up with this code." if len(tony.started) == 1 else "")
+    code = (tony.his / "src/tonypi/motion/neck.py").read_text()
+    (tony.his / "src/tonypi/motion/neck.py").write_text(code + "\nLONG = 1\n")
+    name = workshop.start("A longer neck", by_hand=True)["name"]
+    said = workshop.wait(name, 20)
+    assert "does not come up" in said and f"git cherry-pick -n teddy/{name}" in said
+    assert (tony.his / "src/tonypi/motion/neck.py").read_text() == code and tony.started == ["tonypi-voice"] * 2
+    tony.git("cherry-pick", "-n", f"teddy/{name}")
+    assert "LONG" in (tony.his / "src/tonypi/motion/neck.py").read_text()
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_he_goes_on_after_he_was_switched_off(tony, monkeypatch):
+    def off(folder, how):
+        sys.exit()  # his process is gone in the middle of it
+    tony.agent((off, ""), ({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    until(lambda: tony.told)
+    shop.update("whistle", spawned=0)
+    until(lambda: not shop.alive(shop.load("whistle")))
+    assert "broke off" in workshop.status("whistle")
+    shop.catch_up()
+    assert tony.built.get(20).data["ok"] and until(lambda: tony.public("src/tonypi/abilities/whistle.py"))
+
+    tony.commit("He hums", **{"src/tonypi/abilities/hum.py": WHISTLE.replace("whistle", "hum")})  # half in: nobody knows of it yet
+    head, before = tony.git("rev-parse", "HEAD"), tony.git("rev-parse", "HEAD^")
+    tony.git("branch", "teddy/hum")
+    shop.write(shop.file("hum"), shop.load("whistle") | {"name": "hum", "state": "starting", "live": [], "merging": [before, head],
+                                                         "published": False, "spawned": 0, "by_hand": True, "wish": "He hums"})
+    shop.catch_up()
+    until(lambda: shop.load("hum")["state"] == "kept")
+    assert shop.load("hum")["live"][0][0] == before and tony.public("src/tonypi/abilities/hum.py") and tony.git("status", "--porcelain") == ""
+
+
+def test_main_has_changed_in_the_same_places(tony, tmp_path):
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(tony.github), str(other)], check=True)
+    tony.commit("somebody else", cwd=other, **{"src/tonypi/abilities/whistle.py": WHISTLE.replace("happy", "sad")})
+    tony.git("push", "-q", "origin", "main", cwd=other)
+
+    def joins(folder, how):
+        (folder / "src/tonypi/abilities/whistle.py").write_text(WHISTLE.replace("happy", "sad or happy"))
+        tony.git("add", "-A", cwd=folder)
+        tony.git("-c", "core.editor=true", "cherry-pick", "--continue", cwd=folder)
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS), (joins, "done"))
+    workshop.start("whistle")
+    until(lambda: shop.file("whistle").exists() and shop.load("whistle")["state"] == "kept")
+    assert "sad or happy" in tony.public("src/tonypi/abilities/whistle.py") and "What the commit is for: Whistles" in tony.told[1][0]
 
 
 def test_no_key_and_nothing_huge_gets_into_a_public_repository(tony):
@@ -366,6 +418,19 @@ def test_without_github_it_stays_with_him(tony):
     workshop.start("whistle")
     assert tony.built.get(20).data["ok"]
     assert "nowhere" in until(lambda: shop.load("whistle").get("unpublished")) and shop.load("whistle")["state"] == "live"
+
+
+def test_a_github_that_does_not_know_him(tony):
+    (tony.github / "hooks").mkdir(exist_ok=True)
+    hook = tony.github / "hooks/pre-receive"
+    hook.write_text("#!/bin/sh\necho 'Permission denied to this key' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    with bus.subscribe("warn") as warns:
+        workshop.start("whistle")
+        assert "sign me in there again" in warns.get(20).data["text"]
+        builder.publish("whistle")
+        assert warns.get(0.2) is None and shop.load("whistle")["state"] == "live"  # once a day is enough
 
 
 def test_which_tests_are_about_a_file():

@@ -27,6 +27,7 @@ from tonypi.core.paths import run_dir
 
 log = logging.getLogger("tonypi.abilities")
 LOOKS_S = 1.0  # so often he looks whether a file has changed
+WAITS_S = 60.0  # after he was switched on: until then the network is there, and his other programs run
 FOLDER = Path(abilities.__file__).parent
 
 
@@ -230,7 +231,24 @@ def main() -> None:
     host.load()
     threading.Thread(target=host.look, name="files", daemon=True).start()
     overlay.follow("abilities")
+    threading.Thread(target=go_on, name="workshop", daemon=True).start()
     host.serve()
+
+
+def go_on() -> None:
+    """Once after he was switched on: what his workshop was at when he was switched off."""
+    from tonypi.workshop import shop
+
+    done = run_dir() / "workshop" / "went-on"  # gone with the power
+    if done.exists():
+        return
+    done.parent.mkdir(parents=True, exist_ok=True)
+    done.touch()
+    time.sleep(WAITS_S)
+    try:
+        shop.catch_up()
+    except Exception:
+        log.exception("the workshop could not go on")
 
 
 if __name__ == "__main__":

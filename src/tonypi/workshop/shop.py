@@ -33,6 +33,7 @@ from tonypi.workshop.parts import REPO
 
 BUSY = ("waiting", "building", "testing", "starting")
 KEEPS = 60  # builds he remembers
+AGAIN = 2  # so often he goes on with something after he was switched off in the middle of it
 YES_S = 0.3  # nobody has heard his question and said yes to it within this time
 EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
     its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
@@ -128,6 +129,8 @@ def wait(name: str, seconds: float = 600) -> str:
     end = time.monotonic() + seconds
     while (b := load(name))["state"] in BUSY and alive(b) and not b.get("waits_for") and time.monotonic() < end:
         time.sleep(0.2)
+    if b["state"] in BUSY:
+        update(name, left=True)  # so the event `built` has to tell how it went
     return f"{_how_far(b)} It is only waiting for my {b['waits_for']} to be free." if b.get("waits_for") else _how_far(b)
 
 
@@ -185,6 +188,16 @@ def branch(name: str = "main") -> dict:
                      "said": "", "state": "waiting", "t": time.time(), "live": [], "words": []})
     spawn("branch", it)
     return {"name": it, "says": "I change over, and I am gone for a moment."}
+
+
+def catch_up() -> None:
+    """After he was switched off in the middle of it: what he was building goes on, and what is live finds its way to GitHub."""
+    for b in builds():
+        if alive(b) or b.get("branch") or b.get("again", 0) >= AGAIN or time.time() - b["t"] > 2 * 86400:
+            continue
+        if b["state"] in BUSY or b["state"] == "live" and not b.get("published"):
+            update(b["name"], again=b.get("again", 0) + 1)
+            spawn("finish" if b["state"] == "live" else "keep" if b.get("yes") else "run", b["name"])
 
 
 def show(name: str = "") -> str:
@@ -249,7 +262,7 @@ def _how_far(b: dict) -> str:
             "testing": f"{it} is written, and I am testing it.",
             "starting": f"{it} works. I am just putting it into me.",
             "asks": b.get("ask", ""),
-            "live": f"{it} is in me: {b.get('says', '')}", "kept": f"{it} is in me: {b.get('says', '')}",
+            "live": f"{it} is in me: {b.get('says') or 'it works.'}", "kept": f"{it} is in me: {b.get('says') or 'it works.'}",
             "failed": f"{it} did not work out. {b.get('why', '')}",
             "undone": f"I have taken {it} back."}.get(b["state"], f"I have stopped work on {it}.")
 

@@ -1,4 +1,4 @@
-"""What shop.spawn starts: `python -m tonypi.workshop run|keep|undo|branch|publish [NAME]`."""
+"""What shop.spawn starts: `python -m tonypi.workshop run|keep|finish|undo|branch|publish [NAME]`."""
 
 import logging
 import sys
@@ -16,7 +16,7 @@ def main() -> None:
             builder.change_over(*name, shop.load(*name)["branch"])
         case "publish":
             builder.publish_due()
-        case "keep" | "undo":
+        case "keep" | "finish" | "undo":
             getattr(builder, what)(*name)
 
 
