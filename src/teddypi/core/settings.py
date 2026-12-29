@@ -108,7 +108,16 @@ def _volume() -> tuple[Callable, Callable]:
             lambda value: VoiceClient(timeout=2).call("volume", percent=value))
 
 
-ELSEWHERE = {"cable": lambda: _cable("on"), "cable steps": lambda: _cable("max_steps"), "volume": _volume}
+def _own_stand() -> tuple[Callable, Callable]:
+    from teddypi.core.client import BodyClient
+    from teddypi.teddyd.stance import Stance
+
+    return (lambda: (Stance(user_dir() / "stance.json").raw is not None, False),
+            lambda value: BodyClient().own_stance(value))
+
+
+ELSEWHERE = {"cable": lambda: _cable("on"), "cable steps": lambda: _cable("max_steps"), "volume": _volume,
+             "own stand": _own_stand}
 
 
 @functools.lru_cache(maxsize=2)
@@ -227,7 +236,7 @@ def _values(settings: Iterable[Setting]) -> dict[str, tuple]:
                 out[s.name] = tuple(s.has[0]())
             except Exception as e:  # its program does not run
                 log.debug("%s: %s", s.name, e)
-        elif (pair := known.get(s.at[0].lstrip("-"))) is not None:
+        elif s.at and (pair := known.get(s.at[0].lstrip("-"))) is not None:  # neither: the list is newer than what runs
             out[s.name] = tuple(s.said(raw, s.at[0]) for raw in pair)
     return out
 
@@ -365,7 +374,10 @@ def _carry_out(s: Setting, was, new, default, why: str, by: str) -> dict:
     """Written down and told to every program. What only a new start brings comes as {"after": the programs that need one}."""
     paths = [] if s.has else [p.lstrip("-") for p in s.at]
     if s.has:
-        s.has[1](new)
+        try:
+            s.has[1](new)
+        except RuntimeError as e:  # his body or his voice says why not
+            raise ValueError(str(e)) from e
     with overlay.editing() as data:
         before = {path: data["now"].get(path) for path in paths}
         for path, at in zip(paths, s.at):

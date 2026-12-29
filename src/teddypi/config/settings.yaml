@@ -141,6 +141,11 @@ getting up:
   at: "teddyd.server:SELF_RIGHT"
   also: fall alone recover stand up self right automatically
 
+own stand:
+  says: Whether he stands around as somebody has shown him with their hands. Off, as all his moves begin.
+  show: stand
+  also: stance idle default upright straight pose posture custom normal knees
+
 cable:
   says: Whether he is on his cables. On them he stays near the place where they were laid out.
   usual: true

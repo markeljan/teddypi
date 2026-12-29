@@ -49,7 +49,8 @@ def test_every_setting_is_there_and_can_be_told(s):
     ("how long until your motors go off", "motors off"), ("how loud are you", "volume"), ("tether", "cable"),
     ("IDLE_RELAX_S", "motors off"), ("low battery", "battery limit"), ("get up by yourself after a fall", "getting up"),
     ("heat protection", "heat limit"), ("how far can you walk from your cable", "cable steps"),
-    ("how close do you come to me", "distance to people"), ("safety limits", "heat limit")])
+    ("how close do you come to me", "distance to people"), ("safety limits", "heat limit"),
+    ("default stand", "own stand"), ("how you stand when idle", "own stand"), ("your custom stance", "own stand")])
 def test_he_finds_what_people_mean(words, name):
     assert name in [r["name"] for r in settings.find(words)][:3]
 
@@ -58,6 +59,28 @@ def test_a_constant_without_a_name_of_its_own_is_found_too():
     rows = settings.find("sleep at night")
     assert "SLEEP_AFTER_S" in [r["name"] for r in rows]
     assert settings.find("SLEEP_AFTER_S")[0]["at"] == "mind.loop:SLEEP_AFTER_S"
+
+
+def test_how_he_stands_around(monkeypatch):
+    """His body keeps that. In the evening of December 28, 2026 somebody wanted the pose gone that he had been shown."""
+    from teddypi.core.client import BodyClient, BodyError
+    from teddypi.core.paths import user_dir
+    from teddypi.teddyd.stance import Pose, Stance
+
+    stance = Stance(user_dir() / "stance.json")
+    stance.take(Pose({i: 500 for i in range(1, 17)}, 2.0, time.time()))
+
+    def own_stance(self, on):
+        if on:
+            raise BodyError("nobody has shown me yet how I should stand")
+        stance.drop("not wanted any more")
+
+    monkeypatch.setattr(BodyClient, "own_stance", own_stance, raising=False)
+    assert settings.find("own stand")[0]["value"] is True
+    assert settings.change("own stand", "off") == {"ok": True, "name": "own stand", "was": True, "is": False, "show": "stand"}
+    with pytest.raises(ValueError, match="nobody has shown me"):
+        settings.change("own stand", "on")
+    assert settings.find("own stand")[0]["value"] is False and settings.lately()[0]["is"] is False
 
 
 def test_changed_and_back():
