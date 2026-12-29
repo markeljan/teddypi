@@ -24,7 +24,7 @@ from websockets.exceptions import ConnectionClosedError
 from tonypi.brain import cli, store
 from tonypi.companion.hearing import Hearing
 from tonypi.companion.sight import Percept
-from tonypi.core import bus
+from tonypi.core import bus, settings
 from tonypi.core.client import BodyClient, BodyError
 from tonypi.core.feed import EyeWriter
 from tonypi.core.files import keep
@@ -39,18 +39,18 @@ from tonypi.mind.models import Route
 from tonypi.motion.grip import TOLD
 from tonypi.motion.neck import RANGE, Look
 from tonypi.motion.tunes import tune_to
-from tonypi.voice import eleven, songs
+from tonypi.voice import eleven, songs, talk
 from tonypi.voice.audio import MIC_CHUNK, NEVER, Audio, Speaker
 from tonypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from tonypi.voice.gemini_live import GeminiTalk
 from tonypi.voice.live import LiveBrain, aloud
 from tonypi.voice.echo import SILENCE
 from tonypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG,
-    HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_IN_HANDS, NOT_TWICE,
-    NUMBERS, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAY_IT, SAY_NOW, SAYING, SEEN_LATER, SEEN_NOW, SEES,
-    SENTENCE_S, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN, WAITING, YOU_COUNT, Talk,
-    in_rows, learning, moves_text, sentences, spelled)
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON,
+    HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD,
+    NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW,
+    SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN,
+    WAITING, WHICH, WISH, YOU_COUNT, Talk, in_rows, learning, moves_text, sentences, spelled)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2595,6 +2595,100 @@ def test_he_does_not_only_say_that_he_looks(house):
             assert len(told()) == 1
             await h.somebody_says("Can you hold this for a second?", lambda e: e.speaks("Put it between my hands.", 0.4))
             assert "between my hands" in (await soon(lambda: told()[1:]))[0]["text"]
+    asyncio.run(run())
+
+
+def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
+    for words in ("Can you whistle?", "You should play chess with me.", "Teach yourself to purr.", "I wish you could read it.",
+                  "Would you tell me when it rains?", "Learn to do a handstand."):
+        assert WISH.search(words), words
+    for words in ("Can you see me?", "Would you like some tea?", "Will you be here tomorrow?", "What is the capital of Peru?"):
+        assert not WISH.search(words), words
+    for text in ("No. I have a speaker, not lips.", "Not yet. I can build it.", "I cannot do that.", "I don't have a purr."):
+        assert CANNOT.search(text), text
+    for text in ("Yes. I can dance, too.", "Whistling. Listen.", "I know five waves."):
+        assert not CANNOT.search(text), text
+    begun = []
+
+    async def thinks(task):
+        begun.append(task)
+        return {"ok": True, "started": True}
+
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+            monkeypatch.setattr(h.hub.live, "think", thinks)
+
+            def told(words):
+                return [m for m in h.eleven.got if words in m.get("text", "")]
+            await h.somebody_says("Can you hold my hot coffee?", lambda e: e.speaks("No. It is hot.", 0.4))
+            await soon(lambda: "No. It is hot." in said())
+            await asyncio.sleep(1)
+            assert not told("`build` it now")
+            await h.somebody_says("Can you whistle?", lambda e: e.speaks("No. I have a speaker, not lips.", 0.4))
+            assert (await soon(lambda: told("`build` it now")))[0]["type"] == "user_message"
+            await h.eleven.speaks("No. Not yet.", 0.4)
+            await soon(lambda: "No. Not yet." in said())
+            await asyncio.sleep(1)
+            assert len(told("`build` it now")) == 1  # once is enough
+
+            async def builds(e):
+                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"].startswith("nothing")
+                assert (await e.calls("build", what="whistle a tune"))["result"]["now"] == BUILDS
+                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"].startswith("it is begun")
+                h.hub.live.workers["t1"] = {"title": "Whistling", "status": "done", "started": time.monotonic() - 130}
+                assert (await e.calls("build", about_it="how_far"))["result"]["you_work_on"] == [
+                    "Whistling: done, begun 2 minutes ago"]
+                await e.speaks("I am building it.", 0.4)
+            await ask(h, "Then teach yourself to whistle.", builds)
+            assert len(begun) == 1 and "whistle a tune" in begun[0] and "live" in begun[0]
+            await soon(lambda: "I am building it." in said())
+
+            bus.publish("built", {"ok": True, "says": "I can whistle now.", "show": "shrug"}, src="workshop")
+            assert await soon(lambda: told("I can whistle now."))
+            await soon(lambda: h.hub.body_now().move == "shrug", 5)
+            await ask(h, "Take it back.", lambda e: e.calls("build", about_it="undo"))
+            assert "back" in begun[1]
+    asyncio.run(run())
+
+
+def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
+    row = {"name": "neck sideways", "value": 20, "unit": "degrees", "says": "How far his head turns."}
+    asked, changed = [], []
+
+    def change(name, to, why, by):
+        if to == "warm":
+            raise ValueError("neck sideways needs a number")
+        if not asked:
+            asked.append(name)
+            return {"ok": False, "ask": "It broke there once. Really 50 degrees?"}
+        changed.append((name, to, why))
+        return {"ok": True, "name": name, "was": 20, "is": 50, "unit": "degrees", "show": "shrug", "after": ["tonyd"]}
+    monkeypatch.setattr(talk, "settings", SimpleNamespace(
+        find=lambda words: [row] if "neck" in words.lower() else [], change=change, spoken=settings.spoken,
+        undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}))
+    monkeypatch.setattr(talk, "accounts", SimpleNamespace(look=lambda: None, says=lambda: "Claude has half of the week left."))
+
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+
+            async def sets(words, **args):
+                return (await ask(h, words, lambda e: e.calls("settings", **args)))["result"]
+            got = await sets("How far does your neck go?", about="neck limit")
+            assert got["settings"] == [{"name": "neck sideways", "is": "20 degrees", "what": "How far his head turns."}]
+            got = await sets("Let it go to fifty.", about="neck limit", to="50")
+            assert not got["ok"] and got["settings"][0]["name"] == "neck sideways" and got["now"] == WHICH and not asked
+            assert (await sets("Make it warm.", about="Neck sideways", to="warm"))["why"] == "neck sideways needs a number"
+            got = await sets("Fifty, I said.", about="neck sideways (degrees)", to="50")
+            assert not got["ok"] and got["why"].endswith("Really 50 degrees?") and 'to "50"' in got["now"] and not changed
+            got = await sets("Yes.", about="neck sideways", to="50")
+            assert got["neck sideways"] == "50 degrees" and got["it_was"] == "20 degrees" and changed == [
+                ("neck sideways", "50", "Yes.")] and got["but_only_after_a_new_start_of"] == ["tonyd"]
+            await soon(lambda: h.hub.body_now().move == "shrug", 5)  # and he shows it at once
+            assert (await sets("Take that back.", undo=True))["neck sideways"] == "20 degrees"
+            assert "you were made" in (await sets("What have you changed?"))["settings"]
+            assert (await sets("How much of your plans is left?", about="plans"))["is_left"].startswith("Claude has half")
     asyncio.run(run())
 
 

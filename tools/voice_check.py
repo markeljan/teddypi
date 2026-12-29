@@ -141,6 +141,7 @@ class Brain:
         self.audio.speaker = StopWatch()
         self.engine = SimpleNamespace(handled=lambda: False, others_t=NEVER)
         self.last_stop_t, self.over, self.last_lines = NEVER, "", []
+        self.workers: dict = {}
         self.now: dict = {}
 
     def on_words(self, text: str, final: bool) -> None:

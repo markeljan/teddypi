@@ -69,7 +69,8 @@ ONCE_MORE = "<senses>That was said to you, and you have not answered. You get th
 NOT_FOR_HIM = {"ok": False, "why": "nobody told you to: that was said to somebody else"}
 UNHEARD = "<senses>That was said to somebody else, so nobody has heard your answer.</senses>"
 FOR: ContextVar[Sequence[Line]] = ContextVar("for", default=())  # the words for which he is doing something
-LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "think"}  # half a second is nothing
+# half a second is nothing
+LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "think", "settings", "build"}
 AFTER_ALL_S = 1.0  # so long after his turn began it is certain that he keeps silent
 EVENTS = ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "agent_response",
           "agent_response_correction", "client_tool_call", "client_error"]

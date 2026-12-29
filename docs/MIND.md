@@ -5,7 +5,7 @@ together, which model does what, how the memory works, and what all of it was me
 
 ```
 microphone ─> companion engine ─ wakes ─> THE QUICK HALF: a live voice (ElevenLabs, voice/eleven.py)
-camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 14 tools
+camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 16 tools
 body ──────>   stops the body itself         │ think                         ▲ the answer, spoken
                                              ▼                               │
                                            THE DEEP HALF: Codex or Claude (voice/live.py, docs/BRAIN.md)
@@ -249,6 +249,16 @@ ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge") 
   well (`RISKY`). With "you would drop it" as the reason he refused an empty cup, too, 5 of 5 times. Now that somebody is
   there is the reason, and an empty cup is one of the examples of what he takes: 15 of 15 things refused that he should
   refuse, and 15 of 15 taken that he should take. All that was tried without his body.
+- **Not yet, never no.** "Can you whistle?" was a plain no, 10 of 14 times, although a program can. "Teach yourself" sent
+  him daydreaming about ways to move, and a new limit for his neck he refused, 4 of 4 times (2026-12-28). So two tools of
+  his change himself. `settings` (docs/SELF.md) finds how he is set by a few words, sets it at once and shows the
+  difference in the same breath, and `undo` takes it back. Where it could hurt him the code asks first, and his next call
+  counts as their yes only when somebody has spoken since. The answer to the call names that next call word for word
+  (`ASK_THEM`): without that he only turned his head to the side, 1 of 2 times. The names with their units stand in the
+  tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`).
+  `build` hands what he cannot do yet to his deep half, which has his code and a shell, and he says so when it is there.
+  When he has only said no to something they wish for, the code tells him once to build it, if a program could do it
+  (`NOT_YET`). Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no.
 - **A word as he begins.** When he had once begun to move or to look without a word, he did so for the rest of the
   conversation: 14 of 73 answers, 10 of them in 2 of 9 conversations, with up to 18 s of silence (2026-12-25). Since the
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76
@@ -273,7 +283,7 @@ ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge") 
   he had said that his three steps went fine.
 - **"Let me look."** Asked about the weather he said "A moment. I am looking at tomorrow", and nobody was looking, 2 of 27
   times (2026-12-25). When his answer ends with such a promise, he has used no tool and nothing else is under way, he is
-  told so half a second later and does it (`Talk._only_promises`).
+  told so half a second later and does it (`Talk._leaves_it`).
 - **Stories to their end.** Whatever he could not say because somebody talked over him is "..." in the conversation's
   history. The model takes that for a way to talk: once two stories had been cut off it left 2 of 3 later ones without an
   end, whatever its instructions said (2026-12-25). So the robot tells it to go on when a story stops like that and nobody

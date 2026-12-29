@@ -76,6 +76,7 @@ BRIDGE_AFTER_L_TURN_S = 3.0  # ... but not if an L turn started this recently (i
 BRIDGE_ADDRESSED_S = 60.0  # ... and (no engine verdict) only if it names Tony or follows an exchange this recently
 NOTICE_MIN_GAP_S = 10.0  # the senses' notices start a turn at most this often (the engine rate-limits them too)
 DEDUPE_S = 20.0  # the same line (role + words) isn't logged twice within this window
+AGAIN_S = 2.0  # ... but "Yes." can be the answer to the next question too
 DUPLICATE_DELEGATION_S = 10.0  # the same words delegated again this soon after one Codex took: not bridged
 # Robot MCP tools that are for when his human asks, and he does nothing of his own with them.
 ASKED_FOR = ["update_myself", "sign_in"]
@@ -222,7 +223,7 @@ class Conversation:
         """role: "user" or "assistant". to_me=False: overheard, said to somebody else."""
         text = " ".join((text or "").split())
         key, now = (role, " ".join(_words(text))), time.monotonic()
-        if not text or now - self._seen.get(key, -1e9) < DEDUPE_S:
+        if not text or now - self._seen.get(key, -1e9) < (DEDUPE_S if len(text.split()) > 2 else AGAIN_S):
             return False
         self._seen = {k: t for k, t in self._seen.items() if now - t < DEDUPE_S} | {key: now}
         kind = "said" if role == "assistant" else "heard"

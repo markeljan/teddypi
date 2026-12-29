@@ -243,6 +243,12 @@ def _tell(s: Setting, value, default) -> dict:
     return row
 
 
+def names() -> list[str]:
+    """Of every setting that has a name of its own, for whoever has to pick one: "neck sideways (degrees)"."""
+    units = {s.name: s.unit or ("on or off" if isinstance(s.usual, bool) else "") for s in _listed()}
+    return [f"{name} ({unit})" if unit else name for name, unit in units.items()]
+
+
 def all() -> list[dict]:  # noqa: A001 - settings.all() says what it is
     """Every setting with a name of its own. `find` knows the constants behind them too."""
     listed = _listed()

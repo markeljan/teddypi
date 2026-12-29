@@ -782,7 +782,7 @@ class Hub:
         self.senses = True
         loop = self._loop = asyncio.get_running_loop()
         bus.subscribe("felt", "moving", "moved", "stopped", "fell", "recovered", "dreamed", "dreaming", "practised",
-                      "practising", "learned", "warn", "home", "seen",
+                      "practising", "learned", "warn", "home", "seen", "built",
                       on_event=lambda ev: loop.call_soon_threadsafe(self.on_event, ev))
 
     def on_event(self, ev: bus.Event) -> None:
@@ -798,6 +798,12 @@ class Hub:
             return
         if ev.topic == "dreamed" and ev.data.get("effect") == "dance":
             self.new_dance.set()
+        if ev.topic == "built":
+            if self.live.talk:
+                self.live.talk.built(ev)
+            else:
+                asyncio.create_task(self.live.say(str(ev.data.get("says") or "")))
+            return
         if ev.topic == "felt.hands":  # what he does himself, and nobody has touched him
             if self.live.talk:
                 self.live.talk.feels(text)
