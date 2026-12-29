@@ -86,6 +86,7 @@ class Gait:
     side_level: float = 0.0  # mm the body moves over for every degree he leans to one side all the time
     step_p: float = 0.0  # mm the foot in the air lands further ahead per degree he leans forward, against falling
     step_d: float = 0.0  # ... per degree/s
+    stride: float = 1.0  # how long his steps are beside those in MOVES, as far as max_forward and max_side let them
     max_forward: float = 90.0  # mm/s
     max_side: float = 40.0
     max_turn: float = 18.0  # degrees/s
@@ -707,11 +708,11 @@ class Pivot(Walk):
 # The everyday walks and the numbers each of them has. One count is a left and a right step, as in the original moves,
 # about 5 cm, or 15 degrees.
 MOVES = {
-    "walk_forward": lambda count, g=WALK: Walk(forward=50, seconds=count * g.period, gait=g, spin=SPIN),
-    "walk_fast": lambda count, g=QUICK: Walk(forward=128, seconds=2 * count * g.period, gait=g),
-    "walk_backward": lambda count, g=WALK: Walk(forward=-37, seconds=count * g.period, gait=g, spin=SPIN),
-    "step_left": lambda count, g=WALK: Walk(side=21, seconds=count * g.period, gait=g, spin=SPIN),
-    "step_right": lambda count, g=WALK: Walk(side=-21, seconds=count * g.period, gait=g, spin=SPIN),
+    "walk_forward": lambda count, g=WALK: Walk(forward=50 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
+    "walk_fast": lambda count, g=QUICK: Walk(forward=128 * g.stride, seconds=2 * count * g.period, gait=g),
+    "walk_backward": lambda count, g=WALK: Walk(forward=-37 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
+    "step_left": lambda count, g=WALK: Walk(side=21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
+    "step_right": lambda count, g=WALK: Walk(side=-21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_in_place": lambda count, g=WALK: Walk(seconds=count * g.period, gait=g, spin=SPIN),
     "turn_left": lambda count, g=SPIN: Walk(heading=15 * count, spin=g),
     "turn_right": lambda count, g=SPIN: Walk(heading=-15 * count, spin=g),

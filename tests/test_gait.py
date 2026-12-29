@@ -216,6 +216,8 @@ def test_a_walk_may_have_numbers_of_its_own():
     own = gait.made({"gait": "turn_left", "numbers": {"lift": 25, "period": 1.1}}, 2)
     assert (own.spinning.lift, own.spinning.period, own.heading) == (25, 1.1, 30)
     assert own.spinning.tuned(lift=gait.SPIN.lift, period=gait.SPIN.period) == gait.SPIN and own.walking == gait.WALK
+    longer = {name: gait.made({"gait": name, "numbers": {"stride": 1.4}}, 2).want for name in ("walk_forward", "step_right")}
+    assert longer == {"walk_forward": pytest.approx([70, 0, 0]), "step_right": pytest.approx([0, -29.4, 0])}
     slow = gait.made({"gait": "walk_forward", "numbers": {"period": 1.3}}, 4)
     assert slow.seconds == pytest.approx(4 * 1.3) and slow.spinning == gait.SPIN  # as many steps as before, slower ones
     for name in gait.MOVES:

@@ -286,7 +286,8 @@ still knows how the move will end.
   then.
 - **A walk can have numbers of its own:** `{"gait": "turn_left", "numbers": {"lift": 28, "period": 1.2}}` is a move file
   like any other, with every number of `Gait` in `motion/gait.py`. So he can try his own way to step, `teddypi-lab
-  check` it and keep it, without a new line of code.
+  check` it and keep it, without a new line of code. `"stride": 1.4` makes his steps so much longer, in the
+  same time.
 - He begins with the right foot, but a turn to the left on the spot with the left one, so that both turns are mirror
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
