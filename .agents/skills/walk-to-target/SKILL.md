@@ -15,7 +15,7 @@ description: 'Walk to something ("go to the chair", "walk to the door"), even wh
 4. Walk short legs with `move({direction:"forward",steps:1})`, then perceive and re-centre as needed.
    Distance claims require validated phone tracking, not completed step counts or screenshots.
 5. Stop short of the target. A large/low image is a proximity hint, not measured arrival. Check depth when available.
-6. No progress after two legs: inspect feet with `look({pan_deg:0,tilt_deg:-40})` and perceive, then follow
+6. No progress after two legs: inspect feet with `look({pan_deg:0,tilt_deg:-45})` and perceive, then follow
    `when-stuck`. Choose an available side step/backward action or another route. Missing high-step capability
    is reported; it does not authorize motion authoring.
 7. If budget is exhausted or recovery fails, stop and report how far the measurements establish. teddyd handles

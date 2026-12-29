@@ -36,7 +36,7 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
 - **Safety posture** (owner's direction, 2026-10-30): Teddy lives on the floor. Falling is allowed and expected while
   learning ("it is built to fall on its own and won't be damaged"); recovery is `get_up`, then continue. Trials use
   `guard_tilt_deg` (gaits 40, balance/new poses 30). Never ask the owner about setup, clearance, observers or fixtures:
-  verify with sensors (IMU tilt/yaw, joints, head camera at tilt −40, phone). Real limits: stop reflex + latch, servo
+  verify with sensors (IMU tilt/yaw, joints, head camera at tilt −45, phone). Real limits: stop reflex + latch, servo
   temperature (pause body work at ≥70 °C), battery < 10.9 V = no body work (both are settings the owner may change), the
   irreversible list (reboot, EEPROM `servo_calibrate`, deleting user data, auth, network/boot) and new code in safety code
   (`src/teddypi/teddyd/`, the voice stop reflex) need the owner's yes.
@@ -70,10 +70,11 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
 - Lying orientation: on its back ⇒ az ≈ -0.97 g (`stand_up_back`), verified 2026-10-28; face-down assumed az > 0.
 - Lights: RGB pixels via FUNC 11 can be set off; a red and a blue LED stay lit (power/status, not switchable).
 - Buzzer: `AA 55 02` `<HHHH` freq, on_ms, off_ms, repeat. **off_ms=0 = stays on forever**; `Board.beep` clamps it, `Board.buzzer_off()` sends all zeros.
-- Head PWM: ch1 tilt (1500 centre, 1081 look-down), ch2 pan (1466 centre). Readback works.
+- Head PWM: ch1 tilt (1680: the camera looks straight ahead; the head sits a tooth, 14.5°, lower than the maker's 1500 meant), ch2 pan
+  (1466 centre). Readback works, of the command. After power-on both stand at 1500.
 - Camera: UVC icSpring (`/dev/v4l/by-id/usb-icSpring_icspring_camera-video-index0`, usually `/dev/video0`), YUYV 640×480 only, ≤30 fps;
-  lens and seat in `data/camera_calibration.npz`, measured on him with `tools/neck_lens.py` (2026-12-28): it looks 14.5° further
-  down than his head points, and sees 43° to the left, 33° to the right. It dropped off USB once (2026-10-29) until the cable was reseated; teddyd retries every 3 s.
+  lens and seat in `data/camera_calibration.npz`, measured on him with `tools/neck_lens.py` (2026-12-28): it sees 20° up, 32°
+  down, 43° to the left and 33° to the right of where the head points. It dropped off USB once (2026-10-29) until the cable was reseated; teddyd retries every 3 s.
 - Audio: USB "PnP Audio Device" (JMTek 0c76:161f) speaker + mic. WonderEcho voice module on CH340 `/dev/ttyUSB0` (optional).
 - I2C-1 bus is empty (no sonar/ToF fitted). Pi GPIO25/23 are board keys, GPIO16/26 LEDs.
 - Power: EEPROM `PSU_MAX_CURRENT=5000`, `usb_max_current_enable=1` (robot board power).
@@ -138,7 +139,8 @@ before `tools/bench.py`** or anything else that opens the board.
   off. `stand` is how he stands around: the same (owner, 2026-12-28; what he was shown on 23 December is the move `stand_tall`),
   or the **stance** somebody gives him with their hands and "stand like this" (`teddyd/stance.py`, `stance.json` in the user
   dir, op `stance`, `BodyClient().own_stance(False)` for the plain one). He goes into it after every move, before the motors go off.
-- Head: tilt −40..25 (+ = up), pan ±80 (+ = left) until he has tried how far it goes (`tools/neck_range.py`), and
+- Head: tilt −55..40 (+ = up; 0 = the camera looks straight ahead since 2026-12-29, angles from before are 16 higher), pan ±80
+  (+ = left) until he has tried how far it goes (`tools/neck_range.py`), and
   **off without `TEDDYPI_PAN=1`** (its servo ran into its stop once). A look is one smooth turn that the camera checks.
   The camera (30 fps, `TEDDYPI_CAMERA_FPS`) goes to shared memory; `snapshot` writes `/run/teddypi/snap-NNNNNN.jpg`.
   Startup does not move the head. See `docs/CAMERA_HEAD.md`. Camera unplugged / back → `warn`.

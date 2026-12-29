@@ -8,8 +8,8 @@ description: 'Look around the room and say what is where, or take one wide pictu
 1. `look_around({})`: my head turns left, right and back, about 10 s, and no foot moves. I get one picture, 195 degrees
    wide, with a scale: what stands at "30 left" I face after `turn({to: "left", degrees: 30})`. With `keep: true`, when my
    human wants the picture, it goes to my others. `why_not_more` says what I could not see. Ahead only: `perceive({})`.
-   My camera looks 14 degrees further down than my head points: `look({tilt_deg: 15})` before it for the room, 25 for
-   shelves and faces, -20 for the floor before my feet, and back to 0 after.
+   At 0 I look straight ahead: `look({tilt_deg: 30})` before it for faces and shelves, -30 for the floor before me, and
+   back to 0 after.
 2. Answer in one or two spoken sentences: "On my left a sofa, ahead the door, on my right a table with a lamp."
 3. Images stay in my context and slow every later turn: keep views few; don't repeat it unless I moved.
 4. Lasting facts about the room: `teddy remember --kind home "<room>: <what is where>"` (goal g5 grows from these).

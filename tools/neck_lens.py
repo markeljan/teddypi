@@ -29,8 +29,8 @@ from teddypi.motion.neck import CALIBRATION, attitude, axes
 
 EYE = np.array([0.0, -0.013, 0.028])  # his lens, from where the axes of his neck cross (right, down, ahead: place.py)
 RIM, NEAR = 300.0, 3.0  # pixels from the middle of the picture; nothing is nearer to him than one metre through this
-LOOKS = [(0, -25), (0, -15), (0, -5), (0, 5), (0, 15), (10, 15), (10, 5), (10, -5), (0, -5), (-10, -5), (-10, 5), (-10, 15),
-         (0, 15), (0, 5), (0, 0)]
+LOOKS = [(0, -40), (0, -30), (0, -20), (0, -10), (0, 0), (10, 0), (10, -10), (10, -20), (0, -20), (-10, -20), (-10, -10),
+         (-10, 0), (0, 0), (0, -10), (0, 0)]
 OWN, SEAT, LEAN = 5, 3, 1  # numbers for the lens (f, a1, a2, and the middle of the picture), for how the camera sits, and for
 FIXED = OWN + SEAT + LEAN  # how far the axis that his head pans about leans to his left
 SMALL = np.r_[1e-2, 1e-5, 1e-5, 1e-2, 1e-2, np.full(SEAT + LEAN, 1e-5)]  # the step by which each of them is tried

@@ -117,4 +117,4 @@ def test_he_turns_to_what_he_has_to_watch(room, monkeypatch):
     monkeypatch.setattr(watching.things, "_begin", lambda: eyes)
     monkeypatch.setattr(watching.things, "_find", lambda eyes, what: seen)
     watching.watch_for("somebody comes in", where="the door")
-    assert did == [("turn", 60.0), ("look", 0.0, 15.0)]
+    assert did == [("turn", 60.0), ("look", 0.0, 5.0)]

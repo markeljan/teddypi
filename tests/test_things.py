@@ -110,7 +110,7 @@ def test_he_says_where_it_is_and_looks_at_it(he, monkeypatch, tmp_path):
     got = things.find_thing("the red ball")
     _, off = him.room.far(him.room.things[0], him.at)
     assert got == {"found": "the red ball", "where": "18 degrees to my left", "how_far": "about 90 cm"}
-    assert abs(him.head["pan"] - off) < 2 and -5 < him.head["tilt"] < 0  # his camera sits 14.5 degrees further down on it
+    assert abs(him.head["pan"] - off) < 2 and -21 < him.head["tilt"] < -15
     assert {m for m, _ in him.did} == {"look"}
     assert (tmp_path / "user/abilities/things/page/last_found.jpg").exists()
 
@@ -228,7 +228,7 @@ def test_what_is_not_there_he_does_not_find(he):
     with pytest.raises(AbilityError, match="don't see the red ball"):
         things.find_thing("the red ball")
     assert 5 <= him.asked["point"] <= 12 and him.at[2] > 200  # once around
-    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 15.0})  # to look at whoever has asked him
+    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})  # to look at whoever has asked him
 
 
 def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):

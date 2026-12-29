@@ -111,7 +111,7 @@ NAME_S = 1.5  # asleep, he listens for his name until nobody has talked for this
 WISHES = re.compile(r"\b(good ?(?:night|bye)|night,? night|sleep (?:well|tight)|sweet dreams|bye)\b", re.I)
 DREAMS_S, DREAMS_EVERY_S = 3 * 3600, 600  # so far back he knows what he dreamed; how often he asks the lab
 TUNES_EVERY_S = 600  # a livelier dance takes the place of an old one without any news
-LOOK_UP_DEG = 20  # whoever talks to him is far above him
+LOOK_UP_DEG = 30  # whoever talks to him is far above him: their face, when they stand, from a metre and a half away
 UPRIGHT_DEG = 20  # he stands when he leans less than that
 SIGHT_EVERY_S = float(os.environ.get("TEDDYPI_SIGHT_S", "1.0"))  # camera motion check (0 = off)
 LOOK_GAP_S = {"gemini": 8, "anthropic": 8, "claude": 20}  # between two looks by a model; any other route gets a minute
@@ -254,7 +254,7 @@ class Hub:
         if self.live.talk and self.live.talk.turning:
             return  # he looks at the floor where he walks, or for somebody
         self.looks_up = up
-        if abs(s.head[1]) < 8 if up else s.head[1] > 4:
+        if -18 < s.head[1] < 12 if up else s.head[1] > 4:
             self._teddyd("looking up" if up else "looking ahead",
                         lambda c: c.call("head", pan_deg=None, tilt_deg=LOOK_UP_DEG if up else 0))
 

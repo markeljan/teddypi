@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import fcntl
 import gc
 import hashlib
@@ -54,12 +55,12 @@ from teddypi.motion.balance import LEGS
 from teddypi.teddyd import sock_path
 from teddypi.teddyd.body import JOINT_NAMES, LOW_BATTERY_MV, LYING_DEG, PROPPED_S, RAW, UPRIGHT_DEG, Body
 from teddypi.teddyd.camera import Camera
-from teddypi.teddyd.head import GESTURES, SAYS, Head
+from teddypi.teddyd.head import GESTURES, SAYS, Head, HeadBusy
 from teddypi.teddyd.leash import At, Leash, Step, older, risen
 from teddypi.teddyd.look import Look
 from teddypi.teddyd.motor import IDS
 from teddypi.teddyd.movebook import ARMS, MAX_COUNT, READY
-from teddypi.teddyd.place import Exposure, Places
+from teddypi.teddyd.place import HIGH_DEG, LOW_DEG, Exposure, Places
 from teddypi.teddyd.pulse import Now, Pulse
 from teddypi.teddyd.record import Record
 from teddypi.teddyd.stance import HANDS, Pose, Shown
@@ -84,6 +85,7 @@ LOOK_EVERY_S = 600  # and now and then, because the light changes
 LOOK_SHAKEN_S = 2.0  # and still for so long after something shook him: somebody may have moved him
 SLID_CM = 5  # further than he sways: that was somebody
 NO_EYE_S = 1.0  # as long as there is no picture he tries again this often
+HEAD_RESTS_S, DOWN_S = 5.0, 6.0  # his head rests so long before he lowers it for that himself, and so long he looks there
 SELF_RIGHT = os.environ.get("TEDDYPI_SELF_RIGHT", "1") == "1"  # get up after a fall that happened outside a job
 REFLEX = "reflex"  # the label of that job
 REST_AFTER_FALL_S = 3.0  # a fall is over this soon; when he comes to rest later, somebody has picked him up
@@ -176,6 +178,7 @@ class Teddyd:
         self.record = Record(body.studio.user_dir / "record.json")
         self.places, self.eye, self.exposure, self.looked = Places(self.leash), Eye("head"), Exposure(), -1e9
         self.looked_after: int | None = None  # the job before the last look
+        self.dips = self.dipped = False  # he lowers his head to see where he stands; he did, and has seen nothing
         self.torque_maybe_on = True
         self.limp_t = 0.0  # since then
         self.unsettled = False  # he did something, and stands as he ended it
@@ -859,13 +862,16 @@ class Teddyd:
             self.looked = now - LOOK_EVERY_S + NO_EYE_S
             self.places.blind()
             return
+        if self.head.neck.angle["tilt"] > HIGH_DEG:
+            self._look_down(now)
+            return
         stood = frame.age() < LOOK_STILL_S / 2 and not frame.meta.get("head_moving") and s.attitude_at(frame.mono)
         if not stood or (picture := self.exposure.add(frame, stood[0])) is None:
             return
         job, was = self.recent[-1]["id"] if self.recent else None, self.leash.at
         pushed = shaken and job == self.looked_after  # if he is somewhere else, he has not gone there himself
-        self.looked, self.looked_after = now, job
-        head = frame.meta.get("head_seen_deg") or frame.meta.get("head_deg") or {}
+        self.looked, self.looked_after, self.dipped = now, job, False
+        head = frame.meta.get("head_seen_deg") or {k: neck.GOES * v for k, v in (frame.meta.get("head_deg") or {}).items()}
         try:
             at = self.places.look(picture, stood[0], head.get("pan") or 0.0, head.get("tilt") or 0.0,
                                   self.body.book.degrees(s.positions()), pushed)
@@ -876,6 +882,39 @@ class Teddyd:
             self.publish("felt.slid", text=f"Someone moved me {_way(self.leash.at.since(was))}.", cm=round(at["off_cm"]))
         elif at and not late:
             self.publish("placed", job=job, **at)
+
+    def _look_down(self, now: float) -> None:
+        """His head is up, as when he looks into somebody's face, and there is no carpet to see. When he has walked or turned,
+        and nobody needs him or his eyes any more, he looks down for a moment. Whatever else he wants to know from the carpet
+        can wait until his head is down."""
+        asked = self.head.epoch
+        if not self.places.due or self.dips or self.head.busy or self.torque_maybe_on or self.stop_latched:
+            return
+        if self.dipped or "tilt" in self.head.neck.locked:
+            self.places.blind()
+            self.dipped = False
+        elif now > self.head.settled_at + HEAD_RESTS_S:
+            self.dips = True
+            threading.Thread(target=self._dip, args=(asked,), name="carpet", daemon=True).start()
+
+    def _dip(self, asked: int) -> None:
+        def until_seen(_: int) -> None:
+            this, until = self.head.epoch, time.monotonic() + DOWN_S
+            while self.places.due and self.head.epoch == this and time.monotonic() < until:
+                time.sleep(0.05)
+
+        try:
+            self.head.through([(self.head.neck.command["pan"], LOW_DEG)], until_seen, asked)
+            self.dipped = self.places.due
+        except HeadBusy:  # he is to look somewhere else, or was stopped
+            pass
+        except ValueError as e:  # it is dark, or somebody walks about in front of him
+            log.info("no look at the carpet: %s", e)
+            self.dipped = True
+            with contextlib.suppress(ValueError):
+                self.head.aim()  # up again all the same
+        finally:
+            self.dips = False
 
     def _watch(self, now: float) -> None:
         """Every WATCH_S while idle: silent joints, torque someone left on, heat, battery, the servos' own settings."""

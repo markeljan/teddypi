@@ -31,7 +31,8 @@ bus_servos:
 
 pwm_servos:
   # Pulse width in microseconds, 500..2500.
-  1: {name: head_tilt, center: 1500, look_down: 1081, min: 500, max: 2500}
+  # Made for 1500. His head sits one tooth (14.4 degrees) lower on its servo, so at 1680 his camera looks straight ahead.
+  1: {name: head_tilt, center: 1680, look_down: 1180, min: 500, max: 2500}
   2: {name: head_pan,  center: 1466, min: 500, max: 2500}
 
 imu:
@@ -43,8 +44,8 @@ camera:
   device: /dev/video0       # icSpring UVC 32e6:9005, YUYV 640x480 only, <=30 fps
   width: 640
   height: 480
-  # f 555.5, middle 356 192, and the camera looks 14.5 degrees further down than his head points: measured on him on
-  # 2026-12-28 with tools/neck_lens.py (the maker's numbers, f 425, were for another lens)
+  # f 555.5, middle 356 192, and how the camera sits on his head: measured on him on 2026-12-28 with tools/neck_lens.py (the
+  # maker's numbers, f 425, were for another lens)
   intrinsics: data/camera_calibration.npz
 
 audio:

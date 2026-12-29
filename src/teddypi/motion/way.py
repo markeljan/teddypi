@@ -26,7 +26,7 @@ from teddypi.core.client import BodyError
 from teddypi.motion.around import THERE_DEG, Turning, View, _jpeg, pixels, sight
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
-TILT = -16.0  # of his head, degrees; his camera sits lower still. So he sees the floor from 15 cm before his toes to 1.9 m
+TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
 TOES, HALF, MARK = 0.055, 0.10, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip; a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
 YELLOW, BLACK = (0, 255, 255), (0, 0, 0)

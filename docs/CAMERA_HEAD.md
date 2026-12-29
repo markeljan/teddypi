@@ -16,16 +16,29 @@ filter, and a camera that stopped gives a clear error instead of an old picture.
 
 ## Where his camera looks
 
-`data/camera_calibration.npz` has his own lens and how the camera sits on his head, both measured on him on 2026-12-28 (the
-maker's numbers made every angle 1.28 times too wide). It looks **14.5 degrees further down than his head points**, and the
-middle of the lens is not the middle of the picture. So with his head straight he sees from 6 degrees above the horizon to
-46 below, 43 to the left and 33 to the right: the floor from 31 cm before his toes on, and of people only the legs. When he
-looks around or for somebody he holds his head at 15 degrees (`motion/around.py`, `LEVEL_DEG`), and in front of somebody as
-far up as it goes. When he looks where he can walk it is at -16 (`motion/way.py`): the floor from 15 cm before his toes to
-1.9 m.
+**At 0 his camera looks straight ahead** (`neck.CENTRE_US`). His head sits 14.5 degrees further down on its servo than the
+maker meant it to, about a tooth: at the maker's middle, 1500 us, he looks at the floor before him, and there his head was
+until 2026-12-29, when 0 still meant that. Angles in logs, recordings and notes from before are 16 higher than today's.
 
-Nobody has to know this: `motion/neck.py`'s `Lens` turns points of the picture into directions as his head has them, and back,
-and `motion/around.py` (`sight`, `bearing`) into directions of the room.
+The middle of his lens is not the middle of the picture. So he sees from 20 degrees above the middle of his look to 32 below
+it, 43 to the left and 33 to the right. What that shows him, told how he holds his head:
+
+| `tilt_deg` | the floor, from his toes on | who uses it |
+|---|---|---|
+| 30 | nothing nearer than 4 m; the face of somebody who stands 1.5 m away | in front of whoever talks to him (`Hub.look_up`) |
+| 0 | from 55 cm | looking around and for people (`motion/around.py`, `LEVEL_DEG`); of somebody 1.5 m away up to the belt |
+| -16 | from 30 cm | looking for a thing (`abilities/things.py`), and at the carpet to know where he stands |
+| -32 | from 17 cm to 2.2 m | whether the way is free (`motion/way.py`) |
+| -45 | from 8 cm to 0.9 m | right before his feet |
+
+His own lens and how the camera sits are in `data/camera_calibration.npz`, both measured on him on 2026-12-28 (the maker's
+numbers made every angle 1.28 times too wide). Nobody has to know them: `motion/neck.py`'s `Lens` turns points of the picture
+into directions as his head has them, and back, and `motion/around.py` (`sight`, `bearing`) into directions of the room.
+
+With his head above 10 degrees there is no carpet in the picture, and the carpet is how he knows where he stands (docs/CORE.md).
+So after steps, a turn or a fall, once his head has been still for 5 s and nobody needs it, he looks down to -16 for as long
+as it takes him to recognize the place, a second or two and never more than 6, and up again. `goal_deg` stays what others
+have asked for, and whoever wants him to look somewhere comes first. Sees he nothing there, he waits for his next step.
 
 ## The neck
 
@@ -44,6 +57,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   where a turn falls short, and the first time that he looks further to that side than he ever has (`clear` in `neck.json`).
   If the head does not follow by 1.2 degrees he goes on back until it does. Then he says how far it goes, and goes no further
   until he starts anew or somebody sets another limit. A turn that gets nowhere where the head has always gone locks that axis.
+- After a wide turn the two pictures share only a strip. Where that is in each of them he finds roughly first, and then once
+  more by its points alone (`turned(..., about)`): within half a degree after nods of 40 and more, in two painted rooms. Without
+  the second time it was up to 2, and that is 10 cm on the carpet.
 - After a turn so wide that the pictures before and after it have nothing in common he knows the place by one of the last six
   pictures that he kept. Has he none from there since his body last turned, another view is enough: his head has turned, and
   he reckons that it went as far as it always goes. Where it does not look as it did, that same small step back tells.
@@ -69,7 +85,7 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   He goes a step beyond the middle and back with every axis that was locked, and what still does not follow is locked
   again. While the camera sees nothing he leaves the lock on. Then `looked` has `freed`.
 - `looked` on the bus tells how a look went, also one that was overruled.
-- Startup does not move the head; its pose is unknown until the first look.
+- Startup does not move the head; until the first look he takes it to be where the board has it.
 
 A scan is one picture per angle (default 30, 0, -30), each taken after the head has settled, then the head returns. A stop
 or a newer look ends the scan and leaves the head where that wants it.

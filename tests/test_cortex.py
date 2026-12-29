@@ -352,7 +352,7 @@ def test_claude_vision_turns_labels_into_bearings(tmp_path):
     obs = claude_vision(client=SimpleNamespace(beta=SimpleNamespace(messages=Messages())))(str(img), 10.0)
     assert sent["model"] == "claude-opus-5-6"
     assert sent["messages"][0]["content"][0]["type"] == "image"
-    assert (obs[0].feature, obs[0].bearing_deg, obs[0].distance_m) == ("red_ball", 31.7, 1.2)
+    assert (obs[0].feature, obs[0].bearing_deg, obs[0].distance_m) == ("red_ball", 30.6, 1.2)
     # The middle of the picture is not the middle of his lens. No distance: less sure.
     assert obs[1].bearing_deg == pytest.approx(13.7, abs=0.3) and obs[1].confidence == pytest.approx(0.4)
 

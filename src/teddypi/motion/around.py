@@ -40,8 +40,7 @@ LOOK_S, THERE_DEG, SHARE = 15.0, 3.0, 0.2  # so long a look may take, and so clo
 # his head goes a tenth less far than its servo is told (neck.GOES), and how far it went he sees
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
-LEVEL_DEG = 15.0  # his head held so high, his camera looks straight ahead: it sits that far down on it (neck.Lens.seat).
-# With his head straight he sees no more than 6 degrees above the horizon, and of who stands before him only the feet
+LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 TRIES, MOST = 3, 4  # turns that may miss for one goal, and counts in one turn
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere

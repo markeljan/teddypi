@@ -8,7 +8,7 @@ description: 'Use when the same thing failed twice - a walk that doesn''t advanc
 Rule: never try the same thing a third time.
 
 1. Gather data:
-   - feet: `look({pan_deg:0,tilt_deg:-40})` + `perceive({})`;
+   - feet: `look({pan_deg:0,tilt_deg:-45})` + `perceive({})`;
    - numbers: `status({})`, returned job yaw/tilt/outcome, phone tracking and `teddy recall`;
    - recent shape: `perceive({mode:"context"})` or a phone episode;
    - code: full test output, `git diff`, `journalctl -u <service> -n 50`.

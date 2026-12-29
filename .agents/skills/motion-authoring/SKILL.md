@@ -42,7 +42,7 @@ the owner has requested learning and an identified shortfall calls for it.
 - Tilt is fused IMU: arm-only moves stay under 10 deg; over 20-25 deg is unstable. Slow the leg frames, shrink leg
   amounts or keep the weight centred.
 - To see the shape, use the phone in companion mode (`phone-observer`) and `phone_episode_review`, or the head camera
-  looking down (`look(0, -40)` + `video`) for foot moves.
+  looking down (`look(0, -45)` + `video`) for foot moves.
 - Change one thing per round. A change that doesn't move the numbers beyond the noise is no change.
 
 ## 4. Save and use

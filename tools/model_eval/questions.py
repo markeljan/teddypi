@@ -115,7 +115,7 @@ def find(n: int = 16) -> Iterator[Question]:
             thing = room.named(name)
             far, off = room.far(thing, room.start)
             at = (*room.start[:2], room.start[2] + off - dice.uniform(-26, 26))
-            tilt = -30.0 if far - thing.half < 0.55 else -12.0
+            tilt = -46.0 if far - thing.half < 0.55 else -28.0
             picture, which = eyes.see(at, 0.0, tilt)
             if (mask := which == room.things.index(thing)).sum() < 60:  # behind another one
                 continue
@@ -173,7 +173,7 @@ def watch(n: int = 8) -> Iterator[Question]:
     """Has it happened (abilities/watching.py)? Five pairs of pictures from each room, and only two of them show it."""
     for seed in range(FIRST, FIRST + n):
         dice = random.Random(seed)
-        full, tilt = playroom.Room(seed), -8.0
+        full, tilt = playroom.Room(seed), -24.0
         far, off = full.far(full.things[0], full.start)
         at, ways = (*full.start[:2], full.start[2] + off - dice.uniform(-15, 15)), {}
         name, other = full.things[0].name, full.things[1].name
@@ -186,7 +186,7 @@ def watch(n: int = 8) -> Iterator[Question]:
             room.things = [t for t in room.things if t.name != without] + [comes] * person
             eyes = playroom.Eyes(room)
             try:
-                return eyes.see(at, 0.0, 6.0 if person or without == "-" else tilt, light, names=False)[0]
+                return eyes.see(at, 0.0, -10.0 if person or without == "-" else tilt, light, names=False)[0]
             finally:
                 eyes.close()
         plain, empty = picture(), picture(without="-")

@@ -3,7 +3,7 @@ turns and looks in it. For the questions and the errands of the model test (ques
 
     room = Room(3)                                   # the same number gives the same room
     eyes = Eyes(room)                                # needs the simulator (docs/MOTION_LAB.md)
-    picture, what = eyes.see((0, 0, 0), tilt=-15)    # 640 x 480 as his camera has it; which thing each pixel shows
+    picture, what = eyes.see((0, 0, 0), tilt=-30)    # 640 x 480 as his camera has it; which thing each pixel shows
     he = He(room)                                    # a BodyClient whose body is in that room
     he.act("walk_forward", 3, wait=True); he.turn(45); he.look_around()
 
@@ -349,12 +349,13 @@ class He(BodyClient):
     def _state(self) -> dict:
         return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
-                "head": {"locked": {}, "goal_deg": dict(self.goal), "range_deg": {"pan": [*neck.RANGE["pan"]], "tilt": [-40, 25]}},
+                "head": {"locked": {}, "goal_deg": dict(self.goal), "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
                 "tether": {"on": False}}
 
     def _look(self, pan: float | None, tilt: float | None) -> dict:
-        for axis, deg, (low, high) in (("pan", pan, neck.RANGE["pan"]), ("tilt", tilt, (-40, 25))):
+        for axis, deg in (("pan", pan), ("tilt", tilt)):
             if deg is not None:
+                low, high = neck.RANGE[axis]
                 self.goal[axis] = round(min(high, max(low, float(deg))), 1)
                 self.head[axis] = self.goal[axis] * (self.goes if axis == "pan" else 1)
         self.body_s += 0.8

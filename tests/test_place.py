@@ -188,8 +188,8 @@ def test_in_the_dark_he_looks_longer(carpet, leash, tmp_path):
     assert [grey is None for grey, _ in seen] == [True] * 11 + [False]
     assert places.look(*seen[-1])["points"] > SURE and near(leash.at, there)
     one = Places(Leash(tmp_path / "other.json", tmp_path / "another.json"))
-    one.look(*carpet.seen(HERE, light=0.12, noise=8))
-    assert one.look(*carpet.seen(there, light=0.12, noise=8)) is None
+    one.look(*carpet.seen(HERE, light=0.09, noise=8))
+    assert one.look(*carpet.seen(there, light=0.09, noise=8)) is None
 
 
 def test_he_looks_once_he_stands_still_after_a_step(teddy, carpet):

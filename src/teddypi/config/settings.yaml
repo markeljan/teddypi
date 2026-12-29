@@ -41,7 +41,7 @@ neck down:
   says: How far the head tilts down.
   at: "-motion.neck:RANGE.tilt.0"
   unit: degrees
-  usual: [0, 50]
+  usual: [0, 60]
   most: [0, 90]
   none: 90
   risk: Nobody has tried yet where my neck ends down there.

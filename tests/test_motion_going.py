@@ -10,7 +10,7 @@ from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.motion import around
 from teddypi.motion.around import LEVEL_DEG, View, pixels
-from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, NEAR_M, RIGHT, SPARE_CM, come, go_back
+from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, come, go_back
 from teddypi.motion.way import Free
 
 pytest.importorskip("cv2")
@@ -35,7 +35,7 @@ class Body:
 
     def state(self):
         head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
-                "range_deg": {"pan": [-20, 20], "tilt": [-40, 25]}}
+                "range_deg": {"pan": [-20, 20], "tilt": [-55, 40]}}
         return {"tether": {"ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned)}, "head": head}
 
@@ -83,7 +83,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
     body = Body()
     who = Somebody(body, ahead, left, guess)
     got = come(body, who)
-    assert got.there and got.why is None and got.person["distance_m"] <= NEAR_M and body.head == 25  # as far up as it goes
+    assert got.there and got.why is None and got.person["distance_m"] <= NEAR_M and body.head == 40  # as far up as it goes
     assert NEAR_M / 1.35 - 0.05 < who.far() < NEAR_M / 0.75 + 0.01  # as good as his guess
     assert got.walked_cm > 0 and max(n for _, n in body.did) <= 5 and who.looks <= 12
     off = math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned
@@ -239,6 +239,13 @@ def test_he_finds_his_way_back(ahead, left, turned):
     got = go_back(body)
     assert got.there and got.why is None and abs(body.turned) < 12
     assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+
+
+def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for_the_way():
+    body, looks = Body(0.2), []
+    body.head, look = 27.0, body.look
+    body.look = lambda tilt: looks.append((tilt, len(body.did))) or look(tilt)
+    assert go_back(body).there and looks == [(LOW_DEG, 0), (27.0, len(body.did))]  # and up again when he is there
 
 
 def test_on_a_floor_that_eats_half_of_every_step_he_takes_more_of_them():

@@ -10,7 +10,7 @@ description: 'Find an object that isn''t in view ("where are my keys", "find the
    `phone_locate("<description>")` (anything in words, takes seconds). Both give bearing and distance.
 3. My own ability `find_thing` looks for it to all sides, with my head first and then with all of me, looks at it and says
    where it is and how far away. By hand: `look_around({})`, 195 degrees in one picture with a scale in degrees, 10 s;
-   small things on the floor: `look({tilt_deg: -20})` then `perceive({})`; tilt 25 for shelves. Keep a record of views
+   small things on the floor: `look({tilt_deg: -30})` then `perceive({})`; tilt 30 for shelves. Keep a record of views
    already checked.
 4. Not found: turn around, `turn({to: "left", degrees: 100})` (on my cable I turn 120 degrees to one side at most), and
    look again.

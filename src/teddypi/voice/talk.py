@@ -127,7 +127,7 @@ HANDS = {"take": "Your open hands come up in front of you, and there is nothing 
          "pick_up": "You reach for what stands right before your toes, and you have nothing yet. If it stands anywhere else, "
                     "tell them to put it there."}
 TO_DO = {"take": "to take things", "pick_up": "to pick things up"}
-HANDS_DEG = -30  # his head goes down so far to see what he holds: ahead there is only the top of it
+HANDS_DEG = -46  # his head goes down so far to see what he holds: ahead there is only the top of it
 IT = re.compile(r"\b(?:it|this|that|these|those|hands?|hold(?:ing)?)\b", re.I)  # ... when they ask about that
 WITH_FULL_HANDS = {*HEAD_MOVES, *SWINGS, TUNE, *SONG}
 HANDS_FULL = ("Your hands are full, and it would fall. You do that as soon as they have taken it, or you have put it down: "

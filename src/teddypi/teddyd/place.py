@@ -29,6 +29,7 @@ WEAK = 50  # so few from close by: the light has changed, or something lies ther
 SAME_M = 0.015  # a point is where it should be
 TURN_OK = 10.0  # degrees; the gyro knows better than that how far he has turned
 LEAN_DEG = 0.6  # and the balance sensor how he leans
+HIGH_DEG, LOW_DEG = 10.0, -16.0  # with his head up higher than that he sees no carpet, so to see it he lowers it so far
 OFF_M = 0.08  # the reckoning may be off by this and twice its doubt, or he has mistaken the place; four times when SURE
 REACH_M, REACH_DEG = 0.35, 60.0  # from further away the two pictures share too little floor
 CLOSE_M, CLOSE_DEG = 0.08, 12.0  # one picture is enough for places this close together

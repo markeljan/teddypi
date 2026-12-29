@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion.around import NEAR_DEG, THERE_DEG, Ended, Turning, _jpeg, bearing, find, measured
 from teddypi.motion.way import BLIND_CM, Free
+from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
 SHARE = 0.8  # of the way that is left at once: how far away somebody is he can only guess while he does not see their feet
@@ -107,12 +108,16 @@ def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None)
     the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
     made, so about."""
     out, turning = Went(), Turning(body, lambda: may_go(TURN))
+    up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
 
     def walk(move: str, cm: float) -> None:
         may_go(move)
         out.walked_cm += _walk(turning, move, abs(cm))
 
     try:
+        if up is not None:
+            with suppress(BodyError):
+                turning.glance(tilt=LOW_DEG)
         for _ in range(ROUNDS):
             at = _where(body)
             ahead, left = at["ahead_cm"], at["left_cm"]
@@ -124,10 +129,17 @@ def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None)
                 walk(RIGHT if left > 0 else LEFT, left)
             else:
                 out.there = True
-                return out
-        out.why = "I walked and walked, and I am still not there"
-    except (BodyError, Ended) as e:
+                break
+        else:
+            out.why = "I walked and walked, and I am still not there"
+    except Ended as e:
         out.why = str(e)
+        return out
+    except BodyError as e:
+        out.why = str(e)
+    if up is not None:
+        with suppress(BodyError):
+            body.look(tilt=up)
     return out
 
 

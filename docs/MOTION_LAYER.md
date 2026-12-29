@@ -11,7 +11,7 @@ servos/camera and reflexes. The HTTP MCP service defaults to the everyday profil
 | `posture` | `name`: stand (as somebody has shown him, or else with bent knees: docs/CORE.md, "How he stands around"), squat, rest (a low squat that stays up with the motors off), kneel (both hands free, legs off), sit_down (needs his hands), lie_down; `wait=true` |
 | `get_up` | `wait=true`; teddyd chooses the get-up from how he lies |
 | `gesture` | a `name` from `status`, `wait=true` |
-| `look` | `pan_deg=0` (-80..80, the rest is for the body), `tilt_deg=0` (-40..25); goes in small checked steps, returns at once |
+| `look` | `pan_deg=0` (-80..80, the rest is for the body), `tilt_deg=0` (-55..40; 0 straight ahead, -45 the floor right before his feet, 30 the face of somebody who stands before him); one turn that his camera checks, returns at once |
 | `look_around` | `keep=false`; his head turns left, right and back (about 10 s; all of him while his neck may not turn, 33 s), and the room comes as one wide picture with a scale in degrees (docs/MOVES.md). `keep=true` puts it among his pictures |
 | `perceive` | `mode`: snapshot (default) or context |
 | `say` | `text` |

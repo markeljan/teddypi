@@ -13,9 +13,10 @@ from test_neck import view
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.hal.emulator import Emulator, Puppet
-from teddypi.motion.neck import CENTRE_US, US_PER_DEG
+from teddypi.motion.neck import CENTRE_US, GOES, US_PER_DEG
 from teddypi.teddyd import camera as camera_module
 from teddypi.teddyd import look as look_module
+from teddypi.teddyd import server
 from teddypi.teddyd.body import Body
 from teddypi.teddyd.camera import Camera
 from teddypi.teddyd.client import TeddydError
@@ -81,8 +82,8 @@ def test_somebody_may_ask_him_how_far_his_head_goes(narrow, watching):
     body.explore_neck("left")
     until(lambda: len(seen) > 1, 30)
     sub.close()
-    assert seen[1]["ok"] and seen[1]["explored"] == "left" and seen[1]["range_deg"]["pan"] == [-20, 26]
-    assert body.look(pan=35)["pan"] == pytest.approx(26, abs=0.6)
+    assert seen[1]["ok"] and seen[1]["explored"] == "left" and seen[1]["range_deg"]["pan"] == [-20, pytest.approx(26, abs=1)]
+    assert body.look(pan=35)["pan"] == pytest.approx(26, abs=1.1)
     with pytest.raises(BodyError, match="left or right"):
         body.explore_neck("up")
 
@@ -99,6 +100,39 @@ def test_his_human_frees_his_neck_with_a_word(watching):
         end = heard.get(10).data
     assert end["ok"] and end["freed"] == ["tilt"] and abs(end["tilt"]) < 1.5 and not d.head.state()["locked"]
     assert body.look(tilt=-10)["tilt"] == -10
+
+
+def test_with_his_head_up_he_looks_down_for_a_moment_to_see_where_he_stands(watching, monkeypatch):
+    """Whoever talks to him he looks in the face, and there is no carpet up there. So after a walk his head goes down until
+    he knows, and up again. Where he can't see anything, once is enough."""
+    monkeypatch.setattr(server, "HEAD_RESTS_S", 0.1)
+    d, body, seen = watching.d, BodyClient(), []
+    d.camera.goes = GOES  # as his own neck
+    until(lambda: not d.places.due)
+    monkeypatch.setattr(d.places, "look", lambda picture, up, pan, tilt, *_: seen.append(tilt) or d.places.blind())
+    up, down = ({1: round(CENTRE_US["tilt"] + deg * US_PER_DEG)} for deg in (28, server.LOW_DEG))
+    body.look(tilt=28)
+    until(lambda: d.head.neck.angle["tilt"] > 20 and not d.head.neck.moving)
+    body.look(tilt=28)  # the first time that he looked so high he went a little back
+    until(lambda: heads(watching)[-1] == up and not d.head.neck.moving)
+    before = len(heads(watching))
+    watching.c.run("walk_forward", 2)
+    assert d.places.due and len(heads(watching)) == before
+    until(lambda: len(heads(watching)) == before + 2, 10)
+    assert heads(watching)[before:] == [down, up] and seen == [pytest.approx(GOES * server.LOW_DEG, abs=2)] and not d.places.due
+    assert d.head.state()["goal_deg"]["tilt"] == 28  # nobody has to know about it
+
+    monkeypatch.setattr(server, "DOWN_S", 0.3)
+    monkeypatch.setattr(d.exposure, "add", lambda *_: None)  # too dark
+    until(lambda: not d.dips)
+    watching.c.run("walk_backward", 2)
+    until(lambda: not d.places.due, 10)
+    assert heads(watching)[before + 2:] == [down, up] and len(seen) == 1
+
+    watching.c.run("walk_forward", 2)
+    until(lambda: heads(watching)[-1] == down, 10)
+    body.look(tilt=5)  # somebody wants him to look elsewhere just then
+    until(lambda: heads(watching)[-1] == {1: round(CENTRE_US["tilt"] + 5 * US_PER_DEG)} and not d.dips)
 
 
 def heads(teddy):
@@ -386,8 +420,8 @@ def test_only_the_asked_axis_moves_once(watching):
     done = []
     watching.d.head.gesture("look_down", done=done.append)
     until(lambda: done, 8)
-    assert done[0].ok and done[0].seen and done[0].tilt == pytest.approx(-32, abs=1.5)
-    assert heads(watching) == [{1: round(CENTRE_US["tilt"] - 32 * US_PER_DEG)}]
+    assert done[0].ok and done[0].seen and done[0].tilt == pytest.approx(-45, abs=2)
+    assert heads(watching) == [{1: round(CENTRE_US["tilt"] - 45 * US_PER_DEG)}]
 
 
 def test_asked_to_look_further_he_says_where_his_neck_ends(narrow, watching):

@@ -23,8 +23,8 @@ from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
 from teddypi.motion.around import LEVEL_DEG, THERE_DEG, UPRIGHT_DEG, Ended, Turning, View, _jpeg, measured, sight
 
-LEVEL = 0.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
-LOW, HIGH = -35.0, 15.0  # and so far down and up he looks at a thing
+LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
+LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
 SEES_DEG, ON_DEG = 73.0, 60.0  # so wide is what he sees at once, and so far to the side of the last look is the next one
 NEW_DEG = 25.0  # less than this to the side of it he sees too little that is new
 BESIDE_DEG = 15.0  # so far beside where his neck ends he still has it well in his picture

@@ -47,7 +47,7 @@ whole way.
 When the owner asks for it ("update yourself"), and never on my own:
 1. `git -C /home/pi/teddypi status --short`: nothing by hand is left; else `teddy live` first.
 2. The robot tool `update_myself({})` as the last thing I do. It refuses while I move, says what is new, and begins 8 s
-   later: until then I say in one sentence what is new and that I am gone for a minute or two, because it restarts my
+   later: until then I say in one sentence what is new and that I am gone for a moment, because it restarts my
    body, my voice and me. While I am building something it comes after that by itself (`begins_after`). My own changes go on
    top of the new version; what does not fit any more waits on a branch `own/<commit>`.
 Afterwards a notice tells me how it went, and I pass it on. More: `journalctl -u teddypi-update -n 60 -o cat`. It ends with

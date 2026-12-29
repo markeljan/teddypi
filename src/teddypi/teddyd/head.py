@@ -27,7 +27,7 @@ from teddypi.motion.neck import CENTRE_US, CHANNEL, US_PER_DEG, Look, Neck
 log = logging.getLogger(__name__)
 PAN = os.environ.get("TEDDYPI_PAN") == "1"  # may it turn sideways at all?
 AXIS = {ch: axis for axis, ch in CHANNEL.items()}
-GESTURES = {"look_left": (30, None), "look_right": (-30, None), "look_up": (None, 22), "look_down": (None, -32),
+GESTURES = {"look_left": (30, None), "look_right": (-30, None), "look_up": (None, 30), "look_down": (None, -45),
             "look_center": (0, 0), "nod": "tilt", "shake_head": "pan"}  # (pan, tilt) to look at, or the axis to swing
 SAYS = {"look_left": "turn head left", "look_right": "turn head right", "look_up": "tilt head up",
         "look_down": "tilt head down", "look_center": "head straight", "nod": "nod yes", "shake_head": "shake head no"}
@@ -49,6 +49,7 @@ class Head:
         self.epoch = self._running = 0
         self.revision = 0  # counts the pulses sent; a picture carries the one it was taken under
         self.settled_at = 0.0
+        self.busy = False  # somebody has asked it to look somewhere, and it has not got there
         self.blocked = False  # the stop latch
         self.stuck: str | None = None
         self.running = True
@@ -124,6 +125,7 @@ class Head:
     def _loop(self) -> None:
         while self.running:
             with self._cond:
+                self.busy = self._todo is not None
                 self._cond.wait_for(lambda: self._todo or self._never or not self.running, 1.0)
                 todo, self._todo = self._todo, None
                 never, self._never = self._never, []
@@ -173,7 +175,7 @@ class Head:
             if asked_at is not None and asked_at != self.epoch:
                 raise HeadBusy("cancelled before start by stop or a newer command")
             self._drop()
-            self._todo = (self.epoch, fn, done)
+            self._todo, self.busy = (self.epoch, fn, done), True
             return self.epoch
 
     def _drop(self) -> None:

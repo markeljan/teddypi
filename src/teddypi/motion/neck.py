@@ -60,15 +60,15 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 
 CHANNEL = {"tilt": 1, "pan": 2}  # PWM outputs of the controller board
-CENTRE_US = {"tilt": 1500, "pan": 1466}
+CENTRE_US = {"tilt": 1680, "pan": 1466}  # there his camera looks straight ahead. Made for 1500, his head sits a tooth too low
 US_PER_DEG = 2000 / 180
 MS_PER_DEG, LEAST_DEG = 15, 27.0  # a look goes so quickly, and a small one takes as long as one of so many degrees
 WIDE_DEG = {"pan": 40.0, "tilt": 30.0}  # after a wider turn the two pictures may have nothing in common
 VIEWS, NEAR_DEG = 6, 30.0  # so many pictures he keeps, and one from so near can tell where the head is
 STEP_DEG, NOD_DEG, STEP_MS, SETTLE_S = 4.0, 6.0, 220, 0.18  # where he feels his way: a step aside, a step up or down
 PLAY_DEG = 3.0  # a step smaller than this may get lost between the gears, so it says nothing about the servo
-SURE = {"pan": (-20.0, 20.0), "tilt": (-40.0, 25.0)}  # there it has always gone
-RANGE = SURE | {"pan": (-80.0, 80.0)}  # tried on him to both sides, short of the end; what he finds out goes first (`limits`)
+SURE = {"pan": (-20.0, 20.0), "tilt": (-55.0, 8.0)}  # there it has always gone
+RANGE = {"pan": (-80.0, 80.0), "tilt": (-55.0, 40.0)}  # short of the end; what he finds out goes first (`limits`)
 PULSES = 500, 2500  # the servos know no others
 FURTHEST_DEG, TRY_DEG, SPARE_DEG = 40.0, 3.0, 4.0  # how far he tries, in such steps; he stays so far from the end
 GOES = 0.9  # of what the servo is told the head goes (measured on him on 2026-12-28: 0.89 aside, 0.92 up and down)
@@ -212,23 +212,31 @@ def _gray(image: np.ndarray) -> np.ndarray:
     return image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
 
-def turned(before: np.ndarray, after: np.ndarray, lens: Lens) -> Turn | None:
+def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray | None = None) -> Turn | None:
     """How far the camera turned between two pictures taken a moment apart (tracks points, good to about 0.1 degree).
-    None: too dark, too plain, or too different to say."""
+    about: the rotation of a turn that this one is like, within a few degrees; so it finds the points again in two pictures
+    that have only their edges in common. None: too dark, too plain, or too different to say."""
     import cv2
 
-    a, b = _gray(before), _gray(after)
+    a, b, both = _gray(before), _gray(after), None
     soft, window = cv2.GaussianBlur(a, (0, 0), 1.2).astype(np.float32), (25, 25)
-    p = cv2.goodFeaturesToTrack(soft, 400, 0.01, 8)
+    options = {"winSize": window, "maxLevel": 4}
+    if about is not None:
+        (y, x), rays = lens.grid
+        both = np.zeros((60, 80), np.uint8)
+        both[y // 2, x // 2] = 255 * lens.pixels(rays @ about)[1]
+        both = cv2.resize(both, a.shape[::-1], interpolation=cv2.INTER_NEAREST)
+        options["flags"] = cv2.OPTFLOW_USE_INITIAL_FLOW
+    p = cv2.goodFeaturesToTrack(soft, 400, 0.01, 8, mask=both)
     if p is None:
         return None
     x, y = p.reshape(-1, 2).astype(int).T
     p = p[(cv2.blur(soft * soft, window) - cv2.blur(soft, window) ** 2)[y, x] > grain(a) ** 2]  # a landmark, not grain
     if len(p) < MIN_POINTS:
         return None
-    options = {"winSize": window, "maxLevel": 4}
-    q, there, _ = cv2.calcOpticalFlowPyrLK(a, b, p, None, **options)
-    back, here, _ = cv2.calcOpticalFlowPyrLK(b, a, q, None, **options)
+    there = None if about is None else lens.pixels(lens.rays(p) @ about)[0].reshape(-1, 1, 2)
+    q, there, _ = cv2.calcOpticalFlowPyrLK(a, b, p, there, **options)
+    back, here, _ = cv2.calcOpticalFlowPyrLK(b, a, q, p.copy(), **options)
     ok = (there.ravel() == 1) & (here.ravel() == 1) & (np.linalg.norm((p - back).reshape(-1, 2), axis=1) < 1.0)
     return _agree(lens.rays(p[ok]), lens.rays(q[ok])) if ok.sum() >= MIN_POINTS else None
 
@@ -385,7 +393,7 @@ class Neck:
         self.lens = lens or Lens.load()
         self.state_file = state_file
         self.command = {"pan": float(at[0]), "tilt": float(at[1])}  # what the servos were told
-        self.angle = dict(self.command)  # where the head points, as far as the camera could tell
+        self.angle = {axis: GOES * deg for axis, deg in self.command.items()}  # where the head points, as the camera saw it
         self.seen = self.moving = False
         self.holds = {"pan": False, "tilt": False}  # whether the servo had a pulse since this program started
         self.one_way = 0.0  # so far the pan servo has gone one way since it turned back or rested, + = left
@@ -397,8 +405,9 @@ class Neck:
         self.locked: dict[str, str] = state.get("locked", {})
         self.found, self.found_t = state.get("range") or {}, state.get("found_t", 1.0)  # how far it goes, known since when
         self.range: dict[str, tuple[float, float]] = {}
-        # so far nothing is in his head's way: he has been there
-        self.clear = {axis: tuple(ends) for axis, ends in (SURE | self.found | state.get("clear", {})).items()}
+        # So far nothing is in his head's way: he has been there. Degrees that were counted from elsewhere say nothing.
+        been = state.get("clear", {}) if state.get("centre_us") == CENTRE_US else {}
+        self.clear = {axis: tuple(ends) for axis, ends in (SURE | self.found | been).items()}
         self.least = {"pan": GOES, "tilt": GOES}  # so much of a turn the camera sees at least, when nothing is in the way
         self.views: list[tuple[dict[str, float], dict[str, float], Glance]] = []  # what was told, where it pointed, the picture
         self._limit()
@@ -438,7 +447,7 @@ class Neck:
     def _save(self) -> None:
         if self.state_file:
             keep(self.state_file, {"locked": self.locked, "range": self.found, "found_t": self.found_t, "clear": self.clear,
-                                   "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
+                                   "centre_us": CENTRE_US, "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
 
     # ---- looking ----------------------------------------------------------------------------------------------------
 
@@ -620,7 +629,9 @@ class Neck:
             return "blind", None  # he was pushed, or he is walking: no verdict on the servo
         swung = None if a.body is None or b.body is None else b.body.T @ a.body
         went = None
-        if turn := turned(a.image, b.image, self.lens) or matched(a.image, b.image, self.lens):
+        if not (turn := turned(a.image, b.image, self.lens)) and (turn := matched(a.image, b.image, self.lens)):
+            turn = turned(a.image, b.image, self.lens, turn.rotation) or turn
+        if turn:
             pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
             went = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
             if not axis or not _odd(went[axis], step) or _stuck(went[axis], step) and abs(went[axis]) > STILL_DEG:
@@ -628,6 +639,12 @@ class Neck:
         why, whole = self._overall(a, b, swung, axis, step, at)
         if why and went and (not _stuck(went[axis], step) or whole and _stuck(whole[axis], step)):
             return "", went
+        if axis and not why:  # that is good to two degrees, but now he knows where to look for the same points
+            there = axes(**{k: v + whole[k] for k, v in at.items()})
+            about = axes(**at).T @ (there if swung is None else swung.T @ there)
+            if turn := turned(a.image, b.image, self.lens, about):
+                pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
+                whole = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
         return why, None if why else whole
 
     def _overall(self, a: Glance, b: Glance, swung: np.ndarray | None, axis: str, step: float, at: dict[str, float]
@@ -705,7 +722,7 @@ class Neck:
             out.steps.append({"axis": axis, "asked": round(step, 1), "got": None if got is None else round(got, 1)}
                              | ({"note": note} if note else {}))
             if cancelled():
-                self.seen, self.angle[axis] = False, self.command[axis]
+                self.seen, self.angle[axis] = False, GOES * self.command[axis]
                 out.why = "stopped"
                 return False
             if note in ("restless", "unsure"):
@@ -716,7 +733,7 @@ class Neck:
                 leapt += note == "leapt"
                 continue
             if note in ("leapt", "runaway"):
-                self.seen, self.angle[axis] = False, self.command[axis]
+                self.seen, self.angle[axis] = False, GOES * self.command[axis]
                 self.lock(axis, f"ran away: asked for {step:+.0f} degrees, the camera saw "
                                 + ("another place" if got is None else f"{got:+.0f}"))
                 out.why = self._blocked(axis)
@@ -724,7 +741,7 @@ class Neck:
             if got is None and note not in ("wide", "far"):
                 blind += 1
                 self.seen = False
-                self.angle[axis] += step  # all we have is the command
+                self.angle[axis] += self.least[axis] * step  # all we have is the command
                 if not stepped or blind > BLIND_STEPS:
                     out.why = UNSURE
                     return False

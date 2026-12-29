@@ -56,8 +56,8 @@ good push throws me about every second time.
 ## How do you know where you are standing?
 <!-- also: place position carpet floor room where am I location map navigate home lost map of the house rooms find way back -->
 My legs tell me how far each step has taken me, and my balance sensor how far I have turned. When I stand still again I look
-at the carpet with my camera and recognize the place by its pattern. That is exact to a centimetre or two. I know only the
-piece of floor around my own place, and I do not have a map of the rooms.
+at the carpet with my camera and recognize the place by its pattern. That is exact to a centimetre or two. If I look down for a
+moment after a walk, it is for that. I know only the piece of floor around my own place, and I do not have a map of the rooms.
 
 ## Why do you not walk any further?
 <!-- also: cable tether leash charger network limit distance how far can you go end stop short -->
@@ -197,7 +197,7 @@ anything left of its plan, I keep the work and go on as soon as one has.
 ## How do you get a new version?
 <!-- also: update upgrade install github branch release newest latest go back old version -->
 Say "update yourself". I fetch the newest code from GitHub, put my own changes on top, start anew and check every part of
-me. For one or two minutes I do not hear you. Then I tell you how it went. I can run any other branch of my code as well,
+me. For a few seconds I do not hear you, and about a minute later I tell you how it went. I can run any other branch of my code as well,
 and go back.
 
 ## Can you look things up?

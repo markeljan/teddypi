@@ -1859,20 +1859,20 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
                 return got.get("how_far") or got.get("why") or got["doing"]
 
             async def left(e):
-                assert await look(e, (10, 20), to="left", further=10) == (  # up at whoever talks
+                assert await look(e, (10, 30), to="left", further=10) == (  # up at whoever talks
                     "10 of the 20 degrees that your neck goes to the left")
             await ask(h, "Teddy, look to your left.", left)
 
             async def a_little_more(e):
                 end = "20 degrees to the left, as far as your neck is set to go"
-                assert await look(e, (20, 20), further=15) == end  # what goes without saying he may leave out
+                assert await look(e, (20, 30), further=15) == end  # what goes without saying he may leave out
                 went = list(neck)
                 for more in ({"further": 5}, {}):
                     assert await look(e, to="left", **more) == f"your head is there already: {end}"
                 assert (await e.calls("act", move="look_left"))["result"]["ok"] is False and neck == went
-                assert await look(e, (15, 20), to="right", further=5) == (
+                assert await look(e, (15, 30), to="right", further=5) == (
                     "15 degrees to the left")
-                assert await look(e, (15, 25), to="up") == "25 degrees up, as far as your neck is set to go"
+                assert await look(e, (15, 40), to="up") == "40 degrees up, as far as your neck is set to go"
                 assert await look(e, (0, 0), to="ahead") == "looking ahead"
             await ask(h, "A little more.", a_little_more)
             assert not told("Your head")  # he knows it by the answers
@@ -1894,19 +1894,19 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
                 got = (await e.calls("act", move="wave", then=["look up"]))["result"]
                 assert got["then"] == ["look_right", "look_left 5", "wave", "look_up"] and got["doing"].endswith("the left")
             await ask(h, "Look left, then right, then a little to the left, and then wave and look up.", calls)
-            await soon(lambda: neck[-1] == (-15, 20), 12)
-            assert neck[-4:] == [(20, 0), (-20, 0), (-15, 0), (-15, 20)]
+            await soon(lambda: neck[-1] == (-15, 30), 12)
+            assert neck[-4:] == [(20, 0), (-20, 0), (-15, 0), (-15, 30)]
             await is_over(5)  # also a look at the end of a row is over at some time
 
             async def beside(e):
                 await e.calls("act", move="bow", then=["salute_left"])
                 await soon(lambda: h.hub.body_now().move == "bow")
                 assert (await e.calls("look", to="down"))["result"]["how_far"] == (
-                    "30 of the 40 degrees that your neck goes down")
+                    "45 of the 55 degrees that your neck goes down")
                 assert h.hub.live.talk.row[1:] == ("bow", ["salute_left"])
             await ask(h, "Bow, then salute, and look down.", beside)
             await soon(lambda: h.hub.body_now().move == "salute_left", 12)
-            assert neck[-1] == (-15, -30)
+            assert neck[-1] == (-15, -45)
             await is_over(8)
 
             async def nods(e):  # its end is told by nobody, and what comes after it waited for ever
@@ -3716,7 +3716,7 @@ def test_he_looks_up_at_whoever_talks_to_him(house):
                 return h.hub.body_now().head[1]
 
             async def looks_up():
-                await soon(lambda: tilt() > 8 and not h.teddy.d.head.neck.moving, 6)  # without a camera he dares three steps
+                await soon(lambda: tilt() > 25 and not h.teddy.d.head.neck.moving, 6)
                 await asyncio.sleep(0.2)
             await h.somebody_says("Teddy, hello.")
             await looks_up()

@@ -52,7 +52,7 @@ def test_he_knows_where_in_his_picture_a_direction_is(heading, forward, left, ti
     assert (up[2] > 0) == (forward > 0) and (up[1] > 0) == (left > 0)  # as his sensor says it (motion/balance.felt)
     heading += pan
     view = View(BLANK, heading, up, tilt, pan)
-    for to_left, above in ((heading, tilt - 15), (heading + 25, tilt - 8), (heading - 20, tilt - 25)):  # his camera looks down
+    for to_left, above in ((heading, tilt), (heading + 25, tilt + 7), (heading - 20, tilt - 10)):
         a, e = math.radians(to_left), math.radians(above)
         there = np.array([math.cos(e) * math.sin(a), -math.cos(e) * math.cos(a), math.sin(e)])  # he began facing -y
         x, y, z = camera(tilt, pan) @ torso.T @ there
@@ -96,6 +96,9 @@ def test_the_wide_picture_is_straight_and_its_scale_is_right(stands, left):
     assert (out[:around.SCALE_PX] > 200).mean() > 0.8  # the scale
 
 
+LOW = -16.0  # so he holds his head when he has looked at something on the floor
+
+
 class Body:
     """Turns, but never quite as far as it should. Its head can only nod."""
 
@@ -104,7 +107,7 @@ class Body:
     def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0):
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
         self.tilt, self.jobs, self.teddyd = tilt, 6, self
-        self.pan, self.high, self.why, self.looks, self.goal = 0.0, 0.0, "", [], {"pan": 0.0, "tilt": 0.0}
+        self.pan, self.high, self.why, self.looks, self.goal = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0)
@@ -140,7 +143,7 @@ class Nodding(Body):
 
     locked = {}
 
-    def __init__(self, why="", pan=0.0, high=0.0, goes=20, **how):
+    def __init__(self, why="", pan=0.0, high=LOW, goes=20, **how):
         super().__init__(**how)
         self.goes = goes
         self.why, self.pan, self.high, self.goal, self.busy = why, pan, high, {"pan": pan, "tilt": high}, False
@@ -162,7 +165,7 @@ def views(monkeypatch):
 def test_his_head_alone_looks_around_and_no_foot_moves(views):
     body = Nodding()
     got = look_around(body)
-    assert got.why is None and body.looks == [*ROUND, (0.0, 0.0)] and not body.did and body.jobs == 6
+    assert got.why is None and body.looks == [*ROUND, (0.0, LOW)] and not body.did and body.jobs == 6
     assert [v.heading for v in got.views] == [v.pan for v in got.views] == list(GLANCES)
     body = Nodding(tilt=88.0)
     assert look_around(body).why is None and body.jobs == 7 and not body.did  # lying he gets up first
@@ -177,7 +180,7 @@ def test_his_head_alone_looks_around_and_no_foot_moves(views):
 def test_he_shows_what_he_saw_when_his_neck_gives_up(views):
     body = Nodding(neck.RESTLESS)
     got = look_around(body)
-    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks == [*ROUND, (0.0, 0.0)]
+    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks == [*ROUND, (0.0, LOW)]
     body = Nodding("stopped")
     got = look_around(body)
     assert "told to stop" in got.why and len(got.views) == 2 and body.looks == ROUND  # and he stays like that

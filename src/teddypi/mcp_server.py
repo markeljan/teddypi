@@ -204,7 +204,7 @@ def status() -> dict:
 def update_myself() -> dict:
     """The newest version of you, only when somebody asks for it ("update yourself"), never on your own. It begins a few
     seconds later and restarts your body, your voice and you: say in one sentence what is new and that you are gone for a
-    minute or two, and do nothing more. new: what it brings, the latest first; empty when you have the newest already.
+    moment, and do nothing more. new: what it brings, the latest first; empty when you have the newest already.
     begins_after: what you are building just now. It comes as soon as you are through with that: say so."""
     try:
         state = teddyd.state(fresh=True)
@@ -325,7 +325,7 @@ def look_around(keep: StrictBool = False) -> list:
     """Half of the room in one picture, about 195 degrees wide, with a scale in degrees on top: what stands at "30 left" he
     faces after turning 30 degrees to the left. His head turns left, right and back, about 10 s, and no foot moves; while his
     neck may not turn, all of him does, 155 degrees in 33 s. `stop` ends it. To see what is behind him, `turn` first. What is
-    nearer to his feet than half a metre is below this picture: look(tilt_deg=-20) shows it.
+    nearer to his feet than half a metre is below this picture: look(tilt_deg=-35) shows it.
     keep=true when his human asked for a picture: it goes to his others."""
     with _robot():
         got = body.look_around()
@@ -419,13 +419,14 @@ def get_state() -> dict:
 
 @_tool()
 def look(pan_deg: float = 0.0, tilt_deg: float = 0.0) -> dict:
-    """Point the head (and camera). pan_deg: + left / - right, -80..80. tilt_deg: + up / - down, -40..25.
-    0, 0 is straight ahead. The neck goes there in one turn, and the camera checks how far; this returns at once. It
+    """Point the head (and camera). pan_deg: + left / - right, -80..80. tilt_deg: + up / - down, -55..40.
+    0, 0 is straight ahead: 20 degrees above the horizon to 32 below it. -45 shows the floor at your feet, 30 the face of
+    somebody who stands before you. The neck goes there in one turn, and the camera checks how far; this returns at once. It
     ends at 80 degrees to a side and stays there for a minute. To look further, turn the body. Stop latch still refuses
     movement."""
     if (not math.isfinite(pan_deg) or not math.isfinite(tilt_deg)
-            or not -90 <= pan_deg <= 90 or not -40 <= tilt_deg <= 25):
-        raise ToolError("head angles: pan -90..90, tilt -40..25, finite degrees")
+            or not -90 <= pan_deg <= 90 or not -90 <= tilt_deg <= 90):
+        raise ToolError("head angles: pan and tilt -90..90, finite degrees")
     with _robot():
         return teddyd.head(pan_deg, tilt_deg, stays=True)
 

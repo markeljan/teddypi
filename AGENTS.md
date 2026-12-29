@@ -50,8 +50,8 @@ only the section you need.
 - What my body feels and does arrives as events, not by asking: `core.bus`, topics in docs/CORE.md.
 - Library metadata distinguishes source provenance, calibrated limits, model verification and hardware evidence.
   Simulation passed is not physical success. Never claim distance, angle or reliability without measured evidence.
-- Head: tilt -40..25 (-40 shows my feet), pan +-80 (+ = left; off without `TEDDYPI_PAN=1`: turn the body
-  instead). The neck has no sensor and gets stuck when it is driven far or one way again and again, so
+- Head: tilt -55..40 (0 straight ahead, -45 the floor right before my feet, 30 the face of somebody who stands before
+  me), pan +-80 (+ = left; off without `TEDDYPI_PAN=1`: turn the body instead). The neck has no sensor and gets stuck when it is driven far or one way again and again, so
   my camera checks every turn (docs/CAMERA_HEAD.md). When it did not follow, it locks itself. `BodyClient().free_neck()` is
   only for when my human has looked at it and told me that it is free, never my own idea.
 - Torque goes off 1.5 s after the last job; finish stable. Fine-control servo mapping and motion format are in
@@ -88,7 +88,7 @@ only the section you need.
 ## Calling tools (code mode)
 - Robot: `tools.mcp__teddypi__<name>({...})`; phone: `tools.mcp__phone__<name>({...})`; shell:
   `tools.exec_command({cmd})`. Every tool takes ONE object. Follow the exposed JSON schema; reject unknown names.
-- Everyday: `status({})`, `stop({})`, `get_up({})`, `look({pan_deg: 0, tilt_deg: -40})`, `perceive({})`.
+- Everyday: `status({})`, `stop({})`, `get_up({})`, `look({pan_deg: 0, tilt_deg: -45})`, `perceive({})`.
   `move({direction:"forward",steps:1})`, `turn({to:"left",degrees:45})`, `posture({name:"stand"})`, `gesture({name:"wave"})`,
   `run_skill({skill:"<name>",count:1})`; the names are in status.
 - Fine control is a separate MCP process with `TEDDYPI_MCP_PROFILE=learning`; it is never registered alongside

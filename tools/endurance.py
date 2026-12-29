@@ -220,7 +220,7 @@ class Life:
     def looks(self) -> None:
         by = self.rng.uniform
         for _ in range(3):
-            self.ask(self.body.look, pan=by(-20, 20), tilt=by(-40, 25), stays=self.rng.random() < 0.3)
+            self.ask(self.body.look, pan=by(-20, 20), tilt=by(-55, 40), stays=self.rng.random() < 0.3)
             time.sleep(by(0.05, 1.5))
 
     def something_dreamed(self) -> None:

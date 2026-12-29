@@ -97,6 +97,15 @@ def test_the_camera_measures_a_turn(pan, tilt):
     assert turn.applied(10, -10) == pytest.approx((10 + pan, -10 + tilt), abs=0.25)
 
 
+@pytest.mark.parametrize("pan", [-20, 10, 40])
+@pytest.mark.parametrize("start, tilt", [(27, -41), (-15, 41)])
+def test_and_a_wide_one_from_what_little_the_two_pictures_share(pan, start, tilt):
+    a, b = view(pan, start), view(pan, start + tilt)
+    assert neck.turned(a, b, LENS) is None
+    turn = neck.turned(a, b, LENS, neck.axes(pan, start).T @ neck.axes(pan + 1, start + tilt + 2))
+    assert turn.applied(pan, start) == pytest.approx((pan, start + tilt), abs=0.2)
+
+
 def test_someone_walking_by_does_not_count():
     a, b = view(0, 0), view(4, 0)
     cv2.rectangle(a, (60, 40), (230, 470), 200, -1)
@@ -431,6 +440,16 @@ def test_a_small_step_back_that_gets_lost_in_the_gears_is_no_broken_servo(tmp_pa
     got = n.aim(0, n.angle["tilt"] + 1.8)  # so it was on 2026-12-24 at the end of a look, and he locked his neck
     assert got.ok and got.seen and got.tilt == pytest.approx(head.tilt, abs=0.5) and not n.locked
     assert n.aim(0, 0).ok and head.tilt == pytest.approx(0, abs=1.3)
+
+
+@pytest.mark.parametrize("body", [-120, -60, 0, 60, 120])
+def test_from_a_face_to_the_floor_and_back_he_knows_how_he_holds_his_head(body):
+    """By that he reckons where he stands on the carpet, and two degrees are 10 cm of it."""
+    head = Head(play=1.0)
+    head.body = body
+    n = make(head)
+    for tilt in (30, 30, -16, 30, -16, 0, 30, -16):
+        assert n.aim(0, tilt).ok and n.angle["tilt"] == pytest.approx(head.tilt, abs=0.6)  # half the play, and a little
 
 
 def test_down_to_the_floor_and_up_again_he_looks_without_a_rest():

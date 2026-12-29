@@ -98,7 +98,8 @@ move loosely ("wave with the left hand", "do a little dance"); design it, simula
 
 TOOLS = [
     {"name": "lab_status", "description": "Robot connection, posture, battery, temperatures, stop latch, measured "
-     "joint angles, calibration completeness, whether you may move your body from here.", "input_schema": {"type": "object", "properties": {}}},
+     "joint angles, calibration completeness, whether you may move your body from here.",
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_joints", "description": "The 16 joints: names, sides, mirror rules, directions and calibrated "
      "limits in degrees.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_moves", "description": "Saved moves in the lab library with their sim status and body trials.",
