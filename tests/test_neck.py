@@ -417,6 +417,18 @@ def test_asked_to_look_there_he_looks_longer_than_at_a_glance():
     assert abs(n.rest().pan) < 1.2
 
 
+@pytest.mark.parametrize("gain, sees", [(1.3, 1.0), (1.0, 1.3), (0.8, 1.0)])
+def test_every_look_goes_by_what_the_servo_was_told(gain, sees):
+    """Where the camera has seen more than that, he left out the next look: he seemed to be there already."""
+    head = Head(gain=gain, sees=sees)
+    n = make(head)
+    n.range["pan"] = (-60, 60)
+    for to in (-15, -20, -60, -14, 0, 30, 40, -14, -60, 0, -14):  # the first time so far out he stays a little short
+        assert n.aim(to, 0).ok and abs(head.told["pan"] - to) <= neck.SPARE_DEG + 0.1, to
+    head.t += neck.FAR_HOLD_S + 1
+    assert n.rest() and abs(head.told["pan"]) < 0.1
+
+
 def test_a_glance_to_the_other_side_counts_anew():
     """Looking around he glances left and then right: his neck has not been on one side all the while."""
     head = Head()

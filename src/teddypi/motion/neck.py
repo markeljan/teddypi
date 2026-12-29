@@ -452,7 +452,7 @@ class Neck:
             self._remember()
         left = asked["pan"] - self.angle["pan"]
         out.turn_body_deg = left if abs(left) > 5 and left * asked["pan"] > 0 else 0.0
-        if abs(self.angle["pan"]) < FAR_DEG:
+        if abs(self.command["pan"]) < FAR_DEG:
             self.far_until = None
         elif stays or self.far_until is None or self.angle["pan"] * was < 0 or self.stays and abs(self.angle["pan"] - was) > 2:
             self.far_until, self.stays = self._clock() + (ASKED_HOLD_S if stays else FAR_HOLD_S), stays
@@ -509,7 +509,7 @@ class Neck:
         """Where the head has to go back to by now, because it has been turned far for too long. None: it may stay."""
         if self.far_until is None or self._clock() < self.far_until:
             return None
-        to = math.copysign(EASY_DEG, self.angle["pan"]) if self.stays else 0.0
+        to = math.copysign(EASY_DEG, self.command["pan"]) if self.stays else 0.0
         return None if abs(to - self.command["pan"]) < 1 else to
 
     def rest(self, cancelled: Callable[[], bool] = lambda: False) -> Look | None:
@@ -648,7 +648,7 @@ class Neck:
         if cancelled():
             out.why = "stopped"
             return False
-        if abs(target - self.angle[axis]) < 1.0 or not stepped and abs(target - self.command[axis]) < 1.0:
+        if abs(target - (self.angle if stepped else self.command)[axis]) < 1.0:
             return True
         if stepped and not self.holds[axis]:  # it may have hung down without a pulse: first to where we think it is
             self._pulse(axis, self.command[axis], 2 * ms)
