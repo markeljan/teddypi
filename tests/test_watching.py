@@ -6,11 +6,14 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
+from test_things import _until, he  # noqa: F401
 
 from teddypi.abilities import AbilityError, watching
 from teddypi.core import bus
-from teddypi.core.feed import EyeWriter
+from teddypi.core.client import BodyError
+from teddypi.core.feed import BodyState, Eye, EyeWriter
 from teddypi.mind.models import NoModel
+from teddypi.motion.around import Ended
 
 
 @pytest.fixture
@@ -21,7 +24,7 @@ def room(tmp_path, monkeypatch):
     monkeypatch.setattr(watching, "_on", None)
     monkeypatch.setattr(watching, "LOOK_S", 0)
     monkeypatch.setattr(watching, "SLOWLY", 0)
-    eye, it = EyeWriter("head", 640, 480), SimpleNamespace(said=[], asked=[], told=[], busy=False, head=(0.0, -12.0), heading=5.0, down=False)
+    eye, it = EyeWriter("head", 640, 480), SimpleNamespace(said=[], asked=[], told=[], head=(0.0, -12.0), turned=5.0, flags=0, down=False)
 
     def shows(level=0, ball=0):
         """A grey room with a red square in it, so many pixels wide."""
@@ -39,7 +42,8 @@ def room(tmp_path, monkeypatch):
     it.shows = shows
     monkeypatch.setattr(watching, "decide", decide)
     monkeypatch.setattr(watching, "say", lambda text: it.said.append(text) or True)
-    monkeypatch.setattr(watching, "BodyClient", lambda: SimpleNamespace(now=lambda: it))
+    monkeypatch.setattr(watching, "BodyClient", lambda: SimpleNamespace(
+        now=lambda: BodyState(head=it.head, place=(0.0, 0.0, it.turned), flags=it.flags)))
     monkeypatch.setattr(bus, "publish", lambda topic, data, src="": it.told.append((topic, data)))
     shows()
     yield it
@@ -63,19 +67,28 @@ def test_he_says_it_when_it_has_happened_and_asks_nobody_before(room):
     assert len(room.asked) == 3 and watching.stop_watching() == {"note": "I was not watching for anything"}  # it is over
 
 
-def test_a_glance_elsewhere_is_no_change(room):
+def test_a_glance_elsewhere_is_no_change_and_what_happened_meanwhile_he_notices(room):
     watching.watch_for("the red ball comes in")
     room.shows()
-    room.head = (30.0, -12.0)
+    room.head = (45.0, -12.0)
     room.shows(ball=60)  # there has been a ball all the time
     room.shows(ball=60)
-    room.busy = True
+    room.head, room.flags = (0.0, -12.0), 1
     room.shows(ball=200)  # he moves: whatever that is, he does not look
-    room.busy = False
     assert not room.asked and not room.said
+    room.flags = 0
     room.shows(ball=200)
     room.shows(ball=200)
     assert room.said == ["You wanted to know when this happens: the red ball comes in. Now it has!"]
+
+
+def test_a_little_to_the_side_it_is_another_picture(room):
+    watching.watch_for("the red ball comes in")
+    room.shows()
+    room.turned = 15.0
+    room.shows(ball=60)  # and there it has been all the time
+    room.shows(ball=60)
+    assert not room.asked and not room.said
 
 
 def test_it_goes_on_after_he_was_switched_off_and_ends_when_it_should(room, monkeypatch):
@@ -109,21 +122,163 @@ def test_the_same_in_other_words_is_one_watch(room):
         assert [w.what for w in watching._all()] == on, what
 
 
+def test_of_two_things_he_ends_the_one_that_they_name(room):
+    def watches():
+        watching._now([])
+        watching.watch_for("Somebody comes in", minutes=5), watching.watch_for("the cat jumps on the table", minutes=9)
+        watching._all()[0].where = "the door"
+    door, cat, over, still = "Somebody comes in", "the cat jumps on the table", "no_longer_watching_for", "still_watching_for"
+    for what, says in (("the door", {over: [door], still: [cat]}), ("the cat on the table", {over: [cat], still: [door]}),
+                       ("somebody comes in through the door", {over: [door], still: [cat]}), ("", {over: [door, cat]})):
+        watches()
+        assert watching.stop_watching(what) == says, what
+    watches()
+    with pytest.raises(AbilityError, match=f"only for this: {door}; {cat}"):
+        watching.stop_watching("the window")
+    watching.stop_watching("the cat")
+    (left,) = watching.what_i_watch_for()["watching_for"]
+    assert left.startswith(f"{door}, for 5 more minutes")
+    assert watching.stop_watching("the entrance") == {over: [door]}  # there is no other that they could mean
+    assert watching.what_i_watch_for() == {"note": "I am not watching for anything"}
+
+
 def test_without_a_camera_he_does_not_promise_it(room, monkeypatch):
     monkeypatch.setattr(watching, "Eye", lambda name: SimpleNamespace(latest=lambda **_: None))
     with pytest.raises(AbilityError, match="no picture"):
         watching.watch_for("somebody comes in")
 
 
-def test_he_turns_to_what_he_has_to_watch(room, monkeypatch):
-    seen, did = SimpleNamespace(called="the door", up=5.0), []
-    eyes = SimpleNamespace(heading=0.0, neck_turns=True, off=lambda s: 60.0 - eyes.heading, glance=lambda pan, tilt: did.append(("look", pan, tilt)))
+@pytest.fixture
+def around(he, monkeypatch):  # noqa: F811
+    """He stands in the drawn room of test_things.py, and his models see everything right."""
+    it = SimpleNamespace(said=[], told=[], asked=set(), happens="", he=None)
 
-    def turn(to):
-        did.append(("turn", to))
-        eyes.heading = to
-    eyes.to = turn
-    monkeypatch.setattr(watching.things, "_begin", lambda: eyes)
-    monkeypatch.setattr(watching.things, "_find", lambda eyes, what: seen)
-    watching.watch_for("somebody comes in", where="the door")
-    assert did == [("turn", 60.0), ("look", 0.0, 5.0)]
+    def make(*what, **more):
+        it.he = him = he(*what, **more)
+        monkeypatch.setattr(watching, "BodyClient", lambda: him)
+        assert Eye("head").next(timeout=5)
+        return it
+
+    def decide(about, questions, images, timeout):
+        it.asked.add(what := questions["happened"].split('"')[1])
+        return {"happened": 0.95 if what == it.happens else 0.05}
+    monkeypatch.setattr(watching, "_on", None)
+    monkeypatch.setattr(watching, "_told", 0.0)
+    for name, value in {"LOOK_S": 0, "SLOWLY": 0, "CALM_S": 0, "QUIET_S": 0.3}.items():
+        monkeypatch.setattr(watching, name, value)
+    monkeypatch.setattr(watching, "decide", decide)
+    monkeypatch.setattr(watching, "say", lambda text: it.said.append(text) or True)
+    publish = bus.publish
+    monkeypatch.setattr(bus, "publish", lambda topic, data, src="": it.told.append(data) if topic == "did" else publish(topic, data, src))
+
+    def looks(seconds=0.0, until=None):
+        """What he watches for is looked at again and again. Which questions the model gets meanwhile."""
+        it.asked.clear()
+        end = time.monotonic() + (seconds or 5)
+        while time.monotonic() < end and not (until and until()):
+            watching.look()
+            time.sleep(0.02)
+        return set(it.asked)
+    it.looks = looks
+    it.faces = lambda name: abs(it.he.room.far(it.he.room.named(name), it.he.at)[1]) if name else it.he.at[2]
+    return make
+
+
+DOOR, CAT = "somebody comes in", "the cat jumps on the table"
+
+
+@pytest.mark.parametrize("off", [0, 60, -100, 170])
+def test_he_turns_to_what_he_has_to_watch(around, off):
+    x, y = 1.5 * np.cos(np.radians(off)), 1.5 * np.sin(np.radians(off))
+    it = around(("the door", x, y, 0.2))
+    assert "but" not in watching.watch_for(DOOR, where="the door")
+    assert it.faces("the door") < 13 and it.looks(0.2) == {DOOR}
+
+
+def test_two_things_that_go_into_one_picture_he_watches_from_the_middle(around):
+    it = around(("the door", 1.4, 0.5, 0.2), ("the table", 1.4, -0.45, 0.2))  # 20 degrees to his left, 18 to his right
+    watching.watch_for(DOOR, where="the door")
+    assert "but" not in watching.watch_for(CAT, where="the table")
+    assert it.looks(0.2) == {DOOR, CAT}
+
+
+def test_what_he_can_not_see_meanwhile_he_says_and_then_he_turns_back_to_it(around):
+    it = around(("the door", 1.5, 0.0, 0.2), ("the table", 0.0, 1.5, 0.2))
+    watching.watch_for(DOOR, where="the door")
+    got = watching.watch_for(CAT, "The cat!", where="the table")
+    assert got["but"] == f"I can't see the door from here. When {CAT}, or when the time is over, I turn back there."
+    assert it.looks(0.5) == {CAT}  # what he sees now is not the door
+    door, cat = watching.what_i_watch_for()["watching_for"]
+    assert cat == f"{CAT}, for 60 more minutes" and door.startswith(f"{DOOR}, for 60 more minutes. Just now I can't see the door")
+    it.happens = CAT
+    it.looks(until=lambda: it.said)
+    assert it.said == ["The cat!"] and it.faces("the table") < 20
+    it.looks(until=lambda: it.faces("the door") < 13)
+    assert it.looks(0.2) == {DOOR} and not it.told
+
+
+def test_led_away_from_it_he_turns_back_when_it_is_quiet(around):
+    it = around(("the door", 1.5, 0.0, 0.2))
+    watching.watch_for(DOOR, where="the door")
+    it.he.act("turn_left", 5)
+    assert it.faces("the door") > 50 and it.looks(0.2) == set()
+    it.looks(until=lambda: it.faces("the door") < 13)
+    assert it.looks(0.2) == {DOOR}
+
+
+def test_where_nobody_named_a_thing_it_is_what_he_had_before_him(around):
+    it = around()
+    watching.watch_for("it gets dark")
+    it.looks(0.1)
+    it.he.act("turn_right", 4)
+    assert it.looks(0.2) == set() and it.faces("") < -40
+    it.looks(until=lambda: abs(it.faces("")) < 13)
+    assert it.looks(0.2) == {"it gets dark"}
+
+
+@pytest.mark.parametrize("why", ["cables", "sits", "gone"])
+def test_when_he_does_not_get_back_to_it_he_says_so_once(around, monkeypatch, why):
+    it = around(("the door", 1.5, 0.0, 0.2))
+    watching.watch_for(DOOR, where="the door")
+    it.he.act("turn_left", 5)
+    there = it.faces("")
+    if why == "sits":
+        now = it.he.now
+        monkeypatch.setattr(it.he, "now", lambda: BodyState(place=now().place, head=now().head, idle_s=60, flags=512))
+    elif why == "cables":
+        monkeypatch.setattr(it.he, "_may_go", lambda move: (_ for _ in ()).throw(BodyError("my cable holds me")))
+    else:
+        it.he.room.things.clear()
+    it.looks(until=lambda: it.told)
+    (told,) = it.told
+    assert not told["ok"] and "don't get back to the door" in told["why"] and told["why"].endswith(DOOR)
+    assert watching.stop_watching() == {"note": "I was not watching for anything"}
+    _until(lambda: abs((it.faces("") - there + 180) % 360 - 180) < 20)  # he has looked for it all around, and turns back
+
+
+def test_somebody_who_wants_him_for_something_else_comes_first(around, monkeypatch):
+    it = around(("the door", 1.5, 0.0, 0.2))
+    watching.watch_for(DOOR, where="the door")
+    it.he.act("turn_left", 5)
+    face, tried = watching._face, []
+
+    def once_in_vain(*given):
+        tried.append(time.monotonic())
+        if len(tried) == 1:
+            raise Ended("I was given something else to do")
+        face(*given)
+    monkeypatch.setattr(watching, "_face", once_in_vain)
+    it.looks(until=lambda: it.faces("the door") < 13)
+    assert len(tried) == 2 and not it.told
+
+
+def test_carried_elsewhere_he_looks_for_it_again(around):
+    it = around(("the door", 1.5, 0.0, 0.2))
+    watching.watch_for(DOOR, where="the door")
+    it.looks(0.1)
+    it.he.at = (0.3, -0.5, 80.0)
+    it.he._picture, it.he.moved_t = it.he.sees(), time.monotonic()
+    watching._carried(None)
+    assert it.looks(0.2) == set() and it.faces("the door") > 50
+    it.looks(until=lambda: it.faces("the door") < 13)
+    assert it.looks(0.2) == {DOOR}

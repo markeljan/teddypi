@@ -352,7 +352,7 @@ class He(BodyClient):
         self.goal, self.goes = dict(self.head), neck.GOES  # where his head was told to go, and so much of that it goes aside
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
-        self.body_s, self.dice = 0.0, random.Random(room.seed)
+        self.body_s, self.dice, self.moved_t = 0.0, random.Random(room.seed), time.monotonic()
         self.leash = None if turned is None else Leash(run_dir() / "tether.json", run_dir() / "leash.json")
         if self.leash:
             self.leash.reset()
@@ -376,7 +376,8 @@ class He(BodyClient):
 
     def now(self) -> BodyState:
         return BodyState(t=time.time(), mono=time.monotonic(), heading=self.at[2], place=self._place(),
-                         head=(self.head["pan"], self.head["tilt"]), battery_mv=12000, temps=(35,) * 16, joint_age=(0.0,) * 16)
+                         head=(self.head["pan"], self.head["tilt"]), battery_mv=12000, temps=(35,) * 16, joint_age=(0.0,) * 16,
+                         idle_s=time.monotonic() - self.moved_t)
 
     def sees(self) -> np.ndarray:
         return self._drawer.submit(self.eyes.see, self.at, self.head["pan"], self.head["tilt"], self.light, False).result()[0]
@@ -400,7 +401,7 @@ class He(BodyClient):
                 low, high = neck.RANGE[axis]
                 self.goal[axis] = round(min(high, max(low, float(deg))), 1)
                 self.head[axis] = self.goal[axis] * (self.goes if axis == "pan" else 1)
-        self.body_s += 0.8
+        self.body_s, self.moved_t = self.body_s + 0.8, time.monotonic()
         self.did.append(("look", 1))
         self._picture = self.sees()
         bus.publish("looked", {**self.head, "why": ""})
@@ -440,7 +441,7 @@ class He(BodyClient):
         else:
             self.body_s += 3.0
         self.at = (x, y, heading + turned)
-        self._picture = self.sees()
+        self._picture, self.moved_t = self.sees(), time.monotonic()
         if self.leash:
             self.leash.moved(does, count, 0.0, True, self.at[2] - began, way=At(went[0] / 100, went[1] / 100))
         out = {"id": job, "skill": move, "state": "done", "said": "", "went_cm": [round(v, 1) for v in went],
