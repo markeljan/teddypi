@@ -51,7 +51,8 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
   (a `warn` event) and saves the end of that boot's log to `/var/log/teddypi/crash-*.log`. Journal is persistent;
   earlyoom logs memory every minute; `psi=1` enables `/proc/pressure`. teddyd's `pulse.csv` (user dir) has a row a minute
   about battery, heat, memory and network. `teddypi-net.service` (only where the owner turned it on) mends the Pi 5's
-  network port when it stops sending without a trace; without it, pull the cable and plug it in again (docs/CORE.md).
+  network port when it stops sending without a trace and joins his Wi-Fi again when he has lost it; without it, pull the cable
+  and plug it in again (docs/CORE.md).
 - No `sudo chmod 777` hacks. Access is via groups (dialout, gpio, i2c, video, audio) + `provision/files/99-teddypi.rules`.
 
 ## Hardware facts (verified live 2026-10-28 with `tools/bench.py`)

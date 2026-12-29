@@ -1,18 +1,23 @@
 #!/usr/bin/python3
-"""Keeps Teddy reachable: when his network port has stopped sending, it switches the port off and on.
+"""Keeps Teddy reachable: when his network port has stopped sending, it switches the port off and on, and when he has lost his
+Wi-Fi, it joins it again.
 
-The port of a Raspberry Pi 5 does that now and then. The cable is in, the link is up, it still hears, the log says nothing,
+The port of a Raspberry Pi 5 stops now and then. The cable is in, the link is up, it still hears, the log says nothing,
 and it stays like that for good (raspberrypi/linux issues 7339 and 7661, open in December 2026). Nobody reaches Teddy then,
 and he reaches neither his voice nor the deep half of his mind.
 
 The sign is that nothing leaves although something should: the port's own count of sent packets stands still, even when it
 is given a frame, three times in a row. A router or an internet that does not answer is no reason to touch the port.
+
+A weak Wi-Fi throws him out now and then, and NetworkManager does not always go back to it: on December 29, 2026 it did not
+try once in ten minutes, until somebody told Teddy to. His cable was out, so he had no voice for as long.
 """
 
 import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -21,12 +26,19 @@ EVERY_S, LOOKS = 10.0, 3
 BACK_S = 20.0  # for the link and his address to come back
 REST_S, LONGEST_S = 300.0, 3600.0  # after a mend that did not help, doubled each time
 SILENT = 0x88B5  # an EtherType for experiments: everybody ignores it
+PATIENT_S = 120.0  # so long it waits at most between two tries to join his Wi-Fi
 
 
-def run(*cmd: str) -> None:
+def run(*cmd: str) -> bool:
     done = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if done.returncode:
         print(*cmd, "failed:", done.stderr.strip()[:200], flush=True)
+    return not done.returncode
+
+
+def ask(*what: str) -> list[str]:
+    """What NetworkManager says, without a heading."""
+    return subprocess.run(("nmcli", "-g", *what), capture_output=True, text=True, timeout=60).stdout.splitlines()
 
 
 class Port:
@@ -106,6 +118,51 @@ def mend(port: Port) -> bool:
     return False
 
 
+class Wifi:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def lost(self) -> bool:
+        """Not there and not on the way there either. One that is switched off, or that somebody has left on purpose (`nmcli
+        device disconnect`), stays as it is."""
+        try:
+            if (Path("/sys/class/net") / self.name / "operstate").read_text().strip() == "up":
+                return False
+        except OSError:
+            return False  # he has none
+        return "".join(ask("GENERAL.STATE", "device", "show", self.name)).startswith("30 ") and (
+            ask("GENERAL.AUTOCONNECT", "device", "show", self.name) == ["yes"])
+
+    def saved(self) -> list[str]:
+        """The networks that he joins by himself, the first choice first."""
+        rows = [row.split(":") for row in ask("TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,TIMESTAMP,UUID", "connection", "show")]
+        return [uuid for *_, uuid in sorted(((int(first), int(when), uuid) for kind, itself, first, when, uuid in rows
+                                             if kind == "802-11-wireless" and itself == "yes"), reverse=True)]
+
+    def join(self) -> bool:
+        return any(run("nmcli", "--wait", "40", "connection", "up", uuid, "ifname", self.name) for uuid in self.saved())
+
+
+def stay(wifi: Wifi, sleep=time.sleep) -> None:
+    lost, wait = 0, EVERY_S
+    while True:
+        sleep(wait)
+        lost = lost + 1 if wifi.lost() else 0
+        if lost < 2:  # it often comes back by itself after some seconds
+            wait = EVERY_S
+        elif wifi.join():
+            print(f"{wifi.name} had lost his Wi-Fi, and has joined it again", flush=True)
+            lost, wait = 0, EVERY_S
+        else:
+            wait = min(2 * wait, PATIENT_S)
+
+
+def broke_off(what) -> None:
+    """Half of it does not go on alone: the service starts anew."""
+    sys.__excepthook__(what.exc_type, what.exc_value, what.exc_traceback)
+    os._exit(1)
+
+
 def tell(text: str) -> None:
     """Him, so that he can say what happened to him."""
     run("runuser", "-u", "pi", "--", "env", "-C", str(REPO), str(REPO / ".venv/bin/python"), "-m", "teddypi.core.bus",
@@ -129,4 +186,6 @@ def keep(port: Port, sleep=time.sleep) -> None:
 
 
 if __name__ == "__main__":
+    threading.excepthook = broke_off
+    threading.Thread(target=stay, args=(Wifi("wlan0"),), daemon=True).start()
     keep(Port(sys.argv[1] if len(sys.argv) > 1 else "eth0"))

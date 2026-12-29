@@ -261,6 +261,10 @@ No brain is needed for these and none can switch them off:
   [7661](https://github.com/raspberrypi/linux/issues/7661)). `teddypi-net.service` (`provision/files/teddypi-net-check`,
   root) sees that nothing leaves, switches the port off and on, starts its driver anew if that does not help, and tells
   him (`warn`, kind `network`). `tools/update.sh` keeps it up to date but never turns it on: that is up to the owner.
+- **Wi-Fi**: when it is weak it throws him out now and then, and NetworkManager does not always go back to it. On 2026-12-29
+  it did not try once in ten minutes while his cable was out, so he had no voice. The same service joins it again: after 10
+  to 20 seconds, then every two minutes at the latest, only a network that he joins by himself, and never one that somebody
+  has left on purpose (`nmcli device disconnect`).
 - **Torque off** 1.5 s after the last job. Every move of the library begins and ends with bent knees (`ready`), which stays
   up limp; if he has a stance, he goes into it first. Out of any other pose, the low squat of `rest` too, he gets ready
   before a move (`movebook._from_here`).

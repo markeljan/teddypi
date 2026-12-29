@@ -1,4 +1,4 @@
-"""The keeper of his network port (provision/files/teddypi-net-check): when it touches the port, and how."""
+"""The keeper of his network (provision/files/teddypi-net-check): when it touches the port, how, and when it joins his Wi-Fi."""
 
 from itertools import count
 from pathlib import Path
@@ -99,3 +99,64 @@ def test_the_ports_own_count_decides(net, tmp_path, monkeypatch):
     assert port.sends()
     assert not port.sends()  # and no frame of its own leaves either: there is no such port
     assert not port.linked()
+
+
+def tries(net, lost, joins=lambda n: True):
+    """When it joins his Wi-Fi, which is lost at the looks where `lost(second)` says so."""
+    did, now = [], 0.0
+
+    class Fake(net["Wifi"]):
+        def __init__(self):
+            self.name = "wlan0"
+
+        def lost(self):
+            return lost(now) and not (did and joins(len(did)))
+
+        def join(self):
+            did.append(now)
+            return joins(len(did))
+
+    def sleep(s):
+        nonlocal now
+        now += s
+        if now > 1200:
+            raise Over
+
+    with pytest.raises(Over):
+        net["stay"](Fake(), sleep)
+    return did
+
+
+def test_a_wifi_that_comes_back_by_itself_is_left_alone(net):
+    assert tries(net, lambda s: s % 40 == 0) == []
+
+
+def test_a_lost_wifi_is_joined_again(net):
+    assert tries(net, lambda s: s >= 300) == [310]
+
+
+def test_one_that_is_out_of_reach_is_tried_less_often(net):
+    assert tries(net, lambda s: s >= 300, lambda n: False) == [310, 330, 370, 450, 570, 690, 810, 930, 1050, 1170]
+
+
+def test_only_a_wifi_that_he_joins_by_himself(net, tmp_path):
+    says = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.AUTOCONNECT": "yes",
+            "TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,TIMESTAMP,UUID": """802-3-ethernet:yes:-999:9:cable
+802-11-wireless:yes:-10:8:cafe
+802-11-wireless:no:200:7:guests
+802-11-wireless:yes:100:6:home"""}
+    net["ask"] = lambda what, *_: says[what].splitlines()
+    net["Path"] = lambda _: tmp_path
+    (tmp_path / "wlan0").mkdir()
+    (state := tmp_path / "wlan0/operstate").write_text("down\n")
+    wifi, asked = net["Wifi"]("wlan0"), []
+    assert wifi.lost() and wifi.saved() == ["home", "cafe"]
+    net["run"] = lambda *cmd: asked.append(cmd[5]) or cmd[5] == "cafe"
+    assert wifi.join() and asked == ["home", "cafe"]
+    says["GENERAL.AUTOCONNECT"] = "no"  # somebody has told him to leave it
+    assert not wifi.lost()
+    says |= {"GENERAL.AUTOCONNECT": "yes", "GENERAL.STATE": "50 (connecting (configuring))"}
+    assert not wifi.lost()
+    says["GENERAL.STATE"] = "30 (disconnected)"
+    state.write_text("up\n")
+    assert not wifi.lost() and not net["Wifi"]("wlan1").lost()
