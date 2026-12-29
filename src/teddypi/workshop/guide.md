@@ -25,7 +25,8 @@ small one has none.)
    `says` what it is called and what it can be set to, or give it a name and more words in `src/teddypi/config/settings.yaml`.
    Where he is to be made with another number from now on, `teddy set NAME VALUE --default` writes it into this copy.
 4. **A movement**: docs/MOVES.md and docs/MOTION_LAB.md. A file in `data/moves/`, then `teddypi-lab check --write data/moves/NAME.json`
-   (he does no move that has not been checked).
+   (he does no move that has not been checked). Another way to walk or turn is only other numbers: `{"gait": "walk_forward", "numbers":
+   {"lift": 24}}`, and where it is to be his usual one, those in `src/teddypi/motion/gait.py`.
 
 ## How
 - Try what you have written for real, as far as that goes here: run it, look at what comes out. **After your last change run the whole

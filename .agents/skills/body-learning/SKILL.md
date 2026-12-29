@@ -41,12 +41,12 @@ supported action needs a relevant guarded execution, not a tuning project.
   `setup` skill run unmeasured before every trial. Getting up from the back:
   `trial(skill="get_up", setup="lie_down", objective="recover", trials=5)` (key `get_up@lie_down`); from the front
   with `setup="lie_down_front"`. Without a setup, a get_up trial only measures standing up from a stand.
-- A candidate is a base motion plus gait params, not hand-edited frames:
-  `trial(base="turn_left", gait={"time_scale": 1.3}, count=2, trials=5, objective="turn")`.
+- A candidate for a walk or a turn is a small file with other numbers, played by its name (`gait-tuning`). For a recorded move it is
+  a base motion plus gait params, not hand-edited frames: `trial(base="left_uppercut", gait={"time_scale": 1.3}, trials=5)`.
   Params: `time_scale` (>1 slower), `amplitude` (scale around the stand pose), `offset` {servo: delta},
   `mirror`, `repeat`. Own frames: `trial(frames=[...], count=1, trials=3)`.
-- Decide with `compare(base="turn_left", candidate={"base": "turn_left", "gait": {"time_scale": 1.3}}, trials=5,
-  objective="turn")`. Verdict "promote" = mean better by > 1 pooled std over >= 5 trials with 0 falls.
+- Decide with `compare(base="turn_left", candidate="my_turn", trials=5, objective="turn")`, or with
+  `{"base": "left_uppercut", "gait": {"time_scale": 1.3}}` as the candidate. Verdict "promote" = mean better by > 1 pooled std over >= 5 trials with 0 falls.
 
 ## Search
 - One hypothesis per round (see `gait-tuning`). 3-4 candidates per round, the best one repeated.

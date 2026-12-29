@@ -1,6 +1,6 @@
 ---
 name: gait-tuning
-description: 'Make an existing gait or move better (steadier, faster, straighter, turns more): walk, turn, side step, get_up, or any saved move. Baseline, one hypothesis per round, compare, promote with evidence. Also small calibration trims.'
+description: 'Make an existing gait or move better (steadier, faster, straighter, higher steps, turns more): walk, turn, side step, or any recorded move. A walk of my own is a small file of numbers. One change per round, compare, keep with evidence. Also small calibration trims.'
 ---
 
 # Gait tuning
@@ -17,15 +17,34 @@ Follow [the inventory and evidence review](../../../docs/BODY_LEARNING.md#existi
 creating frames or tuning parameters. Reuse an adequate measured or factory motion first; author/tune only when
 the owner has requested learning and an identified shortfall calls for it.
 
+## A walk or a turn is a set of numbers
+My everyday walks and turns are steered from the balance sensor while they run (`src/teddypi/motion/gait.py`). They have no frames, so
+`time_scale` and the like do nothing for them: that stretches Hiwonder's old recordings. A way of my own to walk or turn is a file, no code:
+
+1. Write `~/.local/share/teddypi/moves/my_walk.json`:
+   `{"gait": "walk_forward", "numbers": {"lift": 24, "period": 1.2}, "description": "my own walk, higher steps"}`.
+   "gait" is `walk_forward`, `walk_fast`, `walk_backward`, `step_left`, `step_right`, `turn_left` or `turn_right` (the numbers are those of
+   the class `Gait`), or `quick_left`, `quick_right` (those of `Twists`). gait.py says what each of them is, and docs/MOVES.md, "Walking",
+   what was tried and why it helped. What I leave out stays as it is.
+2. `uv run teddypi-lab check --write ~/.local/share/teddypi/moves/my_walk.json`: 64 simulated worlds, some seconds. It says whether it holds
+   up, how far it takes me and how far I lean. Without its "ok" my body does not play it.
+3. On the carpet, by its name: `uv run python tools/try_moves.py --careful my_walk:2`, or beside the usual one with
+   `compare(base="walk_forward", candidate="my_walk", trials=5, objective="walk")`.
+4. Better there too? Then its numbers go into `WALK`, `SPIN`, `QUICK` or `Twists` in gait.py, each file in data/moves with a "gait" in it is
+   checked again (`uv run teddypi-lab check --write FILE`), and `teddy live "what it is"`.
+
+What helped so far: feet that really come up by 10 mm (lift 24, period 1.1). Quicker steps scrape on my carpet and take me the wrong way.
+All below is for these trials and for recorded moves.
+
 ## Baseline
 1. `library()` and `ledger(skill=...)`: maybe it's already measured.
 2. `trial(skill="<skill>", count=1, trials=3, objective=...)` plus `trial(skill, count=3, trials=1)` from a settled
    stand. Walk: phone in companion mode (`phone-observer`), `objective="walk"`; check `tether()` first: half a
    metre from where his cables were laid out and 120 degrees to one side is the end.
-3. Note mean and std of the score, yaw per step, max tilt, falls. Known numbers: default `turn_left` ~20 deg/step,
-   max tilt ~18 deg; `turn_left_v1_own` (frames x1.4 slower) 23.8 deg/step, tilt 15.8 (gyro, 2026-10-30).
+3. Note mean and std of the score, yaw per step, max tilt, falls. Known on my carpet: `turn_left:4`, which is to be 60
+   degrees, turned me by 63 and 59, in 10 s each and without a fall (2026-12-29).
 
-## One hypothesis per round (as gait params)
+## One hypothesis per round (recorded moves, as gait params)
 - Frames too fast, I swing past balance: `{"time_scale": 1.2..1.5}`.
 - Too much hip roll (5/13) or ankle roll (1/9) swing: `{"offset": ...}` 10-20 counts nearer the stand pose, or
   `{"amplitude": 0.8..0.9}`.
@@ -41,7 +60,7 @@ At most ~20-30 counts per servo per round.
   `uv run python tools/learn.py compare ... --trials 10 --budget-s 900`.
 - Heading by gyro `yaw_deg`, distance by phone. Never judge a turn or walk from photos.
 
-## Save
+## Save (recorded moves)
 - Winner: `save_motion("<skill>_v<N>", frames, "<params>: <numbers> vs <baseline>, n, falls, exp ids")`; with
   `save_skill("<skill>_v<N>", ["*<skill>_v<N>"], "...")` `practice_skill` repeats it `count` times. It becomes an everyday
   move only when the simulator says so: `uv run teddypi-lab convert <skill>_v<N> --travels`, then

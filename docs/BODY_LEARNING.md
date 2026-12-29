@@ -99,7 +99,8 @@ becomes an everyday move. A saved motion stays a candidate until the simulator h
 is not a check. Keep hardware results separately.
 
 ## Candidates and search
-- A candidate is a base motion plus a few parameters (`learn/gait.py`): `time_scale` (>1 slower), `amplitude`
+- A candidate for a walk or a turn is a small file with other numbers (skill `gait-tuning`; docs/MOVES.md, "Walking"). For a
+  recorded move it is a base motion plus a few parameters (`learn/gait.py`): `time_scale` (>1 slower), `amplitude`
   (scale around the stand pose), `offset` {servo: delta}, `mirror` (left ↔ right), `repeat`. Own keyframes when
   no base fits (`motion-authoring`).
 - One hypothesis per round, 3-4 candidates, the best repeated. Noise: yaw +-3-7 deg/step, phone distance +-2 cm,
@@ -134,7 +135,7 @@ A rung unlocks when its prerequisites are done; the autonomy scheduler makes the
 - No `phone_say` in companion mode: the phone mic hears it and it comes back as a command.
 
 ## Known numbers
-- Default `turn_left` ~20 deg/step, max tilt ~18 (gyro re-measure 2026-10-30); `turn_left_v1_own` (frames x1.4
-  slower) 23.8 deg/step, tilt 15.8: the best turn measured so far, not yet promoted through `compare`.
+- `turn_left` is steered now and turns 15 degrees a count: told 60 degrees on the real carpet it was 63 and 59, in 10 s each
+  (2026-12-29). The recorded turns of October are no measure for it any more.
 - Tilt under 10 deg is steady; over 20-25 is unstable. Leg spread over 40 counts was unstable.
 - About 150 trials an hour are possible (a 4-step walk trial 10-15 s, a fall plus get_up about +15 s).
