@@ -15,6 +15,7 @@ from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.paths import robot_lock, run_dir
 from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import resolve
 from teddypi.lab.moves import read_file, standing
 from teddypi.motion.library import REPO_DATA_DIR, Frame
 from teddypi.teddyd import server, touch
@@ -54,6 +55,20 @@ def test_after_a_move_he_goes_into_his_stance_and_then_limp(shown):
     time.sleep(0.5)
     assert len(shown.moves()) == n  # and that was it
     assert shown.act("stand")["state"] == "done" and len(shown.moves()) == n  # he stands like that already
+
+
+def test_without_one_he_stands_around_in_the_stand_and_tall_only_when_asked(shown):
+    """Every move begins and ends where he stands around. `stand_tall` is a move: he stays in it until the next one."""
+    assert BodyClient().forget_stance() == {"now": "bent knees"}
+    assert shown.act("bow")["state"] == "done"
+    until(lambda: shown.torque() == 0)
+    assert shown.at(READY)
+    pose = read_file(REPO_DATA_DIR / "moves" / "stand_tall.json")["move"]["keyframes"][0]["pose"]
+    tall = {(i := resolve(joint).sid): Calibration().to_pulse(i, deg) for joint, deg in pose.items()}
+    assert shown.act("stand_tall")["state"] == "done"
+    until(lambda: shown.torque() == 0)
+    assert shown.at(tall) and shown.c.state()["posture"] == "standing"
+    assert READY in [f.pos for f in shown.body.book.resolve("bow")[0].make().frames]  # that is how the next one begins
 
 
 def test_he_keeps_his_knees_bent_while_more_is_to_come(shown):

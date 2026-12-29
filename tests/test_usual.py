@@ -52,8 +52,8 @@ def test_the_place_of_any_other_gesture_can_be_taken_too():
 @pytest.mark.parametrize("name, move, why", [
     ("wave", "moonwalk", "no gesture called moonwalk"), ("moonwalk", "wave", "no gesture called moonwalk"),
     ("wave", "walk_fast", "walk fast"), ("walk_forward", "walk_fast", "walk forward"), ("stand", "bow", "stand"),
-    ("kneel", "bow", "kneel"), ("get_up_back", "bow", "get up back"), ("wave", "lie_down", "lie down"),
-    ("talk_far_left", "bow", "talk")])
+    ("wave", "stand_tall", "stand tall"), ("kneel", "bow", "kneel"), ("get_up_back", "bow", "get up back"),
+    ("wave", "lie_down", "lie down"), ("talk_far_left", "bow", "talk")])
 def test_what_his_body_counts_on_stays_what_it_is(name, move, why):
     with pytest.raises(ValueError, match=why):
         usual.change(name, move)

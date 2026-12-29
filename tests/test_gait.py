@@ -471,7 +471,7 @@ def test_shipped_moves_are_safe(path):
     start = dict(zip(range(1, 17), (gait.stand()[n] for n in NAMES)))
     compiled = moves.compile_move(move, calibration.Calibration(), start)
     assert not compiled["errors"]
-    if path.stem != "rest":  # whatever follows starts straight: a lean must not grow from move to move
+    if path.stem not in ("rest", "stand_tall"):  # what follows starts straight: a lean must not grow from move to move
         end = dict(zip(NAMES, (compiled["frames_deg"][-1]["pose"][s] for s in range(1, 17))))
         assert end == pytest.approx(gait.stand(), abs=0.1)
         # one that stops at every pose begins with straight legs, one that flows ends with them

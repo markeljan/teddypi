@@ -1,0 +1,39 @@
+{
+ "name": "stand_tall",
+ "description": "stand tall, with nearly straight legs and the arms at the sides, and stay like that",
+ "keyframes": [
+  {
+   "ms": 1300,
+   "pose": {
+    "left_ankle_roll": 1.9,
+    "left_ankle_pitch": -7.2,
+    "left_knee": 7.0,
+    "left_hip_pitch": 4.8,
+    "left_hip_roll": -1.4,
+    "left_elbow": -16.8,
+    "left_shoulder_roll": 15.1,
+    "left_shoulder_pitch": 5.5,
+    "right_ankle_roll": -0.2,
+    "right_ankle_pitch": -13.7,
+    "right_knee": 16.8,
+    "right_hip_pitch": 2.2,
+    "right_hip_roll": 2.2,
+    "right_elbow": 17.3,
+    "right_shoulder_roll": -11.3,
+    "right_shoulder_pitch": 0.7
+   }
+  }
+ ],
+ "tags": [
+  "legs"
+ ],
+ "author": "set by hand on the real Teddy: how he stood around from 2026-12-23 to 2026-12-28",
+ "verified": {
+  "digest": "3c0f4f7246b31dbc3253",
+  "worlds": 64,
+  "passed": 63,
+  "tilt_deg": 11.6,
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
+ }
+}

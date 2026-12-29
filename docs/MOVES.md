@@ -7,6 +7,7 @@ shown and what it still has to confirm.
 | Move | Where | How it was made |
 |---|---|---|
 | `stand`, also called `ready` | `data/moves/`, the same pose as `motion/gait.py` `stand()`. Once somebody has shown him how to stand, only `ready` means this one (docs/CORE.md) | Computed: centre of mass over the middle of the soles |
+| `stand_tall` | `data/moves/` | With nearly straight legs: set by hand on the real Teddy, who stood around like that with his motors off from 23 to 28 December. Since then he stands around in `stand`, where every move begins, and this is a move like any other: he stays in it until the next one |
 | `rest` | `data/moves/` | Down into a low squat that stays up with the motors off; `stand` brings him back up |
 | `lie_down`, `lie_down_front` | `data/moves/` | Onto his hands first, then gently on his back or his front |
 | `kneel`, `sit_down` | `data/moves/` | Down onto his knees, where both hands are free, or onto his seat, where he needs them |
@@ -645,9 +646,9 @@ and told again (`teddyd/motor.py`).
 
 `stand` with the motors off needs friction in the gears to stay up: with 0.25 N·m he stays standing in 31 of 32 random
 worlds, with 0.2 in 26, with 0.15 in 17, and about as often in Hiwonder's stand and in the one that somebody gave him by
-hand. The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Teddy stood limp for
-hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23 and 24
-December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
+hand (`stand_tall`). The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Teddy
+stood limp for hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23
+and 24 December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
 
 ## Looking around
 

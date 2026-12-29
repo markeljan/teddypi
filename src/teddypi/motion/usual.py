@@ -25,7 +25,7 @@ from teddypi.motion.library import REPO_DATA_DIR
 MOVES = REPO_DATA_DIR / "moves"
 WORDS = {"wave": "which wave you do when somebody says only \"wave\"",
          "dance": "what you dance when nobody says which dance"}
-NOT_THESE = {"stand"}, {"rest", "talk"}  # names, tags: how he stands is his stance, and `talk_*` are for while he talks
+NOT_THESE = {"stand", "stand_tall"}, {"rest", "talk"}  # names, tags: he only stands, or `talk_*`: for while he talks
 
 
 def _path() -> Path:
