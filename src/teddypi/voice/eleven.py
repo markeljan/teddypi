@@ -36,7 +36,7 @@ from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.hands import SIGNS, about_signs
-from teddypi.voice.talk import LONG, TOOLS, Talk, part_of
+from teddypi.voice.talk import LONG, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -73,8 +73,8 @@ NO_WORD = {"ok": False, "why": "they have not said a word yet"}
 UNHEARD_YET = "<senses>They have not said a word yet, so nobody has heard your answer.</senses>"
 FOR: ContextVar[Sequence[Line]] = ContextVar("for", default=())  # the words for which he is doing something
 # half a second is nothing
-LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "think", "settings", "build",
-           "ability"}
+LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "search", "think", "settings",
+           "build", "ability"}
 AFTER_ALL_S = 1.0  # so long after his turn began it is certain that he keeps silent
 TWICE_S = 12  # so long after he got something in writing the agent may still find out that it has heard it as well
 EVENTS = ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "agent_response",
@@ -490,7 +490,10 @@ class ElevenTalk(Talk):
         "I've taken the steps. Looking now." as he began, beside "Two steps.", 2 of 45 times (2026-12-25)."""
         first, _, rest = EMOJI.sub(" ", text).strip().partition("\n")
         yet = self.will_see and not self.tells
-        if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text):
+        # "Looking.", then he asked how he felt, and with that he told them how far it is to the moon, before he had found it
+        ahead = self.searching and self.n_said and not (self.tells or self.has_news) and (
+            LOOKS.search(text) or stems(text) & stems(" ".join(self.searching)))
+        if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text) or ahead:
             first = ""
         elif yet and (seen := SEEN.search(first)):  # "Waving. I can only see somebody in a grey coat.", and nobody was there
             first = first[:seen.start()]

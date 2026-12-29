@@ -52,12 +52,12 @@ from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
     ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT,
-    CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT,
-    IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO, NOT_HIS_HEAD, NOT_IN_A_DREAM,
-    NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT,
-    SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING,
-    STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Talk, beat,
-    in_goes, in_rows, learning, moves_text, sentences, spelled, turned, values)
+    CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD,
+    HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO,
+    NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, READY, REST,
+    REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
+    SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH,
+    WISH, YOU_COUNT, Talk, beat, in_goes, in_rows, learning, moves_text, sentences, spelled, turned, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -945,6 +945,87 @@ def test_what_he_sees_he_is_told_with_how_far_he_got(house, monkeypatch):
     asyncio.run(run())
 
 
+def test_a_question_for_the_web_he_answers_himself(house, monkeypatch):
+    asked, found, handed_on = [], threading.Event(), []
+
+    def search(what):
+        asked.append(what)
+        if "Mars" in what:
+            raise models.NoModel("nobody could look it up")
+        assert found.wait(5)
+        return "Rain until noon, says <b>the weather service</b>."
+
+    async def think(brain, task):
+        handed_on.append(task)
+        return {"ok": len(handed_on) > 1, "why": "your deeper mind is out of reach"}
+    monkeypatch.setattr("teddypi.voice.talk.models.search", search)
+    monkeypatch.setattr(LiveBrain, "think", think)
+
+    async def run():
+        async with house() as h:
+            def told():
+                return [(m["type"], m["text"]) for m in h.eleven.got if "looked up on the web" in m.get("text", "")]
+
+            async def two_days(e):
+                assert (await e.calls("search", what="What will the weather be in Oslo on Tuesday?"))["result"] == {
+                    "ok": True, "doing": "looking it up", "finished": False, "now": IF_SILENT[FOUND_LATER]}
+                again = (await e.calls("search", what="What will the weather be like in Oslo on Tuesday?"))["result"]
+                assert "already" in again["now"] and len(asked) == 1
+                assert (await e.calls("search", what="What will the weather be in Oslo on Thursday?"))["result"]["ok"]
+            await ask(h, "Teddy, how will the weather be on Tuesday, and on Thursday?", two_days)
+            await asyncio.sleep(0.3)
+            assert len(asked) == 2 and not told()
+            found.set()
+            await soon(lambda: len(told()) == 2)
+            assert {how for how, _ in told()} == {"user_message"}
+            assert all("Rain until noon, says bthe weather service/b." in text for _, text in told())
+
+            h.eleven.got.clear()
+            found.clear()
+            await ask(h, "And on Friday?", lambda e: e.calls("search"))  # without a question: then it is what they said
+            assert asked[-1] == "And on Friday?"
+            await h.somebody_says("Stop.")
+            await soon(lambda: h.hub.last_stop_t > 0)
+            found.set()
+            (how, _), = await soon(told)
+            assert how == "contextual_update"  # he knows it and is quiet
+
+            h.eleven.got.clear()
+            got = (await ask(h, "Teddy, will it rain?", lambda e: e.calls("search", what="Will it rain here?")))["result"]
+            assert not got["ok"] and "do not know the town, ask them" in got["why"] and "`search` again" in got["why"]
+            memory().note("Sam's sister lives in Oslo.", about="Sam's sister")
+            memory().note("Sam lives in Porto, Portugal.")
+            assert (await ask(h, "Teddy, and now?", lambda e: e.calls("search", what="Will it rain here?")))["result"]["ok"]
+            assert asked[-1] == "Will it rain in Porto, Portugal?"
+            await soon(told)
+            h.eleven.got.clear()
+            found.clear()
+
+            async def says_it_twice(e):
+                await e.calls("search", what="Do the trains run on Tuesday?")
+                await e.calls("search", what="Do the trains in Sam's town of Oslo run on Tuesday?")  # in the same breath
+                await e.speaks("Looking.", 0.3)
+                await e.calls("feel")
+                await e.speaks("The trains run every hour, I think.", 0.6)
+            await ask(h, "Teddy, do the trains run on Tuesday?", says_it_twice)
+            await asyncio.sleep(1)
+            assert "Looking." in said()[-1] and "every hour" not in " ".join(said())
+            found.set()
+            (_, text), = await soon(told)
+            assert "of Oslo" in text and "not heard a word of it" in text
+
+            h.eleven.got.clear()
+            await ask(h, "Teddy, is there life on Mars?", lambda e: e.calls("search", what="Is there life on Mars?"))
+            (_, text), = await soon(told)
+            assert "nothing, because your deeper mind is out of reach" in text
+            h.eleven.got.clear()
+            await ask(h, "Try it again, is there life on Mars?", lambda e: e.calls("search", what="Is there life on Mars?"))
+            await soon(lambda: len(handed_on) == 2)
+            await asyncio.sleep(0.2)
+            assert "Is there life on Mars?" in handed_on[1] and not told()  # that answer he will hear himself say
+    asyncio.run(run())
+
+
 def test_quickly_he_goes_another_way(house, monkeypatch):
     went, faces, goes_on, now = [], [10.0], threading.Event(), BodyClient.now
     goes_on.set()
@@ -993,6 +1074,27 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await soon(lambda: "You have turned 90 degrees to the right, quickly." in str(h.eleven.got[n:]), 5)
             monkeypatch.setattr(BodyClient, "turn", lambda *_: {"turned_deg": 0, "why": "my cable is too short"})
             assert await asyncio.to_thread(h.hub.does, "turn_left") == "You have not turned: my cable is too short"
+
+            def way(name):  # to somebody, up to them, and back to his place
+                def goes_there(body, quick=None):
+                    ways.append((name, quick))
+                    if quick:
+                        goes_on.set()
+                    assert goes_on.wait(5)
+                    return {"found": True, "there": True, "walked_cm": 30, "person": None, "why": None}
+                monkeypatch.setattr(BodyClient, name, goes_there)
+            ways = []
+            for name in ("face", "come", "go_back"):
+                way(name)
+            got = await goes("Turn to me, quickly!", move="face_human", how="quickly")
+            assert got["doing"] == "turning to your human" and "but" not in got and ways.pop() == ("face", True)
+            await soon(lambda: "You have turned quickly." in str(h.eleven.got[-3:]), 5)
+            await goes("Now go home, there is no hurry.", move="go_back")
+            assert ways.pop() == ("go_back", False)
+            goes_on.clear()
+            await ask(h, "Teddy, come here.", lambda e: e.calls("act", move="walk_to_human"))
+            got = await goes("Faster!", move="walk_fast", count=2)  # not two steps straight ahead
+            assert got["doing"] == "walking to your human" and ways == [("come", None), ("come", True)]
     asyncio.run(run())
 
 
@@ -2870,9 +2972,42 @@ def test_he_does_not_only_say_that_he_looks(house):
             await ask(h, "And your battery?", feels)
             await soon(lambda: "Let me look." in said())
             await asyncio.sleep(1)
+            asks = "I don't know your town. Tell me, and I'll look it up."
+            await h.somebody_says("Is the library open?", lambda e: e.speaks(asks, 0.4))
+            await soon(lambda: asks in said())
+            await asyncio.sleep(1)
             assert len(told()) == 1
             await h.somebody_says("Can you hold this for a second?", lambda e: e.speaks("Put it between my hands.", 0.4))
             assert "between my hands" in (await soon(lambda: told()[1:]))[0]["text"]
+
+            def left():
+                return [m["text"] for m in h.eleven.got if "it still comes that day" in m.get("text", "")]
+            memory().note("Wake Sam.", "promise", due=time.time() + 9000, say="Up.", every="day", wake=True)
+            await h.somebody_says("Tomorrow is a holiday.", lambda e: e.speaks("Shall I leave out the alarm, then?", 0.4))
+            await soon(lambda: "Shall I leave out the alarm, then?" in said())
+            await asyncio.sleep(1)
+            assert not left()
+            await h.somebody_says("I'm off tomorrow.", lambda e: e.speaks("I'll leave tomorrow out of it, then.", 0.4))
+            assert 'I\'ll leave tomorrow out of it, then.", but nothing has changed' in (await soon(left))[0]
+            assert left()[0].count('and day="tomorrow"') == 1
+    asyncio.run(run())
+
+
+def test_he_does_not_change_an_alarm_forever(house):
+    async def run():
+        async with house() as h:
+            memory().note("Wake Sam.", "promise", due=time.time() + 9000, say="Up.", wake=True)
+            got = []
+
+            async def again_and_again(e):
+                for minute in range(10, 17):
+                    got.append(await e.calls("remember", changes=memory().notes()[-1]["id"], remind_at=f"{minute} minutes"))
+                await e.speaks("Sixteen minutes, or was it ten?", 0.4)
+            await ask(h, "Wake me a little earlier.", again_and_again)
+            assert ["enough for one breath" in str(answer) for answer in got] == [False] * 4 + [True] * 3
+            assert "due in 13 minutes" in str(got[-1]) or "due in 12 minutes" in str(got[-1])
+            await ask(h, "Fourteen.", lambda e: e.calls("remember", changes=memory().notes()[-1]["id"], remind_at="14 minutes"))
+            assert 13 * 60 < memory().notes()[-1]["due"] - time.time() <= 14 * 60
     asyncio.run(run())
 
 
@@ -4914,13 +5049,14 @@ def test_a_reminder_that_nobody_seems_to_hear(house, monkeypatch):
 
 def test_what_he_has_promised_to_do_he_does_by_himself(house, monkeypatch):
     """ "Bow at five", "play the rain every evening at ten"."""
-    did, plays = [], []
+    did, plays, asked = [], [], []
 
     async def run():
         async with house() as h:
             hub, moving = h.hub, bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
             monkeypatch.setattr(abilities, "known", lambda: [{"name": "rain", "says": "Rain falls."}])
             monkeypatch.setattr(abilities, "do", lambda name, given, wait_s: plays.append((name, given)) or {"ok": True})
+            monkeypatch.setattr(models, "search", lambda question: asked.append(question) or "Rain until 9:30.")
             monkeypatch.setattr(hub.engine, "someone_near", lambda s: False)
 
             async def at_its_time(does, say="", **more):
@@ -4935,6 +5071,12 @@ def test_what_he_has_promised_to_do_he_does_by_himself(house, monkeypatch):
             assert not await at_its_time("rain", late=3700) and len(plays) == 1  # nobody wants it any more
             monkeypatch.setattr("teddypi.voice.service.DAY", ())
             assert await at_its_time("rain", every="2 hours") and len(plays) == 1  # nobody is up
+            assert not await at_its_time("search Will it rain in Oslo today?", "Good morning.")
+            assert not await at_its_time("search Will it rain in Oslo today?", "Good morning.")  # a second later: not yet again
+            assert h.eleven.read_out[1:] == ["Good morning. Rain until 9:30."] and asked == ["Will it rain in Oslo today?"]
+            assert 'you reminded them: "Good morning. Rain until 9:30."' in hub.lately()  # "And tomorrow?"
+            assert not await at_its_time("search What is in the news?", "It is six.", wake=True, late=300)
+            assert re.fullmatch(r"It is .+\. Time to get up\. Rain until 9:30\.", h.eleven.read_out[-1])
             assert not await at_its_time("play_lullaby", "It is seven.", wake=True)  # he calls until they stir
             assert hub.sound[2] == '"Brahms\' lullaby"' and h.eleven.read_out[-1] == "It is seven."
             hub._end_sound()

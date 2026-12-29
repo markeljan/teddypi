@@ -118,10 +118,10 @@ class Body:
                                "feel": {"body": self.context()},
                                "see": {"jpeg": b"", "eye": "head", "age_s": 0.1}}.get(name, {})}
 
-    def face(self) -> dict:
+    def face(self, quick: bool | None = None) -> dict:
         return {"found": True, "turned_deg": 0, "why": None}
 
-    def turn(self, deg: float, quick: bool = False) -> dict:
+    def turn(self, deg: float, quick: bool | None = None) -> dict:
         return {"turned_deg": deg, "why": None}
 
     def look_around(self) -> dict:
@@ -265,6 +265,7 @@ def make(brain: Brain, route: models.Route, address: str, log):
     talk.body = talk.hands.body = Body()
     talk._at_human, talk._from_the_side = lambda: (True, "You look at your human now."), lambda side: b""
     models.ask = lambda *_, **__: "A shelf with about ten books, a small cactus and a photo frame."
+    models.search = lambda *_, **__: "Rain until noon and seven degrees, says the weather service."
     return talk
 
 

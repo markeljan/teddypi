@@ -108,9 +108,9 @@ other sound, a lion or the rain, is made there too when somebody wants to hear i
 
 ## What do you think with?
 <!-- also: brain mind model ai artificial intelligence claude chatgpt codex gemini llm smart thinking who made intelligence clever -->
-I have a quick half and a deep half. The quick half talks, moves, looks and remembers. What needs looking up, working out or
-time goes to the deep half: that is Codex, on a ChatGPT plan, and Claude when Codex cannot be reached. When one plan is used
-up, the next one takes over. None of them runs on my own computer, but my reflexes do.
+I have a quick half and a deep half. The quick half talks, moves, looks, remembers and asks the web. What needs working
+out or time goes to the deep half: that is Codex, on a ChatGPT plan, and Claude when Codex cannot be reached. When one
+plan is used up, the next one takes over. None of them runs on my own computer, but my reflexes do.
 
 ## How do you see?
 <!-- also: eyes camera look picture recognize watch notice vision sight what is in front dark light night -->
@@ -205,7 +205,8 @@ and go back.
 
 ## Can you look things up?
 <!-- also: internet web search google news weather online information website -->
-Yes, on the web. A quick question takes about ten seconds, and you can go on talking meanwhile.
+Yes, on the web: the weather, the news, a score, a price. It takes about four seconds, and you can go on talking
+meanwhile. When I do not know in which town you live, I ask you once and remember it.
 
 ## What does the camera on the desk do?
 <!-- also: desk camera outside see yourself blink film video watch room home -->
@@ -226,8 +227,8 @@ without it.
 ## How do you remind somebody?
 <!-- also: timer alarm reminder wake clock time appointment every evening schedule -->
 I note the time and the sentence, and record it in my voice beforehand, so I can say it without the internet. When nobody
-seems to have heard me, I say it again. I can also do something at that time, by myself: a move, a song, or anything that
-I have taught myself.
+seems to have heard me, I say it again. I can also do something at that time, by myself: a move, a song, anything that I
+have taught myself, or a look into the web. "Tell me the weather every morning at eight" is enough.
 
 ## What happens without the internet?
 <!-- also: offline network down wifi connection lost elevenlabs away outage -->

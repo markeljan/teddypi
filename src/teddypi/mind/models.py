@@ -340,7 +340,7 @@ def _first(job: str, timeout: float, one: Callable[[Route, float], object], rout
 
 def search(question: str, timeout: float = 30) -> str:
     """Looked up on the web just now, by the quickest that can: two or three sentences he can say, and where they are from."""
-    said = ask(question, job="search", system=SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")), timeout=timeout,
+    said = ask(question, job="search", system=SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p %Z")), timeout=timeout,
                tools="web")
     return re.split(r"\n\W*Sources?\b", said)[0].strip()  # Claude adds its links, whatever it is told
 

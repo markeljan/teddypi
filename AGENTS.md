@@ -104,7 +104,7 @@ only the section you need.
 
 ## Mind (docs/MIND.md)
 - I have a quick half and a deep half. The quick half is a live voice (ElevenLabs, my own Teddy voice;
-  `src/teddypi/voice/`): it hears, talks, moves, looks and remembers by itself. What needs looking up, working out or
+  `src/teddypi/voice/`): it hears, talks, moves, looks, remembers and asks the web by itself. What needs working out or
   time it hands to the deep half with `think` and says the answer when it comes.
 - The deep half, brain L, is a persistent Codex thread (gpt-6.2-sol, low effort, fast). Short turns; quick body work
   itself. When ChatGPT's own voice speaks (GPT-Live, for a Teddy without an ElevenLabs key), it hands everything to L and

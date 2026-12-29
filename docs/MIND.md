@@ -6,7 +6,7 @@ that.
 
 ```
 microphone ─> companion engine ─ wakes ─> THE QUICK HALF: a live voice (ElevenLabs, voice/eleven.py)
-camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 17 tools
+camera ────>  (docs/COMPANION.md)          hears, talks and acts by itself, 18 tools
 body ──────>   stops the body itself         │ think                         ▲ the answer, spoken
                                              ▼                               │
                                            THE DEEP HALF: Codex or Claude (voice/live.py, docs/BRAIN.md)
@@ -72,10 +72,12 @@ he went on saying that it did, 5 of 7 times (2026-12-25). Turns go by degrees, a
 degrees"). One that is to be quick is another move, `quick_left`, in half the time and not as sure (docs/MOVES.md), and so
 is `walk_fast`. Asked for a quick turn he had called the plain one (2026-12-28). So the code reads the pace from their
 words (`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it. "And back" is as quick,
-without a word of pace. For what is on his left or right his head turns there, 16 degrees are enough for a lens that sees
-45 to each side, takes a picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck
-may not turn, all of him does all of this, by 40 degrees; asked for the other side before he is back, he still reckons
-from where he looked at first.
+without a word of pace. "Come here, quick" and "turn to me, quickly" make his turns on the way as quick, but he has one
+pace for walking there, and says so. "Always turn that fast" is the setting "quick turns", and "slowly" still counts then.
+For what is on his left or right his head turns there, 16 degrees are enough for a lens that sees 45 to each side, takes a
+picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck may not turn, all of him
+does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where he looked at
+first.
 
 His head goes 80 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
 docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the
@@ -151,13 +153,26 @@ Told "not so loud", "speak up" or "whisper", he changes how loud he talks (`volu
 usual, and 100 percent is twice as loud as usual, which is 50. It lasts until somebody changes it, over a restart too. A
 tune gets softer with it but never louder than usual, so that "stop" gets through. From a shell: `teddy volume`.
 
-**The deep half** gets what needs looking up, working out or time, through `think`. The quick half goes on talking;
-the answer is spoken when it comes. It is a Codex thread with a shell, the web, the robot's and the phone's tools,
-background workers and his own goals (docs/BRAIN.md). If ChatGPT is out of reach, or the plan's limit is used up, Claude
-answers. It has the web and the robot's own tools, but no shell, no workers and no memory of the thread, and he does not
-wander until ChatGPT is back. Whether ChatGPT still accepts his sign-in he asks every ten minutes, which costs nothing: when
-it does not, he has it renewed (the owner's yes, 2026-12-24; at most once an hour). When ChatGPT refuses that, too, he asks
-once to be signed in again ("Signing in", below), and until then Claude thinks from the first word on (`LiveBrain.watch_login`).
+**What has to be looked up** (the weather, the news, a score, a price, when something opens) he looks up with `search`: he
+says that he looks, and a quick model asks the web meanwhile (`models.search`). What it finds reaches him as something
+that he notices, so he tells it in his own words, and "and on Thursday?" is the next question. On the robot, asked ten
+real questions in writing, he said that he looks after 0.5 s and had the answer after 3.4 s (2.5 to 3.7, and once later,
+when he was telling something else). Until 2026-12-29 that went to the deep half, whose answer is spoken as it comes, 11 s
+after the question and later. What he knows by himself, a capital or how pancakes are made, he still says at once. When no
+model can look it up, the deep half tries.
+
+Whoever looks it up knows nothing of him: the question names the day, and nobody who lives with him. The town where they
+live is "here" for his model, and `for_the_web` puts in the one that he has noted. When he has noted none, he asks for it
+and remembers it. Left to the model alone it asked the web for the weather "in Sam's town", 6 of 6 times, or took the town
+that stood in the tool's own words as an example.
+
+**The deep half** gets what needs working out or time, through `think`. The quick half goes on talking; the answer is
+spoken when it comes. It is a Codex thread with a shell, the web, the robot's and the phone's tools, background workers
+and his own goals (docs/BRAIN.md). If ChatGPT is out of reach, or the plan's limit is used up, Claude answers. It has the
+web and the robot's own tools, but no shell, no workers and no memory of the thread, and he does not wander until ChatGPT
+is back. Whether ChatGPT still accepts his sign-in he asks every ten minutes, which costs nothing: when it does not, he
+has it renewed (the owner's yes, 2026-12-24; at most once an hour). When ChatGPT refuses that, too, he asks once to be
+signed in again ("Signing in", below), and until then Claude thinks from the first word on (`LiveBrain.watch_login`).
 
 **Stop never depends on either.** The companion engine reads along and stops the body on the first words, with a latch.
 
@@ -609,12 +624,22 @@ seconds" 39 of 42 answers were right, of "almost six minutes" 26 of 39 (`when.le
 time is sent back: noted as a sentence ("the timer is six minutes now") it had ended the reminder, in 5 of 19 talks, and
 he said that it was set. The new time alone is enough, and the rest of the reminder stays as it was, but for the sentences
 that told the old one (`when.timeless`). After midnight "tomorrow at noon" is today, and he is told to say so; also when
-he has made a Saturday of it himself (`when.this_morning`). It may come again every day, weekday or week, or every two
-hours. "On Monday at eight instead" (`remember` with its id) and "not on Monday" (`forget` with that day) leave out one
-day of such a one, and "five more minutes" changes nothing about it. Whoever has an alarm for that day already is not
-woken twice: he is told of the other one when he sets the new one. Called off (`forget` with its id), a reminder ends, and
-what was said around it stays. "Stop the egg timer" without its id is found by its words. When it is off already, nothing
-is deleted: of all that he knew about eggs the tool had deleted seven entries for good (2026-12-25).
+he has made a Saturday of it himself (`when.this_morning`).
+
+**What comes again**, every day, weekday or week, or every two hours, changes for one day or for all of them. "On Monday
+at eight instead" (`remember` with its id) and "not on Monday" (`forget` with that day) leave out that day, and "five more
+minutes" changes nothing about the rest. A new time without a day, "make it half past seven", goes for all of them
+(`_every_one`): he had moved the next morning alone, 3 of 3 times. Said to an alarm that has just rung it is for today.
+After "as always, then" what stood in for one day is called off, and the usual one comes again by itself
+(`Memory.comes_again`). Told to set it anew himself he made 43 calls in one breath, so four changes in one breath are
+enough now (`CHANGES`). Which day is meant, and which half of the day, the code takes from their words: "do remind me
+tomorrow" had become one more for tonight, and "on Friday make it nine", about something at seven in the evening, nine in
+the morning. "No plants tomorrow" he noted as a sentence, and to "I'm off on Friday" he said that Friday is left out, and
+nothing was: now he is given the call for it (`day_off`). An alarm needs no `do`, he calls by himself: twice he had wanted
+to have one built (all of that on 2026-12-29). Whoever has an alarm for that day already is not woken twice: he is told of
+the other one when he sets the new one. Called off (`forget` with its id), a reminder ends, and what was said around it
+stays. "Stop the egg timer" without its id is found by its words. When it is off already, nothing is deleted: of all that
+he knew about eggs the tool had deleted seven entries for good (2026-12-25).
 
 When its time has come he says it, and somebody noticed within a minute has heard it; otherwise they may be asleep or next
 door, and he says it again after 1, 3, 7, 15 and 31 minutes (`Hub.remind`). After an hour he keeps it for the next
@@ -633,6 +658,10 @@ whether he shall, 3 of 3 times (2026-12-29). `Hub.does` begins it by itself, onc
 conversation nor a model for it. A "stop" while he announces it counts, and while a stop holds his body it does not move.
 An hour late, after he has been switched off, he leaves it. "Wake me with a song" plays between his calls. What is neither
 a move, a song nor an ability is refused when he notes it, and he builds it.
+
+A question for the web can stand there, too ("search Will it rain in Oslo today?"): "tell me the weather every morning at
+eight", "wake me with the news". When its time has come he looks it up (`Hub._looks_up`) and says what he has found after
+the sentence that he has noted, again and again like any reminder, until somebody has heard it.
 
 **Nothing goes for good at the first call.** Asked what he knew, the model tidied up among his notes, unasked, twice in 75
 answers. So `forget` first shows what would go, and deletes it when it is called again, but not at once: a model that makes

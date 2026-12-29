@@ -50,6 +50,12 @@ _M = r"(" + "|".join(_MONTHS) + r"|" + "|".join(m[:3] for m in _MONTHS if m != "
 _TH = r"(\d{1,2})(?:st|nd|rd|th)?"
 _LAST = re.compile(rf"\b(?:last|latest|newest)\b(?: {_N}\b)?+(?! (?:{_U}|{_D}|{'|'.join(_PART)}|time|summer|winter)\b)", re.I)
 _ON = re.compile(rf"\b(?:on )?(?:the )?(?:{_TH}(?: of)? {_M}|{_M}\.? {_TH})\b(?:,? (20\d\d))?,?", re.I)  # "26 December"
+_DATE = re.compile(rf"(?:\bon )?(?:\b(?:{'|'.join(_DAYS)}),? )?{_ON.pattern}", re.I)  # "on Wednesday, 30 December 2026"
+_ONCE = re.compile(rf"\b(?:today|tonight|tomorrow|{'|'.join(_DAYS)}|once|this (?:time|morning|afternoon|evening))\b"
+                   r"|\b20\d\d-\d\d-\d\d", re.I)
+_ROUND = re.compile(r"\b(?:every|each|daily|nightly|weekly|(?<!as )always|mornings|evenings|nights|weekends|(?:week|"
+                    rf"{'|'.join(d[:-3] for d in _DAYS)})days|(?:once|twice|times) an?|"
+                    r"(?:from|starting|beginning) (?:now|tonight|tomorrow|\w+day))\b", re.I)
 
 
 def _n(s: str) -> int:
@@ -281,9 +287,10 @@ def whole(text: str) -> float | None:
     return found.pop() if len(found) == 1 and not more(text) else None
 
 
-def moment(text: str, now: float) -> float | None:
+def moment(text: str, now: float, up: bool = False) -> float | None:
     """A time to come, as a model writes it down: "18:30" (the next time a clock shows that), "tomorrow 08:00", "Monday
-    8 am", "2026-12-31T18:00", or how long it is until then: "10 minutes". Which day that is the model need not work out."""
+    8 am", "2026-12-31T18:00", or how long it is until then: "10 minutes". Which day that is the model need not work out.
+    up: they have slept already, however early it is."""
     text, at = text.strip(), datetime.fromtimestamp(now)
     with suppress(ValueError):
         d = datetime.fromisoformat(text).replace(tzinfo=None)  # some add a Z to the local time
@@ -305,7 +312,7 @@ def moment(text: str, now: float) -> float | None:
         d += timedelta(days=(_DAYS.index(which) - d.weekday()) % 7)
         d += timedelta(days=7 * (d <= at or bool(day[1]) and d.date() == at.date()))
     elif which == "tomorrow":
-        d += timedelta(days=not at.hour < 5 <= hour)  # said at one in the night: when it gets light
+        d += timedelta(days=up or not at.hour < 5 <= hour)  # said at one in the night: when it gets light
     elif which != "today":
         d += timedelta(days=d <= at)
     return d.timestamp()
@@ -341,6 +348,26 @@ def moved(text: str, since: float, due: float, now: float) -> float | None:
     if (s := length(text)) is None:
         return None
     return since + s if is_timer(due) and since + s > now else now + s
+
+
+def days(text: str) -> str:
+    """Is that about "one" day, "tomorrow at eight", or about "every" one? "" when it does not say."""
+    return "every" if _ROUND.search(text) else "one" if _ONCE.search(text) or _ON.search(text) else ""
+
+
+def which(text: str) -> str:
+    """The day that it names: "tomorrow", "Friday"."""
+    return m[2] if (m := _WHICH.search(text)) else ""
+
+
+def undated(text: str, t: float) -> str:
+    """The same for whoever hears it on the day of that time: "today" instead of its date, and "tomorrow"."""
+    at = datetime.fromtimestamp(t)
+
+    def name(m):
+        d = _date(int(m[5] or at.year), _month(m[2] or m[3]), int(m[1] or m[4]))
+        return {0: "today", 1: "tomorrow"}.get((d.date() - at.date()).days if d else -1, m[0])
+    return _DATE.sub(name, text)
 
 
 def often(every: str) -> str:

@@ -403,6 +403,13 @@ class Memory:
             self.kept(promise, promise["due"])
         return next(n for n in self.notes() if n["id"] == promise["id"])
 
+    def comes_again(self, promise: dict, t: float) -> dict:
+        """The day of this time, a time to come, is not left out any more. Returns the promise as it is now."""
+        skip = " ".join(d for d in promise["skip"].split() if d != when.date(t))
+        with self.writing() as db:
+            db.execute("UPDATE notes SET skip = ?, due = MIN(due, ?) WHERE id = ?", (skip, t, int(promise["id"][1:])))
+        return next(n for n in self.notes() if n["id"] == promise["id"])
+
     # ---- recall -----------------------------------------------------------------------------------------------------
 
     def recall(self, query: str, k: int = 6, kinds: Iterable[str] = (), now: float | None = None,

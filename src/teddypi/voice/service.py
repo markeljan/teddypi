@@ -60,6 +60,7 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
+from teddypi.mind.tools import LOOKS_UP, for_the_web
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
 from teddypi.teddyd.pulse import cut_off
@@ -218,6 +219,7 @@ class Hub:
         self.piper: Piper | None = None
         self.calls: dict[str, tuple[int, float]] = {}  # reminders nobody seems to have heard: how often said, and when last
         self.rang: tuple[float, str] = (NEVER, "")  # when he last woke or reminded somebody, and what he has to know of it
+        self.found = ("", NEVER, "")  # what he has looked up for a reminder: for which, when, and what
         self.no_voice_until = NEVER  # no reminder before then
         self._parts: list[str] = []  # of an utterance, from GPT-Live
         self._pause_timer: asyncio.TimerHandle | None = None
@@ -598,13 +600,15 @@ class Hub:
         the mind asks him to. What comes again within the day he says once, and at night only to somebody who is up. Whom he
         is to wake he calls three times as often, and louder, until they do something: seeing them is no sign of that."""
         text, wake, which = promise["say"] or promise["text"], promise["wake"], promise["id"]
-        often, does = 0 < when.step(promise["every"]) < 86400, promise["does"]
+        often, does, found = 0 < when.step(promise["every"]) < 86400, promise["does"], ""
         if often and time.localtime().tm_hour not in DAY and not self.engine.someone_near(UP_S):
             return True
+        if does.startswith(LOOKS_UP):  # "Tell me the weather every morning at eight"
+            text, does, found = promise["say"], "", self._looks_up(which, does.removeprefix(LOOKS_UP))
         if does and not wake:
             return self._keeps(does, promise["say"], time.time() - promise["due"])
         if often:
-            return self._call(text)
+            return self._call(f"{text} {found}".strip())
         now, (calls, said_t) = time.monotonic(), self.calls.get(which, (0, NEVER))
         if now - said_t > 3600:  # that was yesterday's
             calls = 0
@@ -617,7 +621,8 @@ class Hub:
             self._loop.call_soon_threadsafe(self.wake_up, "he is to wake somebody")
         late = when.with_time(text, time.time()) if wake and time.time() - promise["due"] > LATE_S else ""
         if (calls and not here and now - said_t < (WAKE_S if wake else HEARD_S) * 2 ** (calls - 1)
-                or not self._call(late or text, min(LOUDEST, NORMAL + LOUDER * calls) if wake else 0, late and text)):
+                or not self._call(f"{late or text} {found}".strip(), min(LOUDEST, NORMAL + LOUDER * calls) if wake else 0,
+                                  late and text)):
             return False
         if here:
             self.calls.pop(which, None)
@@ -625,10 +630,22 @@ class Hub:
             self.calls[which] = calls + 1, time.monotonic()
         if does and not (self.sound or (s := self.body_now()) and s.busy):  # "wake me with a song", and not twice at once
             self.does(does)
-        self.rang = time.monotonic(), has_rung(text, wake)
+        self.rang = time.monotonic(), has_rung(f"{text} {found}".strip(), wake)
         if self.live.talk:
             self._loop.call_soon_threadsafe(self.notice, self.rang[1], True)
         return here
+
+    def _looks_up(self, which: str, question: str) -> str:
+        """What the web says to that now. While nobody seems to hear him he says the same again."""
+        was, t, found = self.found
+        if was != which or time.monotonic() - t > 3600:
+            try:
+                found = models.search(for_the_web(question) or question)
+            except models.NoModel as e:
+                log.warning("%s", e)
+                found = f"I was to look something up for you now, but I can't reach the web. The question was: {question}"
+            self.found = which, time.monotonic(), found
+        return found
 
     def _keeps(self, does: str, say: str, late_s: float) -> bool:
         """ "Play the rain every evening at ten", "dance at five": he does it then, once, whoever is there. An hour late nobody
