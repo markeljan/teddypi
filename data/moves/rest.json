@@ -3,7 +3,20 @@
  "description": "squat down low, a pose that stays up by itself with the motors off",
  "keyframes": [
   {
-   "ms": 1300,
+   "ms": 700,
+   "pose": {
+    "left_shoulder_pitch": -40.0,
+    "left_shoulder_roll": 15.0,
+    "left_elbow": -9.0,
+    "left_hip_roll": 0.1,
+    "left_hip_pitch": -56.0,
+    "left_knee": 95,
+    "left_ankle_pitch": -42.7,
+    "left_ankle_roll": -0.1
+   }
+  },
+  {
+   "ms": 700,
    "pose": {
     "left_shoulder_pitch": -40.0,
     "left_shoulder_roll": 20.0,
@@ -21,11 +34,13 @@
  "tags": [
   "legs"
  ],
+ "flow": true,
+ "balance": "both",
  "verified": {
-  "digest": "97388e58b893464d4449",
+  "digest": "9980a32895bd7b9af923",
   "worlds": 64,
   "passed": 62,
-  "tilt_deg": 11.5,
+  "tilt_deg": 11.8,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

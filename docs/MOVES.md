@@ -498,6 +498,12 @@ ankles lean 1.5 degrees more in every pose. These five in fresh worlds, 480 trie
 | before | 0 | 7 | 45 |
 | now | 0 | 0 | 13 |
 
+**On the way down into `rest`** the same happened at half height, where his seat goes back faster than his knees go ahead: in
+worlds as his real walks were he fell in 31 of 571 tries, every time backward. Slower, or further ahead at the end, helped
+little. Now he glides through a pose at half height (knees 95 degrees) in which his ankles lean him 2 degrees further forward
+than on the straight way, and he balances: 0 of 662 there, 0 of 616 in the other two kinds of worlds. More than 3 degrees
+would throw him forward in typical worlds.
+
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
 mm before his body, and when he claps 5 mm before the other hand: with every joint of the arm 3 degrees off it brushes him
