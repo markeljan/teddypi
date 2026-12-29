@@ -186,6 +186,7 @@ class Tonyd:
         self.last_end = now  # of a job
         self.last_life = now  # job, touch, word or head command
         self.last_warn = -1e9
+        self.numb = False  # his joints do not answer, and he has said so
         self.mode, self.posture = "awake", None  # looked at ten times a second
         self.touch = Touch()
         self.upright_t = -1e9  # last time he stood, and what happened since
@@ -866,8 +867,16 @@ class Tonyd:
             self.publish("placed", job=job, **at)
 
     def _watch(self, now: float) -> None:
-        """Every WATCH_S while idle: torque someone left on, heat, battery, the servos' own settings."""
-        if not self.body_lock.acquire(blocking=False):
+        """Every WATCH_S while idle: silent joints, torque someone left on, heat, battery, the servos' own settings."""
+        numb = self.body.numb()
+        if bool(numb) != self.numb:
+            self.numb = bool(numb)
+            text = "I can feel all my joints again." if not numb else (
+                f"{numb[0].upper()}{numb[1:]}, so I can't move. Please switch me off for ten seconds and on again. If that "
+                "does not help, one of the plugs on my joints has come loose.")
+            log.warning(text)
+            self.emit("warn", text=text, kind="joints")
+        if numb or not self.body_lock.acquire(blocking=False):
             return
         try:
             if any(self.body.senses.torques().values()):  # another tool, a crash mid-skill
@@ -917,6 +926,7 @@ class Tonyd:
             "battery_mv": b.board.battery_mv, "battery_per_hour": trend and round(trend, 2),  # volts; None: not known yet
             "imu_age_s": None if s.t is None else round(now - s.t, 2),
             "torque_on": sum(bool(v) for v in s.torque.values()), "temps": dict(s.temp),
+            "numb": b.numb(),  # joints that do not answer; whether their motors are on nobody knows
             "hottest": None if (hot := b.hottest()) is None else list(hot),
             "sensors_age_s": round(now - min(s.temp_t.values()), 1) if all(s.temp_t.values()) else None,
             "head_deg": self.head.neck.state()["head_deg"], "head": self.head.state(),

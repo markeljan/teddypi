@@ -40,6 +40,7 @@ DESK_CM = 35.0  # so far "plenty" of free floor goes at least, as the desk camer
 LOOKS = {"ahead": (0, 0), "up": (None, 20), "down": (None, -30), "left": (30, None), "right": (-30, None)}
 WAYS = {"walk_forward": "forward", "walk_fast": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
 SEEN_S = 300  # a look from the desk is good for a walk so long, and for a turn six times as long
+NUMB_S = 2.0  # so long without a word from any joint: the line to them hangs or is cut (tonyd/body.py, numb)
 POWER = ((12_200, "full"), (11_500, "good"), (11_100, "getting low"), (10_900, "low"), (1, "too low to move"))
 
 
@@ -320,6 +321,8 @@ class BodyClient:
         power = next((word for mv, word in POWER if s.battery_mv >= mv), "unknown")
         out = [f"You are {pose}, {doing}{', and you were told to stop' if s.latched else ''}.",
                f"Battery {s.battery_mv / 1000:.1f} V ({power})" + (f", hottest joint {hot} C." if (hot := max(s.temps)) else ".")]
+        if min(s.joint_age) > NUMB_S:
+            out.append("None of your joints answers, so you can't move. Being switched off for ten seconds and on again may help.")
         if last := bus.recent("moved", "fell", "felt", n=1, max_age_s=60):
             ev = last[0]
             what = ev.data.get("text") or (f"Your last move, {ev.data.get('move')}, ended: {ev.data.get('result')}"

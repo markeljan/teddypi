@@ -54,6 +54,7 @@ STILL_DPS = 6.0  # every gyro axis below this = not moving
 SWEEP_S = 0.2  # a round of position reads this often while nothing moves
 READ_TIMEOUT_S = 0.025  # an answer takes 3 ms, plus 14 ms when a move for all 16 servos is on the bus before it
 MISSES = 3  # answers missed in a row before a servo counts as silent
+SILENT_S = 2.0  # after so long without a word about where it is, he says so
 
 
 class Senses:
@@ -317,6 +318,11 @@ class Senses:
         None for a joint whose last reading is older than that."""
         now = time.monotonic()
         return {i: self.raw[i] if now - self.raw_t[i] <= max_age else None for i in IDS}
+
+    def silent(self) -> list[int]:
+        """The servos that have not answered for a while (asks nobody)."""
+        now = time.monotonic()
+        return [i for i in IDS if now - self.raw_t[i] > SILENT_S]
 
     def temps(self, ids=IDS, max_age: float = 5.0) -> dict[int, int | None]:
         return self._fresh(self.temp, self.temp_t, BusCmd.READ_TEMP, ids, max_age)

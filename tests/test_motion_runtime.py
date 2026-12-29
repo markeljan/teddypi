@@ -302,7 +302,9 @@ def test_a_sagged_body_just_straightens_up(everyday):
 
 @pytest.mark.parametrize("battery_mv, hot, why", [
     (10_800, {}, "my battery is down to 10.80 V"), (None, {}, "how full my battery is"),
-    (12_000, {6: 72}, "my left elbow has a temperature of 72 C"), (12_000, {11: None}, "the temperature of my right knee")])
+    (12_000, {6: 72}, "my left elbow has a temperature of 72 C"), (12_000, {11: None}, "my right knee does not answer me"),
+    (12_000, {1: None, 2: None, 3: None, 4: None}, "my left ankle and my left knee and others do not answer me"),
+    (12_000, dict.fromkeys(range(1, 17)), "none of my joints answers me")])
 def test_he_says_why_he_does_not_move(everyday, battery_mv, hot, why):
     robot, calls = everyday
     robot.board.battery_mv = battery_mv

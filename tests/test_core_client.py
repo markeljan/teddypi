@@ -325,6 +325,12 @@ def test_a_servo_that_does_not_answer_does_not_keep_his_hands_waiting(tony):
     assert time.monotonic() - began < 0.1  # asking them took 0.15 s each, every time
 
 
+def test_his_voice_knows_when_none_of_his_joints_answers(tony, client):
+    assert "joints answers" not in client.context()
+    tony.board.mute.update(range(1, 17))
+    until(lambda: "None of your joints answers" in client.context(), 6)
+
+
 def test_mistakes_of_a_model_come_back_as_words(client):
     for name, args in (("fly", {}), ("act", {}), ("act", {"move": "arm_up", "count": 9}), ("look", {"to": "left"}),
                        ("act", {"move": "arm_up", "speed": 3}), ("see", {"eye": "head"})):

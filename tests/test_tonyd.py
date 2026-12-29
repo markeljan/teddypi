@@ -23,6 +23,7 @@ from tonypi.core.paths import run_dir
 from tonypi.hal.proto import ACC_Z0
 from tonypi.lab.calibration import Calibration
 from tonypi.lab.moves import standing
+from tonypi.tonyd import senses as senses_module
 from tonypi.tonyd import server
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.tonyd.leash import At, Leash, Step, older, risen
@@ -839,6 +840,20 @@ def test_joint_positions_are_ready_without_waiting(tony):
     tony.board.mute.add(5)  # a servo that stops answering is not reported with an old position
     until(lambda: tony.body.senses.raw[5] is None or tony.body.joints()["raw"][5] is None, 3)
     assert tony.body.joints()["raw"][6] == 500
+
+
+def test_he_says_when_his_joints_fall_silent_and_when_they_are_back(tony, monkeypatch):
+    monkeypatch.setattr(server, "WATCH_S", 0.2)
+    monkeypatch.setattr(senses_module, "SILENT_S", 0.5)
+    with bus.subscribe("warn") as warn:
+        tony.board.mute.update(range(1, 17))
+        assert (ev := warn.get(8)).data["kind"] == "joints" and "None of my joints answers me" in ev.data["text"]
+        assert tony.c.state()["numb"] and tony.c.state()["battery_mv"]
+        job = tony.c.call("act", move="wave", wait=True)["job"]
+        assert job["state"] == "failed" and "none of my joints answers me" in job["error"]
+        tony.board.mute.clear()
+        assert "feel all my joints again" in warn.get(8).data["text"]
+    assert tony.c.state()["numb"] is None
 
 
 def test_who_does_not_need_him_any_more_hangs_up(tony):

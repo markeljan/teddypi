@@ -159,6 +159,16 @@ class Body:
         sid = max(known, key=known.get, default=None)
         return None if sid is None else (sid, JOINT_NAMES[sid], known[sid])
 
+    def numb(self) -> str | None:
+        """Which joints do not answer, in his words. All of them at once, while the board still tells battery and balance:
+        its line to the servos hangs or is cut (2026-12-28, after a high five)."""
+        if len(silent := self.senses.silent()) == len(IDS):
+            return "none of my joints answers me"
+        if not (names := list(dict.fromkeys(JOINT_NAMES[i] for i in silent))):
+            return None
+        who = " and my ".join(names[:2]) + (" and others" if names[2:] else "")
+        return f"my {who} {'do' if names[1:] else 'does'} not answer me"
+
     def joints(self) -> dict:
         """Bus servo positions, as raw servo counts and in motion space (raw minus the calibration trim). held = raw
         too, but of a joint under power the target it holds: his weight bends it a few degrees away from that, and a
@@ -330,7 +340,7 @@ class Body:
         if mv < EVERYDAY_MV:
             raise ValueError(f"my battery is down to {mv / 1000:.2f} V, and below {EVERYDAY_MV / 1000} V I don't move")
         if silent := next((JOINT_NAMES[i] for i, t in self.temps().items() if t is None), None):
-            raise ValueError(f"I can't tell the temperature of my {silent}, and without that I don't move")
+            raise ValueError(f"{self.numb() or f'my {silent} does not tell me how warm it is'}, and without that I don't move")
         if (hot := self.hottest())[2] >= EVERYDAY_HOT_C:
             raise ValueError(f"my {hot[1]} has a temperature of {hot[2]} C, and from {EVERYDAY_HOT_C} C on I rest")
 
@@ -339,6 +349,8 @@ class Body:
         if time.monotonic() - self._eeprom_t < max_age_s:
             return
         stored = self.servo_calibration()
+        if any(None in s.values() for s in stored.values()):
+            return  # whoever does not answer has no wrong settings: again next time
         if wrong := [i for i, want in config.eeprom().items() if stored.get(i) != want]:
             raise ValueError(f"the settings stored in servo {', '.join(map(str, wrong))} (EEPROM calibration) are not the "
                              "ones all moves were made with: no everyday moves before somebody has looked at that")

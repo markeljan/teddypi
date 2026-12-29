@@ -215,6 +215,10 @@ No brain is needed for these and none can switch them off:
 - **Limits**: hot servos, an empty battery, a silent IMU, changed servo settings, the charger's cable. A refusal is the
   reason in his own words, for a voice to pass on: "my battery is down to 10.80 V, and below 10.9 V I don't move". One that
   began with "tethered:" had him tell people that his cable had stopped him, whatever came after it.
+- **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
+  (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, after a high five: the
+  board asked each of them and heard nothing for 4 ms (`ff` in its reply), while battery, balance and head went on. Then only
+  switching him off and on helps, or a look at the plugs, and whether the motors are on nobody knows.
 - **Pulse** (`tonyd/pulse.py`): one row a minute in `~/.local/share/tonypi/pulse.csv` (battery and how fast it changes at
   rest, hottest servo, the computer's heat, load and free memory, which networks are up and whether one is stuck), written
   through to the card: when he falls silent, the last rows say what came before. If he is plugged in and the battery goes

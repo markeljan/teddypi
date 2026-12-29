@@ -65,6 +65,9 @@ class FakeSenses:
     def temps(self, ids=range(1, 17)):
         return {i: self.temp[i] for i in ids}
 
+    def silent(self):
+        return [i for i, t in self.temp.items() if t is None]
+
     def kneel(self):
         self.up, legs = [-1.0, 0.0, 0.0], {"hip_pitch": -51, "knee": 143.5, "ankle_pitch": 23}
         self.joints = stand() | {f"{side}_{joint}": deg for side in ("left", "right") for joint, deg in legs.items()}

@@ -115,6 +115,8 @@ def able(robot) -> dict:
         raise RobotError("tonyd is running another job")
     if st.get("battery_mv") is None or st["battery_mv"] < MIN_BATTERY_MV:
         raise RobotError(f"battery {st.get('battery_mv')} mV; body work needs >= {MIN_BATTERY_MV}")
+    if st.get("numb"):
+        raise RobotError(f"{st['numb']}, and without that I don't move")
     hottest = st.get("hottest")
     if hottest and hottest[2] is not None and hottest[2] >= MAX_TEMP_C:
         raise RobotError(f"his {hottest[1]} (servo {hottest[0]}) is at {hottest[2]} C; body work goes on below {MAX_TEMP_C} C")

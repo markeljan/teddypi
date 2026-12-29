@@ -50,8 +50,10 @@ def body() -> str:
     rate = per_second(lambda: feed.latest(1.0))
     if rate < 80:
         raise Wrong(f"only {rate:.0f} samples a second, there should be 100")
-    if not s["hottest"] or not s["battery_mv"]:
-        raise Wrong("the servos or the battery do not answer")
+    if not s["battery_mv"]:
+        raise Wrong("the battery does not answer")
+    if s.get("numb") or not s["hottest"]:
+        raise Wrong(f"{s.get('numb') or 'no joint tells how warm it is'}. Switch him off and on, or look for a loose plug")
     _, joint, deg = s["hottest"]
     trend = s.get("battery_per_hour")
     return (f"answers in {ms:.1f} ms, {rate:.0f} samples a second, battery {s['battery_mv'] / 1000:.1f} V"
