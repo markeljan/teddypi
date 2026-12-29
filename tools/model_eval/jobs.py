@@ -6,6 +6,7 @@
     uv run python tools/model_eval/jobs.py table FOLDER
 
 The first part of a route says which app it is (mind/agents.py): Codex, Claude Code, Antigravity, and Pi for Google's models.
+"live" (for errands only) is a line that stays open, for Google's model gemini-robotics-er-2-streaming-preview: streaming.py.
 
 errands: somebody asks him for something that takes eyes and legs, in a drawn room (playroom.py, needs the simulator). The app
 gets his everyday tools for it and nothing else, no shell and no files. "own" is no app at all: his ability "go to it"
@@ -135,6 +136,9 @@ def errand(route: str, name: str) -> dict:
                                                    "the camera in his head. After a short leg look again where you are.")
         for tool in TOOLS:
             server.tool()(getattr(his, tool))
+        if route.startswith("live:"):
+            said, why, steps = _live(server, route.split(":")[1], e.said.format(thing, room.absent[0]))
+            return _how(he, e, said, why, steps, time.monotonic() - t0)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -147,12 +151,37 @@ def errand(route: str, name: str) -> dict:
         t0 = time.monotonic()
         done = agents.work(e.said.format(thing, room.absent[0]), tempfile.mkdtemp(prefix="errand-"), job="deep", system=WHO, timeout=ERRAND_S)
         said, why, steps = done.text, done.why, done.steps
-    s = time.monotonic() - t0
+    return _how(he, e, said, why, steps, time.monotonic() - t0)
+
+
+def _how(he, e: Errand, said: str, why: str, steps: list, s: float) -> dict:
     right, note = e.judge(he, said)
     he.close()
     looks = sum(move == "look" for move, _ in he.did)
     return {"right": bool(right), "note": note, "s": round(s, 1), "body_s": round(he.body_s, 1), "steps": len(steps), "looks": looks,
             "bumps": he.bumps, "did": [f"{move} {n}" for move, n in he.did if move != "look"], "said": said[:400], "why": why}
+
+
+def _live(server, model: str, task: str) -> tuple[str, str, list[str]]:
+    import asyncio
+
+    import streaming
+
+    from teddypi.mind import accounts, models
+
+    async def go() -> tuple[str, list[str]]:
+        do, tools = streaming.his(server), [(t.name, t.description, t.input_schema) for t in await server.list_tools() if t.name != "perceive"]
+
+        async def sees() -> bytes:
+            return (await do("perceive", {}))[1][0]
+        line = models._google(os.environ["GEMINI_API_KEY"])
+        return await asyncio.wait_for(streaming.errand(line, model, WHO, task, tools, do, sees,
+                                                       lambda read, wrote: accounts.spend("gemini", model, read, wrote)), ERRAND_S)
+    try:
+        said, steps = asyncio.run(go())
+    except TimeoutError:
+        return "", f"it took more than {ERRAND_S} s", []
+    return said, "", steps
 
 
 def _only_his_tools(agents) -> None:

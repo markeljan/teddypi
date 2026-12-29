@@ -1,6 +1,8 @@
 """The model test (tools/model_eval): whoever is right there is really right."""
 
+import asyncio
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tools/model_eval"))
 import jobs
 import playroom
 import questions
+import streaming
+from google.genai import types
 
 
 def test_things_are_named_in_whatever_words():
@@ -63,3 +67,49 @@ def test_a_room_is_the_same_each_time_and_he_can_walk_up_to_what_is_in_it():
     x, y = np.array([first.x, first.y]) + way / np.hypot(*way) * (first.half + 0.3)
     he.at = (x, y, float(np.degrees(np.arctan2(first.y - y, first.x - x))))
     assert jobs.came(he, "")[0] and jobs.faced(he, "")[0]
+
+
+def test_on_the_live_line_a_new_picture_follows_everything_that_he_does():
+    says = types.LiveServerMessage(server_content=types.LiveServerContent(
+        model_turn=types.Content(parts=[types.Part(text="I am there.")]), turn_complete=True),
+        usage_metadata=types.UsageMetadata(prompt_token_count=900, response_token_count=5))
+    calls = types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[
+        types.FunctionCall(id="1", name="turn", args={"to": "left"}), types.FunctionCall(id="2", name="fly", args={})]))
+    sent, turns, paid = [], [[calls], [says]], []
+
+    class Line:
+        async def send_client_content(self, turns, turn_complete):
+            sent.append(("asks", turns.parts[1].text))
+
+        async def send_realtime_input(self, video):
+            sent.append(("sees", video.data))
+
+        async def send_tool_response(self, function_responses):
+            sent.append(("hears", [(r.id, r.response) for r in function_responses]))
+
+        async def receive(self):
+            for m in turns.pop(0):
+                yield m
+
+    class Client:
+        aio = live = property(lambda self: self)
+
+        @asynccontextmanager
+        async def connect(self, model, config):
+            assert [f.name for f in config.tools[0].function_declarations] == ["turn"]
+            yield Line()
+
+    async def do(name, args):
+        if name != "turn":
+            raise ValueError("unknown move fly")
+        return "turned", []
+
+    async def sees():
+        return b"picture %d" % len(sent)
+
+    streaming.EACH_S = 0
+    said, steps = asyncio.run(streaming.errand(Client(), "m", "You are Teddy.", "Turn left.", [("turn", "Turn.", {"type": "object"})], do,
+                                               sees, lambda *tokens: paid.append(tokens)))
+    assert said == "I am there." and steps == ['turn {"to": "left"}', "fly {}"] and paid == [(900, 5)]
+    assert sent == [("asks", "Turn left."), ("sees", b"picture 1"), ("sees", b"picture 2"),
+                    ("hears", [("1", {"result": "turned"}), ("2", {"error": "unknown move fly"})])]
