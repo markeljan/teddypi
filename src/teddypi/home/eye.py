@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -67,6 +67,7 @@ class Picture:
     ts: int  # 90 kHz; plus the session's offset it is the arrival time without jitter
     key: bool
     data: bytes
+    whole: bool  # nothing of it was missing when it was decoded; True also where nobody has tried
 
 
 @dataclass
@@ -87,6 +88,7 @@ class Session:
     seconds: float = 0.0
     size: tuple[int, int] = (0, 0)
     pictures: int = 0
+    damaged: int = 0  # of them: a part never arrived
     lost: int = 0
     kbps: int = 0
     sound_rate: int = 16_000
@@ -243,6 +245,7 @@ class LiveEye:
         s = known[max(inside, key=inside.get)]
         part = [p for p in ring if p.session == s.n and s.at(p.ts) <= a1]
         keys = [i for i, p in enumerate(part) if p.key]
+        keys = [i for i in keys if part[i].whole] or keys  # with nothing before it a damaged one can't be filled in
         if not keys:
             raise NoPicture("no whole picture arrived in that time")
         return s, part[max((i for i in keys if s.at(part[i].ts) <= a0), default=keys[0]):]
@@ -276,7 +279,15 @@ class LiveEye:
         decoder, out = media.VideoDecoder(), []
         for p in part:
             out += [(s.at(f.pts) - lag, media.bgr(f, width)) for f in decoder.decode(p.data, p.ts) if f.pts in picks]
+        if not out:
+            raise NoPicture("no whole picture arrived in that time")
         return out
+
+    def cut_out(self, t0: float, t1: float, part: Sequence[int]) -> bytes:
+        """An MP4 of only this part of the picture (left, top, right, bottom in thousandths) from t0 to t1, silent."""
+        s, pictures = self._part(t0, t1)
+        decoder, first = media.VideoDecoder(), t0 + self.cfg.lag_s
+        return media.cut_out((f for p in pictures for f in decoder.decode(p.data, p.ts) if s.at(p.ts) >= first), part)
 
     def holes(self, t0: float, t1: float) -> list[tuple[float, float]]:
         """When between t0 and t1 no picture came."""
@@ -401,8 +412,9 @@ class LiveEye:
             self._today["seconds"] += s.seconds if s.pictures else 0.0
             self._cond.notify_all()
         self._save_today()
-        log.info("%s camera session %d: %.0f s, %d pictures %dx%d, %d kbit/s, %d packets lost, %.0f s without a picture, "
-                 "ended: %s", self.name, s.n, s.seconds, s.pictures, *s.size, s.kbps, s.lost, s.missed_s, s.ended)
+        log.info("%s camera session %d: %.0f s, %d pictures %dx%d (%d damaged), %d kbit/s, %d packets lost, %.0f s "
+                 "without a picture, ended: %s", self.name, s.n, s.seconds, s.pictures, *s.size, s.damaged, s.kbps,
+                 s.lost, s.missed_s, s.ended)
 
     def _watch_stream(self, s: Session, stream) -> str:
         """Decode and hand out pictures until the session is over; the reason it ended."""
@@ -435,10 +447,9 @@ class LiveEye:
                         return f"the live view ended after {now - s.started:.0f} s" if s.pictures else "no picture"
                 continue
             for au in units:
-                self._remember(s, au)
-                if au.after_loss:
-                    continue
-                for f in decoder.decode(au.data, au.ts):
+                frames = [] if au.after_loss else decoder.decode(au.data, au.ts)
+                self._remember(s, au, whole=bool(frames) and not any(f.is_corrupt for f in frames))
+                for f in frames:
                     ts = f.pts if f.pts is not None else au.ts
                     t = s.at(ts)
                     if not s.pictures:
@@ -447,6 +458,7 @@ class LiveEye:
                         if s.size == stream.placeholder:
                             return "still"
                     s.pictures += 1
+                    s.damaged += f.is_corrupt
                     was, fine = fine, media.luma(f, 2).copy()
                     if was is None or was.shape != fine.shape:
                         continue  # one picture proves nothing: a camera's next one differs, a placeholder's does not
@@ -466,12 +478,12 @@ class LiveEye:
             for _ in range(max((i for i, au in enumerate(self._incoming) if au.key), default=0)):
                 self._remember(s, self._incoming.popleft())
 
-    def _remember(self, s: Session, au: AccessUnit) -> None:
+    def _remember(self, s: Session, au: AccessUnit, whole: bool = True) -> None:
         with self._cond:
             s.offset = au.offset
             if s.pictures > 1 and (gap := (au.ts - self._ring[-1].ts) / 90_000) > HOLE_S:  # the first one may be old
                 s.missed_s = round(s.missed_s + gap, 2)
-            self._ring.append(Picture(s.n, au.ts, au.key and not au.after_loss, au.data))
+            self._ring.append(Picture(s.n, au.ts, au.key and not au.after_loss, au.data, whole))
             self._ring_size += len(au.data)
             while self._ring_size > self.cfg.ring_bytes or self._too_old(self._ring[0], s, au.ts):
                 self._ring_size -= len(self._ring.popleft().data)

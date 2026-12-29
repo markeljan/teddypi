@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import wave
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from fractions import Fraction
 
 import av
@@ -21,11 +21,12 @@ SOUND_HOLE_S = 0.1  # sound that comes this much later than expected is no jitte
 
 
 class VideoDecoder:
-    """H.264 pictures in, frames out, with no added delay."""
+    """H.264 pictures in, frames out, with no added delay. What is missing in a damaged one is filled in from the one
+    before it, and is_corrupt says so."""
 
     def __init__(self) -> None:
         self._codec = av.CodecContext.create("h264", "r")
-        self._codec.thread_count = 1
+        self._codec.thread_count = 1  # several leave it green instead
         self._codec.flags |= av.codec.context.Flags.low_delay
 
     def decode(self, data: bytes, pts: int = 0) -> list[av.VideoFrame]:
@@ -222,23 +223,33 @@ def mp4(pictures: list[tuple[int, bool, bytes]], size: tuple[int, int], sound: t
     return buf.getvalue()
 
 
-def cut_out(clip: bytes, part: Sequence[int], high: int = 720) -> bytes:
-    """Only this part of an MP4 (left, top, right, bottom in thousandths of its picture), without its sound."""
+def pictures_of(mp4: str) -> Iterator[av.VideoFrame]:
+    """What a VideoDecoder would have made of the pictures in this file."""
+    with av.open(mp4) as clip:
+        clip.streams.video[0].codec_context.thread_count = 1
+        for packet in clip.demux(video=0):
+            try:
+                yield from packet.decode()
+            except av.error.FFmpegError:
+                pass
+
+
+def cut_out(pictures: Iterable[av.VideoFrame], part: Sequence[int], high: int = 720) -> bytes:
+    """An MP4 of only this part (left, top, right, bottom in thousandths) of the pictures a VideoDecoder gave."""
     import cv2
 
-    buf = io.BytesIO()
-    with av.open(io.BytesIO(clip)) as whole, av.open(buf, "w", format="mp4") as out:
-        source = whole.streams.video[0]
-        x0, y0, x1, y1 = (v * side // 1000 for v, side in zip(part, (source.width, source.height) * 2, strict=True))
-        scale = min(1.0, high / (y1 - y0))
-        size = tuple(max(2, round(side * scale / 2) * 2) for side in (x1 - x0, y1 - y0))
-        video = out.add_stream("libx264", rate=round(float(source.average_rate or 15)), width=size[0], height=size[1],
-                               pix_fmt="yuv420p", options={"preset": "veryfast", "crf": "23"})
-        video.codec_context.time_base = CLOCK  # its pictures come at uneven times
-        for f in whole.decode(source):
-            image = cv2.resize(f.to_ndarray(format="bgr24")[y0:y1, x0:x1], size, interpolation=cv2.INTER_AREA)
-            cut = av.VideoFrame.from_ndarray(image, "bgr24")
-            cut.pts, cut.time_base = f.pts, f.time_base
-            out.mux(video.encode(cut))
+    buf, video = io.BytesIO(), None
+    with av.open(buf, "w", format="mp4") as out:
+        for f in pictures:
+            image = cut(f.to_ndarray(format="bgr24"), part)
+            if video is None:
+                scale = min(1.0, high / image.shape[0])
+                size = tuple(max(2, round(side * scale / 2) * 2) for side in image.shape[1::-1])
+                video = out.add_stream("libx264", rate=25, width=size[0], height=size[1], pix_fmt="yuv420p",
+                                       options={"preset": "veryfast", "crf": "23"})
+                video.codec_context.time_base, first = CLOCK, f.pts  # they come at uneven times
+            small = av.VideoFrame.from_ndarray(cv2.resize(image, size, interpolation=cv2.INTER_AREA), "bgr24")
+            small.pts, small.time_base = f.pts - first, CLOCK
+            out.mux(video.encode(small))
         out.mux(video.encode())
     return buf.getvalue()

@@ -55,19 +55,18 @@ def _clip(move: dict) -> Iterator[np.ndarray]:
     """Him, as large as there is room beside the caption, at a steady rate."""
     name = [(line, 40) for line in textwrap.wrap(str(move["move"]).replace("_", " ").capitalize(), 16)]
     page = _text(np.full((H, W, 3), 24, np.uint8), 40, H // 2, name, [(f"{DID[move['did_it']]}, {move['score']} of 100", 26)])
-    with av.open(move["clip"]) as clip:
-        n, end = 0, 0.0
-        for f, following in itertools.pairwise(itertools.chain(clip.decode(video=0), [None])):
-            him = media.cut(f.to_ndarray(format="bgr24"), move.get("box") or media.WHOLE)
-            scale = min((W - TEXT_W) / him.shape[1], H / him.shape[0])
-            him = cv2.resize(him, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-            h, w = him.shape[:2]
-            x, y = TEXT_W + (W - TEXT_W - w) // 2, (H - h) // 2
-            page[y:y + h, x:x + w] = him
-            end += min(HOLE_S, following.time - f.time) if following else 1 / FPS
-            while n / FPS < end:
-                yield page
-                n += 1
+    n, end = 0, 0.0
+    for f, following in itertools.pairwise(itertools.chain(media.pictures_of(move["clip"]), [None])):
+        him = media.cut(f.to_ndarray(format="bgr24"), move.get("box") or media.WHOLE)
+        scale = min((W - TEXT_W) / him.shape[1], H / him.shape[0])
+        him = cv2.resize(him, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        h, w = him.shape[:2]
+        x, y = TEXT_W + (W - TEXT_W - w) // 2, (H - h) // 2
+        page[y:y + h, x:x + w] = him
+        end += min(HOLE_S, following.time - f.time) if following else 1 / FPS
+        while n / FPS < end:
+            yield page
+            n += 1
 
 
 def _text(image: np.ndarray, x: int, y: int, large: list[tuple[str, int]], small: list[tuple[str, int]]) -> np.ndarray:

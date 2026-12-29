@@ -164,7 +164,8 @@ class H264Assembler:
         if gap:
             self.broken, self.after_loss, self.fragment = True, True, None
         if self.ts is not None and p.ts != self.ts and self.nals:
-            done = self._finish()  # the marker packet was lost
+            done = self._finish()  # the marker packet was lost ...
+            self.broken = gap  # ... and maybe the beginning of this picture with it
         self.ts = p.ts
         kind = p.payload[0] & 31
         if 1 <= kind <= 23:

@@ -1,16 +1,17 @@
 """The shared live view: one session for everyone, opened on demand, reopened when it ends, honest about its picture."""
+import io
 import json
 import time
 
 import pytest
 
-pytest.importorskip("av")
+av = pytest.importorskip("av")
 pytest.importorskip("pylibsrtp")
 pytest.importorskip("cv2")
 
 from home_fakes import HomeKitCamera, Replay, camera_service, film  # noqa: E402
 
-from teddypi.home import hap, settings  # noqa: E402
+from teddypi.home import hap, media, settings  # noqa: E402
 from teddypi.home.eye import EyeConfig, LiveEye, NoPicture  # noqa: E402
 
 QUICK = {"linger_s": 0.2, "retry_s": (0.05, 0.1), "blocked_s": 5.0}
@@ -94,6 +95,25 @@ def test_a_move_can_be_cut_out_afterwards(make):
         eye.clip(900, 902)
     with pytest.raises(NoPicture, match="no sound"):
         eye.sound(1001, 1003)
+
+
+def test_what_is_missing_in_a_picture_is_filled_in_from_the_one_before(make):
+    def arrived(t, data):  # the keyframes at 0 and 5 s only in half, and nothing one could read at 6.4 s
+        return data[:len(data) // 2] if t in (0.0, 5.0) else b"\0\0\0\1\x41" if t == 6.4 else data
+    decoder = media.VideoDecoder()
+    real = {t: media.bgr(f).astype(int) for t, _, data in film(12) for f in decoder.decode(data)}
+    eye = make(Camera([(t, key, arrived(t, data)) for t, key, data in film(12)]))
+    eye.watch(30)
+    until(lambda: eye.session and eye.session.pictures == 119)
+    late = eye.cfg.lag_s
+    assert eye.status()["session"]["damaged"] == 2
+    assert eye.clip(1005.25 - late, 1007 - late).t0 == pytest.approx(1004 - late)  # from a keyframe that is whole
+    clip = eye.clip(1000.3 - late, 1003 - late)  # before the first one there is nothing
+    assert clip.t0 == pytest.approx(1001 - late) and clip.note == "starts 0.7 s late"
+    with av.open(io.BytesIO(eye.cut_out(1005.25 - late, 1006.95 - late, media.WHOLE))) as kept:
+        seen = {round(f.time + 5.3, 1): media.bgr(f) for f in kept.decode(video=0)}
+    assert list(seen) == [t for t in real if 5.25 < t < 6.95 and t != 6.4]
+    assert max(abs(real[t] - image).mean() for t, image in seen.items()) < 8
 
 
 def test_holes_in_the_picture_are_known(make):

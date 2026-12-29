@@ -172,9 +172,9 @@ class Scorer:
         base = self.folder / time.strftime(f"%Y%m%d-%H%M%S-job{found['job']}", time.localtime(found["t_start"]))
         if part and found["score"] is not None and found["people"] != "undressed":
             pictures = {"sheet": (".jpg", _sheet(shots, part)), "photo": (".photo.jpg", _photo(shots, part))}
+            span = found["t_start"] - BEFORE_S, found["t_end"] + AFTER_S
             try:
-                clip = self.eye.clip(found["t_start"] - BEFORE_S, found["t_end"] + AFTER_S, sound=asked).mp4
-                pictures["clip"] = (".mp4", clip if asked else media.cut_out(clip, part))
+                pictures["clip"] = ".mp4", self.eye.clip(*span).mp4 if asked else self.eye.cut_out(*span, part)
             except NoPicture:
                 pass
             for what, (suffix, data) in pictures.items():

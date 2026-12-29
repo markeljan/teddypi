@@ -230,12 +230,12 @@ def test_a_finished_move_is_scored_with_its_pictures(home):
     with av.open(found["clip"]) as clip:
         assert [(s.type, abs(s.width / s.height - photo.shape[1] / photo.shape[0]) < 0.03) for s in clip.streams] == [
             ("video", True)]
-        assert 2.4 < len(list(clip.decode(video=0))) / 10 < 4.5
+        assert 28 <= len(list(clip.decode(video=0))) <= 31  # half a second before the move, and a second after it
     kept = best(settings.DATA / "moves")
     assert [m["job"] for m in kept] == [7]
     seconds = make_film(kept, str(settings.DATA / "film.mp4"))
     with av.open(str(settings.DATA / "film.mp4")) as f:
-        assert [s.type for s in f.streams] == ["video"] and 5 < seconds < 8  # title, move, a little around
+        assert [s.type for s in f.streams] == ["video"] and 4.5 < seconds < 5.5  # title, move, a little around
         assert abs(float(f.streams[0].duration * f.streams[0].time_base) - seconds) < 0.1
     assert home.scorer.known(home._away) == found["him"]  # the next move is cut out around him
     home._on_event(SimpleNamespace(topic="fell", src="teddyd", data={}))
@@ -277,7 +277,7 @@ def test_people_are_not_kept_unless_somebody_asks_for_a_film(home):
         np.frombuffer(images[1], np.uint8), cv2.IMREAD_COLOR).shape[1]) or says | {
         "people": next(p for name, p in who.items() if f"to do: {name}" in prompt)}
     clip, with_sound = home.scorer.eye.clip, []
-    home.scorer.eye.clip = lambda t0, t1, sound: with_sound.append(sound) or clip(t0, t1, sound)
+    home.scorer.eye.clip = lambda t0, t1, sound=True: with_sound.append(sound) or clip(t0, t1, sound)
     with desk.watching("a test"):
         began = home.desk.session.offset
 
@@ -292,7 +292,7 @@ def test_people_are_not_kept_unless_somebody_asks_for_a_film(home):
         assert undressed["score"] == 80 and not {"sheet", "photo", "clip"} & set(undressed)
     with av.open(bow["clip"]) as his, av.open(sway["clip"]) as whole:
         assert his.streams[0].width < 300 and whole.streams[0].width == 640
-    assert with_sound == [False, True] and "box" not in bow and 100 < sway["box"][0] < 250 < 400 < sway["box"][2] < 600
+    assert with_sound == [True] and "box" not in bow and 100 < sway["box"][0] < 250 < 400 < sway["box"][2] < 600
     assert wide[0] == 640 > 400 > wide[1] and wide[2:] == [640, 640]  # known where he is, the judge sees only that ...
     assert 250 < bow["him"][0] < bow["him"][2] < 400  # ... and says where in it he is; of a film he sees all that is kept
     assert [m["job"] for m in best(settings.DATA / "moves")] == [4]  # a film is for others too: nobody's face

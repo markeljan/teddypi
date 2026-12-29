@@ -49,6 +49,9 @@ def test_pictures_are_put_together_and_wait_for_a_keyframe_after_a_loss():
     assert a.feed(packet(11, delta, 3), True)[3] is True  # after a gap nothing counts ...
     assert a.feed(packet(12, delta, 4), False)[3] is True
     assert a.feed(packet(13, key[:50], 5), False)[3] is False  # ... until the next whole keyframe
+    assert a.feed(packet(14, delta, 6, marker=False), False) is None
+    assert a.feed(packet(17, key[:50], 7), True)[3] is True  # maybe the beginning of this one was lost as well
+    assert a.feed(packet(18, key[:50], 8), False)[3] is False
 
 
 def test_a_restarted_sender_loses_nothing_and_time_goes_on():
@@ -97,11 +100,13 @@ def test_a_clip_keeps_pictures_and_sound_together():
     with av.open(io.BytesIO(data)) as clip:
         assert len(list(clip.decode(video=0))) == 30
         assert float(clip.streams.audio[0].duration * clip.streams.audio[0].time_base) == pytest.approx(2.5, abs=0.15)
-    with av.open(io.BytesIO(media.cut_out(data, [250, 500, 501, 751], high=60))) as part:  # his part, and no sound
-        assert [s.type for s in part.streams] == ["video"]
-        images = [(f.time, f.to_ndarray(format="bgr24")) for f in part.decode(video=0)]
     with av.open(io.BytesIO(data)) as clip:
         whole = [(f.time, f.to_ndarray(format="bgr24")) for f in clip.decode(video=0)]
+    decoder = media.VideoDecoder()
+    his = media.cut_out((f for ts, _, d in pictures for f in decoder.decode(d, ts)), [250, 500, 501, 751], high=60)
+    with av.open(io.BytesIO(his)) as part:  # only his part, and no sound
+        assert [s.type for s in part.streams] == ["video"]
+        images = [(f.time, f.to_ndarray(format="bgr24")) for f in part.decode(video=0)]
     assert [t for t, _ in images] == pytest.approx([t for t, _ in whole], abs=0.001)
     assert images[0][1].shape == (60, 106, 3) and abs(images[9][1].mean() - whole[9][1][180:270, 160:320].mean()) < 6
     assert media.loudness(beep) == pytest.approx(-14.2, abs=0.5) and media.loudness(np.zeros(5, np.int16)) < -100
@@ -127,6 +132,19 @@ def test_the_film_does_not_stand_still_where_the_camera_sent_nothing(tmp_path):
     pages = _clip({"move": "wave_left", "did_it": "yes", "score": 90, "clip": str(tmp_path / "clip.mp4")})
     shown = [round(page[360, 830].mean() / 50) for page in pages]
     assert [(grey, len(list(same))) for grey, same in itertools.groupby(shown)] == [(1, 5), (2, 12), (3, 3), (4, 1)]
+
+
+def test_damaged_pictures_do_not_spoil_the_film(tmp_path):
+    from teddypi.home.film import _clip
+
+    pictures = [(round(t * 90_000), key, data) for t, key, data in film(3, ())]
+    hurt = {10: pictures[10][2][:len(pictures[10][2]) // 2], 24: b"\0\0\0\1\x41"}  # half a keyframe, nothing at all
+    shown = []
+    for some in pictures, [(ts, key, hurt.get(i, data)) for i, (ts, key, data) in enumerate(pictures)]:
+        (tmp_path / "clip.mp4").write_bytes(media.mp4(some, (640, 360)))
+        pages = _clip({"move": "bow", "did_it": "yes", "score": 90, "clip": str(tmp_path / "clip.mp4")})
+        shown.append(np.array([page[::4, ::4].copy() for page in pages], int))
+    assert shown[0].shape == shown[1].shape and np.abs(shown[0] - shown[1]).mean((1, 2, 3)).max() < 4
 
 
 def test_sound_that_never_arrived_is_silence_and_the_rest_keeps_its_time():

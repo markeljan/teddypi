@@ -87,7 +87,9 @@ are handed out.
 
 There is no score (`null`) when he is not in the picture, when what matters is not to be seen, or when more than half of
 the move never arrived; `no_verdict` says why. `missed_s` says how much did not arrive, and the judge is told when. Sound
-that never arrived is silence in clips, so everything after it stays in time.
+that never arrived is silence in clips, so everything after it stays in time. Of some pictures only a part arrives
+(`damaged` in the status counts them): the rest is filled in from the one before. With nothing before it that part would
+stay green, so reading always begins at a keyframe that arrived whole.
 
 A picture is 0.1 to 0.3 s old when it arrives (22 moves in 5 views, compared with the clock of his body; once 1.1 s, in a
 view full of holes), so 0.2 s are taken off everywhere (`EyeConfig.lag_s`). Another camera may need another number.
