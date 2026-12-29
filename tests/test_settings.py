@@ -237,3 +237,25 @@ def test_he_answers_quickly():
     for _ in range(5):
         settings.find("neck limit")
     assert (time.perf_counter() - t) / 5 < 0.1
+
+
+def test_from_a_shell_and_over_mcp(capsys):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from teddypi.brain import cli
+    from teddypi.workshop import tools
+
+    def types(*words):
+        cli.main([*words])
+        return capsys.readouterr().out.strip()
+
+    now = tools.settings("neck sideways")["settings"][0]["value"]
+    assert types("settings", "neck", "sideways").startswith(f"neck sideways: {now} degrees. How far the head may turn")
+    assert types("set", "neck sideways", str(now + 5)) == f"neck sideways: {now + 5} degrees, before it was {now}"
+    assert types("settings").startswith(f"neck sideways: {now + 5} degrees (made as {now}).")
+    assert types("set", "neck sideways", "no limit").endswith("Do you really want neck sideways to be 90 degrees?")  # nobody has said yes
+    assert tools.settings("neck sideways", to="80")["ask"] and tools.settings("neck sideways")["settings"][0]["value"] == now + 5
+    assert types("unset") == f"neck sideways: {now} degrees, before it was {now + 5}" and types("settings") == "nothing was changed"
+    assert tools.settings("neck sideways", to=str(now + 1))["is"] == now + 1 and tools.settings(undo=True)["is"] == now
+    with pytest.raises(ToolError):
+        tools.settings("neck sideways", to="quite far")

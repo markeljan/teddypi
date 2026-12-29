@@ -137,6 +137,22 @@ def test_he_needs_to_say_what_it_is_for():
         abilities.ability(lambda: None)
 
 
+def test_from_a_shell_and_over_mcp(his, capsys):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from teddypi.brain import cli
+    from teddypi.workshop.tools import ability
+
+    his.write("counting", COUNT)
+    for typed, answer in (([], "count(to, aloud): Count to a number. to: how far."), (["count", "3"], "1 2 3"), (["count", "to=2"], "1 2")):
+        assert cli.main(["do", *typed]) == 0 and capsys.readouterr().out.strip() == answer
+    assert cli.main(["do", "purr"]) == 1 and "I have not taught myself purr. I can count" in capsys.readouterr().out
+    assert [a["name"] for a in ability()["abilities"]] == ["count"] and ability("count", {"to": 3})["says"] == "1 2 3"
+    his.end()
+    with pytest.raises(ToolError, match="what I have taught myself"):
+        ability()
+
+
 def test_nobody_there(tmp_path, monkeypatch):
     monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path))
     assert abilities.known() == []

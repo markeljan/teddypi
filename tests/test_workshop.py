@@ -885,6 +885,44 @@ def test_he_says_which_branches_there_are(teddy):
         workshop.undo("a purr")
 
 
+def test_from_a_shell(teddy, capsys):
+    """`teddy build`, for people at a computer and for whichever of his minds has a shell."""
+    from teddypi.brain import cli
+
+    def types(*words):
+        wrong = cli.main(["build", *words])
+        out = capsys.readouterr()
+        return (out.err if wrong else out.out).strip()
+
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS),
+                ({"src/teddypi/abilities/whistle.py": WHISTLE + "\nLOUDER = 1\n"}, SAYS | {"says": "I whistle louder now."}))
+    assert types() == "I am building nothing right now."
+    assert types("Whistle", "when", "I come in") == "I am on it, and I tell you when it works. (whistle-come)"
+    assert teddy.built.get(20).data["ok"] and "I can whistle now." in types("--status")
+    assert types("--more", "louder please") and teddy.built.get(20).data["says"] == "I whistle louder now."
+    assert types("--undo", "--name", "whistle") == "I take it back." and teddy.built.get(20).data["undone"]
+    assert types("--redo") and teddy.built.get(20).data["ok"] and "LOUDER" in (teddy.his / "src/teddypi/abilities/whistle.py").read_text()
+    assert types("--keep") and types("--branches").startswith("I run main.")
+    assert types("--undo", "--name", "a purr") == "error: I have built nothing called a purr, but whistle-come"
+
+
+def test_for_a_mind_that_speaks_mcp(teddy):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from teddypi.workshop.tools import build
+
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS), ({"src/teddypi/abilities/whistle.py": WHISTLE + "\nLOUDER = 1\n"}, SAYS))
+    assert build("Whistle when I come in", said="human: can you whistle?")["name"] == "whistle-come"
+    assert teddy.built.get(20).data["ok"] and "human: can you whistle?" in teddy.told[0][0]
+    assert "I can whistle now." in build(then="status")["says"] and build("louder", then="more")["says"]
+    assert teddy.built.get(20).data["ok"] and "louder" in teddy.told[1][0]
+    assert build(then="undo")["says"] == "I take it back." and teddy.built.get(20).data["undone"]
+    assert build(then="branches")["says"].startswith("I run main.")
+    for wrong in ({"then": "undo", "name": "a purr"}, {"what": ""}):
+        with pytest.raises(ToolError):
+            build(**wrong)
+
+
 def test_his_page_shows_what_he_has_built_and_takes_it_back(teddy, tmp_path):
     from starlette.testclient import TestClient
 
