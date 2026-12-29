@@ -177,7 +177,8 @@ def _codex(program: str, tell: Callable) -> None:
 
 def _antigravity(program: str, tell: Callable) -> None:
     _terminal("antigravity", [program, "login", "--no-browser"], tell)
-    if subprocess.run([program, "login", "--status"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30).returncode:
+    if subprocess.run([program, "login", "--status"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30,
+                      env=models.on_the_plan()).returncode:
         raise RuntimeError("Google did not accept it")
 
 

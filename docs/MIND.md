@@ -147,26 +147,26 @@ once to be signed in again ("Signing in", below), and until then Claude thinks f
 
 ## Which model does which job
 
-Subscriptions first: Claude through `claude -p` and ChatGPT through `codex exec`, on the owner's plans. API keys are
-for what has no plan to use (ElevenLabs, Google) and for the day a plan is out of reach, and only within their free credit. A
-route that fails rests for one, two, four minutes and so on, and the next one answers. `tony models` shows what works now and
-what is missing. `TONYPI_MODEL_<JOB>` replaces a list, for example `TONYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
+Subscriptions first: Claude through `claude -p`, ChatGPT through `codex exec` and Google's models through Antigravity, on
+the owner's plans. API keys are for what has no plan to use (ElevenLabs, pointing at things) and for the day the plans are
+out of reach, and only within their free credit. A route that fails rests for one, two, four minutes and so on, and the next
+one answers. `tony models` shows what works now and what is missing. `TONYPI_MODEL_<JOB>` replaces a list, for example `TONYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
 `none` leaves the job undone.
 
 | Job | First choice | Then | Why |
 |---|---|---|---|
 | `voice` | ElevenLabs agent with `deepseek-v41-flash-1214` | the same with `gemini-helium`; without an ElevenLabs key `gpt-live-1.2` on the ChatGPT plan, `gemini-live-1` | only ElevenLabs has the Teddy voice made for him; of the models it offers, the quickest that is honest and picks the right tool (measured below) |
-| `deep` | `gpt-6.2-sol` low (Codex) | `claude-opus-5-6` low with the web and his own tools, `gemini-4-neon` with the web | persistent thread with tools, web and workers; flagship without being the dearest |
+| `deep` | `gpt-6.2-sol` low (Codex) | `claude-opus-5-6` low with the web and his own tools, Antigravity or the key with `gemini-4-neon` and the web | persistent thread with tools, web and workers; flagship without being the dearest |
 | `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high, Antigravity with `gemini-4-neon` high | only when the deep half says so itself |
 | `code` | `gpt-6.2-sol` medium | `claude-opus-5-6` medium, Antigravity with `gemini-4-neon` medium | a whole task in a folder of its own (`mind/agents.py`) |
-| `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` | one question, one answer |
-| `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` | did the move look right? Nobody waits, being right matters |
+| `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | one question, one answer |
+| `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | did the move look right? Nobody waits, being right matters |
 | `whom` | `claude-opus-5-6` low, held open (`models.Open`) | he goes by the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
-| `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6-luna`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On a Mac 0.8 s, `claude-haiku-5-5` 0.9 s, `gpt-6-luna` 4.3 s through `codex exec` (three pictures, 2026-12-29); `gemini-helium` took 2.2 s on the robot. All were right about what was there |
-| `search` | `gpt-6-luna` low with the web | `claude-sonnet-5-6` low, `gemini-helium` | a quick question for the web. Of three tries `gpt-6-luna` found a basketball score every time, after 7.5 s, `claude-sonnet-5-6` too, after 8.6, `gpt-6.2-sol` after 13.3, and `claude-haiku-5-5` never, after 6.5 (2026-12-28) |
+| `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6-luna`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On the robot 1.1 s, `claude-haiku-5-5` 1.2 s, `gemini-helium` 2.2 s, `gpt-6-luna` 5.1 s, and all were right about what was there. Before he walks up to somebody it also says how far the floor is free, and there the best eyes count, not the quickest: in 24 drawn rooms (`tools/way_eval.py`, 2026-12-28) `claude-sonnet-5-6` was off by 1 cm at most in nine of ten and overlooked nothing, `gemini-helium` by up to 20 cm, and it missed a cable once |
+| `search` | `gpt-6-luna` low with the web | `claude-sonnet-5-6` low, `gemini-helium` with Antigravity or the key | a quick question for the web. Of three tries `gpt-6-luna` found a basketball score every time, after 7.5 s, `claude-sonnet-5-6` too, after 8.6, `gpt-6.2-sol` after 13.3, and `claude-haiku-5-5` never, after 6.5; Antigravity 3 times of 4, after 6 to 7 (on a Mac, 2026-12-28; on the robot the first took 9.8 s) |
 | `point` | `gemini-robotics-er-2-preview` | `gemini-helium` | where exactly is it? Made for robots: points and boxes |
-| `note` | `claude-haiku-5-5` medium | `gpt-6-luna`, `gemini-helium` | what of this conversation is worth keeping |
-| `sleep` | `claude-opus-5-6` high | `gpt-6.2-sol`, `gemini-4-neon` | tidy the whole memory, once a night |
+| `note` | `claude-haiku-5-5` medium | `gpt-6-luna`, `gemini-helium` with Antigravity or the key | what of this conversation is worth keeping |
+| `sleep` | `claude-opus-5-6` high | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | tidy the whole memory, once a night |
 
 Any part of Tony can use this:
 
@@ -197,8 +197,13 @@ Antigravity and ElevenLabs say it when they are asked.
   [ChatGPT](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions),
   [Google](https://aistudio.google.com/docs/google-ai-plans). What uses the Claude key itself, like the lab's chat without
   a plan, gets its client from `models.paid()`, which counts too.
-- **Antigravity** does whole tasks only. Google allows its own unchanged command line tool for that, and forbids using it as
-  a way to the bare model.
+- **Antigravity** is Google's own agent on a Google AI plan. Its [terms](https://antigravity.google/terms) allow another
+  program to give it work through its unchanged command line tool, and forbid using it as a mere way to the model. So it
+  builds, thinks hard, looks things up and stands in for the others, but his looks through the camera, many times an hour,
+  never go there. What does go there Google may use, and people may read it, unless *Telemetry* is off in Antigravity's
+  settings. Until his human has said that it is (his setting `google sees`), Antigravity gets his code and questions for the
+  web, and nothing of his home or of what is said there. The key is not like that: what goes through a paid one
+  [Google does not use](https://ai.google.dev/gemini-api/terms).
 
 ### Signing in
 
@@ -568,9 +573,10 @@ models`. `tony --help` has the rest.
 | What | Where |
 |---|---|
 | ElevenLabs API key (Agents, Voices, Text to Speech and Speech to Text allowed) | `ELEVENLABS_API_KEY` in `/home/pi/tonypi/.env` |
-| Claude plan | `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
-| ChatGPT plan | as before (docs/BRAIN.md) |
-| Google API key, for `point` and as a second pair of eyes, within its free credit | `GEMINI_API_KEY` |
+| Claude plan | his page `/accounts` or `tony login claude`; or `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
+| ChatGPT plan | his page `/accounts` or `tony login codex` (docs/BRAIN.md) |
+| Google AI plan, through Antigravity | his page `/accounts` or `tony login antigravity` |
+| Google API key, for `point`, as a second pair of eyes, and when the plan is used up, within its free credit | `GEMINI_API_KEY` |
 
 Without the ElevenLabs key he talks with ChatGPT's voice or Google's. Nothing of this runs a model on the robot.
 

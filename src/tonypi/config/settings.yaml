@@ -246,6 +246,13 @@ wander share:
   risk: Then nothing may be left of the plan when you want something from me.
   also: autonomy tokens usage credit budget limit
 
+google sees:
+  says: Whether Antigravity, on the Google plan, also gets his pictures, talks and memories.
+  at: "mind.models:GOOGLE_SEES"
+  usual: false
+  risk: Unless Telemetry is off in Antigravity's settings, Google may use them, and people there may look at them.
+  also: antigravity gemini privacy private telemetry data ultra
+
 helpers at once:
   says: How many things he builds or looks into at the same time.
   at: "voice.live:MAX_WORKERS"

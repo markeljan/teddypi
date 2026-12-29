@@ -73,33 +73,38 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     # no voice yet, that is no ElevenLabs key (`routes`)
     "voice": "eleven:deepseek-v41-flash-1214:none, eleven:gemini-helium:minimal, codex:gpt-live-1.2, gemini:gemini-live-1",
     # the deep brain: tools, code, long tasks; without Codex, the web and his own tools. "hard" is for when it says so itself
-    "deep": "codex:gpt-6.2-sol:low, claude:claude-opus-5-6:low, gemini:gemini-4-neon, anthropic:claude-opus-5-6:low",
+    "deep": "codex:gpt-6.2-sol:low, claude:claude-opus-5-6:low, antigravity:gemini-4-neon:low, gemini:gemini-4-neon, "
+            "anthropic:claude-opus-5-6:low",
     "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high, antigravity:gemini-4-neon:high",
-    # a whole coding task in a folder of its own (agents.py). Antigravity is Google's agent and not a model to be had through
-    # it (its terms), so it is only for work of this kind
+    # a whole coding task in a folder of its own (agents.py)
     "code": "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, antigravity:gemini-4-neon:medium",
     # one question, one answer
-    "ask": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, gemini:gemini-4-neon, anthropic:claude-opus-5-6:low",
+    "ask": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, antigravity:gemini-4-neon:low, gemini:gemini-4-neon, "
+           "anthropic:claude-opus-5-6:low",
     # is this picture what I expected? A person is not waiting, being right matters
-    "judge": "claude:claude-opus-5-6:medium, codex:gpt-6.2-sol:medium, gemini:gemini-4-neon, "
+    "judge": "claude:claude-opus-5-6:medium, codex:gpt-6.2-sol:medium, antigravity:gemini-4-neon:medium, gemini:gemini-4-neon, "
              "anthropic:claude-opus-5-6:medium",
-    # what do I see? Many times an hour and quickly, so the fastest good eyes go first (they are running already: `ready`)
+    # what do I see? Many times an hour and quickly, so the fastest good eyes go first (they are running already: `ready`).
+    # Sonnet also reads best how far the floor before his feet is free: helium was off by 20 cm and missed a cable, so before
+    # another goes first, tools/way_eval.py. Not through Antigravity: its terms forbid using it as a mere way to the model
     "look": "claude:claude-sonnet-5-6:low, gemini:gemini-helium:low, codex:gpt-6-luna:low, "
             "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
     # what does the web say? He waits for it with his answer (`search`). Haiku is a second quicker and finds less
-    "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, gemini:gemini-helium:low",
+    "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, antigravity:gemini-helium:low, gemini:gemini-helium:low",
     # where exactly is it? Points and boxes
     "point": "gemini:gemini-robotics-er-2-preview:low, gemini:gemini-helium:low",
     # what was worth remembering: small, often, in the background
-    "note": "claude:claude-haiku-5-5:medium, codex:gpt-6-luna:medium, gemini:gemini-helium, "
+    "note": "claude:claude-haiku-5-5:medium, codex:gpt-6-luna:medium, antigravity:gemini-helium:medium, gemini:gemini-helium, "
             "anthropic:claude-haiku-5-5:medium",
     # tidying the whole memory, once a night
-    "sleep": "claude:claude-opus-5-6:high, codex:gpt-6.2-sol:high, gemini:gemini-4-neon, "
+    "sleep": "claude:claude-opus-5-6:high, codex:gpt-6.2-sol:high, antigravity:gemini-4-neon:high, gemini:gemini-4-neon, "
              "anthropic:claude-opus-5-6:medium",
 }.items()}
 EVEN = ("hard", "code", "judge", "note", "sleep")  # nobody waits for these, so what the plans have left decides who does it
+PUBLIC = ("hard", "code", "search")  # his code and questions for the web. All else is his home, and what is said there
+GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
 AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
 HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
@@ -123,8 +128,10 @@ def routes(job: str) -> list[Route]:
 
 def order(job: str) -> list[Route]:
     """The routes for a job in the order in which to try them now. The owner's own list stays as it is."""
-    found = routes(job)
-    if job not in EVEN or f"TONYPI_MODEL_{job.upper()}" in os.environ:
+    found, own = routes(job), f"TONYPI_MODEL_{job.upper()}" in os.environ
+    if not (own or job in PUBLIC or GOOGLE_SEES):
+        found = [r for r in found if r.via != "antigravity"]
+    if own or job not in EVEN:
         return found
     plans = [r for r in found if r.via in accounts.PLANS]
     ahead = {r: accounts.spare(r.via, r.model) - HEAD_START * n for n, r in enumerate(plans)}
@@ -160,7 +167,10 @@ def missing(via: str) -> str:
             return "Codex is not installed"
         return "" if (codex_home() / "auth.json").exists() else "Codex is not signed in"
     if via == "antigravity":
-        return "" if binary("agy") else "Antigravity is not installed"
+        if not binary("agy"):
+            return "Antigravity is not installed"
+        signed_in = os.uname().sysname == "Darwin" or [*(Path.home() / ".gemini/antigravity-cli").glob("antigravity-oauth-token*")]
+        return "" if signed_in else "Antigravity is not signed in"
     key = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
            "eleven": "ELEVENLABS_API_KEY"}[via]
     if not os.environ.get(key):
@@ -176,6 +186,8 @@ def codex_home() -> Path:
 def on_the_plan(**more: str) -> dict[str, str]:
     """The environment for a command line tool: with an API key in it the tool would bill that instead of the plan."""
     own = {"CLAUDE_CODE_OAUTH_TOKEN": file.read_text().strip()} if (file := claude_token()).exists() else {}
+    if os.uname().sysname == "Linux":  # without a screen there is no keyring, and Antigravity would not find its own sign-in
+        own["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "true"
     return {k: v for k, v in os.environ.items() if k not in KEYS} | own | more
 
 
@@ -246,7 +258,7 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
     from a thread. Raises NoModel when no route answers within `timeout` seconds."""
     images, why, deadline = list(images), [], time.monotonic() + timeout
     for r in order(job):
-        problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it takes whole tasks only")
+        problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it is only for talking")
         left = deadline - time.monotonic()
         if problem or left < 2:
             why.append(f"{r}: {problem or 'no time left'}")
@@ -285,16 +297,23 @@ def _mime(image: bytes) -> str:
     return "image/png" if image[:4] == b"\x89PNG" else "image/jpeg"
 
 
-def _command(cmd: list[str], stdin: str, timeout: float, cwd: str, **env: str) -> str:
-    """Run a command line tool on the subscription."""
+@contextlib.contextmanager
+def _slot(timeout: float):
     if not _slots.acquire(timeout=timeout):
         raise TimeoutError("two other questions are still running")
     try:
-        p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=on_the_plan(**env))
-    except subprocess.TimeoutExpired:
-        raise TimeoutError(f"no answer in {timeout:.0f} s") from None
+        yield
     finally:
         _slots.release()
+
+
+def _command(cmd: list[str], stdin: str, timeout: float, cwd: str, **env: str) -> str:
+    """Run a command line tool on the subscription."""
+    try:
+        with _slot(timeout):
+            p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=on_the_plan(**env))
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"no answer in {timeout:.0f} s") from None
     if p.returncode and not p.stdout.strip():
         raise RuntimeError((p.stderr.strip() or f"exit code {p.returncode}")[-600:])
     return p.stdout
@@ -418,11 +437,17 @@ def ready(job: str = "look") -> None:
 
 def _at_once(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     """Like _claude, by the one that is running already. It was not told what the answer has to look like, so the question says it."""
-    text = prompt if system == PLAIN else f"{system}\n\n{prompt}"
-    if schema:
-        text += f"\n\nAnswer with nothing but JSON that fits this schema: {json.dumps(schema)}"
-    said = _Next.take(r).ask(_claude_line(text, images), timeout)
+    said = _Next.take(r).ask(_claude_line(_wants(prompt if system == PLAIN else f"{system}\n\n{prompt}", schema), images), timeout)
     threading.Thread(target=ready, daemon=True).start()
+    return _got(said, schema)
+
+
+def _wants(prompt: str, schema: dict | None) -> str:
+    """For who can't be told in another way what the answer has to look like."""
+    return prompt + (f"\n\nAnswer with nothing but JSON that fits this schema: {json.dumps(schema)}" if schema else "")
+
+
+def _got(said: str, schema: dict | None):
     return json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said)) if schema else said
 
 
@@ -480,6 +505,82 @@ def _codex(r: Route, prompt: str, system: str, schema: dict | None, images: list
     return json.loads(text) if schema else text
 
 
+def _antigravity(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
+    """Google's own agent, by the way in that it has for other programs (agentclientprotocol.com): it is there in half a
+    second, and pictures come along with the question. It has to ask before it does anything but search (`_may`), and when
+    the answer is no it stops without a word, so it is told beforehand."""
+    servers = [{"type": "http", "name": name, "url": url, "headers": []} for name, url in SERVERS.items() if tools is True]
+    with _slot(timeout), tempfile.TemporaryDirectory(prefix="ask-") as d, tempfile.TemporaryFile("w+") as err:
+        p = subprocess.Popen([binary("agy"), "acp", "--disable-telemetry"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=err, text=True, cwd=d, env=on_the_plan())
+        late, t0, said, n = threading.Timer(timeout, p.kill), time.monotonic(), [], 0
+        late.start()
+
+        def tell(**line) -> None:
+            p.stdin.write(json.dumps({"jsonrpc": "2.0"} | line) + "\n")
+            p.stdin.flush()
+
+        def call(method: str, **params) -> dict:
+            nonlocal n
+            tell(id=(n := n + 1), method=method, params=params)
+            for line in p.stdout:
+                got = json.loads(line)
+                if got.get("method") == "session/update":
+                    now = got["params"]["update"]
+                    if now["sessionUpdate"] == "agent_message_chunk":
+                        said.append(now["content"].get("text") or "")
+                    elif now["sessionUpdate"] == "tool_call":
+                        said.clear()  # what it says before it looks something up is not the answer yet
+                elif got.get("method") == "session/request_permission":
+                    kind = "allow_once" if _may(got["params"]["toolCall"], tools) else "reject_once"
+                    pick = next((x["optionId"] for x in got["params"]["options"] if x["kind"] == kind), None)
+                    tell(id=got["id"], result={"outcome": {"outcome": "selected", "optionId": pick} if pick else {
+                        "outcome": "cancelled"}})
+                elif "method" in got and "id" in got:
+                    tell(id=got["id"], error={"code": -32601, "message": "there is no such thing here"})
+                elif got.get("id") == n:
+                    if wrong := got.get("error"):
+                        raise RuntimeError(str(wrong.get("message") or wrong))
+                    return got["result"]
+            if time.monotonic() - t0 >= timeout:
+                raise TimeoutError(f"no answer in {timeout:.0f} s")
+            err.seek(0)
+            raise RuntimeError(err.read().strip()[-300:] or "it stopped without an answer")
+
+        try:
+            call("initialize", protocolVersion=1, clientCapabilities={}, clientInfo={"name": "tonypi", "version": "1"})
+            session = call("session/new", cwd=os.path.realpath(d), mcpServers=servers)["sessionId"]
+            call("session/set_config_option", sessionId=session, configId="model", value=f"{r.model}-{r.effort or 'low'}")
+            end = call("session/prompt", sessionId=session, prompt=[
+                *({"type": "image", "mimeType": _mime(i), "data": base64.b64encode(i).decode()} for i in images),
+                {"type": "text", "text": _wants("\n\n".join(filter(None, (system, ALONE[bool(tools)], prompt))), schema)}])[
+                    "stopReason"]
+        finally:
+            late.cancel()
+            p.kill()
+            p.wait()
+            p.stdout.close()
+            with contextlib.suppress(OSError):
+                p.stdin.close()
+    if end == "refusal":
+        raise Refused("".join(said)[:120])
+    if end != "end_turn" or not (text := "".join(said).strip()):
+        raise RuntimeError(f"it stopped without an answer ({end})")
+    return _got(text, schema)
+
+
+ALONE = ("You have no shell and no files here: answer from what you know and what you see.",
+         "You have no shell and no files here. To read a page of the web use your tool for that, not curl.")
+
+
+def _may(wanted: dict, tools: bool | str) -> bool:
+    """A page of the web, and the robot's own tools, if the question came with them. No shell and no files."""
+    if wanted.get("name") == "call_mcp_tool":
+        tool = wanted.get("rawInput") or {}
+        return tools is True and f"mcp__{tool.get('ServerName')}__{tool.get('ToolName')}" not in NOT_HIS.split(",")
+    return bool(tools) and wanted.get("kind") in ("search", "fetch")
+
+
 def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     from google import genai
     from google.genai import types
@@ -519,7 +620,8 @@ def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: 
     return json.loads(text) if schema else text
 
 
-RUNNERS: dict[str, Callable] = {"claude": _claude, "codex": _codex, "gemini": _gemini, "anthropic": _anthropic}
+RUNNERS: dict[str, Callable] = {"claude": _claude, "codex": _codex, "antigravity": _antigravity, "gemini": _gemini,
+                                "anthropic": _anthropic}
 
 
 # ---- tony models ----------------------------------------------------------------------------------------------------

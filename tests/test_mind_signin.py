@@ -33,11 +33,12 @@ for line in sys.stdin:
 # in a terminal, with colours, and the link longer than a line
 AGY = """
 import os, sys
+in_a_file = os.environ.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == "true"  # as on a computer without a keyring
 if "--status" in sys.argv:
-    sys.exit(0 if os.path.exists(HERE + "/google") else 1)
+    sys.exit(0 if in_a_file and os.path.exists(HERE + "/google") else 1)
 assert sys.argv[1:] == ["login", "--no-browser"] and sys.stdin.isatty() and os.get_terminal_size().columns > 1000
 print("\\x1b[1mOpen this link:\\x1b[0m\\n\\n  https://accounts.google.com/o/oauth2/auth?" + "x" * 400 + "\\n", flush=True)
-if input("Code: ") == "4/0Ab-c":
+if input("Code: ") == "4/0Ab-c" and in_a_file:
     open(HERE + "/google", "w").close()
 """
 # it draws its words one by one, and stays when it is done

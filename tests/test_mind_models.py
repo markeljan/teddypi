@@ -83,6 +83,79 @@ def test_claude_on_the_subscription(tools):
     assert models.ask("Did he fall?") == "No."
 
 
+FAKE_AGY = """
+import json, os, sys
+say = lambda **d: print(json.dumps({"jsonrpc": "2.0"} | d), flush=True)
+now = lambda what, **more: say(method="session/update", params={"sessionId": "s-1", "update": {"sessionUpdate": what, **more}})
+words = lambda text, what="agent_message_chunk": now(what, content={"type": "text", "text": text})
+def may(i, name, kind, **raw):
+    say(id=str(i), method="session/request_permission", params={"sessionId": "s-1", "toolCall": {
+        "toolCallId": str(i), "name": name, "kind": kind, "title": name, "rawInput": raw}, "options": [
+        {"optionId": "yes", "name": "Allow", "kind": "allow_once"}, {"optionId": "no", "name": "Deny", "kind": "reject_once"}]})
+log = {"args": sys.argv[1:], "key": os.environ.get("GEMINI_API_KEY"), "answers": []}
+for line in sys.stdin:
+    d = json.loads(line)
+    if "method" in d:
+        log[d["method"]] = d["params"]
+    else:
+        log["answers"].append(d["result"]["outcome"])
+    json.dump(log, open(LOG, "w"))
+    if d.get("method") == "initialize":
+        say(id=d["id"], result={"protocolVersion": 1, "agentCapabilities": {"promptCapabilities": {"image": True}}})
+    elif d.get("method") == "session/new":
+        say(id=d["id"], result={"sessionId": "s-1"})
+    elif d.get("method") == "session/prompt":
+        asked, text = d["id"], d["params"]["prompt"][-1]["text"]
+        if os.path.exists(LOG + ".down"):
+            say(id=asked, error={"code": -32603, "message": "Individual quota reached. Resets in 2h15m."})
+            continue
+        words("I should look.", "agent_thought_chunk")
+        words("Let me see. ")
+        now("tool_call", toolCallId="1", title="Run date", kind="execute", status="pending")
+        may(1, "run_command", "execute", CommandLine="date")
+    elif "method" in d:
+        say(id=d["id"], result={})
+    elif len(log["answers"]) == 1:
+        may(2, "search_web", "search", query="does he stand")
+    elif len(log["answers"]) == 2:
+        may(3, "call_mcp_tool", "execute", ServerName="tonypi", ToolName="status", Arguments={})
+    else:
+        for piece in ('```json\\n{"fell": ', 'true}\\n```') if "schema" in text else ("No, he ", "stands."):
+            words(piece)
+        say(id=asked, result={"stopReason": "end_turn"})
+"""
+
+
+def test_antigravity_answers_too(tools, tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "made-up")
+    p, home = tmp_path / "bin/agy", tmp_path / "home/.gemini/antigravity-cli"
+    monkeypatch.setattr(models, "binary", lambda name: str(p) if name == "agy" else None)
+    p.write_text(f"#!{sys.executable}\nLOG = {str(tmp_path / 'agy')!r}\n{FAKE_AGY}")
+    p.chmod(p.stat().st_mode | stat.S_IXUSR)
+    with pytest.raises(models.NoModel, match="Antigravity is not signed in"):
+        models.search("Does he stand?")
+    home.mkdir(parents=True)
+    (home / "antigravity-oauth-token-unified").write_text("{}")
+    assert models.search("Does he stand?") == "No, he stands."
+    ran = tools("agy")
+    assert ran["key"] is None and ran["session/new"]["mcpServers"] == []  # the plan pays, not the key
+    assert ran["session/set_config_option"] == {"sessionId": "s-1", "configId": "model", "value": "gemini-helium-low"}
+    assert [a["optionId"] for a in ran["answers"]] == ["no", "yes", "no"]  # the web, but no shell and nothing of the robot's
+    with pytest.raises(models.NoModel) as e:  # his home is nothing for Google to learn from
+        models.ask("Did he fall?", images=[PNG], schema=SCHEMA, job="judge")
+    assert "antigravity" not in str(e.value)
+    monkeypatch.setattr(models, "GOOGLE_SEES", True)
+    assert models.ask("Did he fall?", images=[PNG], schema=SCHEMA, job="judge", system="You watch a robot.") == {"fell": True}
+    ran = tools("agy")
+    assert [c["type"] for c in ran["session/prompt"]["prompt"]] == ["image", "text"]
+    said = ran["session/prompt"]["prompt"][1]["text"]
+    assert said.startswith("You watch a robot.\n\nYou have no shell") and "\n\nDid he fall?\n\n" in said
+    (tmp_path / "agy.down").touch()
+    with pytest.raises(models.NoModel, match="Individual quota reached"):
+        models.search("Does he stand?")
+    assert models.health.resting(models.Route("antigravity", "gemini-4-neon", "medium"))  # all of it, until it starts again
+
+
 OPEN_CLAUDE = """
 import json, os, sys
 print(json.dumps({"type": "system", "subtype": "init", "args": sys.argv[1:]}), flush=True)

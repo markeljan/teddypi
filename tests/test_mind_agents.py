@@ -45,7 +45,7 @@ step(2, "DONE", "tool", tool_name="write_file", tool_info={"parameters": {"Path"
 step(3, "ACTIVE", "tool", tool_name="run_command", tool_info={"parameters": {"CommandLine": "pytest -q"}})
 step(4, "ACTIVE", "agent_response", text_delta="The wave ")
 step(4, "DONE", "agent_response", text_delta="is slower.\\n")
-say({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "The wave is slower.\\n"}})
+say({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "The [wave](file:///tmp/x/wave.py) is slower.\\n"}})
 """
 
 
@@ -53,7 +53,8 @@ say({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS"
 def agent(tmp_path, monkeypatch):
     """`agent("codex", CODE)` makes a `codex` that does this; `.ran("codex")` is how it was called."""
     home = tmp_path / "home"
-    for file in (home / ".claude/.credentials.json", home / "codex/auth.json"):
+    for file in (home / ".claude/.credentials.json", home / "codex/auth.json",
+                 home / ".gemini/antigravity-cli/antigravity-oauth-token-unified"):
         file.parent.mkdir(parents=True)
         file.write_text("{}")
     (tmp_path / "bin").mkdir()

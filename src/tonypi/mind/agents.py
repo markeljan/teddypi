@@ -18,6 +18,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -147,6 +148,7 @@ def _one(r: Route, done: Done, prompt: str, system: str, session: str, on_step, 
         if not isinstance(d, dict):
             return False
         for kind, what in read(d, notes):
+            what = LINK.sub(r"\1", what)
             if kind == "session":
                 done.session = what
             elif kind == "failed":
@@ -229,6 +231,9 @@ def _its(p: subprocess.Popen, mark: str) -> set[int]:
 
 
 # ---- the agents -----------------------------------------------------------------------------------------------------
+
+LINK = re.compile(r"\[([^\]\n]+)\]\((?:file://)?/[^)\n]*\)")  # "[wave.py](file:///home/...)": he says this aloud
+
 
 def _short(path: str) -> str:
     return "/".join(Path(path).parts[-2:])

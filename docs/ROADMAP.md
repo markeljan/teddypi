@@ -32,7 +32,7 @@ Status markers: [x] done · [~] in progress · [ ] todo
 - [~] He knows where he stands, by his legs, the gyro and the carpet that his camera sees (2026-12-24): simulated within
   6 cm; the real one has recognized his carpet after two turns
 - [~] "Come here" and "go back to your place", looking at the floor in front of him first (2026-12-25): simulated only
-- [ ] Measure on the real one: `tools/latency.py --him`, `tools/way_eval.py`
+- [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `look`), `tools/latency.py --him` open
 
 ## 3. Senses
 - [x] Camera service in tonyd: continuous capture, latest frame, ~30 ms JPEG snapshot (M1)

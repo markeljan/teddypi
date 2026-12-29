@@ -687,6 +687,7 @@ front of me".
 On a simulated Tony in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
 cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn rooms with cables, boxes, edges and legs.
+Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
 the way he did there. He turns first, then walks back or ahead, then sideways. tonyd says where he is (`ahead_cm` and
