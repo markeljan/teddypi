@@ -844,9 +844,10 @@ def test_agent_on_the_claude_plan(tmp_path, world, monkeypatch):
 
     limit = [says(sdk.TextBlock("You've hit your limit"), error="rate_limit"), result(is_error=True)]
     turns += [limit, limit]
-    with pytest.raises(module.PlanUnavailable, match="hit your limit"):
-        agent.chat("again")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
+    with pytest.raises(module.PlanUnavailable, match="hit your limit"):  # nobody has said that the key has free credit
+        agent.chat("again")
+    module.accounts.allow("anthropic", 10)
     monkeypatch.setattr(module.LabAgent, "client", FakeClaude([_Resp([_Block(type="text", text="Here.")], "end_turn")]))
     assert agent.chat("again", on_event=events.append) == "Here." and "hit your limit" in events[-2]["text"]
 
