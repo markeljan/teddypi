@@ -833,11 +833,10 @@ def test_what_speaks_of_the_change_is_tested_first(tmp_path):
 
 def test_something_small_goes_to_the_quick_agents(teddy, monkeypatch):
     """Somebody waits for it. What has several parts goes to those who think longer, and so does all when nobody can say."""
-    sure = {"Whistle": lambda: 0.95, "Map the room": lambda: 0.2, "Juggle": lambda: 1 / 0}
-    monkeypatch.setitem(models.JOBS, "small", models.JOBS["code"])
+    likely = {"Whistle": lambda: 0.5, "Map the room": lambda: 0.2, "Juggle": lambda: 1 / 0}
     monkeypatch.setattr(models, "decide", lambda about, questions, timeout: {
-        "size": {"small": next(p for wish, p in sure.items() if f'"{wish}"' in about)()}})
-    for wish in sure:
+        "size": {"small": next(p for wish, p in likely.items() if f'"{wish}"' in about)()}})
+    for wish in likely:
         teddy.agent(({"src/teddypi/abilities/whistle.py": f"{WHISTLE}\n# {wish}\n"}, SAYS))
         workshop.start(wish)
         assert teddy.built.get(20).data["ok"]

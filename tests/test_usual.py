@@ -20,8 +20,8 @@ def mine(name, folder="lab/moves", **more):
 def test_the_words_and_what_can_take_their_place():
     wave, dance = usual.all()
     assert (wave["name"], wave["value"], wave["default"]) == ("wave", "wave_right", "wave_right")
-    assert {"wave_right", "wave_left", "wave_small", "wave_big", "wave_both", "goodbye"} == set(wave["options"])
-    assert {"dance_little", "dance_disco", "macarena", "ymca", "chicken_dance"} == set(dance["options"])
+    assert {"wave_right", "wave_left", "wave_small", "wave_big", "wave_both", "goodbye"} <= set(wave["options"])  # and whatever he learns
+    assert {"dance_little", "dance_disco", "macarena", "ymca", "chicken_dance"} <= set(dance["options"])
     assert all(row["says"] and row["options"][row["value"]] for row in (wave, dance))
     mine("wave_2", description="wave hello with the right hand, slower")
     assert usual.all()[0]["options"]["wave_2"].endswith("slower")

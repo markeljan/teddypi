@@ -71,7 +71,8 @@ TOO_BIG = 20_000_000  # bytes: GitHub takes no file above 100 MB, and he downloa
 KEYS = re.compile(r"\b(?:sk-[\w-]{20,}|sk_[0-9a-f]{40,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AIza[\w-]{30,}|xox[abp]-[\w-]{20,}|"
                   r"AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 SHUT_OUT = re.compile(r"denied|authenti|\b40[13]\b|could not read|repository not found", re.I)  # GitHub, to one it does not know
-SMALL = 0.7  # so sure he has to be that something is small: the quick agents get that, because somebody waits
+SMALL = 0.3  # so likely it has to be that something is small: the quick agents get that, because somebody waits. Of 58 wishes that
+# were tried on him on December 29, 2026 no big one was above 0.23, and all but one of the small ones were above 0.3
 WISH = ('Somebody says to a small humanoid robot who writes his own programs: "{}" There is a setting for every limit and habit of his '
         "already, and he has sounds, speech, moves, timers, a memory, and a camera that finds people and things.")
 SIZES = {"small": "one thing that he says, plays, shows, counts or does when asked or when something happens, or one word, number, habit "
@@ -476,15 +477,13 @@ class Build:
 
     def _whose(self) -> str:
         """Which agents begin with it: the quick ones with something small, and with all else those who think longer about it."""
-        if "small" not in models.JOBS:
-            return "code"
         try:
-            sure = models.decide(WISH.format(self.b["wish"][:1500]), {"size": SIZES}, timeout=5)["size"]["small"]
+            likely = models.decide(WISH.format(self.b["wish"][:1500]), {"size": SIZES}, timeout=5)["size"]["small"]
         except Exception as e:  # noqa: BLE001 - then nobody knows
             log.info("%s: small or big? %s", self.name, e)
             return "code"
-        log.info("%s: something small, %.2f", self.name, sure)
-        return "small" if sure >= SMALL else "code"
+        log.info("%s: small, %.2f", self.name, likely)
+        return "small" if likely >= SMALL else "code"
 
     def _perhaps(self) -> str:
         """Where to look first, which saves the agent some searching: what his papers and his code say in the words of the wish."""
