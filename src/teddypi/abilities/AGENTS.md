@@ -60,12 +60,15 @@ from teddypi.motion.around import look_around, sight   # look_around(him).views:
 bearing, above = sight(x, y, view)             # of a point in one (0 to 1 from the left, the top): degrees to the left of .heading, and
                                                # above the horizon. His eye is 0.35 m up: what stands on the floor is 0.35 / tan(-above) away
 from teddypi.core.feed import Eye               # Eye("head").latest().bgr (640x480), .jpeg(), .meta["head_deg"]; also Eye("desk")
-from teddypi.mind.models import ask, search     # ask("Where is the door?", [jpeg], schema={...}, job="look"); search("weather in Rome?")
+from teddypi.mind.models import ask, decide, search   # ask("Where is the door?", [jpeg], schema={...}, job="look"); search("weather in Rome?")
+decide("What Teddy sees.", {"open": "Is the door open?"}, [jpeg])   # {"open": 0.97}: how likely. Half a second and nearly free, so also
+                                               # every few seconds; two questions or a choice at once: its docstring
 from teddypi.mind.memory import Memory          # Memory().note("..."), .recall("birthday")
 from teddypi.home import desk                   # his desk camera, sparingly; home devices: src/teddypi/home/AGENTS.md
 ```
 `ask` jobs: `look` (quick eyes), `judge` (careful eyes), `point` (points and boxes in a picture), `ask` (one good answer). They
-run on plans with limits, so not in a loop every second: notice a change cheaply (numpy, OpenCV), then ask. One more sense when a
+run on plans with limits, so not in a loop every second: notice a change cheaply (numpy, OpenCV), then ask. What he can already:
+find a thing, point at it and walk up to it (`things.py`), and tell when something happens (`watching.py`). One more sense when a
 phone is with him: `from teddypi.learn.phone import Phone, PhoneError`, `Phone().call("phone_obstacles")` (depth by its LiDAR), also
 `phone_depth_at`, `phone_pose`, `phone_detect`, `phone_snapshot`.
 

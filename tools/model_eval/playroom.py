@@ -274,7 +274,7 @@ class _Teddyd:
             case "stop":
                 he.did.append(("stop", 1))
             case "moves":
-                return {"moves": [{"name": n, "description": "", "ok": True, "ms": 2000} for n in he.can]}
+                return {"moves": [{"name": n, "description": "", "source": "library", "ok": True, "ms": 2000} for n in he.can]}
             case "snapshot":
                 path = run_dir() / "snap.jpg"
                 path.write_bytes(cv2.imencode(".jpg", he.sees(), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes())

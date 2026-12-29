@@ -10,21 +10,23 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from itertools import chain
 
 from teddypi.abilities import AbilityError, ability, page, stopped
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
-from teddypi.motion.around import UPRIGHT_DEG, Ended, Turning, View, _jpeg, measured, sight
+from teddypi.motion.around import THERE_DEG, UPRIGHT_DEG, Ended, Turning, View, _jpeg, measured, sight
 
 LEVEL = -12.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
-AHEAD, LOW, HIGH = (0.0, 0.5, -0.5, 1.0, -1.0), -35.0, 10.0  # looks, as shares of how far his neck goes to a side
-WIDEST = 45.0  # no use in turning his head further than this: his eyes see 37 degrees to each side
-STOPS = (100.0, -100.0)  # of his whole body, when it is nowhere in front of him
+LOW, HIGH = -35.0, 10.0  # and so far down and up he looks at a thing
+SEES_DEG, ON_DEG = 73.0, 60.0  # so wide is what he sees at once, and so far to the side of the last look is the next one
+NEW_DEG = 25.0  # less than this to the side of it he sees too little that is new
 BESIDE_DEG = 15.0  # so far beside where his neck ends he still has it well in his picture
 NEAR_M = 0.27  # from the middle of his soles to where it stands: a good hand's breadth before his toes
 ARM_DEG, ASIDE_DEG = 25.0, (60.0, 120.0)  # so far to a side he points ahead, and here straight to the side
@@ -112,49 +114,63 @@ def _begin() -> Eyes:
     return eyes
 
 
-def seek(eyes: Eyes, what: str) -> Seen | None:
-    """First where he looks now, then with his head to all sides, then with all of him. He goes on turning his head while the
-    model still looks at the last picture."""
+def _looks(eyes: Eyes) -> Iterator[View | None]:
+    """All that he can see from here, picture by picture: ahead, with his head to both sides, and then he turns with his feet,
+    only as far as his head needs, to the left. Where his cables hold him he turns to the right for the rest. None: he is about to
+    turn with his feet, so what was in the pictures so far should be known first."""
     low, high = neck.limits()["pan"] if eyes.neck_turns else (0.0, 0.0)
-    shares = AHEAD if min(high, -low) > 20 else AHEAD[:1] + AHEAD[3:] if eyes.neck_turns else AHEAD[:1]
-    pool, asked = ThreadPoolExecutor(3), []
-
-    def found(view: View | None = None) -> Seen | None:
-        """What the model has seen by now; without a new picture: in all of them."""
-        if view is not None:
-            asked.append(pool.submit(spot, what, view))
-        for one in list(asked):
-            if view is None or one.done():
-                asked.remove(one)
-                if got := one.result():
-                    return got
-        return None
-
-    try:
-        if got := found(eyes._seen()):
-            return got
-        for stop in (0.0, *STOPS):
-            try:
-                if stop:
-                    eyes.straighten()
-                    eyes.to(stop)
-            except BodyError:  # his cables, or no room: perhaps to the other side
+    yield (view := eyes._seen())
+    if max(abs(view.pan), abs(view.tilt - eyes.level)) > THERE_DEG:
+        eyes.straighten()
+        yield eyes._seen()
+    ends, feet = {1: 0.0, -1: 0.0}, [1, -1]  # so far to each side he has looked (1 is left), and where his feet may still take him
+    while ends[1] - ends[-1] < 360 - SEES_DEG:
+        new = False
+        for side in ends:
+            pan = min(high, max(low, ends[side] + side * ON_DEG - eyes.heading))
+            if side * (eyes.heading + pan - ends[side]) < NEW_DEG:
                 continue
-            for share in shares:
-                if stopped():
-                    raise AbilityError("I stopped looking")
-                pan = share * min(WIDEST, high if share > 0 else -low)
-                try:
-                    view = eyes.glance(pan if eyes.neck_turns else None, LEVEL)
-                except BodyError:  # his neck does not get there
-                    if share or not stop:
-                        continue
-                    view = eyes.view()
-                if got := found(view):
-                    return got
-            if got := found():
-                return got
+            try:
+                view = eyes.glance(pan) if high > low else eyes.view()
+            except BodyError:  # it ended a few degrees beside that, which will do, or it does not turn: then with his feet alone
+                view = eyes.view()
+                if abs(view.pan - pan) > BESIDE_DEG:
+                    low = high = 0.0
+                    break
+            ends[side], new = view.heading, True
+            yield view
+        if new:
+            continue
+        if not feet:
+            return
+        yield None
+        goal = ends[feet[0]] + feet[0] * ON_DEG - (high if feet[0] > 0 else low)
+        try:
+            eyes.straighten()
+            eyes.to(goal)
+        except BodyError:  # his cables, or no room: perhaps it goes for half of that, and then the other way
+            feet.pop(0)
+            with suppress(BodyError):
+                eyes.to((eyes.heading + goal) / 2)
+
+
+def seek(eyes: Eyes, what: str) -> Seen | None:
+    """Where it is, or None when he can't see it from here. His head goes on while the model still looks at the last picture."""
+    pool, asked, level = ThreadPoolExecutor(3), [], eyes.level
+    eyes.level = LEVEL  # until he has found it
+    try:
+        for view in chain(_looks(eyes), [None]):
+            if stopped():
+                raise AbilityError("I stopped looking")
+            if view:
+                asked.append(pool.submit(spot, what, view))
+            for one in list(asked):
+                if view is None or one.done():
+                    asked.remove(one)
+                    if got := one.result():
+                        return got
     finally:
+        eyes.level = level
         pool.shutdown(wait=False, cancel_futures=True)
     return None
 
@@ -165,11 +181,18 @@ def _find(eyes: Eyes, what: str) -> Seen:
     except Ended as e:
         raise AbilityError(str(e)) from e
     if seen is None:
-        with suppress(BodyError, Ended):
-            eyes.glance(0.0 if eyes.neck_turns else None, eyes.level)
+        threading.Thread(target=_back, args=(eyes,), daemon=True).start()
         raise AbilityError(f"I looked everywhere I can from here, and I don't see {what}")
     _show(seen)
     return seen
+
+
+def _back(eyes: Eyes) -> None:
+    """He turns back to whoever has asked him while he tells them already."""
+    with suppress(BodyError, Ended):
+        eyes.straighten()
+        eyes.to(360.0 * round(eyes.heading / 360))
+        eyes.glance(0.0 if eyes.neck_turns else None, eyes.level)
 
 
 def _show(seen: Seen) -> None:
@@ -207,7 +230,7 @@ def _says(eyes: Eyes, seen: Seen) -> dict:
 def find_thing(what: str) -> dict:
     """Look for something that somebody names and look at it: "where is the red ball?", "do you see my cup?", "find my keys".
     what: the thing in their words, with everything they said about it ("the small blue box next to the sofa"). You turn your
-    head, and all of you if need be, 2 to 40 seconds, and get to know where it is and how far away."""
+    head, and once around if need be, 3 to 60 seconds, and get to know where it is and how far away."""
     eyes = _begin()
     seen = _find(eyes, what)
     try:

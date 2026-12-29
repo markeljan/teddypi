@@ -4,6 +4,7 @@ models here see everything right: what they look at is told by how bright the pi
 import importlib.util
 import math
 import sys
+import time
 from contextlib import suppress
 from pathlib import Path
 
@@ -121,11 +122,82 @@ def test_what_is_beside_or_behind_him_he_finds_by_turning(he, x, y):
     assert any(m.startswith("turn_") for m, _ in him.did)
 
 
+def _neck(monkeypatch, deg):
+    monkeypatch.setitem(neck.RANGE, "pan", (-deg, deg))
+    monkeypatch.setattr(things.Eyes, "neck_turns", property(lambda self: deg > 0, lambda self, value: None), raising=False)
+
+
+@pytest.mark.parametrize("neck_deg", [0, 20, 40, 80])
+@pytest.mark.parametrize("off", range(-165, 181, 30))
+def test_wherever_it_is_around_him_he_finds_it(he, monkeypatch, neck_deg, off):
+    _neck(monkeypatch, neck_deg)
+    him = he(("the plant", math.cos(math.radians(off)), math.sin(math.radians(off)), 0.1))
+    assert things.find_thing("the plant")["found"] == "the plant" and him.asked["point"] < 12
+    if neck_deg == 80 and abs(off) <= 90:
+        assert not any(m.startswith("turn_") for m, _ in him.did)  # for that he needs no feet
+
+
+@pytest.mark.parametrize("neck_deg, off, finds", [(0, 140, True), (0, -130, True), (0, 180, False), (80, 180, True), (80, -150, True)])
+def test_on_his_cables_he_looks_as_far_as_they_let_him(he, monkeypatch, neck_deg, off, finds):
+    """They let him turn 120 degrees to each side."""
+    _neck(monkeypatch, neck_deg)
+    him = he(("the plant", math.cos(math.radians(off)), math.sin(math.radians(off)), 0.1))
+    does = him._do
+
+    def on_a_cable(move, count, job):
+        if abs(him.at[2] + {"turn_left": 15, "turn_right": -15}.get(move, 0) * count) > max(120, abs(him.at[2])):
+            raise BodyError("my cables would wind around me")
+        return does(move, count, job)
+    monkeypatch.setattr(him, "_do", on_a_cable)
+    if finds:
+        assert things.find_thing("the plant")["found"] == "the plant"
+    else:
+        with pytest.raises(AbilityError, match="everywhere I can"):
+            things.find_thing("the plant")
+        assert {m for m, _ in him.did if m.startswith("turn")} == {"turn_left", "turn_right"} and him.asked["point"] < 9
+        _until(lambda: abs(him.at[2]) < 10)
+
+
+@pytest.mark.parametrize("works", [0, 1, 2])
+def test_when_his_neck_gives_up_he_goes_on_with_his_feet(he, monkeypatch, works):
+    """In the dark, say, where the camera can't watch it: after so many looks to the side."""
+    _neck(monkeypatch, 80)
+    him = he(("the plant", -0.7, 0.7, 0.1))
+    looks, done = things.Eyes.glance, []
+
+    def glance(self, pan=None, tilt=None):
+        if pan:
+            done.append(pan)
+            if len(done) > works:
+                raise BodyError("I see too little to watch my neck, so I keep it still")
+        return looks(self, pan, tilt)
+    monkeypatch.setattr(things.Eyes, "glance", glance)
+    assert things.find_thing("the plant")["found"] == "the plant"
+    assert len(done) <= works + 2 and any(m == "turn_left" for m, _ in him.did)
+
+
+def test_a_look_that_ends_a_bit_beside_will_do(he, monkeypatch):
+    """The camera measures the wide turns of his neck a few degrees off, and then `glance` says that it is not there."""
+    _neck(monkeypatch, 80)
+    him = he(("the plant", 0.1, 0.9, 0.1))
+    looks = playroom.He._look
+    monkeypatch.setattr(him, "_look", lambda pan, tilt: looks(him, pan and 0.85 * pan, tilt) and {"pan": pan or 0.0, "tilt": tilt or 0.0})
+    assert things.find_thing("the plant")["found"] == "the plant" and not any(m.startswith("turn_") for m, _ in him.did)
+
+
+def _until(so):
+    until = time.monotonic() + 20
+    while not so():
+        assert time.monotonic() < until
+        time.sleep(0.05)
+
+
 def test_what_is_not_there_he_does_not_find(he):
     him = he(("the blue ball", 0.8, 0.0, 0.045))
     with pytest.raises(AbilityError, match="don't see the red ball"):
         things.find_thing("the red ball")
-    assert 3 <= him.asked["point"] <= 12 and abs(him.head["pan"]) < 1  # he looks ahead again
+    assert 5 <= him.asked["point"] <= 12 and him.at[2] > 200  # once around
+    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})  # to look at whoever has asked him
 
 
 def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):
