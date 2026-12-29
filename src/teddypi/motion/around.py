@@ -54,6 +54,7 @@ FAILS, SLOW_S = 2, 3600.0  # after that has gone wrong so many times in a row he
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
+TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
 UPRIGHT_DEG = 20.0  # leaning more than this he gets up before he looks
 PX_PER_DEG, UP_DEG, DOWN_DEG = 6, 40, 40  # of the wide picture
 SIDE_DEG = 30  # so far to each side he sees at least (`sides`)
@@ -173,10 +174,12 @@ class Turning:
         if others or _now(self.body).job not in (0, self._job):
             raise Ended("I was given something else to do")
 
-    def act(self, move: str, count: int = 1, hold_s: float = NEXT_S) -> dict:
-        """What the job says when it is done."""
+    def act(self, move: str, count: int = 1, hold_s: float = NEXT_S, enough: Callable[[float], bool] | None = None) -> dict:
+        """What the job says when it is done. enough: asked all the time whether so many cm are as far as he may walk. Then
+        he puts his feet down where they are, and the job is "cut"."""
         self._still_mine()
-        job = self.body.act(move, count, wait=True, hold_s=hold_s)
+        job = (self.body.act(move, count, wait=True, hold_s=hold_s) if enough is None else
+               self._until(enough, move, count, hold_s))
         self._job, self._since = job["id"], time.monotonic()
         if job["state"] != "done":
             if self.quick and (fell := falls(job)):
@@ -184,6 +187,16 @@ class Turning:
             raise Ended(job.get("error") or f"{move} was {job['state']}")
         self._bent = self._since + hold_s
         return job
+
+    def _until(self, enough: Callable[[float], bool], move: str, count: int, hold_s: float) -> dict:
+        with bus.subscribe("moved") as ends:
+            began, job = _now(self.body).place, self.body.act(move, count, hold_s=hold_s)
+            how = lambda: self.body.teddyd.call("job", id=job["id"])["job"]  # noqa: E731
+            while (end := ends.get(TICK_S)) is None or end.data["job"] != job["id"]:
+                if (now := _now(self.body)).job == job["id"] and enough(100 * math.dist(now.place[:2], began[:2])):
+                    stands = self.body.act("ready", wait=True, hold_s=hold_s)  # it takes over in the middle of a step
+                    return how() | {key: stands.get(key) for key in ("id", "state", "error")} | {"cut": True}
+            return how()
 
     def bend(self, hold_s: float = NEXT_S) -> None:
         """He stands with his knees bent, as after every step, and for a while: every picture from the same height."""

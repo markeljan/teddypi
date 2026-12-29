@@ -800,7 +800,7 @@ the right, 17 to 21 for each quarter of the picture.
 ## Coming, and going back
 
 `come(BodyClient(), look)` is "come here": he finds somebody like `face` and then looks down at the floor between them
-(`motion/way.py`): knees bent, head at -16 degrees. Over that picture he draws the edges of a strip as wide as he is, with
+(`motion/way.py`): knees bent, head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with
 marks beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
 He walks up at most five steps at a time, stops 8 cm before whatever is in his way, and looks again after each walk. With
 their feet in the picture he knows how far away they are and keeps his head down until he is there; without them he goes
@@ -812,6 +812,16 @@ On a simulated Teddy in a drawn room, with a stand-in for the model that reads t
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
 cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn rooms with cables, boxes, edges and legs.
 Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
+
+**He does not wait for the answer** since 29 December. A model takes some 3 s to read such a picture, and he stood there
+with his head down before every walk. Now he walks on as soon as he has the picture (`going.Look`, `_meanwhile`): 11 cm,
+because nothing in it is nearer to his toes than 18, or as far as an earlier look has shown him. When the answer comes he
+goes on, or stops in the middle of a step: something lies there, they stand elsewhere, or nobody could tell. His legs say
+all the time how far he has come. Four ways to somebody 1 to 1.3 m away took the whole simulated Teddy 13 to 22 seconds
+instead of 20 to 41. Such a stop is `ready`, which takes over from the walk; in 720 simulated walks broken off at any
+moment he fell 19 times, in the same walks to their end 14 times, and he goes on for 3 to 6 mm, 2 cm at most. The fast
+walk he would have to break off nearly every time, before the answer is there, and then he falls twice as often (21 of
+576 instead of 11). So in a hurry he begins with two of his usual steps, and takes the fast ones when he knows the floor.
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
 the way he did there. He walks back or ahead, then sideways, and turns last, because walking turns him a little, too; only

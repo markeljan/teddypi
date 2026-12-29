@@ -311,15 +311,16 @@ class BodyClient:
 
         return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
 
-    def room_ahead(self, turning=None):
-        """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked."""
+    def room_ahead(self, turning=None, seen=lambda: None):
+        """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
+        seen: see `way.ahead`."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
         if not self.teddyd.state()["tether"]["on"]:
             return way.Free()
         try:
-            return way.ahead(turning or Turning(self))
+            return way.ahead(turning or Turning(self), seen=seen)
         except BodyError as e:
             try:
                 self._may_go("walk_forward")

@@ -63,15 +63,16 @@ class Free:
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
-          ask: Callable[[str, bytes], dict] | None = None) -> Free:
+          ask: Callable[[str, bytes], dict] | None = None, seen: Callable[[], None] = lambda: None) -> Free:
     """The floor in front of him, `half` metres to each side, as he sees it when he looks down. BodyError when he cannot:
     his neck is locked, his camera is gone, it is too dark, no model answers. Ended when somebody wants something else of
-    him meanwhile."""
+    him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move."""
     from teddypi.home import settings
 
     turning.bend(HOLD_S)
     view = turning.view() if abs(turning.tilt - TILT) < THERE_DEG else turning.glance(tilt=TILT)
     view = replace(view, bgr=_lit(turning, view))
+    seen()
     said = (ask or _ask)(ASK.format(wants=wants, place=settings.place()), _jpeg(replace(view, bgr=drawn(view, half))))
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
