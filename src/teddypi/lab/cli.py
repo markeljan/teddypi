@@ -135,7 +135,7 @@ def main(argv=None) -> None:
     p.add_argument("--travels", action="store_true", help="a walk or a turn: his feet may leave their place")
     p = sub.add_parser("dream")
     p.add_argument("--seconds", type=float, help="think for this long whatever the body does, then stop")
-    p.add_argument("--about", help="crouch, left_foot_up ... (dream.py, EFFECTS), or for better steps walk, quick_turn ... "
+    p.add_argument("--about", help="crouch, left_foot_up ... (dream.py, EFFECTS), or for better steps walk, turn ... "
                                    "(steps.py, KINDS)")
     p.add_argument("--threads", type=int, default=2)
     p.add_argument("--pass-on", action="store_true", help="no new dreams: put the best of the old ones into data/dreams.json")

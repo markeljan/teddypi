@@ -292,7 +292,7 @@ def lab_run(name: str) -> dict:
 def lab_dream(about: str | None = None, seconds: Annotated[int, Field(ge=5, le=600)] = 60) -> dict:
     """Motion Lab: think of new moves yourself. The simulator varies what you know, thousands of times, and what does
     something new and holds up becomes a move of yours. about: one of the kinds in the answer's list (crouch, left_foot_up;
-    walk, quick_turn: better steps ...), or nothing to only see what you dreamed so far. Goes on in the background."""
+    walk, turn: better steps ...), or nothing to only see what you dreamed so far. Goes on in the background."""
     with _robot():
         got = lab.dreams()
         return got | (lab.dream(about, seconds) if about else {})

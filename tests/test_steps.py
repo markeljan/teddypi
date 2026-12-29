@@ -48,7 +48,7 @@ def test_a_search_finds_its_way_and_goes_on_where_it_was():
     assert np.allclose(again.rows(), search.rows(), atol=1e-3) and again.rounds == 80
     other = Search(kind, search.numbers(), ever=80)
     assert not np.allclose(other.rows() - other.mean, Search(kind, search.numbers()).rows() - other.mean)  # other dice
-    assert not Search(KINDS["quick_turn"], vars(gait.TWISTS)).recall(search.to_json())  # that was about other numbers
+    assert not Search(KINDS["turn"], vars(gait.TWISTS)).recall(search.to_json())  # that was about other numbers
 
 
 def ways(cost, falls=0, pace=1.0, n=100):
@@ -125,8 +125,8 @@ def test_the_one_that_is_due_and_after_a_restart_he_goes_on(dreams, tmp_path):
     again = Steps(None, None, None, tmp_path)
     again.think()
     assert again.about == "walk"
-    again.think("quick_turn")  # somebody asks for something else
-    assert again.about == "quick_turn" and not again.over
+    again.think("turn")  # somebody asks for something else
+    assert again.about == "turn" and not again.over
     assert through(again, until=time.monotonic()) is None  # and has no time: he had not even begun
 
 
@@ -261,7 +261,7 @@ def test_who_throws_him_twice_has_lost(dreams):
 def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
     list(checked({f"new_quick_{side}": {"gait": f"quick_{side}", "numbers": {"lift": 20}} for side in ("left", "right")}))
     goes = {"quick_left": 80.0, "quick_right": -80.0, "new_quick_left": 88.0, "new_quick_right": -88.0}
-    match = Contest("quick_turn", body := Body(goes))
+    match = Contest("turn", body := Body(goes))
     for _ in range(3):
         match.leg()
     assert body.did == [("new_quick_left", 6), ("quick_right", 6), ("quick_left", 6)]
@@ -270,7 +270,7 @@ def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
         match.leg()
     again = Body(goes)
     again._told("stand", [0.0, 0.0, 0.0])
-    match, told = settled("quick_turn", again)
+    match, told = settled("turn", again)
     assert match.won and len(again.did) == 5  # he went on with the fourth
     assert "15 degrees a second, and 13 the way" in told["text"]
 

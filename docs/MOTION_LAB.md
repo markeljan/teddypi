@@ -207,8 +207,8 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   The dance is also the score of its tune (`motion/tunes.py`): his left hand plays a music box, his right hand a flute, and
   the higher the hand, the higher the note.
 - **Better steps** (`steps.py`): how he walks or turns is a row of some 30 numbers (`motion/gait.py`). A fifth of the time
-  he dreams he tries others, one kind of step after the other (`KINDS`: walk, quick_turn, walk_back, walk_fast, side_step,
-  turn), or the one he was asked for (`lab_dream`, the Dreams tab, `teddypi-lab dream --about walk`). In a round 14 rows
+  he dreams he tries others, one kind of step after the other (`KINDS`: walk, turn, walk_back, walk_fast, side_step,
+  slow_turn), or the one he was asked for (`lab_dream`, the Dreams tab, `teddypi-lab dream --about walk`). In a round 14 rows
   walk three counts each, in eight worlds: some of those he believes in, some he would guess, and up to three that have
   thrown him with some of the rows before. A walk costs less the quicker it is, and more when he leans, sways off his way,
   hardly lifts his feet or drives a servo to its limit; a fall costs twelve times what a good walk is worth. After 24

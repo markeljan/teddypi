@@ -78,14 +78,14 @@ class Kind:
 KINDS = {
     "walk": Kind(("walk_forward",), WALKS | {"stride": (0.8, 2), "starts": (1, 6), "stops": (1, 5), "slip": (0.6, 1)},
                  "walk ahead"),
-    "quick_turn": Kind(("quick_left", "quick_right"), TWISTS, "turn quickly"),
+    "turn": Kind(("quick_left", "quick_right"), TWISTS, "turn"),  # as he always turns (motion/around.py)
     "walk_back": Kind(("walk_backward",), WALKS | {"stride": (0.8, 2), "back_slip": (0.5, 1)}, "walk backward"),
     "walk_fast": Kind(("walk_fast",), WALKS | {
         "period": (0.45, 0.9), "stride": (0.6, 1.6), "max_forward": (80, 220), "slip": (0.6, 1), "starts": (1, 6),
         "stops": (1, 5), "rises": (0.5, 3), "step_p": (0, 1), "step_d": (0, 0.15)}, "walk fast"),
     "side_step": Kind(("step_left", "step_right"), WALKS | {"stride": (0.8, 2.5), "side_slip": (0.35, 0.9),
                                                             "side_wide": (0, 18)}, "step sideways"),
-    "turn": Kind(("turn_left", "turn_right"), WALKS | {
+    "slow_turn": Kind(("turn_left", "turn_right"), WALKS | {
         "max_turn": (6, 20), "turn_slip": (0.2, 0.7), "turn_by": (0.3, 1), "turn_wide": (0, 14), "creep": (0, 4)},
         "turn step by step"),
 }
