@@ -56,7 +56,7 @@ footer a { color:var(--soft); text-underline-offset:3px; }
   <footer><a href="/live">Back to Teddy</a></footer>
 </main>
 <script type="module">
-const PLANS = ["claude", "codex", "antigravity", "eleven"]
+const PLANS = ["claude", "codex", "antigravity", "pi", "eleven"]
 let drawn = "", timer
 
 function el(tag, props = {}, ...inside) {
@@ -85,9 +85,9 @@ function todo(a) {  // what is left for his human
   const input = el("input", {id: `code-${a.account}`, autocomplete: "off", spellcheck: false, required: true})
   input.autocapitalize = "none"
   const form = el("form", {onsubmit: e => { e.preventDefault(); form.lastChild.disabled = true; send({account: a.account, code: input.value}) }},
-    el("label", {htmlFor: input.id, textContent: `Sign in there. At the end ${asks.wants} shows a code. Paste it here:`}), input,
+    el("label", {htmlFor: input.id, textContent: `Sign in there. Then paste here ${asks.wants}:`}), input,
     el("button", {className: "main", textContent: "Done"}))
-  return el("div", {className: "do"}, open(asks.wants), form)
+  return el("div", {className: "do"}, open(asks.whose), form)
 }
 
 function plan(a) {

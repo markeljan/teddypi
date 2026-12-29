@@ -313,7 +313,7 @@ def cmd_login(args) -> int:
         if now["wants"] and sys.stdin.isatty():
             signin.answer(args.name, input(f"{now['wants']}: "))
         elif now["wants"]:
-            print(f"Then: teddy login {args.name} THE_CODE")
+            print(f"Then: teddy login {args.name} '{now['wants']}'")
     if args.code or sys.stdin.isatty():
         now = signin.finish(args.name, 90 if args.code else signin.WAITS_S)
     print({"done": f"He is signed in with {NAMES[args.name]}.", "failed": f"It did not work: {now.get('why')}"}.get(
@@ -407,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
     lo = sub.add_parser("login", help="sign in with a provider")
-    lo.add_argument("name", choices=["codex", "antigravity", "claude"])
+    lo.add_argument("name", choices=["codex", "antigravity", "pi", "claude"])
     lo.add_argument("code", nargs="?", default="")
     cr = sub.add_parser("credit", help="how many free dollars a month come with an API key")
     cr.add_argument("name", help="anthropic, openai or gemini")

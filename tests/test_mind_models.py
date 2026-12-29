@@ -327,7 +327,7 @@ def test_pick_skips_what_is_missing(tools):
 
 def test_every_job_has_a_subscription_or_needs_a_key():
     for job, routes in models.JOBS.items():
-        assert routes and all(r.via in ("claude", "codex", "antigravity", "gemini", "anthropic", "eleven") for r in routes)
+        assert routes and all(r.via in ("claude", "codex", "antigravity", "pi", "gemini", "anthropic", "eleven") for r in routes)
         vias = [r.via for r in routes]
         if "anthropic" in vias:
             assert vias.index("anthropic") == len(vias) - 1  # the paid key is the last way out

@@ -50,7 +50,7 @@ CLAUDE_CODE_OAUTH_TOKEN=
 GEMINI_API_KEY=
 ```
 
-ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accounts` or with `teddy login codex` ([the brain](docs/BRAIN.md)). A Google AI plan comes the same way through Antigravity (`teddy login antigravity`). A key that costs money by the word, like Google's, he uses only within the free monthly credit you tell him of: `teddy credit gemini 10`. Everything is optional: each job has a list of models, the first one that works does it, and `teddy models` shows which that is and what is missing. [Which model does what, and why](docs/MIND.md#which-model-does-which-job).
+ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accounts` or with `teddy login codex` ([the brain](docs/BRAIN.md)). A Google AI plan comes the same way through Antigravity (`teddy login antigravity`), and AI Ultra, as long as Google's trial lasts, through Pi for coding (`teddy login pi`). A key that costs money by the word, like Google's, he uses only within the free monthly credit you tell him of: `teddy credit gemini 10`. Everything is optional: each job has a list of models, the first one that works does it, and `teddy models` shows which that is and what is missing. [Which model does what, and why](docs/MIND.md#which-model-does-which-job).
 
 A newer version later: tell him "update yourself", or run `tools/update.sh` on the robot. It checks every part of him at the end and says how to go back.
 

@@ -7,9 +7,11 @@
     agents.work("Now the other hand too.", worktree, resume=done)   # the same agent, which remembers all of it
 
 Codex, Claude Code and Antigravity are their makers' own command line tools, signed in to the owner's subscriptions and
-never on a key. Each works in `cwd` by itself, with a shell, the files, the web and the robot's tools: nobody is asked for
-permission. When a plan is used up in the middle of a task, the next agent goes on in the same folder and is told what was
-asked and what has been done. models.py says who comes first ("code", "hard"), accounts.py what they have left.
+never on a key. Pi (pi.dev) is one of the few other programs that Google lets work on its AI Ultra plan, with an allowance
+of its own ("pi"), and it does what goes over Google's key ("gemini"). Each works in `cwd` by itself, with a shell, the
+files, the web and the robot's tools: nobody is asked for permission. When a plan is used up in the middle of a task, the
+next agent goes on in the same folder and is told what was asked and what has been done. models.py says who comes first
+("code", "hard"), accounts.py what they have left.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -28,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from teddypi.core.files import keep, kept
 from teddypi.mind import accounts, models
 from teddypi.mind.models import NoModel, Route
 
@@ -45,6 +49,9 @@ MOVES = ["move", "turn", "go", "posture", "get_up", "gesture", "run_skill", "sto
          "lab_try", "lab_save", "lab_run", "lab_practise", "ability", "settings"]
 ALONE = ("Nobody can answer you or allow anything while you work: decide yourself, and finish what you were asked. Your last "
          "message is all that is read of you. End what you have started (servers, watchers) before you write it.")
+GOOGLE_READS = ("People at Google may read what you see here. So keep to the code: leave alone his memory, what was said or "
+                "heard, pictures and recordings of the home, logs of his days, and keys.")
+SEARCHES = 'You have no web search of your own. In the shell, `{} -m teddypi.brain.cli search "..."` answers a question from the web.'
 
 
 @dataclass
@@ -153,6 +160,7 @@ def _one(r: Route, done: Done, prompt: str, system: str, session: str, on_step, 
                 done.session = what
             elif kind == "failed":
                 wrong.append(what)
+                return True  # also when it would go on by itself
             elif kind == "over":
                 done.text = what or done.text
                 return True
@@ -308,6 +316,7 @@ def _claude_says(d: dict, notes: dict):
 
 def _antigravity(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict, timeout: float):
     """It knows nothing of the robot's tools: those it would only take from settings of its own, where none can be hidden."""
+    system += "" if models.GOOGLE_SEES else f"\n\n{GOOGLE_READS}"
     return ([models.binary("agy"), "-p", f"{system}\n\n{prompt}", "--output-format", "stream-json",
              "--model", f"{r.model}-{r.effort or 'medium'}", "--dangerously-skip-permissions", "--add-dir", cwd,
              "--print-timeout", f"{timeout:.0f}s", *(["--conversation", session] if session else [])], "", {})
@@ -332,5 +341,45 @@ def _antigravity_says(d: dict, notes: dict):
             "failed", str(got.get("error") or got.get("status")))
 
 
+def _pi(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict, timeout: float):
+    """On the plan Google may read everything, so the robot's tools, which know his home, are only there on the key."""
+    if not (program := models.binary("pi")):
+        raise RuntimeError("Pi is not installed")
+    plan, system = r.via == "pi", f"{system}\n\n{SEARCHES.format(sys.executable)}"
+    if plan:
+        system += f"\n\n{GOOGLE_READS}"
+    servers = {"mcpServers": {name: {"url": url, "timeout": 240} for name, url in models.SERVERS.items()}}
+    if kept(models.PI_HOME / "mcp.json") != servers:
+        keep(models.PI_HOME / "mcp.json", servers)
+    return ([program, "--mode", "json", "--model", f"{'google-ai-ultra' if plan else 'google'}/{r.model}:{r.effort or 'medium'}",
+             "--approve", "--append-system-prompt", system, *(["--no-mcp"] if plan else [
+                 "--exclude-tools", ",".join(f"mcp__{name}__{tool}" for name, tools in hidden.items() for tool in tools)]),
+             *(["--session", session] if session else [])], prompt,
+            models.pi_env() | ({} if plan else {"GEMINI_API_KEY": os.environ["GEMINI_API_KEY"]}))
+
+
+def _pi_says(d: dict, notes: dict):
+    """It tries again by itself after a bad moment, so only what it says last counts as gone wrong."""
+    kind, said = d.get("type"), d.get("message") or {}
+    if kind == "session":
+        yield "session", d["id"]
+    elif kind == "tool_execution_start":
+        a = d.get("args") or {}
+        yield "did", f"$ {a['command']}" if "command" in a else (
+            f"{d['toolName'].removeprefix('mcp__').replace('__', ': ')} "
+            + str(_short(a["path"]) if "path" in a else next(iter(a.values()), "")))
+    elif kind == "message_end" and said.get("role") == "assistant":
+        if said["provider"] == "google":  # the key: Pi knows the prices, also of what was read before
+            accounts.spend("gemini", said["model"], 0, 0, usd=said["usage"]["cost"]["total"])
+        if text := "\n".join(c["text"] for c in said["content"] if c["type"] == "text").strip():
+            yield "said", text
+        notes["wrong"] = (said.get("errorMessage") or "it was interrupted") if said["stopReason"] in ("error", "aborted") else ""
+        if said["provider"] == "google" and said["stopReason"] == "toolUse" and (why := accounts.resting("gemini", said["model"])):
+            yield "failed", why
+    elif kind == "agent_settled":
+        yield ("failed", notes["wrong"]) if notes.get("wrong") else ("over", "")
+
+
 AGENTS: dict[str, tuple[Callable, Callable]] = {
-    "codex": (_codex, _codex_says), "claude": (_claude, _claude_says), "antigravity": (_antigravity, _antigravity_says)}
+    "codex": (_codex, _codex_says), "claude": (_claude, _claude_says), "antigravity": (_antigravity, _antigravity_says),
+    "pi": (_pi, _pi_says), "gemini": (_pi, _pi_says)}

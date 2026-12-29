@@ -148,8 +148,8 @@ once to be signed in again ("Signing in", below), and until then Claude thinks f
 
 ## Which model does which job
 
-Subscriptions first: Claude through `claude -p`, ChatGPT through `codex exec` and Google's models through Antigravity, on
-the owner's plans. API keys are for what has no plan to use (ElevenLabs, pointing at things) and for the day the plans are
+Subscriptions first: Claude through `claude -p`, ChatGPT through `codex exec` and Google's models through Antigravity and
+Pi, on the owner's plans. API keys are for what has no plan to use (ElevenLabs, pointing at things) and for the day the plans are
 out of reach, and only within their free credit. A route that fails rests for one, two, four minutes and so on, and the next
 one answers. `teddy models` shows what works now and what is missing. `TEDDYPI_MODEL_<JOB>` replaces a list, for example `TEDDYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
 `none` leaves the job undone.
@@ -158,8 +158,8 @@ one answers. `teddy models` shows what works now and what is missing. `TEDDYPI_M
 |---|---|---|---|
 | `voice` | ElevenLabs agent with `deepseek-v41-flash-1214` | the same with `gemini-helium`; without an ElevenLabs key `gpt-live-1.2` on the ChatGPT plan, `gemini-live-1` | only ElevenLabs has the Teddy voice made for him; of the models it offers, the quickest that is honest and picks the right tool (measured below) |
 | `deep` | `gpt-6.2-sol` low (Codex) | `claude-opus-5-6` low with the web and his own tools, Antigravity or the key with `gemini-4-neon` and the web | persistent thread with tools, web and workers; flagship without being the dearest |
-| `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high, Antigravity with `gemini-4-neon` high | only when the deep half says so itself |
-| `code` | `gpt-6.2-sol` medium | `claude-opus-5-6` medium, Antigravity with `gemini-4-neon` medium | a whole task in a folder of its own (`mind/agents.py`) |
+| `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high, Pi, Antigravity or the key with `gemini-4-neon` high | only when the deep half says so itself |
+| `code` | `gpt-6.2-sol` medium | `claude-opus-5-6` medium, `gemini-4-neon` medium with Pi on the plan, Antigravity, then Pi on the key | a whole task in a folder of its own (`mind/agents.py`) |
 | `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | one question, one answer |
 | `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | did the move look right? Nobody waits, being right matters |
 | `whom` | `claude-opus-5-6` low, held open (`models.Open`) | he goes by the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
@@ -206,6 +206,14 @@ Antigravity and ElevenLabs say it when they are asked.
   settings. Until his human has said that it is (his setting `google sees`), Antigravity gets his code and questions for the
   web, and nothing of his home or of what is said there. The key is not like that: what goes through a paid one
   [Google does not use](https://ai.google.dev/gemini-api/terms).
+- **Pi** ([pi.dev](https://pi.dev), a copy of his own in `~/.local/share/teddypi/pi`, version 1.12) is a small coding agent
+  that other programs can run, and one of seven in which Google [lets people use](https://blog.google/innovation-and-ai/technology/developers-tools/google-ai-ultra-eligible-coding-agents/)
+  their AI Ultra plan until January 9, 2027 (`accounts.PI_ENDS`), with a monthly allowance apart from Antigravity's. Nobody
+  says how big that is or how much is left; when it is used up, Pi says when it starts again. The route is `pi`, for whole tasks
+  only: to use the plan as a way to the model for something else can close it. Google may always read what goes there, so it gets
+  neither the robot's tools nor anything of his home. The same program does the whole tasks on Google's key, `gemini`, with the
+  robot's tools: each answer is counted, and it is stopped when the free credit is used up. Any model of Google's works like
+  that, for example `TEDDYPI_MODEL_CODE=gemini:gemini-robotics-er-2-preview:low`. It has no web search, and asks `teddy search`.
 
 ### Signing in
 
@@ -213,9 +221,10 @@ What he can do himself he does: ChatGPT's sign-in is renewed without anybody (do
 all the same, or a sign-in ends within three days, all his programs know at once, and he asks, once a day. He begins a new one
 himself (`mind/signin.py`), and his human opens a link and types a code. Any of these starts it: "sign in to ChatGPT" (the
 deep half and the Claude that stands in for it have the tool `sign_in`), the button on `/accounts`, `teddy login codex`,
-`claude` or `antigravity`. The provider's own program does it and waits for a quarter of an hour. If it is missing, it is
+`claude`, `antigravity` or `pi`. The provider's own program does it and waits for a quarter of an hour. If it is missing, it is
 installed first. ChatGPT shows him a code that he can say aloud; Claude and Google show one at the end that somebody has to
-paste on the page. No password ever comes to him.
+paste on the page. For Pi Google sends the browser to an address on the robot, which it can't open from anywhere else: that
+address is what goes on the page, and Google wants the whole of it again after seven days. No password ever comes to him.
 
 ## The voice
 
@@ -600,6 +609,7 @@ models`. `teddy --help` has the rest.
 | Claude plan | his page `/accounts` or `teddy login claude`; or `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
 | ChatGPT plan | his page `/accounts` or `teddy login codex` (docs/BRAIN.md) |
 | Google AI plan, through Antigravity | his page `/accounts` or `teddy login antigravity` |
+| Google AI Ultra plan, for coding in Pi, until January 9, 2027 | his page `/accounts` or `teddy login pi`, every seven days |
 | Google API key, for `point`, as a second pair of eyes, and when the plan is used up, within its free credit | `GEMINI_API_KEY` |
 
 Without the ElevenLabs key he talks with ChatGPT's voice or Google's. Nothing of this runs a model on the robot.

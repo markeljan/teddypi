@@ -49,6 +49,7 @@ def codex_says(percent: float, hours_left: float, **more) -> None:
     ("Individual quota reached. Resets in 2h15m30s.", "28 21:05"),
     ("You exceeded your current quota. Please retry in 32.1s.", "28 18:50"),
     ("You've hit your limit · resets 6:49pm", "28 18:51"),  # a moment ago: not tomorrow
+    ("429 You've reached your monthly Google AI Ultra allowance in third-party apps. Resets in 1d 4h. Learn more: https://x.y", "29 22:50"),
     ("Your credit balance is too low to access the Anthropic API.", ""),
 ])
 def test_every_provider_says_in_its_own_words_when_it_comes_back(text, at, monkeypatch):
@@ -87,11 +88,11 @@ def test_one_model_may_be_used_up_alone():
 
 def test_the_plan_with_the_most_to_spare_gets_the_work_that_nobody_waits_for(monkeypatch):
     vias = lambda job: [r.via for r in models.order(job)]  # noqa: E731
-    assert vias("code") == ["codex", "claude", "antigravity"]  # nothing known: as it is written there
+    assert vias("code") == ["codex", "claude", "pi", "antigravity", "gemini"]  # nothing known: as it is written there
     codex_says(80, 100)  # four fifths gone, and more than half of the week to go
     claude_says(0.24, 60)
     assert [accounts.spare(plan) for plan in ("codex", "claude")] == pytest.approx([0.2 - 100 / 168, 0.76 - 60 / 168], abs=1e-4)
-    assert vias("code") == ["claude", "codex", "antigravity"]
+    assert vias("code") == ["claude", "codex", "pi", "antigravity", "gemini"]
     assert vias("deep")[0] == "codex" and vias("ask")[0] == "claude"  # somebody waits: the best first, as long as there is any
     assert vias("sleep") == ["claude", "codex", "gemini", "anthropic"]  # a key comes after every plan
     monkeypatch.setenv("TEDDYPI_MODEL_CODE", "codex:gpt-6.2-sol:high, claude:claude-opus-5-6")

@@ -176,7 +176,7 @@ once. Where it can hurt me I ask once. "Take it back" works, too.
 ## How do you build new things into yourself?
 <!-- also: code program coding agent ability skill learn to workshop feature improve self upgrade write new cannot do yet developer change your own code source programming show me your code -->
 Tell me what I should be able to do. I make a copy of my code, and a coding agent writes the new part there: Codex, Claude
-Code or Antigravity. I check that it starts, put it into my running code when nobody needs me, and tell you. If it breaks
+Code, Pi or Antigravity. I check that it starts, put it into my running code when nobody needs me, and tell you. If it breaks
 me, I am as I was before within seconds. Ten minutes later it is public on GitHub. Only what is about my joints' protection
 or how I stop I ask about first.
 

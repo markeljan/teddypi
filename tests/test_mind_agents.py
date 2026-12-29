@@ -47,6 +47,25 @@ step(4, "ACTIVE", "agent_response", text_delta="The wave ")
 step(4, "DONE", "agent_response", text_delta="is slower.\\n")
 say({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "The [wave](file:///tmp/x/wave.py) is slower.\\n"}})
 """
+# what Pi 1.12 prints: its own tries after a bad moment, what each answer has cost, and at the end that it is settled
+PI = """
+def answers(*content, stop="stop", error=None):
+    plan = "google-ai-ultra/" in " ".join(sys.argv)
+    say({"type": "message_end", "message": {
+        "role": "assistant", "content": list(content), "provider": "google-ai-ultra" if plan else "google", "model": "gemini-4-neon",
+        "usage": {"input": 1000, "output": 100, "cacheRead": 0, "cost": {"total": 0 if plan else 0.3}}, "stopReason": stop,
+        **({"errorMessage": error} if error else {})}})
+say({"type": "session", "version": 3, "id": "p-1", "cwd": os.getcwd()})
+say({"type": "message_end", "message": {"role": "user", "content": [{"type": "text", "text": "..."}]}})
+answers(stop="error", error="503 The model is overloaded")
+answers({"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "I look first."},
+        {"type": "toolCall", "id": "1", "name": "bash", "arguments": {"command": "git diff"}}, stop="toolUse")
+say({"type": "tool_execution_start", "toolCallId": "1", "toolName": "bash", "args": {"command": "git diff"}})
+answers({"type": "toolCall", "id": "2", "name": "edit", "arguments": {}}, stop="toolUse")
+say({"type": "tool_execution_start", "toolCallId": "2", "toolName": "edit", "args": {"path": "/w/src/wave.py", "edits": []}})
+answers({"type": "text", "text": "The wave is slower."})
+say({"type": "agent_settled", "aborted": False})
+"""
 
 
 @pytest.fixture
@@ -54,13 +73,15 @@ def agent(tmp_path, monkeypatch):
     """`agent("codex", CODE)` makes a `codex` that does this; `.ran("codex")` is how it was called."""
     home = tmp_path / "home"
     for file in (home / ".claude/.credentials.json", home / "codex/auth.json",
-                 home / ".gemini/antigravity-cli/antigravity-oauth-token-unified"):
+                 home / ".gemini/antigravity-cli/antigravity-oauth-token-unified", home / "pi/auth.json"):
         file.parent.mkdir(parents=True)
-        file.write_text("{}")
+        file.write_text('{"google-ai-ultra": {"type": "oauth"}}')
     (tmp_path / "bin").mkdir()
     (tmp_path / "work").mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(models, "CODEX_HOME", home / "codex")
+    monkeypatch.setattr(models, "PI_HOME", home / "pi")
+    monkeypatch.setattr(accounts, "PI_ENDS", "2999-12-31")
     monkeypatch.setattr(models, "health", models._Health())
     monkeypatch.setattr(models, "binary", lambda name: str(p) if (p := tmp_path / "bin" / name).exists() else None)
     monkeypatch.setattr(accounts, "LOOKS", {})
@@ -165,7 +186,38 @@ def test_a_task_has_its_time(agent):
     assert not done.ok and done.why == "it took too long" and done.steps
 
 
-def test_antigravity_is_the_third(agent):
+def test_pi_works_on_the_google_plan_and_then_on_the_key(agent, tmp_path):
+    agent("pi", PI)
+    first = agents.work("Make the wave slower.", agent.cwd, system="You are quick.")
+    assert first.ok and first.text == "The wave is slower." and first.session == "p-1" and first.route.via == "pi"
+    assert first.steps == ["I look first.", "$ git diff", "edit src/wave.py", "The wave is slower."]
+    ran = agent.ran("pi")
+    a, system = ran["args"], ran["args"][ran["args"].index("--append-system-prompt") + 1]
+    assert ran["stdin"] == "Make the wave slower." and a[a.index("--model") + 1] == "google-ai-ultra/gemini-4-neon:medium"
+    assert "--no-mcp" in a and system.startswith("You are quick.") and "People at Google may read" in system
+    assert ran["env"]["PI_CODING_AGENT_DIR"] == str(tmp_path / "home/pi") and not set(models.KEYS) & set(ran["env"])
+    agents.work("Now the other hand.", agent.cwd, resume=first)
+    a = agent.ran("pi")["args"]
+    assert a[a.index("--session") + 1] == "p-1"
+    # the allowance is used up: the same program goes on with the key, but only as far as the free credit goes
+    models.health.failed(first.route, "429 You've reached your monthly Google AI Ultra allowance in third-party apps. Resets in 3d 4h.")
+    accounts.allow("gemini", 20)
+    done = agents.work("Again.", agent.cwd, body=False)
+    assert done.ok and done.route.via == "gemini" and accounts.left("gemini") == pytest.approx(20 - 4 * 0.3)
+    ran = agent.ran("pi")
+    a = ran["args"]
+    assert ran["env"]["GEMINI_API_KEY"] == "made-up" and "ANTHROPIC_API_KEY" not in ran["env"] and "--no-mcp" not in a
+    assert a[a.index("--model") + 1] == "google/gemini-4-neon:medium" and "People at Google" not in " ".join(a)
+    assert {"mcp__teddypi__say", "mcp__teddypi__move"} <= set(a[a.index("--exclude-tools") + 1].split(","))
+    assert "8765" in (tmp_path / "home/pi/mcp.json").read_text()
+    accounts.allow("gemini", 1.7)
+    with pytest.raises(models.NoModel, match="gemini:gemini-4-neon:medium: the free credit is used up"):
+        agents.work("And again.", agent.cwd)
+    accounts.allow("gemini", 20)
+    assert not accounts.resting("gemini")
+
+
+def test_antigravity_comes_after_pi(agent):
     agent("agy", ANTIGRAVITY)
     first = agents.work("Make the wave slower.", agent.cwd, system="You are quick.")
     assert first.ok and first.text == "The wave is slower." and first.session == "c-1" and first.route.via == "antigravity"
@@ -184,7 +236,8 @@ def test_antigravity_is_the_third(agent):
 
 def test_nobody_there(agent):
     agent("codex", 'say({"type": "turn.failed", "error": {"message": "boom"}})')
-    with pytest.raises(models.NoModel, match="codex:gpt-6.2-sol:medium: boom; claude:.*not installed; antigravity:.*not installed"):
+    with pytest.raises(models.NoModel, match="codex:gpt-6.2-sol:medium: boom; claude:.*not installed; pi:.*not installed; "
+                       "antigravity:.*not installed; gemini:.*no free credit"):
         agents.work("Go.", agent.cwd)
 
 

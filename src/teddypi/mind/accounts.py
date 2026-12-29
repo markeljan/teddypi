@@ -1,6 +1,7 @@
 """What is left of the plans and credits that Teddy thinks with, for everything of his that asks a model.
 
     claude codex antigravity   the owner's subscriptions: windows of five hours and a week that fill up and start again
+    pi                         the AI Ultra plan in Pi, a trial of Google's: so much a month, and nobody says how much is left
     anthropic openai gemini    API keys. They cost money by the word, so he uses one only within the free credit that the
                                owner has told him of (`teddy credit gemini 40`), counted here in dollars. None told: never
     eleven                     his voice: the characters of a month or a year
@@ -32,14 +33,15 @@ from teddypi.core.files import keep, kept
 
 log = logging.getLogger(__name__)
 
-PLANS = ("claude", "codex", "antigravity")
+PLANS = ("claude", "codex", "antigravity", "pi")
 KEYS = ("anthropic", "openai", "gemini")
-NAMES = {"claude": "Claude", "codex": "ChatGPT", "antigravity": "Antigravity", "anthropic": "Claude's API",
-         "openai": "OpenAI's API", "gemini": "Google's API", "eleven": "ElevenLabs"}
+NAMES = {"claude": "Claude", "codex": "ChatGPT", "antigravity": "Antigravity", "pi": "Google AI Ultra in Pi",
+         "anthropic": "Claude's API", "openai": "OpenAI's API", "gemini": "Google's API", "eleven": "ElevenLabs"}
 # Dollars for a million tokens, read and written, as of 2026-12-28. The dearest is for what is not in the list
 USD = {"claude-fable": (8, 40), "claude-opus": (4, 20), "gemini-4-neon": (3, 15), "claude-sonnet": (2, 10),
        "gemini-robotics": (2, 10), "gemini": (1.5, 7.5), "claude-haiku": (0.1, 0.5)}
 SEARCH_USD = 0.014  # one look at Google by a Gemini model
+PI_ENDS = "2027-01-09"  # the last day of Google's trial of its plan in other programs, unless it goes on with it
 FULL = 0.995  # of a window: nothing more to be had
 UNKNOWN_S = 1800  # a plan that is used up and does not say until when is tried again after half an hour
 FRESH_S = 600  # a reading this young needs no new one
@@ -50,7 +52,8 @@ CLAUDE = {"five_hour": ("five hours", 5), "seven_day": ("week", 168), "seven_day
 
 LIMIT = re.compile(r"\bhit your\b.*\blimit|usage limit|\b(?:session|weekly|5-hour|spend(?:ing)?) limit reached|quota (?:reached|exceeded)|"
                    r"exceeded your (?:current )?quota|out of (?:extra )?(?:usage|credits)|credit balance|credit_balance|"
-                   r"insufficient_quota|credits? (?:is|are|has been|have been) (?:depleted|exhausted|used up)|\b402\b", re.I)
+                   r"insufficient_quota|credits? (?:is|are|has been|have been) (?:depleted|exhausted|used up)|\b402\b|"
+                   r"reached (?:your monthly|today's) .*?(?:allowance|limit)|allowance reached", re.I)
 ONE_MODEL = re.compile(r"your (?:opus|sonnet|fable|haiku)\b.*limit|limit for (?!today|this)\S", re.I)
 SIGNED_OUT = re.compile(r"not logged in|please run /login|\b401\b|unauthorized|authentication_error|invalid (?:bearer|auth)|"
                         r"token (?:has |is |was )?(?:expired|revoked|invalid)|log ?in again|sign(?:ed)? ?in again", re.I)
@@ -173,7 +176,7 @@ def _ask_for_sign_in(account: str, what: str, **now) -> None:
         if ask:
             a["asked"] = round(time.time())
     if ask:
-        tell(account, f"{NAMES[account]} {what}. Shall we renew it? You only have to open a link and type a code.")
+        tell(account, f"{NAMES[account]} {what}. Shall we renew it? You only have to open a link and sign in there.")
 
 
 def tell(account: str, text: str) -> None:
@@ -348,6 +351,7 @@ def allow(account: str, usd: float, day: int = 1) -> None:
     if account not in KEYS or not 1 <= day <= 31 or usd < 0:
         raise ValueError(f"one of {', '.join(KEYS)}, dollars, and a day of the month")
     keep(root() / "credits.json", kept(root() / "credits.json", {}) | {account: {"usd": float(usd), "day": day}}, 0o600)
+    answered(account)  # there may be more of it now
 
 
 def cycle(account: str, now: float | None = None) -> tuple[float, float]:
@@ -375,6 +379,10 @@ def spend(account: str, model: str, read: float, wrote: float, usd: float = 0.0)
         a["usd"] = round((a.get("usd", 0.0) if a.get("since") == since else 0.0) + usd
                          + ((read or 0) * per[0] + (wrote or 0) * per[1]) / 1e6, 6)
         a["since"] = since
+
+
+def pi_is_over() -> bool:
+    return time.strftime("%Y-%m-%d") > PI_ENDS
 
 
 # ---- in words -------------------------------------------------------------------------------------------------------
@@ -411,13 +419,17 @@ def table() -> list[dict]:
 
     return [{"account": name, "name": NAMES[name], "missing": models.missing(name), "resting": resting(name), "left": _rest(name),
              "until": _until(name) if resting(name) else None, "sign_in": "shut_out" in known().get(name, {})}
-            for name in (*PLANS, *KEYS, "eleven")]
+            for name in _all()]
+
+
+def _all() -> list[str]:
+    return [name for name in (*PLANS, *KEYS, "eleven") if name != "pi" or not pi_is_over()]
 
 
 def says(*names: str) -> str:
     """How much is left, in sentences he can say. `look` first for the newest."""
     said = []
-    for name in names or (*PLANS, *KEYS, "eleven"):
+    for name in names or _all():
         if "shut_out" in known().get(name, {}):
             said.append(f"{NAMES[name]} needs a new sign-in.")
         elif resting(name):

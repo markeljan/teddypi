@@ -181,7 +181,7 @@ before `tools/bench.py`** or anything else that opens the board.
   all his programs; one that is used up rests until it starts again. An API key is used only within the free monthly credit that
   the owner has named (`teddy credit gemini 10`), and only through code that counts it (`models.paid()`, `accounts.spend`).
   Signing in again (`mind/signin.py`): he begins it, his human opens a link and types a code (`teddy login codex|claude|
-  antigravity`, MCP `sign_in`, or the page).
+  antigravity|pi`, MCP `sign_in`, or the page).
 - **Memory** (`src/teddypi/mind/memory.py`): one SQLite file, `~/.local/share/teddypi/brain/memory.sqlite`. Events are all
   that was heard, said, seen, felt and done; notes are what he knows, each with its source and how long it was true. A
   small model writes notes minutes after a talk, a big one tidies up at night, and none is asked when he remembers.

@@ -35,11 +35,14 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from teddypi.brain import root
+from teddypi.core.files import kept
 from teddypi.mind import accounts
 
 log = logging.getLogger(__name__)
 
 CODEX_HOME = Path(os.environ.get("TEDDYPI_LIVE_CODEX_HOME", "/home/pi/.config/teddypi/codex-live"))
+PI_HOME = Path.home() / ".config/teddypi/pi"  # Pi's sign-in, settings and talks
+PI = Path.home() / ".local/share/teddypi/pi"  # and Pi itself, a copy of his own: another on this computer may be too old
 # with one of these in its environment a command line tool would bill it instead of the plan
 KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
 PLAIN = "You answer one question for a small robot. Give the answer and nothing else."
@@ -53,7 +56,7 @@ NOT_HIS = "mcp__teddypi__say,mcp__phone__phone_say"  # the answer is spoken anyw
 
 @dataclass(frozen=True)
 class Route:
-    via: str  # claude, codex, antigravity: the owner's subscriptions. gemini, anthropic, eleven: an API key
+    via: str  # claude, codex, antigravity, pi: the owner's subscriptions. gemini, anthropic, eleven: an API key
     model: str
     effort: str = ""
     tier: str = ""  # "fast": the same model sooner, for more money (eleven only; the deep brain is always fast)
@@ -75,9 +78,11 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     # the deep brain: tools, code, long tasks; without Codex, the web and his own tools. "hard" is for when it says so itself
     "deep": "codex:gpt-6.2-sol:low, claude:claude-opus-5-6:low, antigravity:gemini-4-neon:low, gemini:gemini-4-neon, "
             "anthropic:claude-opus-5-6:low",
-    "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high, antigravity:gemini-4-neon:high",
-    # a whole coding task in a folder of its own (agents.py)
-    "code": "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, antigravity:gemini-4-neon:medium",
+    "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high, pi:gemini-4-neon:high, antigravity:gemini-4-neon:high, "
+            "gemini:gemini-4-neon:high",
+    # a whole coding task in a folder of its own (agents.py). With Google's models it is done by Pi, on the plan or on the key
+    "code": "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, pi:gemini-4-neon:medium, antigravity:gemini-4-neon:medium, "
+            "gemini:gemini-4-neon:medium",
     # one question, one answer
     "ask": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, antigravity:gemini-4-neon:low, gemini:gemini-4-neon, "
            "anthropic:claude-opus-5-6:low",
@@ -129,8 +134,8 @@ def routes(job: str) -> list[Route]:
 def order(job: str) -> list[Route]:
     """The routes for a job in the order in which to try them now. The owner's own list stays as it is."""
     found, own = routes(job), f"TEDDYPI_MODEL_{job.upper()}" in os.environ
-    if not (own or job in PUBLIC or GOOGLE_SEES):
-        found = [r for r in found if r.via != "antigravity"]
+    if not (own or job in PUBLIC):  # what goes to Pi on the plan Google may always read
+        found = [r for r in found if r.via != "pi" and (GOOGLE_SEES or r.via != "antigravity")]
     if own or job not in EVEN:
         return found
     plans = [r for r in found if r.via in accounts.PLANS]
@@ -143,6 +148,8 @@ def order(job: str) -> list[Route]:
 def binary(name: str) -> str | None:
     """A command line tool, also where a systemd service's short PATH does not look. The Claude Agent SDK, which the lab's
     chat uses, brings a Claude Code of its own."""
+    if name == "pi":
+        return shutil.which(name, path=str(PI / "node_modules/.bin"))
     home, sdk = Path.home(), find_spec("claude_agent_sdk") if name == "claude" else None
     return shutil.which(name) or shutil.which(name, path=os.pathsep.join(map(str, (
         home / ".local/bin", home / ".bun/bin", home / ".npm-global/bin", "/usr/local/bin", "/opt/homebrew/bin",
@@ -171,11 +178,22 @@ def missing(via: str) -> str:
             return "Antigravity is not installed"
         signed_in = os.uname().sysname == "Darwin" or [*(Path.home() / ".gemini/antigravity-cli").glob("antigravity-oauth-token*")]
         return "" if signed_in else "Antigravity is not signed in"
+    if via == "pi":
+        if not binary("pi"):
+            return "Pi is not installed"
+        if accounts.pi_is_over():
+            return "Google's trial of its plan in Pi is over"
+        return "" if "google-ai-ultra" in kept(PI_HOME / "auth.json", {}) else "Pi is not signed in with Google"
     key = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
            "eleven": "ELEVENLABS_API_KEY"}[via]
     if not os.environ.get(key):
         return f"no {key}"
     return "" if via == "eleven" or accounts.credit(via) else f"no free credit is set for it (teddy credit {via})"
+
+
+def pi_env() -> dict[str, str]:
+    """What makes it his own Pi. It does not ask pi.dev for news: `INSTALL` in signin.py says which version he has."""
+    return {"PI_CODING_AGENT_DIR": str(PI_HOME), "PI_OFFLINE": "1"}
 
 
 def codex_home() -> Path:
@@ -258,7 +276,7 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
     from a thread. Raises NoModel when no route answers within `timeout` seconds."""
     images, why, deadline = list(images), [], time.monotonic() + timeout
     for r in order(job):
-        problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it is only for talking")
+        problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it does not answer single questions")
         left = deadline - time.monotonic()
         if problem or left < 2:
             why.append(f"{r}: {problem or 'no time left'}")

@@ -41,6 +41,17 @@ print("\\x1b[1mOpen this link:\\x1b[0m\\n\\n  https://accounts.google.com/o/oaut
 if input("Code: ") == "4/0Ab-c" and in_a_file:
     open(HERE + "/google", "w").close()
 """
+# Google sends the browser to this computer, which is not where the browser is
+PI = """
+import json, os, sys
+assert sys.argv[1:] == ["auth", "login", "google-ai-ultra", "--no-browser"] and sys.stdin.isatty()
+print("Open this URL to sign in:\\r\\n  https://accounts.google.com/o/oauth2/v2/auth?state=s1&" + "x" * 400 + "\\r\\n"
+      "Google may log and review prompts.\\r\\n  Unpaid Services terms: https://ai.google.dev/gemini-api/terms#unpaid-services", flush=True)
+if "state=s1&" not in input("Paste the final URL from its address bar here: "):
+    sys.exit("Failed to log in to Google AI Ultra plan: State mismatch")
+open(os.environ["PI_CODING_AGENT_DIR"] + "/auth.json", "w").write(json.dumps({"google-ai-ultra": {"type": "oauth"}}))
+print("Logged in to Google AI Ultra plan")
+"""
 # it draws its words one by one, and stays when it is done
 CLAUDE = """
 import sys, time
@@ -58,15 +69,19 @@ time.sleep(20)
 
 @pytest.fixture
 def here(tmp_path, monkeypatch):
-    (tmp_path / "bin").mkdir()
-    (tmp_path / "codex-home").mkdir()
-    for name, code in (("codex", CODEX), ("agy", AGY), ("claude", CLAUDE)):
-        p = tmp_path / "bin" / name
+    his_pi = tmp_path / ".local/share/teddypi/pi/node_modules/.bin"
+    for folder in (tmp_path / "bin", tmp_path / "codex-home", tmp_path / ".config/teddypi/pi", his_pi):
+        folder.mkdir(parents=True)
+    for name, code in (("codex", CODEX), ("agy", AGY), ("claude", CLAUDE), ("pi", PI)):
+        p = (his_pi if name == "pi" else tmp_path / "bin") / name
         p.write_text(f"#!{sys.executable}\nHERE = {str(tmp_path)!r}\n{code}")
         p.chmod(p.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("TEDDYPI_LIVE_CODEX_HOME", str(tmp_path / "codex-home"))
+    monkeypatch.setenv("HOME", str(tmp_path))  # for the process that waits
     monkeypatch.setattr(models, "CODEX_HOME", tmp_path / "codex-home")
+    monkeypatch.setattr(models, "PI_HOME", tmp_path / ".config/teddypi/pi")
+    monkeypatch.setattr(models, "PI", tmp_path / ".local/share/teddypi/pi")
     return tmp_path
 
 
@@ -109,6 +124,18 @@ def test_google_gives_a_code_back(here, capsys):
     assert "https://accounts.google.com/o/oauth2/auth?" + "x" * 400 + "\n" in said and "teddy login antigravity" in said
     assert cli.main(["login", "antigravity", " 4/0Ab-c "]) == 0
     assert "signed in" in capsys.readouterr().out and (here / "google").exists()
+
+
+def test_pi_needs_the_address_of_the_last_page(here):
+    now = signin.start("pi")
+    assert now["url"] == "https://accounts.google.com/o/oauth2/v2/auth?state=s1&" + "x" * 400 and now["whose"] == "Google"
+    assert now["says"].endswith("and paste there the address of the last page, which your browser can't open.")
+    assert models.missing("pi") == "Pi is not signed in with Google"
+    signin.answer("pi", "http://127.0.0.1:4/oauth2callback?state=old&code=4/x")
+    assert signin.finish("pi", 5)["why"].endswith("State mismatch")
+    signin.start("pi")
+    signin.answer("pi", "http://127.0.0.1:5/oauth2callback?state=s1&code=4/x")
+    assert signin.finish("pi", 5)["state"] == "done" and not models.missing("pi")
 
 
 def test_a_token_for_a_year(here):

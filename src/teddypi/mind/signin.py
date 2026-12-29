@@ -12,6 +12,7 @@ the same. No password ever comes here: people type those on the provider's page.
 
     codex         from then on Codex renews the sign-in by itself (tools/share_chatgpt_login.py leaves it alone)
     antigravity   Google asks once
+    pi            Google's AI Ultra plan in Pi. Google ends it after seven days
     claude        a token that is good for a year (`claude setup-token`)
 """
 
@@ -39,10 +40,13 @@ from teddypi.mind import accounts, models
 
 WAITS_S = 900  # for his human; the providers' own codes are good for about as long
 FINISH_S = 60  # with the code in its hands a program is done after a second or two
-PROGRAMS = {"codex": "codex", "antigravity": "agy", "claude": "claude"}
+PROGRAMS = {"codex": "codex", "antigravity": "agy", "claude": "claude", "pi": "pi"}
 INSTALL = {"codex": "curl -fsSL https://chatgpt.com/codex/install.sh | sh",  # as their makers describe it
-           "antigravity": "curl -fsSL https://antigravity.google/cli/install.sh | bash"}
-SHOWS = {"claude": "Claude", "antigravity": "Google"}  # whose page shows a code at the end that he needs
+           "antigravity": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+           "pi": f"nice npm install --prefix {models.PI} --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.12"}
+SHOWS = {  # whose page it is, and what of it he needs at the end
+    "claude": ("Claude", "the code that Claude shows at the end"), "antigravity": ("Google", "the code that Google shows at the end"),
+    "pi": ("Google", "the address of the last page, which your browser can't open")}
 CONTROL = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*([@-~])|\x1b[@-_]|\r")
 WRONG = re.compile(r"✘|\berror\b|\binvalid\b|\bfailed\b|\bdenied\b|n't look like", re.I)
 TOKEN = re.compile(r"(sk-ant-oat\d\d-[\w-]{20,})\s")
@@ -57,8 +61,8 @@ def _mail(account: str) -> Path:
 
 
 def state(account: str) -> dict:
-    """{"state": "waiting", "url", "code" to type there, "wants": whose page shows a code that he needs, "says"}, "done",
-    "failed" with "why", or "" when nobody has asked for it."""
+    """{"state": "waiting", "url", "code" to type there, "says"}, or without a code but with "wants", which is what his human
+    has to bring back from the page of "whose". "done", "failed" with "why", or "" when nobody has asked for it."""
     got = kept(_file(), {}).get(account) or {"state": ""}
     if got["state"] in ("starting", "waiting") and not _waits(got):
         return {"state": "failed", "why": "nobody came in time"}
@@ -89,7 +93,7 @@ def start(account: str, wait_s: float = 40) -> dict:
         raise ValueError(f"a sign-in with one of {', '.join(FLOWS)}")
     if state(account)["state"] not in ("starting", "waiting"):
         _mail(account).unlink(missing_ok=True)
-        _tell(account, state="starting", pid=os.getpid(), url="", code="", wants="", says="", why="")
+        _tell(account, state="starting", pid=os.getpid(), url="", code="", whose="", wants="", says="", why="")
         p = subprocess.Popen([sys.executable, "-m", "teddypi.mind.signin", account], start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         threading.Thread(target=p.wait, daemon=True).start()  # so that it does not stay behind as a zombie
@@ -97,7 +101,7 @@ def start(account: str, wait_s: float = 40) -> dict:
 
 
 def answer(account: str, code: str) -> None:
-    """The code that the provider's page has shown at the end."""
+    """The code that the provider's page has shown at the end, or the address of the page (`SHOWS`)."""
     if state(account)["state"] != "waiting" or account not in SHOWS:
         raise ValueError(f"no sign-in with {accounts.NAMES.get(account, account)} waits for a code")
     keep(_mail(account), code.strip(), 0o600)
@@ -120,12 +124,12 @@ def run(account: str) -> int:
         FLOWS[account](_program(account), lambda **now: _tell(account, state="waiting", **now))
     except Exception as e:
         why = " ".join(TOKEN.sub("<token> ", str(e)).split())[:300] or type(e).__name__
-        _tell(account, state="failed", why=why, url="", code="", wants="", says="")
+        _tell(account, state="failed", why=why, url="", code="", whose="", wants="", says="")
         accounts.tell(account, f"The sign-in with {name} did not work: {why}")
         return 1
     finally:
         _mail(account).unlink(missing_ok=True)
-    _tell(account, state="done", why="", url="", code="", wants="", says="")
+    _tell(account, state="done", why="", url="", code="", whose="", wants="", says="")
     accounts.answered(account)
     accounts.tell(account, f"I am signed in with {name} again.")
     return 0
@@ -182,21 +186,29 @@ def _antigravity(program: str, tell: Callable) -> None:
         raise RuntimeError("Google did not accept it")
 
 
+def _pi(program: str, tell: Callable) -> None:
+    """Google sends the browser back to the computer that Pi runs on, which only the browser of a robot could reach. The
+    address of that page says all the same."""
+    said = _terminal("pi", [program, "auth", "login", "google-ai-ultra", "--no-browser"], tell, **models.pi_env())
+    if models.missing("pi"):
+        raise RuntimeError(said.strip()[-200:])
+
+
 def _claude(program: str, tell: Callable) -> None:
     if not (token := TOKEN.search(_terminal("claude", [program, "setup-token"], tell, until=TOKEN))):
         raise RuntimeError("Claude did not give a token")
     keep(models.claude_token(), token[1], 0o600)
 
 
-def _terminal(account: str, cmd: list[str], tell: Callable, until: re.Pattern | None = None) -> str:
+def _terminal(account: str, cmd: list[str], tell: Callable, until: re.Pattern | None = None, **env: str) -> str:
     """A program that shows a link and wants a code typed. It gets a terminal of its own, wide enough for the whole link.
     Returns what it has said when it has ended, or said what it was asked for."""
     ours, its = os.openpty()
     fcntl.ioctl(its, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 4000, 0, 0))
     p = subprocess.Popen(cmd, stdin=its, stdout=its, stderr=its, start_new_session=True,
-                         env=models.on_the_plan(BROWSER="/bin/false", TERM="xterm"))
+                         env=models.on_the_plan(BROWSER="/bin/false", TERM="xterm", **env))
     os.close(its)
-    whose, out, told, given, end = SHOWS[account], "", False, 0, time.monotonic() + WAITS_S
+    (whose, wants), out, told, given, end = SHOWS[account], "", False, 0, time.monotonic() + WAITS_S
     try:
         while time.monotonic() < end:
             if select.select([ours], [], [], 0.3)[0]:
@@ -215,8 +227,8 @@ def _terminal(account: str, cmd: list[str], tell: Callable, until: re.Pattern | 
             if until and until.search(out):
                 return out
             if not told and (link := re.search(r"https://\S{20,}(?=\s)", out)):
-                tell(url=link[0], wants=whose, says=f"The link is on my page about my accounts. Open it, sign in, and type "
-                     f"there the code that {whose} shows at the end.")
+                tell(url=link[0], whose=whose, wants=wants,
+                     says=f"The link is on my page about my accounts. Open it, sign in, and paste there {wants}.")
                 told = True
             if told and not given and (code := _code(account)):
                 given, end = len(out), time.monotonic() + FINISH_S
@@ -240,7 +252,7 @@ def _code(account: str) -> str:
         return ""
 
 
-FLOWS: dict[str, Callable[[str, Callable], None]] = {"codex": _codex, "antigravity": _antigravity, "claude": _claude}
+FLOWS: dict[str, Callable[[str, Callable], None]] = {"codex": _codex, "antigravity": _antigravity, "claude": _claude, "pi": _pi}
 
 
 if __name__ == "__main__":

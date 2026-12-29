@@ -288,9 +288,10 @@ def call(name: str, args: dict | None = None) -> str:
         return f"That did not work: {type(e).__name__}."
 
 
-def sign_in(account: Literal["codex", "claude", "antigravity"], code: str = "") -> str:
-    """Begin to sign in with ChatGPT (codex), Claude or Google (antigravity), when your human asks for it or has said yes. It
-    says what they have to do; tell them that, word for word. `code`: what the provider's page has shown them at the end."""
+def sign_in(account: Literal["codex", "claude", "antigravity", "pi"], code: str = "") -> str:
+    """Begin to sign in with ChatGPT (codex), Claude or Google (antigravity; pi is Google's plan in Pi, one of your coding
+    agents), when your human asks for it or has said yes. It says what they have to do; tell them that, word for word. `code`:
+    what they have brought back from the provider's page at the end."""
     try:
         if code:
             signin.answer(account, code)

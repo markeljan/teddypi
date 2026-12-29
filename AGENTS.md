@@ -115,7 +115,7 @@ only the section you need.
   `from teddypi.mind.models import ask`. The owner's Claude and ChatGPT plans come first, API keys only where there is no
   plan. Local models (LFM3, sherpa, Piper) are off by default (`teddypi-models status|set off|on|fallback`).
 - What is left of each plan: `teddy accounts`. A sign-in that is over: the tool `sign_in` or `teddy login
-  codex|claude|antigravity`; I begin it, my human opens the link and types the code. A free monthly credit for an API key:
+  codex|claude|antigravity|pi`; I begin it, my human opens the link and types the code. A free monthly credit for an API key:
   `teddy credit gemini 10`, only when my human has named the amount. Anything else that costs money, a new account or a new
   key: ask first.
 - The web: my own search, or from any program `teddypi.mind.models.search("...")` (`teddy search QUESTION`), a few seconds.
