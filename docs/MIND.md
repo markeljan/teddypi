@@ -204,16 +204,18 @@ Antigravity and ElevenLabs say it when they are asked.
   never go there. When it answers a question it can search the web but not open a page of it, so one with an address in it
   goes to the next. What does go there Google may use, and people may read it, unless *Telemetry* is off in Antigravity's
   settings. Until his human has said that it is (his setting `google sees`), Antigravity gets his code and questions for the
-  web, and nothing of his home or of what is said there. The key is not like that: what goes through a paid one
+  web. A wish goes there as he has understood it, without the talk in which it came up (`<talk>` in a task), and the agent is
+  told to leave alone his memory, pictures and logs. The key is not like that: what goes through a paid one
   [Google does not use](https://ai.google.dev/gemini-api/terms).
 - **Pi** ([pi.dev](https://pi.dev), a copy of his own in `~/.local/share/teddypi/pi`, version 1.12) is a small coding agent
   that other programs can run, and one of seven in which Google [lets people use](https://blog.google/innovation-and-ai/technology/developers-tools/google-ai-ultra-eligible-coding-agents/)
   their AI Ultra plan until January 9, 2027 (`accounts.PI_ENDS`), with a monthly allowance apart from Antigravity's. Nobody
   says how big that is or how much is left; when it is used up, Pi says when it starts again. The route is `pi`, for whole tasks
-  only: to use the plan as a way to the model for something else can close it. Google may always read what goes there, so it gets
-  neither the robot's tools nor anything of his home. The same program does the whole tasks on Google's key, `gemini`, with the
-  robot's tools: each answer is counted, and it is stopped when the free credit is used up. Any model of Google's works like
-  that, for example `TEDDYPI_MODEL_CODE=gemini:gemini-robotics-er-2-preview:low`. It has no web search, and asks `teddy search`.
+  only: to use the plan as a way to the model for something else can close it. Google may always read what goes there, so there it
+  is as with Antigravity, and it gets none of the robot's tools. The same program does the whole tasks on Google's key,
+  `gemini`, with the robot's tools: each answer is counted, and it is stopped when the free credit is used up. Any model of
+  Google's works like that, for example `TEDDYPI_MODEL_CODE=gemini:gemini-robotics-er-2-preview:low`. It has no web search, and
+  asks `teddy search`.
 
 ### Signing in
 

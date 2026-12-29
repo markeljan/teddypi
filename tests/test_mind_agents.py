@@ -188,7 +188,8 @@ def test_a_task_has_its_time(agent):
 
 def test_pi_works_on_the_google_plan_and_then_on_the_key(agent, tmp_path):
     agent("pi", PI)
-    first = agents.work("Make the wave slower.", agent.cwd, system="You are quick.")
+    talk = "\n\n<talk>\nHow it came up:\nDinner is ready.\n</talk>"
+    first = agents.work(f"Make the wave slower.{talk}", agent.cwd, system="You are quick.")
     assert first.ok and first.text == "The wave is slower." and first.session == "p-1" and first.route.via == "pi"
     assert first.steps == ["I look first.", "$ git diff", "edit src/wave.py", "The wave is slower."]
     ran = agent.ran("pi")
@@ -202,10 +203,11 @@ def test_pi_works_on_the_google_plan_and_then_on_the_key(agent, tmp_path):
     # the allowance is used up: the same program goes on with the key, but only as far as the free credit goes
     models.health.failed(first.route, "429 You've reached your monthly Google AI Ultra allowance in third-party apps. Resets in 3d 4h.")
     accounts.allow("gemini", 20)
-    done = agents.work("Again.", agent.cwd, body=False)
+    done = agents.work(f"Again.{talk}", agent.cwd, body=False)
     assert done.ok and done.route.via == "gemini" and accounts.left("gemini") == pytest.approx(20 - 4 * 0.3)
     ran = agent.ran("pi")
     a = ran["args"]
+    assert ran["stdin"] == f"Again.{talk}"  # Google does not use what comes over a key that is paid for
     assert ran["env"]["GEMINI_API_KEY"] == "made-up" and "ANTHROPIC_API_KEY" not in ran["env"] and "--no-mcp" not in a
     assert a[a.index("--model") + 1] == "google/gemini-4-neon:medium" and "People at Google" not in " ".join(a)
     assert {"mcp__teddypi__say", "mcp__teddypi__move"} <= set(a[a.index("--exclude-tools") + 1].split(","))

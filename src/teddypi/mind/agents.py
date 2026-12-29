@@ -52,6 +52,7 @@ ALONE = ("Nobody can answer you or allow anything while you work: decide yoursel
          "message is all that is read of you. End what you have started (servers, watchers) before you write it.")
 GOOGLE_READS = ("People at Google may read what you see here. So keep to the code: leave alone his memory, what was said or "
                 "heard, pictures and recordings of the home, logs of his days, and keys.")
+TALK = re.compile(r"\s*<talk>.*?</talk>", re.S)  # in a task, what was said around it: that is not for Google
 SEARCHES = 'You have no web search of your own. In the shell, `{} -m teddypi.brain.cli search "..."` answers a question from the web.'
 
 
@@ -143,6 +144,8 @@ def _story(task: str, before: Done | None, done: Done) -> str:
 
 
 def _one(r: Route, done: Done, prompt: str, system: str, session: str, on_step, stop, end, env: dict, body: bool) -> None:
+    if r.via == "pi" or r.via == "antigravity" and not models.GOOGLE_SEES:
+        prompt, system = TALK.sub("", prompt), f"{system}\n\n{GOOGLE_READS}"
     hidden = {name: [*SPEAKS[name], *(MOVES if name == "teddypi" and not body else [])] for name in models.SERVERS}
     build, read = AGENTS[r.via]
     cmd, stdin, more = build(r, prompt, system, session, done.cwd, hidden, max(1.0, end - time.monotonic()))
@@ -317,7 +320,6 @@ def _claude_says(d: dict, notes: dict):
 
 def _antigravity(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict, timeout: float):
     """It knows nothing of the robot's tools: those it would only take from settings of its own, where none can be hidden."""
-    system += "" if models.GOOGLE_SEES else f"\n\n{GOOGLE_READS}"
     return ([models.binary("agy"), "-p", f"{system}\n\n{prompt}", "--output-format", "stream-json",
              "--model", f"{r.model}-{r.effort or 'medium'}", "--dangerously-skip-permissions", "--add-dir", cwd,
              "--print-timeout", f"{timeout:.0f}s", *(["--conversation", session] if session else [])], "", {})
@@ -347,8 +349,6 @@ def _pi(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict
     if not (program := models.binary("pi")):
         raise RuntimeError("Pi is not installed")
     plan, system = r.via == "pi", f"{system}\n\n{SEARCHES.format(sys.executable)}"
-    if plan:
-        system += f"\n\n{GOOGLE_READS}"
     servers = {"mcpServers": {name: {"url": url, "timeout": 240} for name, url in models.SERVERS.items()}}
     if kept(models.PI_HOME / "mcp.json") != servers:
         keep(models.PI_HOME / "mcp.json", servers)
