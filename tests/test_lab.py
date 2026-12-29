@@ -380,8 +380,9 @@ def test_robotlink_subtracts_trim_and_refuses_teddyd_clamp():
 
 @pytest.fixture(scope="module")
 def world():
-    from teddypi.lab.sim import World
+    from teddypi.lab.sim import World, ensure_gl
 
+    ensure_gl()  # as in the lab itself, before anything loads MuJoCo
     return World()
 
 
