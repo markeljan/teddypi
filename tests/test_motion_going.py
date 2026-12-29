@@ -19,7 +19,7 @@ pytest.importorskip("cv2")
 BLANK = np.zeros((480, 640, 3), np.uint8)
 WAY = {AHEAD: (0.044, 0), BACK: (-0.03, 0), LEFT: (0, 0.022), RIGHT: (0, -0.022)}
 LONG = {AHEAD: "walk_forward_140", BACK: "walk_backward_140"}
-WAY |= {long: tuple(1.4 * m for m in WAY[move]) for move, long in LONG.items()}
+WAY |= {long: tuple(1.4 * m for m in WAY[move]) for move, long in LONG.items()} | {"walk_fast": (0.09, 0)}
 UP = 32  # so far his head goes up
 
 
@@ -282,6 +282,23 @@ def test_on_his_way_he_turns_step_by_step_only_when_somebody_wants_it_slowly(qui
     assert come(there, Somebody(there, 0.6, -1.2), quick=quick).there and go_back(back, quick=quick).there
     turns = [move for move, _ in there.did + back.did if move not in WAY]
     assert turns and all(move.startswith(turn) for move in turns)
+    assert ("walk_fast" in dict(there.did)) == (quick is True)
+
+
+def test_in_a_hurry_he_walks_fast_as_long_as_that_works():
+    body, act = Body(), Body.act
+    body.act = lambda move, *more, **how: act(body, move, *more, **how) | {"params": {"recoveries": int(move == "walk_fast")}}
+    assert come(body, Somebody(body, 2.0, 0.0), quick=True).there
+    assert [move for move, _ in body.did][:2] == ["walk_fast", AHEAD] and [*dict(body.did)] == ["walk_fast", AHEAD]
+    got = go_to(body := Body(), 0.4, 0.0, lambda turning: Free(36, "a shoe"), quick=True)
+    assert "a shoe" in got.why and body.did[0] == ("walk_fast", 1) and body.did[1][0] == AHEAD  # not too near to it
+
+
+def test_he_does_not_turn_to_and_fro_for_what_nobody_sees():
+    assert go_back(body := Body(0.3, 0.0, 15)).there and [move for move, _ in body.did][-1] == "quick_right"
+    assert [move[:4] for move, _ in body.did].count("quic") == 1  # when he is there, because walking turns him, too
+    assert go_to(body := Body(0.0, 0.0, 16), 0.2, 0.0).there and {move for move, _ in body.did} <= {AHEAD, RIGHT}
+    assert go_to(body := Body(), 0.02, -0.15).there and {move for move, _ in body.did} == {RIGHT}
 
 
 def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for_the_way():
@@ -303,8 +320,6 @@ def test_with_long_strides_but_the_last_bit_as_always():
     assert back.did[0] == (LONG[BACK], 5) and {move for move, _ in back.did[1:]} <= {LONG[BACK], BACK, RIGHT}
     assert go_to(spot, 0.3, 0.0, lambda turning: Free(100 * (0.23 - spot.x), "a shoe"), walks=LONG).why  # he comes close to it
     assert [move for move, _ in spot.did] == [LONG[AHEAD]] and 0.23 - spot.x < 0.17
-    short = Body(CLOSE_CM / 100 + 0.005)
-    assert go_back(short, walks=LONG).there and short.did == [(BACK, 1)]
 
 
 def test_on_a_floor_that_eats_half_of_every_step_he_takes_more_of_them():

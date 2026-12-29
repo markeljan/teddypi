@@ -13,7 +13,8 @@ from conftest import until
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion import around, neck
-from teddypi.motion.around import LEVEL_DEG, NEAR_DEG, STOPS, View, bearing, face, look_around, pixels, turn_by, wide
+from teddypi.motion.around import (
+    LEVEL_DEG, NEAR_DEG, NEAR_QUICK, STOPS, View, bearing, face, look_around, pixels, turn_by, wide)
 
 cv2 = pytest.importorskip("cv2")
 from test_camera_head import heads, watching  # noqa: E402, F401  (a fixture)
@@ -250,8 +251,8 @@ def test_he_sees_every_side_and_ends_where_he_began(views, per_count):
     body = Body(per_count)
     got = look_around(body)
     assert got.why is None
-    assert [v.heading for v in got.views] == pytest.approx(around.STOPS, abs=around.NEAR_DEG)
-    assert abs(got.heading) < around.NEAR_DEG and abs(body.heading - 100) < around.NEAR_DEG
+    assert [v.heading for v in got.views] == pytest.approx(around.STOPS, abs=NEAR_QUICK)
+    assert abs(got.heading) < NEAR_QUICK and abs(body.heading - 100) < NEAR_QUICK
     assert len(body.did) <= 10
 
 
@@ -308,6 +309,11 @@ def test_a_quick_turn_goes_in_one_piece(deg, move):
     turned, why = turn_by(body, deg, quick=True)
     assert why is None and abs(turned - deg) < NEAR_DEG
     assert [name for name, _ in body.did] == [move] and around.MOST < body.did[0][1] <= around.MOST_QUICK
+
+
+def test_a_little_to_the_side_is_one_quick_turn_and_not_three():
+    body = Body(20.0)
+    assert turn_by(body, 10) == (20.0, None) and body.did == [("quick_left", 1)]
 
 
 def ways(body, deg=90, **how):
@@ -394,7 +400,7 @@ def test_he_turns_to_whoever_is_there(views, where, looks):
     room = Room(body, **{where: {"facing": False, "distance_m": 2.0}})
     got = face(body, room)
     assert got.found and got.why is None and got.person["distance_m"] == 2.0 and room.looks == looks
-    assert abs(body.heading - 100 - next(iter(room.people))) < NEAR_DEG
+    assert abs(body.heading - 100 - next(iter(room.people))) < NEAR_QUICK
     assert got.turned_deg == pytest.approx(body.heading - 100, abs=0.1)
 
 

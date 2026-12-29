@@ -792,9 +792,10 @@ time. Looking with all of him that took 10 to 23 s for 25 to 90 degrees to the l
 because he looks to the left first, and 46 s for nobody.
 
 `turn_by(BodyClient(), 90)` turns by so many degrees. Both go by the gyro and correct like `look_around`; a stop, a fall
-or another request ends them, also one that came while somebody was still looking at the picture. `bearing(x)` says how
-far to the left something is in his picture: his lens sees 43 degrees to the left and 33 to the right,
-17 to 21 for each quarter of the picture.
+or another request ends them, also one that came while somebody was still looking at the picture. Within 9 degrees he is
+there, after a quick turn within 12: the smallest quick one takes him 20 degrees round, and for less he turned to and
+fro. `bearing(x)` says how far to the left something is in his picture: his lens sees 43 degrees to the left and 33 to
+the right, 17 to 21 for each quarter of the picture.
 
 ## Coming, and going back
 
@@ -813,7 +814,8 @@ cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn 
 Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
-the way he did there. He turns first, then walks back or ahead, then sideways. teddyd says where he is (`ahead_cm` and
+the way he did there. He walks back or ahead, then sideways, and turns last, because walking turns him a little, too; only
+when he faces more than 25 degrees another way he turns first. teddyd says where he is (`ahead_cm` and
 `left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at the carpet and puts that right
 (docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Teddy he ended 1 to 6 cm from his place.
 Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals, after coming to somebody.
@@ -821,6 +823,13 @@ Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehea
 `BodyClient().come()` and the tool `go` (docs/MOTION_LAYER.md) ask the desk camera only where he cannot see the floor
 himself, because his neck is locked or his camera is out, say, and before a turn only what it saw a while ago: that he
 does not turn into his cables. `go_back` asks `may_go(move)` before every walk, if it is given one.
+
+**With fewer moves** since 29 December. In 1,200 ways reckoned with the errors that his steps and turns have in the
+simulator, he was back at his place after 19 to 21 seconds instead of 25, and at a spot 20 to 45 cm away after 18 to 20
+instead of 22 to 24. To such a spot (`go_to`) he turns only where he would miss it by more than 7 cm, and what is
+within 20 cm beside him or behind him he reaches with side steps or backwards. **"Come here, quick!"** (`quick=True`) is
+quick turns and `walk_fast`, with 20 cm to spare before whatever lies ahead instead of 8. When that throws him, or for the
+last bit of the way, he takes his usual steps.
 
 ## The neck
 

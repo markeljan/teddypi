@@ -270,13 +270,14 @@ class BodyClient:
                 "shows": f"the room from {left:.0f} degrees to the left to {right:.0f} to the right"}
 
     # He goes on until he is there or something ends it: a stop, another request, a fall, his cables. "why" says what kept
-    # him from it, or None (motion/around.py, motion/going.py). quick: he turns in big twists, or step by step, which takes
-    # him twice as long; None: as he always does (motion.around.turns_quickly). walks: "with long strides", the steps that he
-    # takes instead of his usual ones, by the names that `vary` gives them: {"walk_forward": "walk_forward_140"}.
+    # him from it, or None (motion/around.py, motion/going.py). quick: he turns in big twists and walks fast, or (False) he
+    # turns step by step, which takes him twice as long; None: as he always does (motion.around.turns_quickly). walks: "with
+    # long strides", the steps that he takes instead of his usual ones, by the names that `vary` gives them:
+    # {"walk_forward": "walk_forward_140"}.
 
     def turn(self, deg: float, quick: bool | None = None) -> dict:
-        """On the spot, so many degrees by his gyro, + = left, right to about 9: some 4 s for 45, step by step 9.
-        {"turned_deg", "why"}."""
+        """On the spot, so many degrees by his gyro, + = left, right to about 12: some 4 s for 45. Step by step 9 s, right to
+        about 9. {"turned_deg", "why"}."""
         from teddypi.motion.around import turn_by
 
         turned, why = turn_by(self, deg, quick=quick)

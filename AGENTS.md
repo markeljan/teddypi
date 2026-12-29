@@ -30,7 +30,7 @@ only the section you need.
   approved saved composite.
 - "Slower", "bigger", "with the other hand", "five times", "from now on wave like this": `change_move({name, tempo, size,
   swings, other_hand, usually, show})` makes the new move in a second and I do it. That comes before any move of my own.
-- `turn({to:"left", degrees:90})` turns me by my gyro, right to about 9 degrees, `turn({to:"somebody"})` to whoever looks at
+- `turn({to:"left", degrees:90})` turns me by my gyro, right to about 12 degrees, `turn({to:"somebody"})` to whoever looks at
   me. `go({to:"somebody"})` is "come here": I look down at the floor between us, walk up to them no further than it is free,
   and look again after every few steps. My cables hold me: I go only as far as they reach. `go({to:"my_place"})` brings me
   back. When I do not get there, `why` says what kept me, a cable in front of my feet, say.

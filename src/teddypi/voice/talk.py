@@ -121,8 +121,8 @@ ON_FEET, GOES_ON = "you are on your feet, there is nothing to get up from", ". W
 BACK = "turn_back"  # and what comes after a look aside
 SEES = "see"  # a look, as one of a row: from where the moves before it have taken him
 QUICK_TURNS = "quick_left", "quick_right"
-QUICKLY = {FACE: " You have turned quickly."} | dict.fromkeys(
-    (COME, HOME), " Where you had to turn, you turned quickly. Walking there you can do only as you always do.")
+QUICKLY = {FACE: " You have turned quickly.", COME: " You have turned and walked as quickly as you can.",
+           HOME: " Where you had to turn, you turned quickly. Walking there you can do only as you always do."}
 STILL = re.compile(r"\b(?:(?:fast|quick|slow)er|even|still|too|much)\b", re.I)  # than he has just gone
 WHERE_HE_WAS = re.compile(r"(?<!\byour )\bback\b(?!.*(?:\d|\b(?:degrees|half|quarter|little|bit|steps?|slightly)\b))", re.I)
 TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back",  # by degrees, not by steps

@@ -47,6 +47,7 @@ STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = lef
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
+NEAR_QUICK = 12.0  # ... after a quick turn: one count more takes him 20 degrees round, and he would turn to and fro
 TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts in one turn and in a quick one
 QUICKLY = True  # whether he turns in big twists, in half the time, when nobody says how
 FAILS, SLOW_S = 2, 3600.0  # after that has gone wrong so many times in a row he turns step by step for so long
@@ -143,7 +144,7 @@ class Turning:
 
     def _go(self, quick: bool) -> None:
         """In big twists from now on, or step by step."""
-        self.quick, self.most = quick, MOST_QUICK if quick else MOST
+        self.quick, self.most, self.near = quick, MOST_QUICK if quick else MOST, NEAR_QUICK if quick else NEAR_DEG
         self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
         self.per_count = {way: measured(move) for way, move in self.moves.items()}
 
@@ -192,8 +193,8 @@ class Turning:
     def to(self, goal: float) -> None:
         """BodyError when he may not turn there (his cable, no room, told to stop) or does not get round, Ended when
         somebody ended it."""
-        left = TRIES
-        while left and abs(off := goal - self.heading) >= NEAR_DEG:
+        left, turned = TRIES, False
+        while left and abs(off := goal - self.heading) >= (self.near if turned else NEAR_DEG):
             way = "left" if off > 0 else "right"
             self.may_turn()
             count, was = max(1, round(abs(off) / self.per_count[way])), self.heading
@@ -207,7 +208,7 @@ class Turning:
                     self._go(False)
                 self.most = MOST  # not all the way at once: in pieces, as far as his cables let him
                 continue
-            went = (self.heading - was) / took * (1 if off > 0 else -1)
+            went, turned = (self.heading - was) / took * (1 if off > 0 else -1), True
             if self.quick:
                 _learn(wrong := falls(job) or int(went <= SLIPS_DEG))
                 if wrong:
@@ -316,8 +317,8 @@ def _by_head(turning: Turning, out: Around) -> Around:
 
 def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda: None,
             quick: bool | None = None) -> tuple[float, str | None]:
-    """Turn by so many degrees, + = left, as closely as his steps allow (NEAR_DEG). How far he turned, and why not all
-    of it, or None. quick: see `Turning`."""
+    """Turn by so many degrees, + = left, as closely as his steps allow (NEAR_QUICK, step by step NEAR_DEG). How far he
+    turned, and why not all of it, or None. quick: see `Turning`."""
     turning, why = Turning(body, may_turn, quick), None
     try:
         turning.to(deg)
