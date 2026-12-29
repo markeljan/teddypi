@@ -841,7 +841,8 @@ class Hub:
             if name in self.broken:
                 return
             self.broken.add(name)
-            says = f"What you have taught yourself, `{name}`, does not work any more: {why}. You can `build` it anew."
+            says = (f"What you have taught yourself, `{name}`, does not work just now: {why}. When it is a mistake of yours in "
+                    "it, you are putting that right already, and you notice when it works again.")
             if talk:
                 return talk.go(talk.tell(f"<senses>{says}</senses>", answer=False))
         elif talk:

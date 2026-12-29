@@ -31,7 +31,7 @@ import numpy as np
 from teddypi import abilities, workshop
 from teddypi.companion import sight
 from teddypi.companion.sight import MODEST
-from teddypi.core import bus, settings
+from teddypi.core import bus, overlay, settings
 from teddypi.core.client import LOOKS, WAYS, BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.home import desk
@@ -39,14 +39,14 @@ from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import memory, working_memory
 from teddypi.mind.tools import Tool
-from teddypi.motion import usual
+from teddypi.motion import neck, usual
 from teddypi.motion.around import GLANCES, NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels
 from teddypi.motion.gait import WALK
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
-from teddypi.voice.changes import AS_EVER, COMPARED, changes
+from teddypi.voice.changes import AS_EVER, COMPARED, FURTHER, TO_ITS_END, WAY, angle, changes
 from teddypi.voice.hands import Hands
 from teddypi.voice.songs import SONGS
 
@@ -106,6 +106,14 @@ TAKES = {FACE: TURNS.keys(), COME: {*TURNS, "walk_forward"}, HOME: {*TURNS, *WAY
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
 POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
 THERE = "your head is there already"
+# "60 degrees to the right, and it goes 30 further right": he looked 30, and they believed that their new limit had not counted.
+# And of "57, and it goes 3 further" he made that he was still turning (2026-12-28)
+MOST_DEG = 90  # as far as any neck of his may be set to go. His voice says it for "all the way"
+NECKS = {"left": "neck sideways", "right": "neck sideways", "up": "neck up", "down": "neck down"}  # settings
+GO_FURTHER = ("They want it further than your neck is set to go. That is for you to change: call `settings` now, with about "
+              "\"{}\" and to \"{}\".")
+# "Can you turn it further than that?" was "no, that is where it stops" 3 of 3 times, and he did not even try (2026-12-28)
+FOR_MORE = "call `settings` with about \"{}\" and a higher number"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
 BY_NUMBER = {*MADE_HERE, *TURNS, *HEAD_MOVES, *SWINGS}  # what their number says is not how often
@@ -152,8 +160,14 @@ WHICH = ("Nothing has changed yet. Call `settings` again with the exact name of 
          "`build` it.")
 NOW_SET = "Tell them what it is now, in one short sentence."
 NOT_LIKE_THAT = "If they want something that this setting cannot do, `build` it now, with all they have said about it."
-ASK_THEM = ("Ask them just that. Nothing has changed yet: when they say yes, call `settings` again with about \"{}\" and to "
-            "\"{}\".")
+AS_BEFORE = "It was that already, so nothing is different now. " + NOT_LIKE_THAT
+# "It asks me to check whether you really want that" (2026-12-28)
+ASK_THEM = ("That is a question of your own. Ask it in one short sentence: what can happen to you, and whether they really "
+            "want it. Nothing has changed yet: when they say yes, call `settings` again with about \"{}\" and to \"{}\".")
+# He made a number of the first sound of a word, and set it (2026-12-28)
+BROKEN_OFF = re.compile(r"\w(?:-|–|—)\W*$")
+NOT_FINISHED = {"ok": False, "why": "they have not finished their sentence, so nothing has changed",
+                "now": "Not a word now: call `skip_turn`. The rest of it is coming."}
 LEFT = re.compile(r"\b(?:credits?|plans?|subscriptions?|quota|usage|tokens?|allowance)\b", re.I)
 LEFT_S = 4.0  # so long he waits for the newest of it, and then he tells what he knew before
 TALK_LINES = 12  # so much of what was said last goes with a wish into his workshop
@@ -170,6 +184,10 @@ IS_CALLED = " When they want it again: `{}` with {}."
 ASKS_FIRST = ("What you have been building is ready, and you have to ask them one thing first: \"{}\" Ask them just that. "
               "When they say yes, call `build` with about_it \"keep\", and when they say no, with about_it \"undo\".")
 NOT_BUILT = "What you have been building has come to nothing: \"{}\" Tell them so."
+HAS_TO_WAIT = ("What you are building has to wait: \"{}\" Tell them so. When it is a sign-in that is missing, ask whether they "
+               "have a minute for it, and when they say yes give `think` the task to begin that sign-in.")
+WHICH_THERE_ARE = "Tell them in a sentence or two: which one you run, and what is new in the newest others."
+ALL_HE_BUILT = "on your page, under \"What he built\""
 ABILITY_S = 0.3  # what comes of it so soon is the answer to his call. Until then he does not say a word
 CAME_OF_IT = "You are through with `{}`, and this has come of it: {}"
 NOT_TAUGHT = "you have not taught yourself that. What there is: {}. If it is something new, `build` it"
@@ -224,8 +242,14 @@ CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not|
                     r"|\bi (?:could|can) (?:try|learn|build)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
 # ... unless it is in work: "Not yet. I am still building it."
 IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
-NOT_NO = ("<senses>You have said that you cannot do that. If a program could do it, `build` it now, and say so in a few "
-          "words. If none could, end your turn without a word.</senses>")
+NOT_NO = ("<senses>You have said that you cannot do that. If it is only a limit that is set for you, change it now with "
+          "`settings`. If a program could do it, `build` it now, and say so in a few words. If neither is so, end your turn "
+          "without a word.</senses>")
+# Asked to do it in one go he told why it could not be, and whether he should try (2026-12-28)
+OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me to|i (?:could|can)) (?:try|build|change"
+                    r"|work on|teach myself|make|set|test)\b", re.I)
+OFFERED = ("<senses>You have asked whether you shall do it, but they have asked you for it already. Do it now, with the tool "
+           "for it, and say so in a few words. If they have asked you for nothing, end your turn without a word.</senses>")
 PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
             "nothing to do, end your turn without a word.</senses>")
 # After a look, when he has said hardly anything yet: asked what he saw and for a story, 6 of 12 times he told no story
@@ -352,7 +376,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
          {"move": {**_S, "description": "The name of one of your moves, exactly as listed in your instructions."},
           "count": {"type": "integer", "description": f"How many steps or repeats, 1 to {MOST}; nothing for a move that says "
                                                       "itself how many. For turning: how many degrees, 10 to 180. "
-                                                      "For looking somewhere: how many degrees further than now."},
+                                                      "For looking somewhere: how many degrees to that side."},
           "how": {**_S, "description": "Only when they want it otherwise than you do it, in their words: \"a bit slower\", "
                                        "\"bigger, and with the other hand\", \"five times to and fro\", \"like a queen\". "
                                        "Also for the move that they have just seen."},
@@ -377,6 +401,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
          "side it comes back by itself after a while. Not to find out what is there: for that is `see`, which turns "
          "you by itself.",
          {"to": {**_S, "enum": list(HEAD), "description": "Which way. human: at whoever is there, wherever they are."},
+          "degrees": {"type": "integer", "description": "When they say how far: 45 for \"forty-five degrees\", "
+                                                        f"{MOST_DEG} for \"all the way\" and \"as far as you can\"."},
           "further": {"type": "integer", "description": "For \"a little more\": how many degrees further than now, 5 or so."}},
          (), None),
     Tool("see", "Look through one of your eyes. Always do this before you say what you see. It answers when you have begun "
@@ -393,8 +419,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
                                                      "front of you: how many seconds, 10 if nobody says. It runs from now "
                                                      "on while you go on talking, and you will notice when it is over."}},
          (), None),
-    Tool("feel", "How your body is right now: posture, battery, heat, what just happened to it, and whether you are on "
-         "Wi-Fi or on a network cable.", {}, (), None),
+    Tool("feel", "How your body is right now: posture, where your head points, battery, heat, what just happened to it, and "
+         "whether you are on Wi-Fi or on a network cable.", {}, (), None),
     Tool("keep_stance", "Stand from now on the way you stand at this moment: for when your human has set your joints with their "
          "hands and says \"save this\", \"remember this\" or \"stand like that\". Again each time they say so: their hands may "
          "have moved you since. It moves nothing and is done at once.",
@@ -430,13 +456,13 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
     Tool("build", "Change your own programs, for what you cannot do yet, or not the way they want it. You write it, try it out "
          "and use it at once. That takes some minutes, you go on talking meanwhile, and you notice when it is there.",
          {"what": {**_S, "description": "What you will be able to do then, with everything that they have said about it."},
-          "about_it": {**_S, "enum": ["how_far", "more", "keep", "undo", "redo", "branch"],
+          "about_it": {**_S, "enum": ["how_far", "more", "keep", "undo", "redo", "branch", "branches"],
                        "description": "Only for what you are building or have built. how_far: how far you are. more: they "
                                       "want something about it otherwise, and that stands in `what`. keep: it is to stay, or "
                                       "they say yes to what you have asked them about it. undo: take it back, or stop. redo: "
                                       "put in again what you have taken back. For these two, `what` is its name when it is "
                                       "not the latest. branch: run another branch of your programs. `what` names it, and "
-                                      "\"main\" is the way back."}},
+                                      "\"main\" is the way back. branches: which ones there are."}},
          (), None),
     Tool("ability", "Do something that you have taught yourself. All of it stands under \"What you have taught yourself\". "
          "When nothing does, there is nothing yet.",
@@ -659,7 +685,7 @@ def moves_text(body: BodyClient) -> str:
                  (FACE, "turn to whoever is there"), (COME, "walk up to whoever is there and stop in front of them"),
                  (HOME, "walk back to your place, where your cables are laid out"))]
     at_you = {"name": LOOK_AT, "description": "look at whoever is there", "ok": True}
-    neck = {"name": NECK, "description": "find out how far your head goes to each side, for a minute, only when you are "
+    ends = {"name": NECK, "description": "find out how far your head goes to each side, for a minute, only when you are "
                                          "asked to", "ok": True}
     free = {"name": FREE_NECK, "description": "your neck may move again after it has locked itself, only when your human has "
                                               "just told you that they have looked at it and that it is free, so ask them "
@@ -669,7 +695,7 @@ def moves_text(body: BodyClient) -> str:
     down = {"name": ARMS_DOWN, "description": "let both arms hang",
             "ok": any(m.get("ok") for m in rows if m["name"] == "stand")}
     box = [{"name": move, "description": f"{SONGS[name].says}, on your music box", "ok": True} for move, name in SONG.items()]
-    rows = [up, *goes, at_you, neck, free, tune, *box, down,
+    rows = [up, *goes, at_you, ends, free, tune, *box, down,
             *(m for m in in_rows(rows) if not m["name"].startswith("get_up") and m["name"] not in MEASURES)]
     lists = can, not_yet, own, dreams = [], [], [], []
     told: dict[tuple[int, str], str] = {}
@@ -773,6 +799,7 @@ class Talk:
         self.last_heard = ""  # the last words of the answer that somebody talked over
         self.undone: tuple[float, list[str]] = NEVER, []  # when his body was stopped, and what it still had to do
         self.was_cut = False  # somebody has talked over him in this conversation
+        self.cut_t = NEVER  # ... for the last time
         self.rest = ""  # ... and that was still to come
         self.heard_t = NEVER  # when they had last said something to him
         self.only_a_word = False  # ... and it was to stop him: more than a word nobody is to hear
@@ -1049,7 +1076,8 @@ class Talk:
         """Somebody talked over him: stop, and only `text` of the answer was heard (None: nobody knows how much)."""
         self.audio.speaker.cut()
         self.hands.end()
-        self.was_cut = self.was_cut or bool(self.saying)
+        if self.saying:
+            self.was_cut, self.cut_t = True, time.monotonic()
         if text is not None:
             words, self.saying = self.saying.split(), text.strip()
             self._was_said()
@@ -1141,9 +1169,11 @@ class Talk:
         if WILL_BUILD.search(text) and not self.used & {"build", "think", "daydream", "practise"} or not self.called and (
                 PROMISE.search(last) or GIVEN.search(self.request) and READY.search(text)):
             return PROMISED
-        wish = WISH.search(self.request) or "settings" in self.used and not A_QUESTION.search(self.request)
-        return NOT_NO if wish and CANNOT.search(text) and not (
-            self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request)) else ""
+        offers, orders = OFFERS.search(text), not A_QUESTION.search(self.request)
+        wish = WISH.search(self.request) or orders and ("settings" in self.used or offers)
+        if not wish or self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request):
+            return ""
+        return NOT_NO if CANNOT.search(text) else OFFERED if offers and not self.called else ""
 
     def _was_said(self) -> None:
         text, self.saying = self.saying, ""
@@ -1179,7 +1209,8 @@ class Talk:
                         args.get("eye") or "head") == "head":
                     result, self.sent_back = TAKE_FIRST, self.request
                 else:
-                    result = (await self.brain.think(str(args.get("task") or "")) if name == "think"
+                    result = (NOT_FINISHED if name in ("settings", "build") and BROKEN_OFF.search(self.request)
+                              else await self.brain.think(str(args.get("task") or "")) if name == "think"
                               else await self._build(**{k: str(v) for k, v in args.items()}) if name == "build"
                               else await asyncio.to_thread(self._do, name, args))
                     if result.get("finished") is False or "and_then" in result:
@@ -1390,22 +1421,23 @@ class Talk:
                 args["about"] = named[0]
             elif not named and about not in kinds:
                 return {"ok": False, "why": NO_DREAM}
-        if name == "look" and (way := str(args.get("to") or args.get("further") and self.looked or "")) in HEAD:
+        deg = int(args.get("degrees") or args.get("further") or 0) if name == "look" else 0
+        if name == "look" and (way := str(args.get("to") or deg and self.looked or "")) in HEAD:
             # he glanced to the left, was told what is there, and turned his head to look once more: 6 s (2026-12-25)
-            if self.view and not (args.get("further") or MORE.search(self.request)) and (
+            if self.view and not (deg or MORE.search(self.request)) and (
                     (seen := self._seen_there(way)) or way == "human" and self.by_itself & {FACE, COME}):
                 return {"ok": True, "finished": True} | self._seen_now(seen)
             self.hub.wait_unlatched()
-            more, self.looked = int(args.get("further") or 0), way
             self.has_seen = self.has_seen and not self._wants_more(f"look_{way}")
             self._goes_on_to(f"look_{way}")
             self.side = faces([f"look_{way}"])
             if self.began and self.row[1] in HEAD_ALONE:
-                return self._act(f"look_{way}", more, [], after=True)
-            return self._look_to(way, more, [])
+                return self._act(f"look_{way}", deg, [], after=True)
+            return self._look_to(way, deg, [], more=not args.get("degrees") and bool(args.get("further")) or None)
         got = self.body.call_tool(name, args)
         if name == "feel":
             got["internet"] = f"over {network()}. It works, or you would have no voice"
+            got["your_head"] = self._head_is()
         if name == "daydream" and got["ok"]:
             before = self.dreaming if time.monotonic() < self.dreams_until else ""  # he thinks about one thing at a time
             self.dreaming, self.came_of_it = str(args.get("about")), None
@@ -1454,10 +1486,16 @@ class Talk:
         if ask := got.get("ask"):
             return {"ok": False, "why": ask, "now": ASK_THEM.format(name, to)}
         self.set_t = time.monotonic()
-        shows = self._do("act", {"move": got["show"]}) if got.get("show") else {}
+        shows, show = {}, str(got.get("show") or "")
+        if show in HEAD_MOVES:  # to its new end, on the side where they want to see it. And if it is there, back
+            side = [self.looked, *WAY.findall(self.request.lower())][-1]
+            shows = self._do("act", {"move": mirrored(show) if side == "right" else show, "count": MOST_DEG})
+            shows = shows if shows["ok"] else self._do("act", {"move": "look_ahead"})
+        elif show:
+            shows = self._do("act", {"move": show})
         now, was = (settings.spoken(got[k], got.get("unit", "")) for k in ("is", "was"))
-        return {"ok": True, got["name"]: now, "it_was": was, "now": NOW_SET} | (
-            {"you_show_it": shows["doing"]} if shows.get("doing") else {}) | (
+        return {"ok": True, got["name"]: now, "it_was": was, "now": NOW_SET if now != was else AS_BEFORE} | (
+            {"you_show_it": ", ".join(filter(None, map(shows.get, ("doing", "how_far"))))} if shows.get("doing") else {}) | (
             {"but_only_after_a_new_start_of": got["after"]} if got.get("after") else {})
 
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
@@ -1467,7 +1505,10 @@ class Talk:
         try:
             if about_it == "how_far" or not (what or about_it):
                 return {"ok": True, "you_work_on": await asyncio.to_thread(workshop.status),
-                        **({"you_have_taught_yourself": ", ".join(self.taught)} if self.taught else {})}
+                        **({"you_have_taught_yourself": ", ".join(self.taught)} if self.taught else {}),
+                        "they_see_it": ALL_HE_BUILT}
+            if about_it == "branches":
+                return {"ok": True, "there_are": await asyncio.to_thread(workshop.branches), "now": WHICH_THERE_ARE}
             if about_it == "keep":  # what he has asked them about last, however he calls it
                 says = await asyncio.to_thread(workshop.keep)
             elif about_it in ("undo", "redo"):
@@ -1478,8 +1519,7 @@ class Talk:
                 says = await asyncio.to_thread(workshop.more, what or self.request) if about_it else (
                     await asyncio.to_thread(lambda: workshop.start(what, self._said_lately())))["says"]
         except ValueError as e:
-            there_is = [b["name"] for b in await asyncio.to_thread(workshop.builds)][:6] if what else []
-            return {"ok": False, "why": str(e).replace("name=", "what="), **({"there_is": there_is} if there_is else {})}
+            return {"ok": False, "why": str(e).replace("name=", "what=")}
         self.built_t = time.monotonic()
         return {"ok": True, "says": says, "now": {"keep": SAID, "undo": SAID, "redo": SAID, "branch": CHANGES_OVER}.get(
             about_it, BUILDS)}
@@ -1499,7 +1539,8 @@ class Talk:
             if ok and ev.data.get("undone"):
                 return await self.tell(f"<senses>{says}</senses>", answer=False)
             if not ok:
-                return await self.news(NOT_BUILT.format(f"{says} {ev.data.get('why') or ''}".strip()))
+                return await self.news((HAS_TO_WAIT if ev.data.get("waits") else NOT_BUILT).format(
+                    f"{says} {ev.data.get('why') or ''}".strip()))
             if ev.data.get("asks"):
                 return await self.news(ASKS_FIRST.format(says))
             step = str(show.get("move") or show.get("ability") or "")
@@ -2112,40 +2153,68 @@ class Talk:
             return False, f"You have not turned: {why}"
         return False, f"{text}: {why.removesuffix('. I can turn the other way')}"  # it leads nowhere near there, and he tried
 
-    def _look_to(self, way: str, more: int, then: list[str]) -> dict:
-        """His head goes there, or `more` degrees further than now, and he is told how far that is: told only "ok", he went on
-        saying that he turned it while it was at its limit (2026-12-23). While his neck may not turn to the side, all of
-        him does."""
+    def _head_is(self) -> str:
+        """Asked how far it was turned he had only what he had heard of it last, and made up the rest (2026-12-28)."""
+        head = self.body.teddyd.state()["head"]
+        at = head["seen_deg"] or head["head_deg"]
+        aside = [f"{abs(at[axis]):.0f} degrees {self._side(axis, at[axis])}" for axis in at if abs(at[axis]) >= SAME_DEG]
+        return f"{'still turning, just now ' * head['moving']}{' and '.join(aside) or 'straight ahead'}"
+
+    def _so_far(self, deg: int, more: bool | None) -> tuple[int, bool]:
+        """How far he is to look, in degrees, and whether that is on top of where his head is now. What they have said counts
+        before what he makes of it, unless it can be about something else: "Wave, and look a bit to the left"."""
+        said, on_top = angle(self.request) if self.their_word else (0, False)
+        if said == TO_ITS_END or deg == MOST_DEG != said:
+            return TO_ITS_END, False
+        if said and (deg == said or not deg and "act" not in self.used):
+            return said, on_top
+        return deg, on_top or bool(deg and FURTHER.search(self.request)) if more is None else more
+
+    def _look_to(self, way: str, deg: int, then: list[str], more: bool | None = None) -> dict:
+        """His head goes there, and he is told how far that is: told only "ok", he went on saying that he turned it while it
+        was at its limit (2026-12-23). deg, more: `_so_far`. If nobody says how far, he looks as far as he usually does, and
+        to the end when they have set how far his neck may go, or when he is there already. While his neck may not turn to
+        the side, all of him does. Asked for more than it is set to go, he hears that this is for him to change."""
         if self.of_desk and not self.their_word and way not in ("human", "ahead"):
             return {"ok": False, "why": NOT_HIS_HEAD, "now": SAID}
         head = self.body.teddyd.state()["head"]
         if way == "human":
             return self._turn(FACE, 0, then) if "pan" in head["locked"] else self._turns(HEAD[way], then, self._at_human)
-        (pan, tilt), how_far = LOOKS[way], ""
+        (pan, tilt), said, (deg, more) = LOOKS[way], {}, self._so_far(deg, more)
         if tilt and "tilt" in head["locked"]:
             self.their_word = False  # whoever asked for this did not know that his neck is locked
             return {"ok": False, "why": LOCKED.format(head["locked"]["tilt"])}
         if way == "ahead" and abs(self._aside(way)) >= NEAR_DEG or pan and "pan" in head["locked"]:
             if way == "ahead":
                 self.body.look(pan, tilt)
-            off = self._aside(way) if not more else max(more, STEP_DEG) * (1 if way == "left" else -1)
+            off = max(deg, STEP_DEG) * (1 if way == "left" else -1) if more else self._aside(way, deg or LOOK_DEG)
             if abs(off) < NEAR_DEG:
                 return {"ok": True, "looking": way}
             return self._turns(TURNS.get(f"turn_{way}", TURNS[BACK]), then, partial(self._by_degrees, off))
         if way != "ahead":
-            axis, goal = ("pan", pan) if pan else ("tilt", tilt)
-            sign, now = 1 if goal > 0 else -1, head["head_deg"][axis]
+            self.looked, axis, sign = way, "pan" if pan else "tilt", 1 if (pan or tilt) > 0 else -1
+            now = sign * head["head_deg"][axis]  # to that side, as all that follows
             if head["moving"]:
-                now = sign * max(sign * now, sign * head["goal_deg"][axis])
-            limit = head["range_deg"][axis][sign > 0]
-            goal = now + sign * more if more else goal if sign * (goal - now) >= SAME_DEG else limit
-            goal = sign * min(sign * goal, sign * limit)
-            how_far = f"{abs(goal):.0f} degrees {self._side(axis, goal)}, " + (
-                "which is as far as your neck goes" if goal == limit else f"and it goes {abs(limit - goal):.0f} further {way}")
-            if sign * (goal - now) < SAME_DEG and not then:
-                return {"ok": False, "why": f"{THERE}: {how_far}"}
-            pan, tilt = (goal, None) if axis == "pan" else (None, goal)
-        return self._turns(HEAD[way], then, partial(self._head_goes, pan, tilt), how_far=how_far)
+                now = max(now, sign * head["goal_deg"][axis])
+            most, set_to = (sign * ends[axis][sign > 0] for ends in (head["range_deg"], neck.RANGE))
+            by_them, usually = round(most) == round(set_to), min(most, abs(pan or tilt))
+            if overlay.changed_at("motion.neck:RANGE"):
+                usually = most
+            goal = now + (deg or STEP_DEG) if more else deg or (usually if usually - now >= SAME_DEG else most)
+            wish = min(goal, MOST_DEG) if deg != TO_ITS_END and (deg or most - now < SAME_DEG) else 0
+            if by_them and wish - most >= SAME_DEG:
+                said["now"] = GO_FURTHER.format(NECKS[way], round(wish))
+            elif by_them and goal >= most and most < MOST_DEG:
+                said["if_they_want_more"] = FOR_MORE.format(NECKS[way])
+            goal = min(goal, most)
+            said["how_far"] = (
+                f"{goal:.0f} degrees {self._side(axis, sign)}, as far as your neck {'is set to go' if by_them else 'goes'}"
+                if goal == most else f"{abs(goal):.0f} degrees {self._side(axis, sign * goal)}" if goal < SAME_DEG else
+                f"{goal:.0f} of the {most:.0f} degrees that your neck goes {self._side(axis, sign)}")
+            if abs(goal - now) < SAME_DEG and not then:
+                return {"ok": False, "why": f"{THERE}: {said.pop('how_far')}"} | said
+            pan, tilt = (sign * goal, None) if axis == "pan" else (None, sign * goal)
+        return self._turns(HEAD[way], then, partial(self._head_goes, pan, tilt), **said)
 
     @staticmethod
     def _side(axis: str, deg: float) -> str:
@@ -2237,13 +2306,13 @@ class Talk:
         return True, "You look at your human now." if low - SIDE_DEG / 2 < at < high + SIDE_DEG / 2 else (
             f"Your human is {abs(at):.0f} degrees {self._side('pan', at)}, further than your neck goes. You just see them.")
 
-    def _aside(self, to: str) -> float:
+    def _aside(self, to: str, deg: float = LOOK_DEG) -> float:
         """How far he has to turn to look there. His neck cannot, so all of him does; but left and right are where they
         were before he looked aside."""
         s, (t, ahead), now = self.body.now(), self.ahead, time.monotonic()
         here = s.heading if s else 0.0
         self.ahead = now, (ahead := ahead if now - t < ASIDE_S else here)
-        return ahead + {"left": LOOK_DEG, "right": -LOOK_DEG}.get(to, 0) - here
+        return ahead + {"left": deg, "right": -deg}.get(to, 0) - here
 
     def _back(self) -> tuple[bool, str]:
         if abs(off := self._aside("ahead")) < NEAR_DEG:  # it was his head alone

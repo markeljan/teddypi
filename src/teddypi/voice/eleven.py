@@ -68,6 +68,9 @@ TRUST = "<senses>The words you hear now are for you after all. Answer them.</sen
 ONCE_MORE = "<senses>That was said to you, and you have not answered. You get the words once more.</senses>"
 NOT_FOR_HIM = {"ok": False, "why": "nobody told you to: that was said to somebody else"}
 UNHEARD = "<senses>That was said to somebody else, so nobody has heard your answer.</senses>"
+# "Uh." They are still thinking
+NO_WORD = {"ok": False, "why": "they have not said a word yet"}
+UNHEARD_YET = "<senses>They have not said a word yet, so nobody has heard your answer.</senses>"
 FOR: ContextVar[Sequence[Line]] = ContextVar("for", default=())  # the words for which he is doing something
 # half a second is nothing
 LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "think", "settings", "build",
@@ -419,12 +422,12 @@ class ElevenTalk(Talk):
             if self.whom.mine or ev["tool_name"] == "stop":
                 self.go(self.call(ev["tool_call_id"], ev["tool_name"], ev.get("parameters")))
             else:
-                self.go(self._answer(ev["tool_call_id"], ev["tool_name"], NOT_FOR_HIM))
+                self.go(self._answer(ev["tool_call_id"], ev["tool_name"], NO_WORD if self.whom.a_sound else NOT_FOR_HIM))
         elif not self.whom.mine:
             if kind == "audio":
                 self.unsaid = number
             else:
-                self.go(self.tell(UNHEARD, answer=False))
+                self.go(self.tell(UNHEARD_YET if self.whom.a_sound else UNHEARD, answer=False))
         else:
             if number > self.newest:  # after a call the words come before their sound, else after it
                 self._was_said()

@@ -42,6 +42,9 @@ READ_S = 1  # so long after he had the words the second pair of ears may still b
 MANY = 150  # questions: each costs a little more than the last, so then a fresh one takes over
 RECENT = 12  # ... and is told so many lines of what was said before
 WAITING = 3  # sentences: when people talk faster than anybody can judge, the oldest is left out
+# "Uh." and "Oh." got an answer of a whole sentence each time (2026-12-28). "Uh-huh", "mm" and "huh?" say something
+A_SOUND = re.compile(r"^\W*(?:u+h+|u+m+|e+r+m*|a+h+|o+h+|h+m+)[\s.,!…-]*$", re.I)
+CUT_S = 3  # ... and so soon after somebody has made that sound over him he has to go on with what he was saying
 
 
 @dataclass(eq=False)
@@ -88,6 +91,7 @@ class Whom:
         self.waiting: list[Line] = []  # to be asked about as soon as the judge has time
         self.asking = False
         self.others = False  # was the last sentence for somebody else?
+        self.a_sound = False  # it was no word at all
         self.mine: bool | None = True
         self.turn: list[Line] = []  # what he answers now
         self.turn_text, self.turn_t = "", NEVER
@@ -146,6 +150,10 @@ class Whom:
         """He has these words now and will answer them."""
         lines, self.lines = [line for line in self.lines if part_of(line.text, text)], []
         self.mine, self.turn, self.turn_text, self.turn_t = None, lines, text, time.monotonic()
+        self.a_sound = bool(A_SOUND.match(text)) and self.turn_t - self.talk.cut_t > CUT_S
+        if self.a_sound:
+            self.mine, self.turn = False, []
+            return
         words, read = text.split(), sum(line.words for line in lines if line.whole)
         if self.judge and read < 0.7 * len(words):  # he knows sooner than the second pair of ears that it is over
             if not lines or lines[-1].whole:

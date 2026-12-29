@@ -49,12 +49,12 @@ from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, CHANGES_OVER, COUNTS,
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, CHANGES_OVER, COUNTS,
     COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS,
     IS_SET, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST,
     REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
-    SHOWS_IT, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH,
-    YOU_COUNT, Talk, in_rows, learning, moves_text, sentences, spelled, values)
+    SHOWS_IT, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING,
+    WHICH, WISH, YOU_COUNT, Talk, in_rows, learning, moves_text, sentences, spelled, values)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -248,6 +248,9 @@ class Brain:
     async def think(self, task):
         self.log.append(("think", task))
         return {"ok": True, "started": True}
+
+    def answering(self):
+        return False
 
 
 def test_a_conversation_from_words_to_move_to_answer(teddy, monkeypatch):
@@ -1856,19 +1859,19 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
 
             async def left(e):
                 assert await look(e, (10, 20), to="left", further=10) == (  # up at whoever talks
-                    "10 degrees to the left, and it goes 10 further left")
+                    "10 of the 20 degrees that your neck goes to the left")
             await ask(h, "Teddy, look to your left.", left)
 
             async def a_little_more(e):
-                end = "20 degrees to the left, which is as far as your neck goes"
+                end = "20 degrees to the left, as far as your neck is set to go"
                 assert await look(e, (20, 20), further=15) == end  # what goes without saying he may leave out
                 went = list(neck)
                 for more in ({"further": 5}, {}):
                     assert await look(e, to="left", **more) == f"your head is there already: {end}"
                 assert (await e.calls("act", move="look_left"))["result"]["ok"] is False and neck == went
                 assert await look(e, (15, 20), to="right", further=5) == (
-                    "15 degrees to the left, and it goes 35 further right")
-                assert await look(e, (15, 25), to="up") == "25 degrees up, which is as far as your neck goes"
+                    "15 degrees to the left")
+                assert await look(e, (15, 25), to="up") == "25 degrees up, as far as your neck is set to go"
                 assert await look(e, (0, 0), to="ahead") == "looking ahead"
             await ask(h, "A little more.", a_little_more)
             assert not told("Your head")  # he knows it by the answers
@@ -1897,7 +1900,8 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
             async def beside(e):
                 await e.calls("act", move="bow", then=["salute_left"])
                 await soon(lambda: h.hub.body_now().move == "bow")
-                assert (await e.calls("look", to="down"))["result"]["how_far"] == "30 degrees down, and it goes 10 further down"
+                assert (await e.calls("look", to="down"))["result"]["how_far"] == (
+                    "30 of the 40 degrees that your neck goes down")
                 assert h.hub.live.talk.row[1:] == ("bow", ["salute_left"])
             await ask(h, "Bow, then salute, and look down.", beside)
             await soon(lambda: h.hub.body_now().move == "salute_left", 12)
@@ -1927,6 +1931,62 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
                     "ok": False, "why": "Your head did not get there: I can't watch my neck now"}
                 assert h.hub.live.talk.row[1] == "bow"
             await ask(h, "Bow and look ahead.", refused)
+    asyncio.run(run())
+
+
+def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
+    """Somebody lets his neck go further and wants to see it. He looked 30 degrees, and they believed that nothing had changed
+    (2026-12-28)."""
+    def lets(deg):
+        monkeypatch.setitem(RANGE, "pan", (-deg, deg))
+
+    async def run():
+        async with house() as h:
+            def goes(deg):
+                lets(deg)
+                h.teddy.d.head.neck.range = dict(RANGE)
+            goes(60)
+
+            async def look(words, there=None, tool="look", **args):
+                got = (await ask(h, words, lambda e: e.calls(tool, **args)))["result"]
+                if there is not None:
+                    await soon(lambda: neck[-1:] and neck[-1][0] == there and not h.hub.live.talk.turning)
+                return got
+            got = await look("Look forty degrees to the right.", -40, to="right")
+            assert got["how_far"] == "40 of the 60 degrees that your neck goes to the right"
+            await look("Ten degrees more.", -50, to="right", degrees=10)
+            got = await look("And now as far as you can.", -60, to="right", further=5)
+            assert got["how_far"] == "60 degrees to the right, as far as your neck is set to go"
+            assert "settings" not in got["now"] and "neck sideways" in got["if_they_want_more"]
+            got = await look("Can you turn it further?", to="right", further=10)
+            assert not got["ok"] and got["why"].startswith(THERE) and 'about "neck sideways" and to "70"' in got["now"]
+            assert (await look("How far is your head turned?", tool="feel"))["your_head"].startswith("60 degrees to the right")
+            await look("That was only sixty degrees to the right. Look a little to the left.", -50, to="left", further=10)
+            got = await look("Look 75 degrees to the left.", 60, to="left", degrees=75)
+            assert 'and to "75"' in got["now"] and got["how_far"].startswith("60 degrees to the left")
+            await look("Look twenty degrees to the left and then to the right.", -35, "act", move="look_left", count=20,
+                       then=["look_right 35"])
+            assert neck[-2][0] == 20
+            monkeypatch.setattr(talk.overlay, "changed_at", lambda path: 1.0 if path == "motion.neck:RANGE" else 0.0)
+            await look("Look to the right.", -60, to="right")  # they want to see what they have set
+
+            def change(name, to, why, by):
+                goes(float(to))
+                return {"ok": True, "name": name, "was": 60, "is": int(to), "unit": "degrees", "show": "look_left"}
+            monkeypatch.setattr(talk, "settings", SimpleNamespace(change=change, spoken=settings.spoken, find=lambda words: [
+                {"name": "neck sideways", "value": 60, "unit": "degrees", "says": "How far his head turns."}]))
+            for deg in (70, 40):  # to the side to which he has just looked, also when that is less than now
+                got = await look(f"Let it go to {deg}.", -deg, "settings", about="neck sideways", to=str(deg))
+                assert got["you_show_it"] == (
+                    f"turning your head to the right, {deg} degrees to the right, as far as your neck is set to go")
+            got = await look("Turn it quicker.", 0, "settings", about="neck sideways", to="40")
+            assert got["you_show_it"] == "looking ahead"  # he is there already
+            await look("Ten degrees further, and show me on the left.", 50, "settings", about="neck sideways", to="50")
+            await look("Make it forty.", 40, "settings", about="neck sideways", to="40")
+            for name, args in (("settings", {"about": "neck sideways", "to": "50"}), ("build", {"what": "a song"})):
+                got = await look("Set it to f-", tool=name, **args)
+                assert not got["ok"] and "`skip_turn`" in got["now"]
+            assert RANGE["pan"] == (-40, 40)
     asyncio.run(run())
 
 
@@ -2626,7 +2686,7 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
 
     def undo(name):
         if name == "the flute":
-            raise ValueError("I have built nothing called the flute")
+            raise ValueError("I have built nothing called the flute, but neck, whistle")
         if asked[-1] == ("undo", name):
             raise ValueError("my whistle is out already. Only if they want \"My neck\" out as well: name='neck'")
         return shop("undo", "I take it back.")(name)
@@ -2638,7 +2698,7 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
         start=shop("start", {"name": "whistle", "says": "I am on it."}), more=shop("more", "Good, I build it like that."),
         status=shop("status", "I have been at work on my whistle for two minutes."),
         undo=undo, redo=shop("redo", "I put it back in."), branch=shop("branch", {"name": "b", "says": "I change over."}),
-        builds=lambda: [{"name": "neck"}, {"name": "whistle"}], keep=keep_it))
+        branches=lambda: "I run main. Beside main there are 2.", keep=keep_it))
 
     async def run():
         async with house() as h:
@@ -2711,7 +2771,9 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             assert again["result"] == {
                 "ok": False, "why": "my whistle is out already. Only if they want \"My neck\" out as well: what='neck'"}
             strange = await ask(h, "And the flute.", lambda e: e.calls("build", about_it="undo", what="the flute"))
-            assert strange["result"]["there_is"] == ["neck", "whistle"]
+            assert strange["result"]["why"].endswith("but neck, whistle")
+            there = await ask(h, "Which branches are there?", lambda e: e.calls("build", about_it="branches"))
+            assert there["result"]["there_are"].startswith("I run main.")
             back = await ask(h, "No, put it back in.", lambda e: e.calls("build", about_it="redo"))
             assert back["result"] == {"ok": True, "says": "I put it back in.", "now": SAID} and asked[-1] == ("redo", "")
             for given in ({"what": "other ears"}, {}):
@@ -2721,12 +2783,28 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             bus.publish("built", {"ok": False, "says": "My whistle did not work out.", "why": "The sound is missing."},
                         src="workshop")
             assert await soon(lambda: told("My whistle did not work out. The sound is missing."))
+            bus.publish("built", {"ok": False, "waits": True, "says": "My whistle has to wait.",
+                                  "why": "ChatGPT needs a sign-in."}, src="workshop")
+            waits = (await soon(lambda: told("My whistle has to wait. ChatGPT needs a sign-in.")))[0]["text"]
+            assert "`think`" in waits and "come to nothing" not in waits
 
             async def looks_it_up(e):  # a wish about himself that no setting can do
                 await e.calls("settings", about="toes")
                 await e.speaks("I walk on my feet. There is no setting for that.", 0.4)
             await ask(h, "Walk on your toes from now on.", looks_it_up)
             await soon(lambda: told("`build` it now")[1:], 6)
+
+            for n, words in enumerate(("Bow in one go.", "Can you bow in one go?")):  # and they have asked him for it already
+                await ask(h, words, lambda e: e.speaks("I bow in two parts. Shall I change that?", 0.4))
+                await soon(lambda: len(told("have asked you for it already")) > n, 6)
+
+            async def asks_back(e):
+                await e.calls("settings", about="neck", to="90")
+                await e.speaks("It may get stuck. Shall I set it to ninety?", 0.4)
+            await ask(h, "Let your neck go to ninety.", asks_back)
+            await ask(h, "How deep do you bow?", lambda e: e.speaks("Thirty degrees. Shall I make it more?", 0.4))
+            await asyncio.sleep(1.5)
+            assert len(told("have asked you for it already")) == 2
     asyncio.run(run())
 
 
@@ -2823,9 +2901,9 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             assert "no string" in (await soon(lambda: told("fail did not work")))[0]["text"]
             bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
             bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
-            await soon(lambda: told("`watch`, does not work any more"))
+            await soon(lambda: told("`watch`, does not work just now"))
             await asyncio.sleep(0.2)
-            assert len(told("`watch`, does not work any more")) == 1 and not h.hub.news
+            assert len(told("`watch`, does not work just now")) == 1 and not h.hub.news
             moving.close()
             host.end()
     asyncio.run(run())
@@ -2953,6 +3031,8 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
     def change(name, to, why, by):
         if to == "warm":
             raise ValueError("neck sideways needs a number")
+        if to == "20":
+            return {"ok": True, "name": name, "was": 20, "is": 20, "unit": "degrees", "note": "it was that already"}
         if not asked:
             asked.append(name)
             return {"ok": False, "ask": "It broke there once. Really 50 degrees?"}
@@ -2975,6 +3055,8 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             assert not got["ok"] and got["settings"][0]["name"] == "neck sideways" and got["now"] == WHICH and not asked
             got = await sets("Make it warm.", about="Neck sideways", to="warm")
             assert got["why"] == "neck sideways needs a number" and "`build` it" in got["now"]
+            got = await sets("Turn it in one go.", about="neck sideways", to="20")
+            assert got["it_was"] == "20 degrees" and got["now"] == AS_BEFORE and "`build` it" in AS_BEFORE
             got = await sets("Fifty, I said.", about="neck sideways (degrees)", to="50")
             assert not got["ok"] and got["why"].endswith("Really 50 degrees?") and 'to "50"' in got["now"] and not changed
             got = await sets("Yes.", about="neck sideways", to="50")

@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from test_voice_talk import house, said, soon  # noqa: F401
+from test_voice_talk import ask, house, said, soon  # noqa: F401
 
 from teddypi.mind import accounts, models, soul
 from teddypi.mind.memory import memory
@@ -56,6 +56,7 @@ class Listener:
 
     def __init__(self) -> None:
         self.log: list = []  # "doubt", "trust", and whether he was meant
+        self.cut_t = NEVER
         self.brain = SimpleNamespace(lately_said=lambda: ["Teddy: Good morning."])
         self.hub = SimpleNamespace(engine=SimpleNamespace(others_t=NEVER))
         self.tasks: list[asyncio.Task] = []
@@ -428,6 +429,31 @@ def test_stop_is_done_whoever_it_was_said_to(house, judge):  # noqa: F811
             await h.somebody_says("Put that down.", stops)
             await soon(lambda: done)
             assert done[0]["ok"]
+    asyncio.run(run())
+
+
+def test_a_mere_sound_gets_no_answer(house, judge):  # noqa: F811
+    """Not while they think, but whoever makes it while he tells a story hears the rest of that."""
+    for text, sound in (("Uh.", True), ("Oh!", True), ("Hmm...", True), ("Um, ", True), ("Uh-huh.", False), ("Oh?", False),
+                        ("Mm-hm.", False), ("Oh no.", False)):
+        assert bool(whom.A_SOUND.match(text)) is sound, text
+
+    async def run():
+        async with house() as h:
+            async def answers(e):
+                got = await e.calls("act", move="bow")
+                await e.speaks("Take your time.", 0.4)
+                return got["result"]
+            assert not (await ask(h, "Uh.", answers))["ok"]
+            told = await soon(lambda: [m for m in h.eleven.got if "not said a word yet" in m.get("text", "")])
+            assert told[0]["type"] == "contextual_update" and not said() and not h.hub.body_now().busy
+            assert not h.hub.live.talk.whom.others  # nobody has talked to anybody else
+            await ask(h, "What is the capital of Peru?", lambda e: e.speaks("Lima.", 0.4))
+            await soon(lambda: "Lima." in said() and not h.hub.audio.talking)
+            await asyncio.sleep(0.5)
+            h.hub.live.talk.cut_t = time.monotonic()  # as if that came over his words
+            await ask(h, "Oh.", lambda e: e.speaks("And so it ended well.", 0.4))
+            await soon(lambda: "And so it ended well." in said())
     asyncio.run(run())
 
 

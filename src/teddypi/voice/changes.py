@@ -1,5 +1,6 @@
 """What somebody wants to be different about a move, in numbers. "A bit slower, and with the other hand" is
-{"tempo": 0.8, "other_hand": True}: his voice hands on their words, and `BodyClient.vary` makes the move."""
+{"tempo": 0.8, "other_hand": True}: his voice hands on their words, and `BodyClient.vary` makes the move. And how far he is to
+look (`angle`)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,25 @@ TIMES = {when.number(n): n for n in range(2, 13)} | {"twice": 2}
 COMPARED = re.compile(r"\b(?:\w{3,}er|more|less|even|still|too|not (?:so|that|as))\b", re.I)  # with how he has just done it
 AS_EVER = re.compile(r"^\W*(?:(?:just|only|please|as|like|a|the|same|one|once|now|again|before|always|usual|normal(?:ly)?|time"
                      r"|with|your|left|right|hand|arm)\W*)*$", re.I)
+ANGLE = re.compile(r"(\b(?:another|further|more|extra) )?\b(\d{1,3}) ?(?:°|deg(?:ree)?s?\b)( (?:more|further|farther)\b)?")
+WAY = re.compile(r"\b(?:left|right|up|down)\b", re.I)
+ALL_THE_WAY = re.compile(r"\ball the way\b|\bas far as (?:you|it|your|that)\b|\bmax(?:imum|ed)?\b|\b(?:fully|completely)\b"
+                         r"|\b(?:to|until|till) (?:the|your|its) (?:very )?(?:end|limit|stop)\b", re.I)
+FURTHER = re.compile(r"\b(?:more|further|farther|another|slightly|a (?:(?:little|tiny) )?(?:bit|little|tad|touch))\b", re.I)
+TO_ITS_END = 999  # degrees, wherever that is
+
+
+def angle(text: str) -> tuple[int, bool]:
+    """So many degrees somebody says, and whether on top of where it is now: "sixty degrees to the right" is (60, False), "ten
+    degrees more" is (10, True), "a little to the left" (0, True), and "all the way" (TO_ITS_END, False). Of two different
+    ways nobody knows which one that is about: (0, False)."""
+    ways = len(WAY.findall(text))
+    if (ends := len(ALL_THE_WAY.findall(text))) and ends >= ways:
+        return TO_ITS_END, False
+    if ways > 1:
+        return 0, False
+    said = {(int(n), bool(before or after)) for before, n, after in ANGLE.findall(when.digits(text))}
+    return said.pop() if len(said) == 1 else (0, not said and bool(FURTHER.search(text)))
 
 
 def changes(text: str, move: str = "") -> dict:

@@ -74,19 +74,28 @@ side, takes a picture and turns back while the model looks at it (the eyes `left
 turn, all of him does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where
 he looked at first.
 
-His head goes 20 degrees to each side, 25 up and 40 down, as long as he has not found out more: asked to test it
-(`test_neck`), he tries both sides in small steps that the camera checks, for a minute and never beyond 40 degrees, and says
-how far it goes. When his neck has locked itself (docs/CAMERA_HEAD.md), a look up or down is refused with the reason and
-what he needs to hear, and `free_neck` takes the lock off once somebody has answered that: "look up" alone is no such word,
-nor is an idea of his own. `look` answers with how far it goes and refuses when it goes no further: told only "ok", he went
-on saying that he turned it while it was at its limit (2026-12-23). His body tells nobody when a look or a nod is over, so
-the voice waits for it itself, and "look left, then wave" gets to the wave. Some models make two calls of that instead of
-one: what he begins in one answer comes one after the other, and only new words overtake it. When one of them goes wrong,
-his body goes on with the next one at once, and he only tells what happened: asked whether it still made sense, he dropped
-the wave after a squat that his hot knee refused, in 7 of 22 answers, and since then none of 36 moves (2026-12-24). If he
-then asks for that move all the same (4 of 16 times), it is not done twice. A turn or a walk after one that went wrong would
-lead somewhere else. It is left out, and `act` refuses it until somebody says something to him (told no more than that, he
-began the walk by himself 3 of 8 times). After a stop nothing goes on, nor when he lies on the floor and cannot get up.
+His head goes 20 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
+docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the
+camera checks, for a minute and never beyond 40 degrees, and says how far it goes. When his neck has locked itself
+(docs/CAMERA_HEAD.md), a look up or down is refused with the reason and what he needs to hear, and `free_neck` takes the
+lock off once somebody has answered that: "look up" alone is no such word, nor is an idea of his own.
+
+`look` answers with how far it goes and refuses when it goes no further: told only "ok", he went on saying that he turned
+it while it was at its limit (2026-12-23). It goes to the degree that somebody names, or all the way, and the number comes
+from their own words (`angle` in `voice/changes.py`): he turned his head by the usual 30 degrees, and whoever had just let
+it go further believed that nothing had changed (2026-12-28). So once that is set, a look without a number goes all the
+way, too. Told "44 degrees, and it goes 16 further", he took his head to be on its way still. Now it is "44 of the 60
+degrees", and `feel` says where his head is. When they want it further than it is set to go, the answer names the call of
+`settings` that lets it (`GO_FURTHER`).
+
+His body tells nobody when a look or a nod is over, so the voice waits for it itself, and "look left, then wave" gets to
+the wave. Some models make two calls of that instead of one: what he begins in one answer comes one after the other, and
+only new words overtake it. When one of them goes wrong, his body goes on with the next one at once, and he only tells
+what happened: asked whether it still made sense, he dropped the wave after a squat that his hot knee refused, in 7 of 22
+answers, and since then none of 36 moves (2026-12-24). If he then asks for that move all the same (4 of 16 times), it is
+not done twice. A turn or a walk after one that went wrong would lead somewhere else. It is left out, and `act` refuses it
+until somebody says something to him (told no more than that, he began the walk by himself 3 of 8 times). After a stop
+nothing goes on, nor when he lies on the floor and cannot get up.
 
 What his body gives up before it has begun, because of a hot joint for example, is the answer to the call, and he speaks of
 it in the same breath as of the rest. On his feet `get_up` is refused as well: asked how he was while he walked, he made up
@@ -310,18 +319,21 @@ address is what goes on the page, and Google wants the whole of it again after s
   difference in the same breath, and `undo` takes it back. Where it could hurt him the code asks first, and his next call
   counts as their yes only when somebody has spoken since. The answer to the call names that next call word for word
   (`ASK_THEM`): without that he only turned his head to the side, 1 of 2 times. The names with their units stand in the
-  tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`).
-  `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is there (event `built`)
-  he says so and shows it, after what he is doing and after his words, and asks first where the workshop wants a yes.
-  While nobody talks to him he says it to whoever is still near, and tells it again at the next talk
+  tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`). A
+  sentence that breaks off sets nothing and builds nothing: from the first sound of a number he had made a number
+  (`BROKEN_OFF`). `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is there
+  (event `built`) he says so and shows it, after what he is doing and after his words, and asks first where the workshop
+  wants a yes. When it has to wait, because a plan is used up or a sign-in is over, he says that and why, and offers to
+  begin the sign-in. While nobody talks to him he says it to whoever is still near, and tells it again at the next talk
   (`Hub.about_himself`). When he has only said no to something they wish for, the code tells him once to build it, if a
-  program could do it (`NOT_NO`). Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot
-  coffee stayed a no. "Get up quicker after a fall" he only looked up among his settings, and that none of them does it
-  was the end of it, 3 of 4 times. Now the answer to such a look names both next calls, when it was a wish and no question
-  (`SET_OR_BUILD`, `A_QUESTION`): built 4 of 4 times. "Map this room and remember it" begins a map and not only a look
-  around, 3 of 3 times. What he has built he takes out again and puts back in, by its name, and `build` also runs any
-  other branch of his ("run the branch with the new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice
-  without his body).
+  program could do it (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of 24
+  wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker after
+  a fall" he only looked up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now the
+  answer to such a look names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`): built 4
+  of 4 times. "Map this room and remember it" begins a map and not only a look around, 3 of 3 times. What he has built he
+  takes out again and puts back in, by its name, and `build` also runs any other branch of his ("run the branch with the
+  new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are, he names
+  the newest and what is new in them (`workshop.branches`).
 - **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
   his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
   `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,

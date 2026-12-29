@@ -97,6 +97,9 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
 - One line for him makes it his turn, whatever else was said. When he was told a doubt and the verdict is that he was meant, he
   is told that too. After a line for somebody else he may go on keeping quiet (3 of 57 times). So after a doubt, and after such
   a line when this one is clearly for him, he gets the words once more if nothing has come from him for a second.
+- A lone "uh" or "oh" is no line at all, for nobody (`A_SOUND`): they are still thinking, and he had answered each one
+  with "Take your time" or how far he was (2026-12-28). So nobody hears what he makes of it, and he is told that they have
+  not said a word yet. Only whoever makes it over his words hears the rest of what he was saying.
 - His name and the stop words need no opinion, the tool `stop` is never held back, and neither the latch nor what stops his
   body knows of any of this.
 - When nobody can tell (Claude is not signed in, the plan is used up, no answer for 5 s) the cues above decide alone.

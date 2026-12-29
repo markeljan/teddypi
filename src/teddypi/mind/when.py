@@ -16,6 +16,7 @@ _ONES = ("", "one", "two", "three", "four", "five", "six", "seven", "eight", "ni
 _TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
 _WORDS = (*_ONES, *(f"{t}-{one}".strip("-") for t in _TENS for one in _ONES[:10]))  # _WORDS[45] is "forty-five"
 _DIGITS = {w: str(n) for n, w in enumerate(_WORDS) if w}
+_APART = re.compile(rf"\b({'|'.join(_TENS)}) (?=(?:{'|'.join(_ONES[1:10])})\b)")  # "sixty five"
 _UNIT = {"minute": 60, "min": 60, "hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400,
          "year": 365 * 86400}
 EVERY = ("day", "weekday", "week")  # how often a reminder may come again, or after a length: "2 hours"
@@ -240,10 +241,15 @@ def window(text: str, now: float | None = None, loosely: bool = False) -> tuple[
     return (start.timestamp(), end.timestamp()), text.strip()
 
 
+def digits(text: str) -> str:
+    """Its numbers, up to 99, as digits: "sixty-five degrees" is "65 degrees"."""
+    return re.sub(r"[a-z]+(-[a-z]+)?", lambda m: _DIGITS.get(m[0], m[0]), _APART.sub(r"\1-", text.lower()))
+
+
 def length(text: str) -> float | None:
     """A length of time, in seconds: "10 minutes", "1h30m", "two hours", "an hour and a half", "five more minutes"."""
     text = re.sub(r"\banother (?=sec|min|hour|day|week)", "a ", text.lower())
-    text = re.sub(r"[a-z]+(-[a-z]+)?", lambda m: _DIGITS.get(m[0], m[0]), _MORE.sub("", text))
+    text = digits(_MORE.sub("", text))
     text = re.sub(r"\bhours? and a half\b", "hour 30 minutes", re.sub(r"(\d) and a half\b", r"\1.5", text))
     parts = _LONG.findall(text)
     if not parts or re.sub(r"\b(?:in(?: all| total)?|altogether|and|from now)\b|[\s,]", "", _LONG.sub("", text)):

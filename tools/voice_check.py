@@ -75,7 +75,7 @@ class Body:
     def __init__(self) -> None:
         self.head = {"pan": 0.0, "tilt": 0.0}
         self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
-            "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head,
+            "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head, "seen_deg": None,
             "range_deg": {"pan": [-20, 20], "tilt": [-40, 25]}}}, job=lambda _: {"state": "done"})
 
     def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False) -> dict:
@@ -158,8 +158,8 @@ class Workshop:
     def redo(self, name: str = "") -> str:
         return "I put it back in."
 
-    def builds(self) -> list[dict]:
-        return []
+    def branches(self) -> str:
+        return "I run main, and there is nothing newer beside it."
 
     def branch(self, name: str = "main") -> dict:
         return {"name": "it", "says": "I change over, and I am gone for a moment."}
