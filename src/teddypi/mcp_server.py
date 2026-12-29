@@ -94,8 +94,8 @@ def _tool():
 
 
 def _execute(skill: str, count: int, wait: bool) -> dict:
-    if type(count) is not int or not 1 <= count <= 5:
-        raise ToolError("steps/count must be an integer from 1 to 5")
+    if type(count) is not int or not 1 <= count <= 10:  # teddyd knows for each move how often he does it at once
+        raise ToolError("steps/count must be an integer from 1 to 10")
     if type(wait) is not bool:
         raise ToolError("wait must be boolean")
     with _robot():
@@ -349,10 +349,10 @@ def list_skills() -> dict:
 
 
 @_tool()
-def run_skill(skill: str, count: StepCount = 1, wait: StrictBool = True) -> dict:
-    """Run any move that status lists. count: 1..5 steps of a walk or a turn."""
-    if type(count) is not int or not 1 <= count <= 5 or type(wait) is not bool:
-        raise ToolError("count must be an integer from 1 to 5 and wait must be boolean")
+def run_skill(skill: str, count: Annotated[int, Field(strict=True, ge=1, le=10)] = 1, wait: StrictBool = True) -> dict:
+    """Run any move that status lists. count: how often, 5 at most (steps of a walk or a turn, squats), push-ups 10."""
+    if type(count) is not int or not 1 <= count <= 10 or type(wait) is not bool:
+        raise ToolError("count must be an integer from 1 to 10 and wait must be boolean")
     return _execute(skill, count, wait)
 
 

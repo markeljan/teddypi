@@ -319,10 +319,11 @@ class Teddyd:
         balance: the legs whose ankles keep his balance (motion/balance.py) from frame `balance_from` on."""
         params, ms = None, 0
         if everyday:
-            if type(count) is not int or not 1 <= count <= MAX_COUNT:
-                raise ValueError("count must be an integer from 1 to 5")
             if frames is not None:
                 raise ValueError("custom frames require learning mode")
+            most = self.body.book.most(skill)
+            if type(count) is not int or not 1 <= count <= most:
+                raise ValueError(f"count must be an integer from 1 to {most}")
             if skill != "get_up":
                 ms = sum(m.duration_ms for m in self.body.book.resolve(skill, count))
         elif frames is not None:
@@ -340,7 +341,8 @@ class Teddyd:
             raise ValueError(f"{skill} is a move of the library, ask for it with `act`; `run` knows {', '.join(known)}")
         if self.stop_latched:
             raise ValueError("stopped by the user (stop latch): don't move again until they ask for a move")
-        steps, step = max(1, min(MAX_COUNT, int(count))), (everyday and self.body.book.step(skill)) or older(skill)
+        steps = count if everyday else max(1, min(MAX_COUNT, int(count)))
+        step = (everyday and self.body.book.step(skill)) or older(skill)
         self.leash.check(step, steps)
         job = Job(next(self.ids), skill, steps, hold_s=max(0.0, min(120.0, float(hold_s or 0))), frames=frames,
                   guard_tilt_deg=None if guard_tilt_deg is None else max(5.0, min(120.0, float(guard_tilt_deg))),

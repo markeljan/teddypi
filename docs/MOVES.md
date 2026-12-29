@@ -21,7 +21,7 @@ shown and what it still has to confirm.
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
-| `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
+| `push_ups` | `data/moves/` | Over his hands into a plank, down and up as often as he was asked to (up to ten times in one go), and then he stays on his front |
 | 22 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.7 to 2.5 s: a hand opens, offers, beats time, weighs (see "Gestures"). No brain knows them; teddyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
@@ -552,11 +552,14 @@ stand from before (0.4 at most). Hiwonder's `lie_down` lets him drop at 0.7 m/s.
 without the tilt guard and does not take it for a fall. The next move first gets him up, so `lie_down lie_down_front
 stand` tries both get-ups without a fall.
 
-`push_ups` is of the same kind: down over his hands as for `kneel`, legs back into a plank, three push-ups, and gently
+`push_ups` is of the same kind: down over his hands as for `kneel`, legs back into a plank, the push-ups, and gently
 onto his front. His hands stay where they are while the elbows go out to the sides (shoulder roll 20 to 62 degrees,
 elbow -8 to -60), and his shoulders come down by 3 cm. Deeper works too, but then the elbows are at their limit; like
-this elbow and shoulder reach 0.9 of it for moments. It takes 13 seconds and holds in 63 of 64 worlds. Asked for more of
-them he gets up and starts over.
+this elbow and shoulder reach 0.9 of it for moments. With three of them it holds in 63 of 64 worlds, with ten in 32 of 32.
+
+"Do ten push-ups" is ten times down and up, once into the plank and once out of it: `"again": [5, 6]` in the file names the
+keyframes that a count repeats. One takes 10 seconds and each further one 1.4, so ten take 23. More than ten he does
+in two goes, with getting up in between. Any move that does not balance can have an `again` of its own.
 
 The floor that all this needs, down and up again, in cm from where his weight stands at first (enough in 9 of 10 random
 worlds). `tools/try_moves.py --watch` asks the desk camera for that much before it lets him:

@@ -27,6 +27,8 @@ A move is JSON, angles in simulator degrees per named joint (see joints.MEANING 
   to the floor, which starts standing and has to end lying, without a drop; "posture" for the way to his knees or his
   seat, where he has to end upright and still.
 - `after`: the move that leads to where this get-up begins ("kneel"). Without it a get-up begins lying.
+- `again`: [5, 6], the keyframes (from 0) that a count of more than one repeats: "ten push-ups" is ten times down and up
+  and once into the plank and out of it. Without it all of the move is done so many times.
 - `like`: another move with a few changes (vary.py): {"move": "wave_right", "tempo": 0.75}. It only tells where this one
   comes from.
 
@@ -122,6 +124,10 @@ def validate(move: dict) -> dict:
         raise MoveError("balance_from: the keyframe (1 or later) of a get-up with balance in which his feet carry him")
     if (after := move.get("after")) is not None and not (objective == "recover" and NAME_RE.match(str(after))):
         raise MoveError("after: the name of the move that leads to where this get-up (objective recover) begins")
+    if (again := move.get("again")) is not None and not (
+            isinstance(again, list) and len(again) == 2 and all(type(k) is int for k in again)
+            and 0 <= again[0] <= again[1] < len(kfs) and leg is None):
+        raise MoveError("again: [first, last], the keyframes that a count repeats; not in a move with balance")
     ret_ms = move.get("return_ms", 900)
     if not isinstance(ret_ms, (int, float)) or not 100 <= ret_ms <= 5000:
         raise MoveError("return_ms must be 100..5000")
@@ -134,9 +140,19 @@ def validate(move: dict) -> dict:
             **({"flow": True} if flows else {}),
             **({"balance": leg} if leg else {}), **({"balance_from": begin} if begin else {}),
             **({"after": after} if after else {}),
+            **({"again": again} if again else {}),
             **({"like": dict(like)} if isinstance(like := move.get("like"), dict) and like else {}),
             "tags": [str(t)[:30] for t in (move.get("tags") or [])][:10],
             "author": str(move.get("author", ""))[:80]}
+
+
+def counted(move: dict, count: int) -> dict:
+    """This move with the part that it does `count` times (`again`) written out."""
+    if not (again := move.get("again")):
+        return move
+    keys, (first, last) = move["keyframes"], again
+    return {k: v for k, v in move.items() if k != "again"} | {
+        "keyframes": keys[:first] + keys[first:last + 1] * count + keys[last + 1:]}
 
 
 def move_digest(move: dict) -> str:
@@ -144,6 +160,8 @@ def move_digest(move: dict) -> str:
     move was checked."""
     m = validate(move)
     what = {k: m[k] for k in ("keyframes", "relative", "symmetric", "return_to_start", "return_ms", "limits")}
+    if "again" in m:
+        what["again"] = m["again"]
     if "flow" in m:
         what["flow"] = Path(flow.__file__).read_text()
     if "balance" in m:

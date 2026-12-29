@@ -21,7 +21,7 @@ from itertools import product
 
 from .calibration import Calibration
 from .joints import JOINTS
-from .moves import GIVE_IT_TIME, MAX_KEYFRAMES, MoveError, compile_move, mirror_move, standing, validate
+from .moves import GIVE_IT_TIME, MAX_KEYFRAMES, MoveError, compile_move, counted, mirror_move, standing, validate
 
 LIMITS = {"tempo": (0.3, 2.5), "size": (0.3, 2.0), "swings": (1, 12)}
 LEAST_MS = 20  # between two keyframes
@@ -292,7 +292,7 @@ def _same(a: dict, b: dict) -> bool:
 def vary(move: dict, name: str, how: Changes, stays: str = "middle", parts: frozenset[str] = BOTH) -> dict:
     """The move with these changes, under a new name. parts: of him, that get bigger or go on longer. MoveError when that
     makes no sense."""
-    old = validate(move)
+    old = counted(validate(move), 1)
     if old["limits"].get("objective") or old["limits"]["locomotion"]:
         raise MoveError("only what he does on the spot and on his feet can be done a bit differently")
     m = mirror_move(old, name) if how.other_hand else copy.deepcopy(old) | {"name": name}
