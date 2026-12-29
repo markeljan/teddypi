@@ -191,10 +191,16 @@ def keep(name: str = "", sure: bool = False) -> str:
 
 def undo(name: str = "") -> str:
     """Take the last change back, also when it has been on GitHub for long. While he is still at it: stop."""
-    b, out = _which(name, (*BUSY, "asks", "needs", "live", "kept")), [b for b in builds() if b.get("undone_at", 0) > time.time() - JUST_S]
-    if not name and out and (last := max(out, key=when))["undone_at"] >= when(b):
-        raise ValueError((f"the last change of {called(b)} is out already. Only if they want more of it out" if last["name"] == b["name"]
-                          else f"{called(last)} is out already. Only if they want {called(b)} out as well") + f": name={b['name']!r}")
+    out = max((b for b in builds() if b.get("undone_at", 0) > time.time() - JUST_S), key=when, default=None)
+    try:
+        b = _which(name, (*BUSY, "asks", "needs", "live", "kept"))
+    except ValueError:
+        if name or not out:
+            raise
+        raise ValueError(f"{called(out)} is out already, and nothing else that I have built is in me") from None
+    if not name and out and out["undone_at"] >= when(b):
+        raise ValueError((f"the last change of {called(b)} is out already. Only if they want more of it out" if out["name"] == b["name"]
+                          else f"{called(out)} is out already. Only if they want {called(b)} out as well") + f": name={b['name']!r}")
     if b["state"] in BUSY and alive(b):
         _flag(b["name"], "stop").touch()
         return "I have stopped, and I am as I was."

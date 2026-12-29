@@ -245,7 +245,8 @@ class Build:
         n = (self.b.get("lacks") or {"n": 0})["n"] + 1
         self.update(state=self._stays("needs"), lacks={"n": n, "t": time.time()})
         if n == 1:
-            self._tell(False, says=f"{shop.sentence(shop.called(self.b))} has to wait.", why=shop.nobody() or "I go on with it in a minute.")
+            self._tell(False, waits=True, says=f"{shop.sentence(shop.called(self.b))} has to wait.",
+                       why=shop.nobody() or "I go on with it in a minute.")
 
     def _watch(self) -> None:
         """Hears whoever says stop, or has another word for the agent."""
@@ -577,7 +578,7 @@ class Build:
             return  # whoever has changed it is waiting for it, and knows
         told = {"ok": ok, "name": self.name, "what": shop.called(self.b),
                 "says": self.b.get("says") or "What I have changed in myself is at work now.",
-                "show": self.b.get("show"), "asks": False, "why": ""} | more
+                "show": self.b.get("show"), "asks": False, "waits": False, "why": ""} | more
         bus.publish("built", told | {"says": shop.sentence(told["says"])}, src="workshop")
 
     def _failed(self, why: str, quiet: bool = False) -> None:

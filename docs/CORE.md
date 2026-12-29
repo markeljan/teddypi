@@ -141,7 +141,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
-| `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
+| `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`), waits until a coding agent can work again (`waits`, not `ok`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
 | `did`, `broke` | his abilities | One that went on after its answer is through: `ability`, `s` (how long it took), `ok`, `says`, `why`; one that watches for something fails: `ability`, `why` |
 | `heard`, `said` | voice, mind | What he heard and said: `text` |
 | `seen` | voice | Something new in front of him: `text`, `what` (arrival, gesture, or what is remarkable), `people` (how many), `gesture` |

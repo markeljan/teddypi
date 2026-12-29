@@ -85,17 +85,11 @@ class World:
         agents.work = work
 
 
-@pytest.fixture
-def teddy(tmp_path, monkeypatch):
-    if not shutil.which("git"):
-        pytest.skip("needs git")
-    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
+def connect(world: World, monkeypatch) -> list[threading.Thread]:
+    """His workshop works on this copy of him, and nothing really starts anew. Returns whoever is at work."""
     monkeypatch.setattr(agents, "work", None)
-    world = World(tmp_path)
     monkeypatch.setattr(parts, "REPO", world.his)
-    for name, value in {"KEEP_S": 0.05}.items():
-        monkeypatch.setattr(builder, name, value)
+    monkeypatch.setattr(builder, "KEEP_S", 0.05)
     monkeypatch.setattr(parts, "STEADY_S", 0.0)
     monkeypatch.setattr(parts, "UP_S", 1.0)
     monkeypatch.setattr(parts, "pids", lambda: dict(world.up))
@@ -119,6 +113,17 @@ def teddy(tmp_path, monkeypatch):
         threads.append(threading.Thread(target=it, daemon=True))
         threads[-1].start()
     monkeypatch.setattr(shop, "spawn", spawn)
+    return threads
+
+
+@pytest.fixture
+def teddy(tmp_path, monkeypatch):
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
+    world = World(tmp_path)
+    threads = connect(world, monkeypatch)
     with bus.subscribe("built") as world.built:
         yield world
         for t in threads:
@@ -139,7 +144,7 @@ def test_from_a_wish_to_a_new_ability_that_is_live_and_public(teddy):
     assert got == {"name": "whistle-come", "says": "I am on it, and I tell you when it works."}
     ev = teddy.built.get(20).data
     assert ev == {"ok": True, "name": "whistle-come", "what": "my whistle", "says": "I can whistle now.", "show": {"ability": "whistle"},
-                  "asks": False, "why": ""}
+                  "asks": False, "waits": False, "why": ""}
     assert teddy.has("src/teddypi/abilities/whistle.py") and not teddy.started  # nothing of him starts anew for that
     task, how = teddy.told[0]
     assert "Whistle when I come in" in task and "human: can you whistle?" in task and how["body"] is False
@@ -339,7 +344,7 @@ def test_which_one_they_mean(teddy, monkeypatch):
     assert workshop.undo("whistle") == "I have stopped, and I am as I was."
     go.set()
     until(lambda: shop.load("whistle")["state"] == "stopped")
-    with pytest.raises(ValueError, match="nothing of that kind"):
+    with pytest.raises(ValueError, match="my hum is out already, and nothing else"):
         workshop.undo()
 
 
@@ -769,7 +774,7 @@ def test_a_wish_waits_until_a_coding_agent_can_work_again(teddy, monkeypatch):
     monkeypatch.setattr(agents, "work", maybe)
     name = workshop.start("Whistle when I come in")["name"]
     ev = teddy.built.get(20).data
-    assert not ev["ok"] and ev["says"] == '"Whistle when I come in" has to wait.'
+    assert not ev["ok"] and ev["waits"] and ev["says"] == '"Whistle when I come in" has to wait.'
     assert "ChatGPT and" in ev["why"] and "need a sign-in" in ev["why"] and "I go on by myself" in ev["why"]
     until(lambda: shop.load(name)["state"] == "needs")
     assert workshop.status().startswith('"Whistle when I come in" has to wait. ')
