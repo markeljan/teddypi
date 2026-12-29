@@ -34,7 +34,7 @@ SAYS = {"look_left": "turn head left", "look_right": "turn head right", "look_up
 
 
 HOLD_MS = 40  # as quickly as that the board holds a head that is on its way
-AT_END_DEG = 3.0  # asked to look further when it is this close to the end of its range, the head does not move any more
+AT_END_DEG = 4.5  # asked to look further when it is this close to the end of its range, the head hardly moves any more
 
 
 class HeadBusy(ValueError):
@@ -228,7 +228,7 @@ class Head:
         else:
             if overlay.changed_at("motion.neck:RANGE"):  # his human has set how far it may go: so far he looks
                 what = tuple(self.neck.range[axis][v > 0] if v else v for axis, v in zip(("pan", "tilt"), what))
-            pan, was = what[0], self.neck.angle["pan"]
+            pan, was = what[0], self.neck.command["pan"]
             goal = self.aim(*what, done=done, stays=True)["pan"]
             if pan and abs(goal - was) < AT_END_DEG:
                 note = "my neck goes no further that way; to see more there I have to turn" if abs(goal) < abs(pan) else (
@@ -238,7 +238,7 @@ class Head:
     def through(self, positions: list[tuple[float, float]], at_each: Callable[[int], None],
                 asked_at: int | None = None) -> None:
         """Visit positions one by one (blocking), call at_each(k) at each, then go back. HeadBusy when overruled."""
-        back, over, failed = dict(self.neck.angle), threading.Event(), []
+        back, over, failed = dict(self.neck.command), threading.Event(), []
 
         def walk(cancelled) -> None:
             try:

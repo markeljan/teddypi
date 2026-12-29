@@ -25,11 +25,15 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   for a moment: two pictures more than 60 degrees apart (45 up and down) have too little in common to tell how far it was.
   Pan rests before a turn if needed. Where he tries how far his head goes, or whether a freed axis follows, he still goes in
   small steps. The camera compares a still view before the turn with fresh pictures after it settles.
-- Where the head ends short of its goal something is in its way, and as long as its pulse says further the servo pushes on
-  against that. So it goes back at once to where the head is, and 4 degrees more, while the camera watches (when the head
-  comes back from much further out, the camera had been mistaken, and he goes on). Beyond 20 degrees to the side that is
-  most likely the end of the servo: he says how far it goes, and goes no further until he starts anew or somebody sets
-  another limit. A turn that gets nowhere where the head has always gone locks that axis.
+- As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
+  on against that. Neither the camera nor the servo is exact enough to notice it: on 2026-12-28 the camera saw his head turn
+  by 1.3 degrees for each one that the servo was told. But a head that hangs free follows a small step back at once (the
+  camera saw 3.2 to 5.3 of 4 degrees), and one that is pressed against something does not (0 to 0.2). So he tries that step
+  where a turn falls short, and the first time that he looks further than 20 degrees to that side. If the head does not
+  follow he goes on back, 4 degrees at a time, until it does. Then he says how far it goes, and goes no further until he
+  starts anew or somebody sets another limit. A turn that gets nowhere where the head has always gone locks that axis.
+- After a turn so wide that the pictures before and after it have nothing in common he knows the place by one of the last six
+  pictures that he kept, or by that same small step back.
 - A stop or a newer look holds the head where it is on its way, within 40 ms.
 - The head does not stay far to one side: after a glance further than 12 degrees it looks ahead again within 8 seconds.
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More

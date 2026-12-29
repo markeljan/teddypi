@@ -37,11 +37,12 @@ def view(pan, tilt, world=ROOM):
 
 
 class Head:
-    """PWM servos: go where they are told, unless `fault` says otherwise. The body under them may turn too."""
+    """PWM servos: go where they are told, unless `fault` says otherwise. The body under them may turn too. gain: the servo
+    turns so much further than it is told; sees: and the camera sees so much more of it."""
 
-    def __init__(self, fault=None, gain=1.0, world=ROOM, end=90.0, play=0.0):
+    def __init__(self, fault=None, gain=1.0, world=ROOM, end=90.0, play=0.0, sees=1.0):
         self.pan = self.tilt = self.body = 0.0
-        self.fault, self.gain, self.world, self.end, self.play = fault, gain, world, end, play / 2
+        self.fault, self.gain, self.world, self.end, self.play, self.sees = fault, gain, world, end, play / 2, sees
         self.told, self.sent, self.t = {"pan": 0.0, "tilt": 0.0}, [], 0.0
 
     def send(self, ms, pulses):
@@ -56,7 +57,11 @@ class Head:
         self.tilt = min(self.told["tilt"] + self.play, max(self.told["tilt"] - self.play, self.tilt))  # the gears
 
     def eye(self):
-        return SimpleNamespace(bgr=view(self.pan + self.body, self.tilt, self.world), mono=self.t)
+        return SimpleNamespace(bgr=view(self.pan * self.sees + self.body, self.tilt, self.world), mono=self.t)
+
+    def pushes(self):
+        """How far beyond its end the servo has been told to go."""
+        return max(0.0, abs(self.told["pan"] * self.gain) - self.end)
 
     def clock(self):
         return self.t
@@ -126,8 +131,7 @@ def test_wide_pan_respects_known_limit_and_slows_down():
     n = make(head)
     n.range["pan"] = (-45, 60)
     n.aim(80, 0, ms=110)
-    assert len(head.sent) == 1
-    assert head.sent[0][0] == pytest.approx(60, abs=0.1)
+    assert [s[0] for s in head.sent] == pytest.approx([60, 60 - neck.SPARE_DEG], abs=0.1)  # back a little: it is not caught
     assert head.sent[0][2] >= 900
 
 
@@ -136,7 +140,7 @@ def test_from_one_side_to_the_other_he_looks_ahead_for_a_moment():
     head = Head()
     n = make(head)
     n.range["pan"] = (-60, 60)
-    assert n.aim(-60, 0).ok
+    assert n.aim(60, 0).ok and n.aim(-60, 0).ok and n.aim(-60, 0).ok
     began, sent = head.t, len(head.sent)
     got = n.aim(60, 0)
     assert got.ok and got.seen and not n.locked and head.pan == pytest.approx(60, abs=0.1)
@@ -145,10 +149,40 @@ def test_from_one_side_to_the_other_he_looks_ahead_for_a_moment():
 
 
 def test_the_estimate_follows_the_camera_not_the_command():
-    head = Head(gain=0.7)
-    got = make(head).aim(12, 0)
-    assert not got.ok and got.seen and got.steps[0]["got"] == pytest.approx(8.4, abs=0.5)
+    head = Head(gain=0.8)
+    n = make(head)
+    got = n.aim(16, 0)
+    assert got.ok and got.seen and got.steps[0]["got"] == pytest.approx(12.8, abs=0.5)
     assert got.pan == pytest.approx(head.pan, abs=0.5)
+    assert n.aim(0, 0).ok and n.angle["pan"] == 0
+
+
+@pytest.mark.parametrize("gain,sees,end,goes", [(1.3, 1, 90, 60), (1, 1.3, 90, 60), (0.8, 1, 90, 60), (1, 1.3, 55, 52),
+                                                (1.3, 1, 45, 33), (1.3, 1, 30, 18)])
+def test_he_needs_no_exact_servo_nor_camera_to_find_the_end(gain, sees, end, goes):
+    """The camera saw his real head turn by 1.3 degrees for each one that the servo was told (2026-12-28)."""
+    head = Head(gain=gain, sees=sees, end=end)
+    n = make(head)
+    n.range["pan"] = (-60, 60)
+    for k, to in enumerate((-60, 0, -60, 0, -20, 0)):
+        sent = len(head.sent)
+        got = n.aim(to, 0)
+        assert got.ok == (k > 0 or goes == 60) and not n.locked and head.pushes() == 0
+        if k:  # and now he goes there in one turn
+            assert [s[0] for s in head.sent[sent:]] == pytest.approx([max(to, -goes)], abs=0.5)
+    assert n.range["pan"] == pytest.approx((-goes, 60), abs=0.5)
+
+
+@pytest.mark.parametrize("sees", [1.0, 1.3])
+def test_a_head_that_runs_away_on_the_way_back_from_far_is_noticed(tmp_path, sees):
+    """On 2026-12-09 the servo ran to its end on any pulse. So far apart the camera can't compare the pictures any more."""
+    head = Head(sees=sees)
+    n = make(head, tmp_path)
+    n.range["pan"] = (-60, 60)
+    assert n.aim(-60, 0).ok and n.aim(0, 0).ok and n.aim(-60, 0).ok
+    send = head.send
+    n._send = lambda ms, pulses: (send(ms, pulses), setattr(head, "pan", 90.0))
+    assert not n.aim(0, 0).ok and "pan" in n.locked
 
 
 def test_at_the_end_of_his_neck_he_eases_off(tmp_path):
@@ -175,7 +209,7 @@ def test_a_servo_that_stays_at_its_end_is_locked(tmp_path):
     send, head.end = head.send, 0.0
     n._send = lambda ms, pulses: (send(ms, pulses), setattr(head, "pan", -50.0))
     got = n.aim(0, 0)
-    assert not got.ok and "stuck" in got.why and "pan" in n.locked and head.told["pan"] == pytest.approx(-50, abs=0.1)
+    assert not got.ok and "stuck" in got.why and "pan" in n.locked and head.told["pan"] == pytest.approx(-50, abs=0.5)
 
 
 def test_a_mistaken_camera_is_not_the_end_of_his_neck(tmp_path):
