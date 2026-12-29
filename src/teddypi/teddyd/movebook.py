@@ -40,7 +40,7 @@ MAX_COUNT = 5  # steps of a walk, or whole moves, in one request
 MOST_ROUND = 12  # counts of a turn on the spot: half a turn in one piece, by his gyro all the way
 MOST_AGAIN = 10  # push-ups: what a move repeats of itself (`again`) goes on in one piece
 ARMS = (6, 7, 8, 14, 15, 16)
-READY = "ready"
+READY, LOW = "ready", "rest"
 SOON_MS, THERE_MS = 100, 40  # that close to the stand, and to his stance, is in it
 LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a few degrees
 # ms per degree of the legs and of the arms: into the stand, and into his stance. Out of the squat his knees take 2 s like
@@ -289,6 +289,13 @@ class MoveBook:
         except ValueError:  # a servo does not answer
             return False
 
+    def _low(self, move: dict) -> dict[int, float] | None:
+        """The squat of `rest`, when he is asked for that and is in it already: it does not take him up and down again."""
+        from teddypi.lab.moves import full_pose
+
+        low = full_pose(move, -1) if move["name"] == LOW else None
+        return low if self._stands_like(low) else None
+
     def _to_stance(self) -> Motion:
         """Gently into his stance: straight from the stand, and from elsewhere by way of it. His legs were shown to stand
         like that with all of him at rest, so his arms come along."""
@@ -375,6 +382,8 @@ class MoveBook:
             if "again" in row["move"]:  # in one go, however often
                 row, count = row | {"move": counted(row["move"], count)}, 1
             m = row["move"]
+            if low := self._low(m):
+                return [Later(LOW, lambda: Motion(LOW, self._way(self._now(), low, GENTLY)))]
             ms = sum(k["ms"] + k.get("hold_ms", 0) for k in m["keyframes"]) + m.get("return_ms", 900) * bool(m.get("return_to_start"))
             if m.get("balance"):  # a get-up begins with its frames on the floor, everything else standing
                 first = (m["name"], lambda: self._compile(row)) if m.get("balance_from") else ("stand", self._to_stand)
@@ -391,7 +400,7 @@ class MoveBook:
         if name == "stand" and self.stance.raw and not self._kneels():
             return self._to_stance().duration_ms
         ms, move = sum(m.duration_ms for m in self.resolve(name)), self._row(name).get("move")
-        if move is not None and not self._from_here(move, self._now()):
+        if move is not None and not self._low(move) and not self._from_here(move, self._now()):
             ms += self._to_stand(self._moved_by(name, aside=True)[0]).duration_ms
         return ms
 

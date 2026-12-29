@@ -170,7 +170,7 @@ def test_out_of_the_squat_he_takes_two_seconds_to_straighten_his_knees(tmp_path,
             if f.pos == stand:
                 return t
 
-    assert 1900 <= takes_ms(full_pose(read_file(moves / "rest.json")["move"])) <= 2000
+    assert 1900 <= takes_ms(full_pose(read_file(moves / "rest.json")["move"], -1)) <= 2000
     if move == "stand":
         assert 1290 <= takes_ms({16: 60}) <= 1310
 

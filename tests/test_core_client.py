@@ -272,12 +272,13 @@ def test_out_of_the_low_squat_he_stands_up_first(client, teddy):
     book, cal = teddy.body.book, Calibration()
     names = ("punch_left", "sway", "bow", "talk_offer_left", "stand", "rest", "get_up_back")
     before = {name: book.takes_ms(name) for name in names}
-    low = full_pose(read_file(REPO_DATA_DIR / "moves" / "rest.json")["move"])
+    low = full_pose(read_file(REPO_DATA_DIR / "moves" / "rest.json")["move"], -1)
     teddy.puppet.pos.update({sid: cal.to_pulse(sid, deg) for sid, deg in low.items()})
     until(lambda: teddy.body.senses.positions() == teddy.puppet.pos)
     longer = {name: book.takes_ms(name) - ms for name, ms in before.items()}
-    assert {name for name in names if longer[name]} == {"punch_left", "sway", "bow", "talk_offer_left"}
-    assert all(1000 < ms < 2500 for ms in longer.values() if ms)  # the way up, which a voice has to know
+    assert {name for name in names if longer[name] > 0} == {"punch_left", "sway", "bow", "talk_offer_left"}
+    assert book.takes_ms("rest") == 0 and not book.resolve("rest")[0].make().frames, "he is down there already"
+    assert all(1000 < ms < 2500 for ms in longer.values() if ms > 0)  # the way up, which a voice has to know
     played = book.resolve("punch_left")[0].make().frames
     up = next(i for i, f in enumerate(played) if f.pos == STANDING)
     assert sum(f.ms for f in played[:up + 1]) == longer["punch_left"] and len(played) > up + 1
