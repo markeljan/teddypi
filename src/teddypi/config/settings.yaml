@@ -118,7 +118,7 @@ battery warning:
   also: low power voltage charge
 
 battery notice:
-  says: So many minutes before his battery is too low for moves he asks for his charger.
+  says: So many minutes before his battery is too low to walk he asks for his charger.
   at: "teddyd.pulse:IN_TIME_MIN"
   unit: minutes
   most: [0, 60]

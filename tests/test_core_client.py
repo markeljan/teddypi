@@ -407,7 +407,9 @@ def test_the_body_in_words(client, teddy):
     until(lambda: "picked me up" in client.context())
     assert client.teddyd.state()["battery_left_min"] is None and "nothing charges" not in text
     teddy.d.pulse.ends = time.monotonic() + 25 * 60
-    until(lambda: "11.5 V (good, nothing charges you, and you can move for about 25 minutes more)" in client.context())
+    until(lambda: "11.5 V (good, nothing charges you, and you can walk for about 25 minutes more)" in client.context())
+    teddy.d.pulse.ends = time.monotonic()
+    assert "nothing charges you, and it is too low to walk)" in client.context()
     teddy.d.close()
     until(lambda: client.now() is None)
     assert "does not answer" in client.context()

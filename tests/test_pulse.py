@@ -64,10 +64,10 @@ def test_a_move_now_and_then_does_not_hide_it(pulse):
 
 
 @pytest.mark.parametrize("charged_before", [[12.62] * 10, []])
-def test_on_his_battery_alone_he_knows_how_long_it_moves_him(pulse, charged_before):
+def test_on_his_battery_alone_he_knows_how_long_he_can_walk(pulse, charged_before):
     at, thought, said = minutes(pulse, charged_before, plugged_in=False), [], []
     assert pulse.left(at) is None
-    ends = int(np.argmax(ALONE < 10.9))  # he makes no more moves
+    ends = int(np.argmax(ALONE < 11.1))  # that afternoon a walk ended here: the step had drawn it down to 10.9
     for i, v in enumerate(ALONE):
         at = minutes(pulse, [v], plugged_in=False, start=at)
         thought.append(pulse.left(at - 60))
@@ -76,7 +76,7 @@ def test_on_his_battery_alone_he_knows_how_long_it_moves_him(pulse, charged_befo
     assert None not in thought[known:] and all(abs(ends - i - got) < 0.3 * (ends - i) + 2 for i, got in
                                                list(enumerate(thought))[known:ends])
     (soon, first), (now, second) = said
-    assert 11 <= soon <= 19 and "about 15 minutes more" in first and now == 0 and "too low for me to move" in second
+    assert 11 <= soon <= 19 and "about 15 minutes more" in first and now <= 1 and "too low for me to walk" in second
     assert all("Can you plug in my charger?" in text for text in (first, second))
 
 

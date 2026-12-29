@@ -376,8 +376,9 @@ class BodyClient:
                 "sitting on the floor, leaning on both hands" if s.sitting else "standing")
         doing = f"doing {s.move}" if s.busy else "being handled by someone" if s.held else "still"
         power = next((word for mv, word in POWER if s.battery_mv >= mv), "unknown")
-        if s.on_battery and (left := self.teddyd.state()["battery_left_min"]):
-            power += f", nothing charges you, and you can move for {about(left)} more"
+        if s.on_battery and (left := self.teddyd.state()["battery_left_min"]) is not None:
+            power += ", nothing charges you, and "
+            power += f"you can walk for {about(left)} more" if left else "it is too low to walk"
         out = [f"You are {pose}, {doing}{', and you were told to stop' if s.latched else ''}.",
                f"Battery {s.battery_mv / 1000:.1f} V ({power})" + (f", hottest joint {hot} C." if (hot := max(s.temps)) else ".")]
         if min(s.joint_age) > NUMB_S:

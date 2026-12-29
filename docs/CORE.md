@@ -246,8 +246,8 @@ No brain is needed for these and none can switch them off:
   written through to the card: when he falls silent, the last rows say what came before. If he is plugged in and the
   battery goes down all the same, he says so (`warn`, kind `charger`), at the earliest after 25 minutes. The board tells
   only the voltage; from how that goes at rest he knows within some minutes that nothing charges him (`on_battery` in the
-  feed), and for how long his battery still moves him (`battery_left_min` in teddyd's `state`; some 70 minutes in all,
-  measured on 2026-12-29 while somebody played with him). He asks for his charger 15 minutes before it no longer does
+  feed), and for how long he can still walk on his battery (`battery_left_min` in teddyd's `state`; about an hour in all,
+  measured on 2026-12-29 while somebody played with him). He asks for his charger 15 minutes before he no longer can
   (setting "battery notice"), again when it is too low, and once he is charged, whether to mind his cables (`warn`, kind
   `battery`). On his battery he does not dream. When nobody answers him over the network, `cut_off()` tells whether it is his
   own cable: out, or stuck (see Network port).

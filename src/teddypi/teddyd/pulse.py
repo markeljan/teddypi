@@ -3,8 +3,8 @@
 When he falls silent the last rows say what came before: an empty battery, heat, a full memory, a loose network cable.
 And when his charging cable is in but the battery goes down all the same, he says so himself.
 
-The board tells only the voltage. From how it goes he knows when he lives on his battery alone and for how many minutes that
-still moves him (`Pulse.left`). He asks for his charger in time, and when he has it again, whether to mind his cables.
+The board tells only the voltage. From how it goes he knows when he lives on his battery alone and for how many minutes he can
+still walk on it (`Pulse.left`). He asks for his charger in time, and when he has it again, whether to mind his cables.
 
 `cut_off` is for the moment when nobody answers him over the network: whether it is his own cable, which whoever stands
 beside him can mend.
@@ -37,11 +37,12 @@ NOT_FULL_V = 12.3  # above this a charger may have stopped because he is full
 AGAIN_S = 3 * 3600
 # His battery alone: volts at rest, and how many minutes until 10.9 V (2026-12-29, while somebody played with him)
 LASTS = (10.0, 10.5, 10.9, 11.1, 11.23, 11.41, 11.6, 11.72, 11.92, 12.08, 12.6), (-45, -20, 0, 10, 16, 26, 33, 41, 56, 71, 120)
+GIVES_V = 0.2  # a step draws it down by so much, so a walk ends that far above his battery's limit (`body.EVERYDAY_MV`)
 ALONE_V, CHARGER_V = 12.2, 12.4  # alone it never shows more, and on the charger never less once it is full
-JUMP_V = 0.2  # so much more it shows as soon as the charger is in
+JUMP_V = 0.15  # so much more it shows as soon as the charger is in (0.23 to 0.33); alone it never rose by more than 0.02
 CALM, WHILE_S, FEWEST = 5, 1800, 6  # samples at rest that make a minute count, and the minutes that tell the pace
 SLOW, FAST = 0.4, 2.0  # of that day's pace: any slower, and something charges him or nobody can tell yet; no faster than that
-IN_TIME_MIN = 15  # so long before his battery is too low for moves he asks for his charger
+IN_TIME_MIN = 15  # so long before his battery is too low to walk he asks for his charger
 DAY = 1440  # rows
 LOOSE = "I can't reach my mind. My network cable has come out. Can you push it back in?"
 STUCK = "I can't reach my mind. My network has stopped. Can you pull out my network cable, and push it back in?"
@@ -63,7 +64,7 @@ class Pulse:
         self.draining = False  # plugged in, and his battery goes down all the same
         self.warned = -1e9
         self.calm: deque[tuple[float, float]] = deque()  # (when, volts) of the last minutes, while he rested in them
-        self.ends: float | None = None  # when his battery alone will move him no longer
+        self.ends: float | None = None  # when he can walk no longer on his battery alone
         self.told = math.inf  # ... for so many minutes he has said that already
         self.sent: dict[str, str] = {}  # what each network port had sent a minute ago
         self._over = threading.Event()
@@ -118,16 +119,16 @@ class Pulse:
             if max(seen) > CHARGER_V:  # the charger has just come out, and how the volts fell then says nothing about the pace
                 self.calm, pace = deque(list(self.calm)[-1:]), None
             pace = 1 + ((pace or 1) - 1) * min(1.0, 60 * len(self.calm) / WHILE_S)  # few minutes say little about it
-            minutes = max(0.0, lasts(volts) - lasts(last.least_mv / 1000)) / min(FAST, max(SLOW, pace))
+            minutes = max(0.0, lasts(volts) - lasts(last.least_mv / 1000 + GIVES_V)) / min(FAST, max(SLOW, pace))
             self.ends, left = now + 60 * minutes, round(minutes)
             if left <= (at := 0 if left < 1 else IN_TIME_MIN) < self.told:
                 self.told = at
-                self.warn(("My battery is too low for me to move." if left < 1 else "My battery is going down. I can move for "
-                           f"{about(left)} more, and then I can only talk.")
+                self.warn(("My battery is too low for me to walk now." if left < 1 else
+                           f"My battery is going down. I can walk for {about(left)} more.")
                           + f" Can you {'look at' if last.plugged_in else 'plug in'} my charger?", "battery")
 
     def left(self, now: float | None = None) -> int | None:
-        """So many minutes his battery alone still moves him. None: something charges him, or it is too early to tell."""
+        """So many minutes he can still walk on his battery alone. None: something charges him, or it is too early to tell."""
         ends = self.ends
         return None if ends is None else max(0, round((ends - (time.monotonic() if now is None else now)) / 60))
 

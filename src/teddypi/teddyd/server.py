@@ -975,7 +975,7 @@ class Teddyd:
             "heading_deg": self.heading(), "posture": posture, "lying": b.lying(), "asleep": b.asleep,
             "held": self.touch.held, "in_stance": posture == "standing" and b.book.in_stance(),
             "battery_mv": b.board.battery_mv, "battery_per_hour": trend and round(trend, 2),  # volts; None: not known yet
-            "battery_left_min": self.pulse.left(),  # that it alone still moves him; None: he is charged, or not known yet
+            "battery_left_min": self.pulse.left(),  # to walk on it alone; None: he is charged, or it is not known yet
             "imu_age_s": None if s.t is None else round(now - s.t, 2),
             "torque_on": sum(bool(v) for v in s.torque.values()), "temps": dict(s.temp),
             "numb": b.numb(),  # joints that do not answer; whether their motors are on nobody knows
