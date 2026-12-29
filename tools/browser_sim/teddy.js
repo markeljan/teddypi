@@ -240,19 +240,23 @@ export class Walk {
       this.further = Math.min(FURTHER, Math.max(1, this.further + grows));
     }
     if (this.walked) this.ending = true;
-    if (this.ending && this.last === Infinity)  // one more step to put the feet side by side
-      this.last = this.steps ? Math.max(this.first, Math.ceil(2 * this.phase + 0.8) / 2) : this.first;
+    const stops = Math.max(1, Math.round(g.stops));
+    if (this.ending && this.last === Infinity)  // one more step to put the feet side by side, or a few to slow down
+      this.last = this.steps ? Math.max(this.first, (Math.ceil(2 * this.phase + 0.8) + stops - 1) / 2) : this.first;
     let speed = 1;
     if (this.heading !== null && !this.onTheSpot) {  // he walks slower while he steers
       speed -= this.g.STRAIGHT_SLOWS * Math.min(1, Math.abs(this.want[2]) / this.g.STRAIGHT_DPS);
     }
     const want = this.steps && !this.ending ? [speed * this.want[0] - g.creep, speed * this.want[1], this.want[2]] : [0, 0, 0];
-    this.now = this.now.map((n, i) => n + clip(want[i] - n, this.limits[i] * rate));
+    const change = rate / (this.ending ? stops : Math.max(1, g.starts));
+    this.now = this.now.map((n, i) => n + clip(want[i] - n, this.limits[i] * change));
     if (!this.ending) this.spin += clip(this.spins() - this.spin, rate);
     this.phase += dt / g.period;
     this.put(g, dt);
-    this.size = clip(1 + Math.min(this.phase - this.first, this.last - this.phase) / Math.max(0.01, g.rock), 1);
-    this.done = this.phase >= this.last + g.rock - 1e-6;
+    const rises = g.rises || g.rock;
+    this.size = clip(1 + Math.min((this.phase - this.first) / Math.max(0.01, g.rock),
+      (this.last - this.phase) / Math.max(0.01, rises)), 1);
+    this.done = this.phase >= this.last + rises - 1e-6;
     if (this.done) {
       this.size = 0;
       if (this.arrived && this.tries && Math.abs(this.off) > this.g.TURN_AGAIN) {

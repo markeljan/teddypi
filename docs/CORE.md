@@ -163,7 +163,7 @@ In 24 simulated worlds, with his joints and his balance 2 degrees off, that was 
 | | his usual step | his legs |
 |---|---|---|
 | five steps forward | 5.7 cm, at worst 16 | 2.9 cm, at worst 6 |
-| five counts of the quick walk, 45 cm (64 worlds) | 13.3, at worst 42 | 4.9, at worst 14 |
+| five counts of the quick walk of that day, 45 cm (64 worlds) | 13.3, at worst 42 | 4.9, at worst 14 |
 | five steps backward | 5.2, at worst 12 | 2.6, at worst 6 |
 | five steps to a side | 4.3, at worst 12 | 2.9, at worst 8 |
 | four turns | 5.9, at worst 17 | 6.1, at worst 16 |
@@ -176,9 +176,9 @@ worlds, by 14 to 17 in one of ten, and by 40 in the worst. So while he walks and
 further out than his cables are good for he puts his feet together and stops: "My cables don't reach any further, so I
 stopped" (the job has failed, `params.guard` is `cables`). Near their end he has 10 cm more, or he could not turn round there
 to go home. In 20 simulated worlds he stood at most 3 cm beyond the line after `walk_forward` and 6 after `walk_fast`, and
-never fell over it; on one slippery floor his feet slid 13 cm beyond it in the quick walk. Of the way his feet slide his legs
-tell 60 to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him
-nowhere.
+never fell over it; on one slippery floor his feet slid 13 cm beyond it in the quick walk. Since 29 December that one slows
+down over four steps, which takes him 3 to 4 cm further than before, 8 at most. Of the way his feet slide his legs tell 60
+to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him nowhere.
 
 So he looks. Once he stands still for 0.3 s after steps, a turn or a fall, he takes the floor out of the picture of his own
 camera, as if seen from straight above, and compares it with how it looked from places he knows (`teddyd/place.py`). The

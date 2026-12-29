@@ -306,6 +306,22 @@ def test_walking_fast_is_twice_as_quick():
     assert speeds[1] > 1.6 * speeds[0]
 
 
+@pytest.mark.parametrize("starts, stops, rises", [(1, 1, 0), (5, 4, 2)])
+def test_he_speeds_up_and_slows_down_over_so_many_steps(starts, stops, rises):
+    """The faster a walk is, the more often it throws him to be at full speed within one step, or to stop within one."""
+    walk = gait.made({"gait": "walk_fast", "numbers": {"starts": starts, "stops": stops, "rises": rises, "rock": 1}}, 4)
+    walk.start()
+    speeds, most = [], walk.want[0]
+    while not walk.done:
+        walk.step(None, gait.FRAME_S)
+        speeds.append((walk.phase, walk.now[0]))
+    full = [phase for phase, speed in speeds if speed > 0.99 * most]
+    slowed = next(phase for phase, speed in speeds if phase > full[-1] and speed < 0.01 * most)
+    assert full[0] == pytest.approx(starts / 2, abs=0.15) and slowed - full[-1] == pytest.approx(stops / 2, abs=0.25)
+    assert walk.last % 0.5 == 0 and slowed < walk.last + 0.2  # his feet are side by side when he stands
+    assert walk.phase - walk.last == pytest.approx(rises or 1, abs=0.1) and walk.pose() == pytest.approx(gait.stand())
+
+
 def test_he_steps_into_a_firm_stance_and_back():
     """One foot well ahead of the other, both further apart and his knees bent, and never a jerk on the way there."""
     walk, steady = gait.Firm(seconds=4.0), {"up": (-1, 0, 0), "gyro": (0, 0, 0), "heading": 0.0}

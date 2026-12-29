@@ -63,6 +63,9 @@ class Gait:
     sway: float = 11.0  # the body moves this far over the standing foot
     sway_lead: float = 0.0  # how much earlier than the foot it does so, in periods
     rock: float = 0.5  # periods it does so with both feet on the floor, before the first step and after the last
+    rises: float = 0.0  # periods he takes after the last one to come up into the stand; 0 = as many as he rocks
+    starts: float = 1.0  # steps until he goes as fast as he should
+    stops: float = 1.0  # steps in which he slows down; the last one puts his feet side by side
     dwell: float = 1.0  # above 1 the body waits over the standing foot
     lift: float = 12.0  # foot clearance
     swing: float = 0.40  # share of the period a foot is in the air
@@ -191,12 +194,14 @@ FIRM = Gait(period=0.7, height=178.9, out=48.4, ahead=11.4, lean=2.2, lean_speed
             turn_wide=7.5, roll_p=0.076, roll_d=0.029, pitch_p=-0.025, pitch_d=0.002, ankle_share=3.9, upright=0.5,
             max_turn=10.1, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.42, creep=2.1,
             side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.45, level_at=0.71, side_level=2.6)
-# ... and twice as quick as the walk: twice as many steps. On other carpets than his the foot in the air saves him, when it
-# comes down further ahead the faster he tips forward (step_p, step_d): without that he falls half as often again there.
-QUICK = Gait(period=0.546, height=194.1, out=54.7, ahead=10.3, lean=0.62, sway=20.8, sway_lead=0.011, rock=1.0, dwell=1.72,
-             lift=12.9, swing=0.413, push=1.7, hip_out=4.4, ankle_out=-0.4, arms=14.8, roll_p=0.085, roll_d=0.038,
-             pitch_p=-0.076, pitch_d=0.027, ankle_share=1.47, upright=0.5, level=0.7, level_share=1.0, level_rate=0.19,
-             level_at=1.06, side_level=2.7, step_p=0.7, step_d=0.092, max_forward=130.0, slip=1.0)
+# ... and twice as quick as the walk: steps as long, and twice as many. He speeds up over five of them and slows down
+# over four, and then he comes up slowly: the faster he is to go, the more often he falls without that. The foot in the
+# air saves him, too: the faster he tips forward the further ahead it lands (step_p, step_d).
+QUICK = Gait(period=0.506, height=188.7, out=54.5, ahead=9.5, lean=-1.4, lean_speed=2.4, sway=15.7, sway_lead=0.069,
+             rock=0.66, rises=1.7, starts=5.0, stops=4.0, dwell=1.9, lift=13.6, swing=0.405, push=2.1, hip_out=6.0,
+             ankle_out=0.4, arms=11.2, roll_p=0.136, roll_d=0.042, pitch_p=-0.005, pitch_d=0.03, ankle_share=1.68,
+             upright=0.5, level=0.7, level_share=1.0, level_rate=0.4, level_at=1.24, side_level=1.9, step_p=0.75,
+             step_d=0.07, max_forward=135.0, slip=0.835)
 # ... and turning quickly, which takes no steps but between two twists of his feet (Pivot).
 TWISTS = Twists()
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
@@ -362,21 +367,25 @@ class Walk:
             self.further = min(FURTHER, max(1.0, self.further + grows))
         if self._walked():
             self.ending = True
-        if self.ending and self.last == math.inf:  # one more step to put the feet side by side
-            self.last = max(self.first, math.ceil(2 * self.phase + 0.8) / 2) if self.steps else self.first
+        stops = max(1, round(g.stops))
+        if self.ending and self.last == math.inf:  # one more step to put the feet side by side, or a few to slow down
+            self.last = max(self.first, (math.ceil(2 * self.phase + 0.8) + stops - 1) / 2) if self.steps else self.first
         speed = 1.0
         if self.heading is not None and not self._on_the_spot():
             speed -= STRAIGHT_SLOWS * min(1.0, abs(self.want[2]) / STRAIGHT_DPS)
         want = (0.0, 0.0, 0.0)
         if self.steps and not self.ending:
             want = speed * self.want[0] - g.creep, speed * self.want[1], self.want[2]
-        self.now = [n + _clip(w - n, m * rate) for n, w, m in zip(self.now, want, self._limits())]
+        change = rate / (stops if self.ending else max(1.0, g.starts))
+        self.now = [n + _clip(w - n, m * change) for n, w, m in zip(self.now, want, self._limits())]
         if not self.ending:
             self.spin += _clip(self._spins() - self.spin, rate)
         self.phase += dt / g.period
         self._put(g, dt)
-        self.size = _clip(1 + min(self.phase - self.first, self.last - self.phase) / max(0.01, g.rock), 1.0)
-        self.done = self.phase >= self.last + g.rock - 1e-6
+        rises = g.rises or g.rock
+        self.size = _clip(1 + min((self.phase - self.first) / max(0.01, g.rock),
+                                  (self.last - self.phase) / max(0.01, rises)), 1.0)
+        self.done = self.phase >= self.last + rises - 1e-6
         if self.done:
             self.size = 0.0
             if self._arrived and self._tries and abs(self._off()) > TURN_AGAIN:
@@ -709,7 +718,7 @@ class Pivot(Walk):
 # about 5 cm, or 15 degrees.
 MOVES = {
     "walk_forward": lambda count, g=WALK: Walk(forward=50 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
-    "walk_fast": lambda count, g=QUICK: Walk(forward=128 * g.stride, seconds=2 * count * g.period, gait=g),
+    "walk_fast": lambda count, g=QUICK: Walk(forward=129 * g.stride, seconds=2 * count * g.period, gait=g),
     "walk_backward": lambda count, g=WALK: Walk(forward=-37 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_left": lambda count, g=WALK: Walk(side=21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_right": lambda count, g=WALK: Walk(side=-21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),

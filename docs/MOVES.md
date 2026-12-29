@@ -14,7 +14,7 @@ shown and what it still has to confirm.
 | `get_up_kneeling`, `get_up_sitting` | `data/moves/`, chosen by `motion/recovery.py` | From there over his hands or over his back; the ends are those of the two get-ups below |
 | `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Made from Hiwonder's moves, tuned in thousands of simulated falls |
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
-| `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
+| `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many. He speeds up and slows down over several of them |
 | `quick_left`, `quick_right` | `data/moves/`, steered by `motion/gait.py` `Pivot` | A quarter turn in half the time: a few big twists with one long step between them |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
 | 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
@@ -302,7 +302,7 @@ two of three stay within; in eight of these worlds he cannot even stand):
 | `step_left`, five counts | 9 | 12 ± 4 cm | 1 ± 6 degrees | 8 s |
 | `step_right`, five counts | 8 | 12 ± 4 cm | 0 ± 7 degrees | 8 s |
 | `step_in_place`, five counts | 10 | 1 ± 2 cm | 0 ± 5 degrees | 8 s |
-| `walk_fast`, five counts | 23 | 42 ± 18 cm | 2 ± 13 degrees | 7 s |
+| `walk_fast`, five counts | 12 | 50 ± 16 cm | 1 ± 14 degrees | 7 s |
 | `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
 | `turn_right`, three counts | 8 | 4 ± 3 cm | 44 ± 5 degrees | 7 s |
 | `turn_left`, six counts | 7 | 7 ± 5 cm | 88 ± 6 degrees | 12 s |
@@ -315,15 +315,26 @@ two of three stay within; in eight of these worlds he cannot even stand):
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
 and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
 
-**Walking twice as quickly** (`walk_fast`, since 28 December) is the same formula with other numbers, `QUICK`. A left
-and a right step take 0.55 s, not 1.06, and carry him as far, so he gets on by 8 cm a second. One count is two of each,
-about 9 cm. The numbers come from a search over 30 of them at once, 34,000 simulated walks, nearly half of them in
-worlds twice as uncertain as his own. He pays for it: on his usual carpets he falls in 30 of 1131 tries, the slow walk
-in 1 of 376. How far he gets depends more on the carpet, too, and there is nothing yet that holds him to one speed.
+**Walking twice as quickly** (`walk_fast`, with new numbers since 29 December, not yet on the real carpet) is the same
+formula with the numbers `QUICK`. A left and a right step take 0.51 s, not 1.06, and one count is two of each, about 10 cm.
+At full speed he gets on by 10 cm a second, and by 6.5 in worlds like his real walks, where the slow walk does 4.
 
-**The foot in the air saves him** when he walks like that. The faster he tips forward, the further ahead it comes down,
-by 0.7 mm for every degree he leans and 0.09 for every degree a second (`step_p`, `step_d`). In the uncertain worlds he
-falls in 15 of 177 walks with it and in 25 without. The slow walk does not have it.
+- **His feet come up**, by 10 mm in the body that his own lab believes in and by 5 in the one that fits his real walks.
+  With the numbers of 28 December it was 2 and 0: they scraped.
+- **He speeds up over five steps and slows down over four** (`starts`, `stops`), and then he takes most of a second to come
+  up into the stand (`rises`). The faster he is to go, the more that matters. With a fifth more speed, all of it within one
+  step and gone within one, he fell in 46 of 576 simulated walks, backward where his weight sits far back, forward where it
+  sits far ahead, and with a soft start and end in 26 to 29. At this speed it is 34 of 1,728, and 27 with them.
+- In 1,728 other walks on new carpets, typical ones, some as his own lab believes and some as his real walks were, he fell
+  27 times, 8 of them where he cannot even stand. With the numbers of 28 December he fell 44 times, and got a sixth to two
+  fifths less far.
+- When he is to stop because his cables end, he goes on for 3 to 4 cm, 8 at most. The slow walk stops within one step.
+- **The foot in the air helps.** The faster he tips forward, the further ahead it comes down, by 0.75 mm for every degree
+  he leans and 0.07 for every degree a second (`step_p`, `step_d`). Without that he fell in 37 of 1,728, not in 27, and
+  with three times as much of it he trips over himself. The slow walk does not have it.
+- **There is not much more haste in him.** With a quarter more speed, and feet that were to come up by 18 mm, not by 14, his
+  leg servos were at the end of their strength 43 % of the time (34 now), in 10 of 64 worlds for more than a quarter of a
+  second in a row, and the check refused it.
 
 **Turning twice as quickly** (`quick_left`, `quick_right`, since 29 December, not yet on the real carpet). Twelve seconds
 for a quarter turn are too slow. So several ways were tried in the simulator:
