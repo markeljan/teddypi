@@ -6,7 +6,7 @@ description: 'Create a move I don''t have yet (a gesture, jumping jack, high ste
 # Writing a new motion
 
 Only use this procedure after the owner explicitly asks to learn/practice/calibrate, through the separate
-`TONYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
+`TEDDYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
 library tools. A missing motion or body goal alone does not enable fine control; say what is missing instead.
 Do not invoke hidden controls through shell/socket. New/changed candidates need calibrated-limit checks,
 simulation and the library verification gate before everyday promotion; a save or hardware completion alone
@@ -49,7 +49,7 @@ the owner has requested learning and an identified shortfall calls for it.
 After limits/simulation checks and measured hardware comparison meet `docs/BODY_LEARNING.md` criteria:
 1. `save_motion("<name>", frames, "<what it is>; max tilt N, n=3, 0 falls")`.
 2. `save_skill("<name>", ["<name>"], "...")`; `["*<name>"]` if it should repeat with count.
-3. `uv run tonypi-lab convert <name>` writes it as a move file, `uv run tonypi-lab check --write <that file>` lets the
+3. `uv run teddypi-lab convert <name>` writes it as a move file, `uv run teddypi-lab check --write <that file>` lets the
    simulator check exactly this content in 64 worlds; only then everyday `run_skill` plays it.
-4. `tony journal --kind learn "new motion <name>: ..."`; a general lesson goes to `tony remember --kind lesson`.
+4. `teddy journal --kind learn "new motion <name>: ..."`; a general lesson goes to `teddy remember --kind lesson`.
 Never give an unmeasured move the name of one there is; a better one goes through `compare` first.

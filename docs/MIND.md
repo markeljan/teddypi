@@ -1,6 +1,6 @@
 # The mind: who Teddy is, how he talks, thinks and remembers
 
-The robot is a TonyPi and its programs are called Tony. Who lives in it is Teddy. This page says how the two fit
+The robot is a TeddyPi and its programs are called Tony. Who lives in it is Teddy. This page says how the two fit
 together, which model does what, how the memory works, and what all of it was measured against.
 
 ```
@@ -20,10 +20,10 @@ THE MEMORY (mind/memory.py) ─ minutes later ─> observer ─> notes ─ at ni
 | Piece | Where |
 |---|---|
 | Who he is | `soul.md`, at the root of the repository |
-| What he does with it in each role | `src/tonypi/mind/roles/*.md`, `src/tonypi/voice/prompts/*.md` |
-| Which model does which job | `src/tonypi/mind/models.py` |
-| His memory and what keeps it | `src/tonypi/mind/memory.py`, `observer.py`, `loop.py` |
-| His voice | `src/tonypi/voice/` (`talk.py`, `eleven.py`, `gemini_live.py`, `codex.py`) |
+| What he does with it in each role | `src/teddypi/mind/roles/*.md`, `src/teddypi/voice/prompts/*.md` |
+| Which model does which job | `src/teddypi/mind/models.py` |
+| His memory and what keeps it | `src/teddypi/mind/memory.py`, `observer.py`, `loop.py` |
+| His voice | `src/teddypi/voice/` (`talk.py`, `eleven.py`, `gemini_live.py`, `codex.py`) |
 
 ## The soul
 
@@ -133,7 +133,7 @@ said the same sentence twice. When a dance has a tune, he plays it from his own 
 
 Told "not so loud", "speak up" or "whisper", he changes how loud he talks (`volume`): a step is 4 dB, a whisper 14 dB less than
 usual, and 100 percent is twice as loud as usual, which is 50. It lasts until somebody changes it, over a restart too. A
-tune gets softer with it but never louder than usual, so that "stop" gets through. From a shell: `tony volume`.
+tune gets softer with it but never louder than usual, so that "stop" gets through. From a shell: `teddy volume`.
 
 **The deep half** gets what needs looking up, working out or time, through `think`. The quick half goes on talking;
 the answer is spoken when it comes. It is a Codex thread with a shell, the web, the robot's and the phone's tools,
@@ -150,7 +150,7 @@ once to be signed in again ("Signing in", below), and until then Claude thinks f
 Subscriptions first: Claude through `claude -p`, ChatGPT through `codex exec` and Google's models through Antigravity, on
 the owner's plans. API keys are for what has no plan to use (ElevenLabs, pointing at things) and for the day the plans are
 out of reach, and only within their free credit. A route that fails rests for one, two, four minutes and so on, and the next
-one answers. `tony models` shows what works now and what is missing. `TONYPI_MODEL_<JOB>` replaces a list, for example `TONYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
+one answers. `teddy models` shows what works now and what is missing. `TEDDYPI_MODEL_<JOB>` replaces a list, for example `TEDDYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
 `none` leaves the job undone.
 
 | Job | First choice | Then | Why |
@@ -168,21 +168,21 @@ one answers. `tony models` shows what works now and what is missing. `TONYPI_MOD
 | `note` | `claude-haiku-5-5` medium | `gpt-6-luna`, `gemini-helium` with Antigravity or the key | what of this conversation is worth keeping |
 | `sleep` | `claude-opus-5-6` high | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | tidy the whole memory, once a night |
 
-Any part of Tony can use this:
+Any part of Teddy can use this:
 
 ```python
-from tonypi.mind.models import ask, search
+from teddypi.mind.models import ask, search
 ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge")   # -> {"fell": False, ...}
 search("Who won last night?")                                                     # two sentences and where they are from
 
-from tonypi.mind import agents                                                    # a coding agent, for as long as it takes
+from teddypi.mind import agents                                                    # a coding agent, for as long as it takes
 done = agents.work("Make the wave slower and test it.", cwd=folder)               # -> done.ok, done.text, done.steps
 agents.work("Now the other hand.", cwd=folder, resume=done)
 ```
 
 ### What is left
 
-`mind/accounts.py` keeps one file for all his programs about every plan and key (`tony accounts`, and the page `/accounts` on
+`mind/accounts.py` keeps one file for all his programs about every plan and key (`teddy accounts`, and the page `/accounts` on
 the dashboard). Finding out costs nothing: Claude Code says with each answer how full its windows are, and ChatGPT,
 Antigravity and ElevenLabs say it when they are asked.
 
@@ -190,7 +190,7 @@ Antigravity and ElevenLabs say it when they are asked.
   the list does the work. An agent in the middle of a task hands it on with what it has done so far; the files are there.
 - **When nobody waits** (`models.EVEN`: tasks, judging, notes, tidying up) the plan with the most to spare goes first: more
   left than time until it starts again. The first in the list has a head start of a quarter of a window.
-- **A key costs money by the word**, so he uses one only within the free credit that the owner has told him of, `tony credit
+- **A key costs money by the word**, so he uses one only within the free credit that the owner has told him of, `teddy credit
   gemini 10` for ten dollars a month, and what each answer has cost is counted. Nobody has told him: never. The free credits
   that come with a plan have to be claimed on the provider's page first, and none of them is for `claude -p` or `codex`, which
   use the plan itself: [Claude](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans),
@@ -211,7 +211,7 @@ Antigravity and ElevenLabs say it when they are asked.
 What he can do himself he does: ChatGPT's sign-in is renewed without anybody (docs/BRAIN.md). When a provider turns him down
 all the same, or a sign-in ends within three days, all his programs know at once, and he asks, once a day. He begins a new one
 himself (`mind/signin.py`), and his human opens a link and types a code. Any of these starts it: "sign in to ChatGPT" (the
-deep half and the Claude that stands in for it have the tool `sign_in`), the button on `/accounts`, `tony login codex`,
+deep half and the Claude that stands in for it have the tool `sign_in`), the button on `/accounts`, `teddy login codex`,
 `claude` or `antigravity`. The provider's own program does it and waits for a quarter of an hour. If it is missing, it is
 installed first. ChatGPT shows him a code that he can say aloud; Claude and Google show one at the end that somebody has to
 paste on the page. No password ever comes to him.
@@ -219,7 +219,7 @@ paste on the page. No password ever comes to him.
 ## The voice
 
 - **Agent.** At the first start with an `ELEVENLABS_API_KEY` the robot makes or updates an agent called "Teddy
-  (TonyPi)" in the owner's ElevenLabs workspace, with its tools, from the definitions in the code. After that it only
+  (TeddyPi)" in the owner's ElevenLabs workspace, with its tools, from the definitions in the code. After that it only
   checks. The voice is the one called Teddy in that workspace (`ELEVENLABS_VOICE_ID` picks another).
 - **What is sent.** The prompt (soul, role, moves, what he knows, the body, the time) goes with each conversation. The
   agent keeps no sound and deletes transcripts after a day.
@@ -236,11 +236,11 @@ paste on the page. No password ever comes to him.
   the middle: eager took 4 of the pauses for the end, normal 1, patient none. After whole sentences all three are equally
   quick, within 0.1 s. Patient is out because a lone "Stop." then took 5 s in 2 of 8 tries.
 - **Several moves in one breath.** "Wave, then bow, then turn left" is one `act` with the rest in `then`. The next one
-  starts when tonyd reports the one before it as done; a stop, a failure or another `act` ends the row.
+  starts when teddyd reports the one before it as done; a stop, a failure or another `act` ends the row.
 - **Ten squats, and counting them.** Asked for five squats and to count them, he wrote "One. Two. Three. Four. Five." into
   his answer, and had said it before his first squat was over, 3 of 3 times. Then two more he counted and did not do, and
   asked how many were left he guessed (2026-12-25). So the robot counts: with `aloud` in the call to `act` it says each
-  number by itself, from a recording, when tonyd tells that the next one begins (`Talk.body_says`), and on a walk, which
+  number by itself, from a recording, when teddyd tells that the next one begins (`Talk.body_says`), and on a walk, which
   is all one part for his body, by the clock. While anybody talks it leaves the number out. And it counts only when
   somebody has asked for that in words (`COUNTING`): squats beside a story he wanted to count as well, 4 of 5 times, and
   when the story was over "Four." came out of nowhere. His body does a move five times at most at one go, so twelve are
@@ -367,16 +367,16 @@ paste on the page. No password ever comes to him.
   If ElevenLabs does not have it any more, the agent gets the other one and he keeps his voice.
 - **When ElevenLabs is out of reach** nobody else speaks for him (owner, 2026-12-22). Somebody who talks to him hears "I
   can't reach my mind right now" in his own voice, at most every five minutes: he has recorded that sentence and carries it with
-  him. When it is his own network cable, he asks them to push it back in (`tonyd/pulse.cut_off`). A shout still pauses him,
-  but a spoken "stop" needs the connection. The voices of ChatGPT and Google are for a Tony without an ElevenLabs key, or for
-  an owner who puts them into `TONYPI_MODEL_VOICE`.
+  him. When it is his own network cable, he asks them to push it back in (`teddyd/pulse.cut_off`). A shout still pauses him,
+  but a spoken "stop" needs the connection. The voices of ChatGPT and Google are for a Teddy without an ElevenLabs key, or for
+  an owner who puts them into `TEDDYPI_MODEL_VOICE`.
 - **Where the words go.** To ElevenLabs. The DeepSeek model runs on
   [ElevenLabs' own computers in the United States](https://elevenlabs.io/docs/eleven-agents/customization/llm); its maker
-  gets neither the words nor the answers. `TONYPI_MODEL_VOICE` chooses another head, and its maker then gets both:
+  gets neither the words nor the answers. `TEDDYPI_MODEL_VOICE` chooses another head, and its maker then gets both:
   `eleven:gpt-6-sol:none:fast` for OpenAI, `eleven:gemini-helium:minimal` for Google.
 - **Asleep and awake.** The conversation is open only while there is something to hear. Someone talking wakes it (what
   was said meanwhile is held and played to it, so nothing is lost), and it closes after three minutes of quiet
-  (`TONYPI_TALK_IDLE_S`; GPT-Live one minute, `TONYPI_VOICE_IDLE_S`). When the line breaks in the middle he notices it within
+  (`TEDDYPI_TALK_IDLE_S`; GPT-Live one minute, `TEDDYPI_VOICE_IDLE_S`). When the line breaks in the middle he notices it within
   6 s and opens a new one, which hears once more what somebody said in the last 15 s and got no answer to, in words or deeds
   (`Hub._unheard_since`). Is there no new one to be had, he tells them so ("I can't reach my mind right now", from his own
   disk). Told to sleep until he is called, he opens it for nothing but his name (`sleep`, docs/COMPANION.md).
@@ -387,7 +387,7 @@ paste on the page. No password ever comes to him.
 - **Not for him.** The engine judges every utterance while it is being said and tells the voice when it doubts that he
   was meant. He can also choose silence himself. And a stronger model is asked who was meant while the sentence is still
   being said: what it takes for talk with somebody else he neither answers nor does (`voice/whom.py`, docs/COMPANION.md).
-- **Exact words** (a reminder, a warning, `tony say`) are spoken as they are in the same voice; the conversation is told
+- **Exact words** (a reminder, a warning, `teddy say`) are spoken as they are in the same voice; the conversation is told
   that he has said them.
 
 ### Measured
@@ -462,7 +462,7 @@ hears the word in the real ElevenLabs has to be measured with the key.
 
 ### What it is
 
-One SQLite file, `~/.local/share/tonypi/brain/memory.sqlite`. No server, and no model in the way when he remembers.
+One SQLite file, `~/.local/share/teddypi/brain/memory.sqlite`. No server, and no model in the way when he remembers.
 
 - **Events**: the log of all that was heard, said, seen, felt and done. Written as it happens, never rewritten.
 - **Notes**: what he knows. One dated line each, with who it is about, what it rests on (his human's own words, seen,
@@ -532,10 +532,10 @@ needs the internet when its time comes.
 **Nothing goes for good at the first call.** Asked what he knew, the model tidied up among his notes, unasked, twice in 75
 answers. So `forget` first shows what would go, and deletes it when it is called again, but not at once: a model that makes
 two calls in one breath has not read the answer to the first. More than 8 memories need somebody's word in between.
-`tony forget WORDS` deletes at once. Small models mix up ids: a correction (`changes`) ends only a note that it can be about,
+`teddy forget WORDS` deletes at once. Small models mix up ids: a correction (`changes`) ends only a note that it can be about,
 and `forget` takes an id with a word of the note ("n12 vitamins"), else he called off the dentist, 1 of 8 times.
 
-What Tony wrote down before (MEMORY.md, journal, conversation logs, the learning ledger) is read in once, at the first
+What Teddy wrote down before (MEMORY.md, journal, conversation logs, the learning ledger) is read in once, at the first
 start. Those files stay where they are.
 
 ### Why this design
@@ -559,7 +559,7 @@ conversations needed for the answer were found.
 
 | | among the first 5 | among the first 10 | time |
 |---|---|---|---|
-| Tony's old search | 61.1% | 72.8% | 2 ms |
+| Teddy's old search | 61.1% | 72.8% | 2 ms |
 | this memory | 85.1% | 89.6% | 10 ms (eight at once on a Mac) |
 
 By kind of question, first 10, old to new: knowledge that changed 90 to 99, several conversations 58 to 81, what he
@@ -570,20 +570,20 @@ every word is a common one) and the text for the prompt 10 ms.
 Not finished: the test with answers. On the first 6 questions the new memory led to 6 right answers; the old search
 had 24 of 45. Run the rest with `tools/memory_eval.py`.
 
-## The `tony` command
+## The `teddy` command
 
-`tony memory` what he has in mind, `tony recall QUESTION`, `tony remember TEXT`, `tony forget WORDS`, `tony history
---today`, `tony diary`, `tony sleep`, `tony goal ...`, `tony inbox`, `tony volume`, `tony autonomy ...`, `tony
-models`. `tony --help` has the rest.
+`teddy memory` what he has in mind, `teddy recall QUESTION`, `teddy remember TEXT`, `teddy forget WORDS`, `teddy history
+--today`, `teddy diary`, `teddy sleep`, `teddy goal ...`, `teddy inbox`, `teddy volume`, `teddy autonomy ...`, `teddy
+models`. `teddy --help` has the rest.
 
 ## Setting it up
 
 | What | Where |
 |---|---|
-| ElevenLabs API key (Agents, Voices, Text to Speech and Speech to Text allowed) | `ELEVENLABS_API_KEY` in `/home/pi/tonypi/.env` |
-| Claude plan | his page `/accounts` or `tony login claude`; or `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
-| ChatGPT plan | his page `/accounts` or `tony login codex` (docs/BRAIN.md) |
-| Google AI plan, through Antigravity | his page `/accounts` or `tony login antigravity` |
+| ElevenLabs API key (Agents, Voices, Text to Speech and Speech to Text allowed) | `ELEVENLABS_API_KEY` in `/home/pi/teddypi/.env` |
+| Claude plan | his page `/accounts` or `teddy login claude`; or `claude setup-token` on any computer, the token as `CLAUDE_CODE_OAUTH_TOKEN` in the same file |
+| ChatGPT plan | his page `/accounts` or `teddy login codex` (docs/BRAIN.md) |
+| Google AI plan, through Antigravity | his page `/accounts` or `teddy login antigravity` |
 | Google API key, for `point`, as a second pair of eyes, and when the plan is used up, within its free credit | `GEMINI_API_KEY` |
 
 Without the ElevenLabs key he talks with ChatGPT's voice or Google's. Nothing of this runs a model on the robot.

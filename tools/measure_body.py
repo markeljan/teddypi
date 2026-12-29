@@ -1,4 +1,4 @@
-"""Measure on Tony what the simulator has to guess: does he stay up with his motors off, how stiff do his servos hold,
+"""Measure on Teddy what the simulator has to guess: does he stay up with his motors off, how stiff do his servos hold,
 how much do the gears rub, and how far off balance does he stand?
 
     uv run python tools/measure_body.py        # about a minute: stand, knee_bends, rest, stand
@@ -7,9 +7,9 @@ A servo gives way a little under load. `knee_bends` stops at three depths on the
 gears rub against every motion, so a joint is off by (load + rubbing) / stiffness on the way down and by
 (load - rubbing) / stiffness on the way up. The load is what the simulated body has to hold in the measured pose.
 
-Everything goes through tonyd and its guards. Results: a few lines here, and the numbers and the course of each move
-(tools/tape.py) in ~/.local/share/tonypi/trials/<time>-body/. It works on the simulated body too (tonyd --sim, same
-TONYPI_RUN_DIR); that is how it was tested.
+Everything goes through teddyd and its guards. Results: a few lines here, and the numbers and the course of each move
+(tools/tape.py) in ~/.local/share/teddypi/trials/<time>-body/. It works on the simulated body too (teddyd --sim, same
+TEDDYPI_RUN_DIR); that is how it was tested.
 """
 
 from __future__ import annotations
@@ -23,15 +23,15 @@ import numpy as np
 from tape import Tape
 from try_moves import Over, ready
 
-from tonypi.core.feed import UNKNOWN, BodyFeed
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.joints import JOINTS
-from tonypi.lab.physics import SIDS, Physics, Variant
-from tonypi.lab.robot import robot_lock
-from tonypi.lab.sim import model_path
-from tonypi.lab.worlds import TYPICAL
-from tonypi.tonyd.client import TonydClient, TonydError
-from tonypi.tonyd.studio import USER_DIR
+from teddypi.core.feed import UNKNOWN, BodyFeed
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import JOINTS
+from teddypi.lab.physics import SIDS, Physics, Variant
+from teddypi.lab.robot import robot_lock
+from teddypi.lab.sim import model_path
+from teddypi.lab.worlds import TYPICAL
+from teddypi.teddyd.client import TeddydClient, TeddydError
+from teddypi.teddyd.studio import USER_DIR
 
 LIMP_S = 10.0  # watched this long with the motors off
 PAUSE_S, LOOK_S = 1.4, 1.3  # told the same pose for this long = a pause; its end counts, one slow sway of his body
@@ -39,11 +39,11 @@ BENDING = ("ankle_pitch", "knee", "hip_pitch")
 LOADED = 0.3  # N m: with less than this on a joint in every pause, only its rubbing shows
 
 
-def act(tonyd: TonydClient, move: str, folder: Path) -> np.recarray:
+def act(teddyd: TeddydClient, move: str, folder: Path) -> np.recarray:
     """Make the move; its body samples."""
-    ready(tonyd)
+    ready(teddyd)
     with Tape() as tape:
-        job = tonyd.call("act", timeout=65, move=move, wait=True, wait_s=60, label="measure")["job"]
+        job = teddyd.call("act", timeout=65, move=move, wait=True, wait_s=60, label="measure")["job"]
     tape.save(folder / f"{job['id']}-{move}.npz")
     if job["state"] != "done":
         raise Over(f"{move}: {job.get('error') or job['state']}")
@@ -134,19 +134,19 @@ def usual_stiffness(physics: Physics) -> dict[str, float]:
 
 
 def main() -> int:
-    tonyd, cal, physics = TonydClient(), Calibration.load(), Physics(model_path(), threads=1)
+    teddyd, cal, physics = TeddydClient(), Calibration.load(), Physics(model_path(), threads=1)
     out: dict = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "calibration": cal.digest()}
     folder = USER_DIR / "trials" / time.strftime("%Y%m%d-%H%M%S-body")
     folder.mkdir(parents=True)
     try:
         with robot_lock():
-            stand = act(tonyd, "ready", folder)[-1]
+            stand = act(teddyd, "ready", folder)[-1]
             out |= {"battery_mv": int(stand.battery_mv), "stand": lean(stand.up), "stand_limp": limp(cal)}
-            stops = pauses(act(tonyd, "knee_bends", folder), cal)
-            act(tonyd, "rest", folder)
+            stops = pauses(act(teddyd, "knee_bends", folder), cal)
+            act(teddyd, "rest", folder)
             out["rest_limp"] = limp(cal)
-            act(tonyd, "ready", folder)
-    except (Over, TonydError) as e:
+            act(teddyd, "ready", folder)
+    except (Over, TeddydError) as e:
         out["ended"] = str(e)
     else:
         torques = [loads(physics, p["is"], p["up"]) for p in stops]

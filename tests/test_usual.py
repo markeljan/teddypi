@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from tonypi.core import bus
-from tonypi.core.paths import user_dir
-from tonypi.lab.moves import read_file
-from tonypi.motion import usual
+from teddypi.core import bus
+from teddypi.core.paths import user_dir
+from teddypi.lab.moves import read_file
+from teddypi.motion import usual
 
 
 def mine(name, folder="lab/moves", **more):

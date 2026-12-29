@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the real Tony is to do next, a simulated one does first: the whole body program and the Motion Lab in a folder of
+# What the real Teddy is to do next, a simulated one does first: the whole body program and the Motion Lab in a folder of
 # their own, in a world like his, and then one tool after the other, called as it will be on him. None of it reaches the
 # robot. It runs as long as the real thing and wants two processor cores, so not on the robot while he is awake.
 #
@@ -11,12 +11,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 world=${WORLD:-} # nothing: the typical one of lab/worlds.py, which is made from his own recordings
-here=$(mktemp -d /tmp/tonypi-rehearsal.XXXXXX) python=.venv/bin/python
-export TONYPI_RUN_DIR=$here/run TONYPI_USER_DIR=$here/user TONYPI_ROBOT_LOCK=$here/robot.lock OMP_NUM_THREADS=1
-mkdir -p "$TONYPI_RUN_DIR" "$TONYPI_USER_DIR/lab"
+here=$(mktemp -d /tmp/teddypi-rehearsal.XXXXXX) python=.venv/bin/python
+export TEDDYPI_RUN_DIR=$here/run TEDDYPI_USER_DIR=$here/user TEDDYPI_ROBOT_LOCK=$here/robot.lock OMP_NUM_THREADS=1
+mkdir -p "$TEDDYPI_RUN_DIR" "$TEDDYPI_USER_DIR/lab"
 if [[ -n ${HIS:-} ]]; then
-  cp "$HIS"/stance.json "$TONYPI_USER_DIR/" 2>/dev/null || echo "no stance.json in $HIS"
-  cp "$HIS"/lab/*.json "$TONYPI_USER_DIR/lab/" 2>/dev/null || true
+  cp "$HIS"/stance.json "$TEDDYPI_USER_DIR/" 2>/dev/null || echo "no stance.json in $HIS"
+  cp "$HIS"/lab/*.json "$TEDDYPI_USER_DIR/lab/" 2>/dev/null || true
 fi
 trap 'kill $(jobs -p) 2>/dev/null; wait' EXIT
 
@@ -31,14 +31,14 @@ up() { # NAME, what Python has to be able to do: wait until it can
 }
 
 # shellcheck disable=SC2086 # several NAME=NUMBER
-"$python" -m tonypi.tonyd.server --sim ${world:+--world $world} >"$here/tonyd.log" 2>&1 &
-up tonyd "from tonypi.tonyd.client import TonydClient as T; T().call('tether', on=False)"
-"$python" -m tonypi.lab.cli serve --port "${PORT:-8790}" >"$here/lab.log" 2>&1 &
-up lab "from tonypi.core.client import LabClient; LabClient().moves()"
+"$python" -m teddypi.teddyd.server --sim ${world:+--world $world} >"$here/teddyd.log" 2>&1 &
+up teddyd "from teddypi.teddyd.client import TeddydClient as T; T().call('tether', on=False)"
+"$python" -m teddypi.lab.cli serve --port "${PORT:-8790}" >"$here/lab.log" 2>&1 &
+up lab "from teddypi.core.client import LabClient; LabClient().moves()"
 if [[ -n ${SHOVE:-} ]]; then
   (sleep "$SHOVE" && "$python" -c "
 import time
-from tonypi.core import bus
+from teddypi.core import bus
 bus.publish('sim.push', {'n': 9, 'deg': 0})
 time.sleep(0.5)") &
 fi

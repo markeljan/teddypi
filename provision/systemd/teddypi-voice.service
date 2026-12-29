@@ -1,0 +1,24 @@
+[Unit]
+Description=TeddyPi voice: his ears, his mouth and the mind behind them (docs/MIND.md; socket /run/teddypi/voice.sock)
+After=network-online.target teddypi-teddyd.service teddypi-mcp.service
+Wants=network-online.target
+# owns the USB mic and speaker, like teddypi-agent: only one of them runs ("switch to local" starts the agent)
+Conflicts=teddypi-agent.service
+
+[Service]
+User=pi
+RuntimeDirectory=teddypi
+RuntimeDirectoryPreserve=yes
+Environment=PYTHONUNBUFFERED=1
+# his keys (gitignored, chmod 600; see .env.example). Which model does which job: `teddy models`
+EnvironmentFile=-/home/pi/teddypi/.env
+EnvironmentFile=-/etc/teddypi/gemini.env
+# for debugging: what stands in this file wins
+EnvironmentFile=-/run/teddypi/voice.env
+ExecStart=/home/pi/teddypi/.venv/bin/teddypi-voice
+Restart=always
+RestartSec=5
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

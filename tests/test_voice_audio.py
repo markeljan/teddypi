@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from conftest import until
 
-from tonypi.voice import audio
-from tonypi.voice.audio import (
+from teddypi.voice import audio
+from teddypi.voice.audio import (
     CHUNK_S,
     LOUDEST,
     MIC_CHUNK,
@@ -23,7 +23,7 @@ from tonypi.voice.audio import (
     hiss,
     rms,
 )
-from tonypi.voice.echo import PIECE, SILENCE, Echo, Follower, Gate, others_since
+from teddypi.voice.echo import PIECE, SILENCE, Echo, Follower, Gate, others_since
 
 
 def chunk(level: int) -> bytes:
@@ -508,7 +508,7 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "tools"))
     from voice_numbers import numbers
 
-    at = "2026-12-20 10:00:{},000 INFO tonypi.voice: {}"
+    at = "2026-12-20 10:00:{},000 INFO teddypi.voice: {}"
     log = [at.format(second, text) for second, text in (
         ("01", "waking the voice (someone started talking)"),
         ("05", "companion: heard {'text': 'Teddy, sing for the moon.', 'addressed': 'yes', 'p': 0.99, 'db': 31}"),

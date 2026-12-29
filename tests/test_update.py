@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tonypi.core import bus, version
+from teddypi.core import bus, version
 
 UPDATE = Path(__file__).parents[1] / "tools/update.sh"
 HEALTH = UPDATE.with_name("health.py")
@@ -26,20 +26,20 @@ class Robot:
     """GitHub, his checkout of it, and a computer on which nothing but git is real."""
 
     def __init__(self, root: Path) -> None:
-        self.root, self.source, self.his = root, root / "source", root / "tonypi"
+        self.root, self.source, self.his = root, root / "source", root / "teddypi"
         for name, text in STANDINS.items():
             program(root / "bin" / name, text)
         self.env = {**os.environ, "HOME": str(root), "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "GIT_CONFIG_NOSYSTEM": "1",
-                    "TONYPI_REPO": str(self.his), "TONYPI_UNITS": str(root / "units"), "TONYPI_LIB": str(root / "lib")}
+                    "TEDDYPI_REPO": str(self.his), "TEDDYPI_UNITS": str(root / "units"), "TEDDYPI_LIB": str(root / "lib")}
         (root / "units").mkdir()
-        (root / ".gitconfig").write_text("[user]\nname = Tony\nemail = tony@example.org\n[init]\ndefaultBranch = main\n")
+        (root / ".gitconfig").write_text("[user]\nname = Teddy\nemail = teddy@example.org\n[init]\ndefaultBranch = main\n")
         self.git(root, "init", "-q", str(self.source))
         (self.source / "provision/systemd").mkdir(parents=True)
-        (self.source / "provision/systemd/tonypi-tonyd.service").write_text("[Service]\n")
+        (self.source / "provision/systemd/teddypi-teddyd.service").write_text("[Service]\n")
         (self.source / ".gitignore").write_text(".venv\n")
         self.commit(self.source, "first", walk="slow\n", talk="hello\n")
         self.git(root, "clone", "-q", str(self.source), str(self.his))
-        for name in ("python", "tonypi-sim"):
+        for name in ("python", "teddypi-sim"):
             program(self.his / ".venv/bin" / name, "exit 0")
 
     def git(self, where: Path, *args: str) -> str:
@@ -62,94 +62,94 @@ class Robot:
 
 
 @pytest.fixture
-def tony(tmp_path):
+def teddy(tmp_path):
     if not shutil.which("git"):
         pytest.skip("needs git")
     return Robot(tmp_path)
 
 
-def test_he_gets_the_new_version_and_the_way_back(tony):
-    first, new = tony.git(tony.his, "rev-parse", "--short", "HEAD"), tony.commit(tony.source, "faster", walk="fast\n")
-    code, said = tony.update()
-    assert code == 0 and tony.has("walk") == "fast\n" and f"{first} -> {new}" in said and "own changes" not in said
-    assert tony.update(first)[0] == 0 and tony.has("walk") == "slow\n"
-    assert tony.update()[0] == 0 and tony.has("walk") == "fast\n" and tony.git(tony.his, "branch", "--show-current") == "main"
+def test_he_gets_the_new_version_and_the_way_back(teddy):
+    first, new = teddy.git(teddy.his, "rev-parse", "--short", "HEAD"), teddy.commit(teddy.source, "faster", walk="fast\n")
+    code, said = teddy.update()
+    assert code == 0 and teddy.has("walk") == "fast\n" and f"{first} -> {new}" in said and "own changes" not in said
+    assert teddy.update(first)[0] == 0 and teddy.has("walk") == "slow\n"
+    assert teddy.update()[0] == 0 and teddy.has("walk") == "fast\n" and teddy.git(teddy.his, "branch", "--show-current") == "main"
 
 
-def test_what_he_changed_himself_stays_on_top_of_the_new_version(tony):
-    own = tony.commit(tony.his, "live: says good morning", talk="good morning\n")
-    tony.commit(tony.source, "faster", walk="fast\n")
-    code, said = tony.update()
-    assert code == 0 and (tony.has("walk"), tony.has("talk")) == ("fast\n", "good morning\n")
+def test_what_he_changed_himself_stays_on_top_of_the_new_version(teddy):
+    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    code, said = teddy.update()
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n")
     assert "on top of the new version" in said and f"{own} live: says good morning" in said
-    tony.git(tony.source, "pull", "-q", str(tony.his), "main")  # and once it is in everybody's version there is nothing to tell
-    assert "own changes" not in tony.update()[1] and not tony.git(tony.his, "log", "origin/main..main")
+    teddy.git(teddy.source, "pull", "-q", str(teddy.his), "main")  # and once it is in everybody's version there is nothing to tell
+    assert "own changes" not in teddy.update()[1] and not teddy.git(teddy.his, "log", "origin/main..main")
 
 
-def test_what_does_not_fit_the_new_version_waits_on_a_branch(tony):
-    own = tony.commit(tony.his, "auto: walks slower", walk="very slow\n")
-    tony.commit(tony.source, "faster", walk="fast\n")
-    code, said = tony.update()
-    assert code == 0 and tony.has("walk") == "fast\n" and f"on the branch own/{own}" in said and "auto: walks slower" in said
-    assert tony.git(tony.his, "show", f"own/{own}:walk") == "very slow" and not tony.git(tony.his, "status", "--porcelain")
-    assert tony.update(own)[0] == 0 and tony.has("walk") == "very slow\n"  # the way back
+def test_what_does_not_fit_the_new_version_waits_on_a_branch(teddy):
+    own = teddy.commit(teddy.his, "auto: walks slower", walk="very slow\n")
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    code, said = teddy.update()
+    assert code == 0 and teddy.has("walk") == "fast\n" and f"on the branch own/{own}" in said and "auto: walks slower" in said
+    assert teddy.git(teddy.his, "show", f"own/{own}:walk") == "very slow" and not teddy.git(teddy.his, "status", "--porcelain")
+    assert teddy.update(own)[0] == 0 and teddy.has("walk") == "very slow\n"  # the way back
 
 
-def test_what_he_changed_while_a_commit_was_checked_out_is_not_left_behind(tony):
+def test_what_he_changed_while_a_commit_was_checked_out_is_not_left_behind(teddy):
     """An update to a commit leaves him on no branch, as on 2026-12-24. The next one goes back to main."""
-    old = tony.git(tony.his, "rev-parse", "--short", "HEAD")
-    assert tony.update(tony.commit(tony.source, "faster", walk="fast\n"))[0] == 0
-    own = tony.commit(tony.his, "live: says good morning", talk="good morning\n")
-    tony.commit(tony.source, "faster still", walk="very fast\n")
-    code, said = tony.update()
-    assert code == 0 and (tony.has("walk"), tony.has("talk")) == ("very fast\n", "good morning\n")
-    assert f"{own} live: says good morning" in said and tony.git(tony.his, "branch", "--format=%(refname:short)") == "main"
-    tony.git(tony.his, "reset", "-q", "--hard", "origin/main")
-    assert tony.update(old)[0] == 0
-    own = tony.commit(tony.his, "auto: walks slower", walk="very slow\n")  # on the old version, and main has gone on
+    old = teddy.git(teddy.his, "rev-parse", "--short", "HEAD")
+    assert teddy.update(teddy.commit(teddy.source, "faster", walk="fast\n"))[0] == 0
+    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    teddy.commit(teddy.source, "faster still", walk="very fast\n")
+    code, said = teddy.update()
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("very fast\n", "good morning\n")
+    assert f"{own} live: says good morning" in said and teddy.git(teddy.his, "branch", "--format=%(refname:short)") == "main"
+    teddy.git(teddy.his, "reset", "-q", "--hard", "origin/main")
+    assert teddy.update(old)[0] == 0
+    own = teddy.commit(teddy.his, "auto: walks slower", walk="very slow\n")  # on the old version, and main has gone on
     for where in ("main", old):
-        code, said = tony.update(where)
-        assert code == 0 and tony.git(tony.his, "show", f"own/{own}:walk") == "very slow", said
+        code, said = teddy.update(where)
+        assert code == 0 and teddy.git(teddy.his, "show", f"own/{own}:walk") == "very slow", said
         assert (f"wait on the branch own/{own}" in said and "auto: walks slower" in said) == (where == "main")
 
 
-def test_half_done_work_is_never_touched(tony):
-    tony.commit(tony.source, "faster", walk="fast\n")
-    (tony.his / "talk").write_text("in the middle of a sen")
-    code, said = tony.update()
-    assert code == 1 and "Commit them on a branch first" in said and tony.has("walk") == "slow\n"
+def test_half_done_work_is_never_touched(teddy):
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    (teddy.his / "talk").write_text("in the middle of a sen")
+    code, said = teddy.update()
+    assert code == 1 and "Commit them on a branch first" in said and teddy.has("walk") == "slow\n"
 
 
-def test_update_yourself_says_what_is_new_and_begins_a_moment_later(tony, monkeypatch):
-    began = tony.root / "began"
-    program(tony.root / "bin/systemd-run", f'echo "$@" >> {began}')
-    monkeypatch.setattr(version, "REPO", tony.his)
-    for name, value in tony.env.items():
+def test_update_yourself_says_what_is_new_and_begins_a_moment_later(teddy, monkeypatch):
+    began = teddy.root / "began"
+    program(teddy.root / "bin/systemd-run", f'echo "$@" >> {began}')
+    monkeypatch.setattr(version, "REPO", teddy.his)
+    for name, value in teddy.env.items():
         monkeypatch.setenv(name, value)
     assert version.update() == [] and not began.exists()
-    tony.commit(tony.source, "faster", walk="fast\n")
-    tony.commit(tony.source, "Speaks more softly", talk="hello, hello\n")
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    teddy.commit(teddy.source, "Speaks more softly", talk="hello, hello\n")
     assert version.update() == ["Speaks more softly", "faster"]
     *how, what = began.read_text().split()
-    assert {f"--on-active={version.IN_S}", "--unit=tonypi-update"} <= set(how) and what == str(tony.his / "tools/update.sh")
-    (tony.his / "talk").write_text("in the middle of a sen")
+    assert {f"--on-active={version.IN_S}", "--unit=teddypi-update"} <= set(how) and what == str(teddy.his / "tools/update.sh")
+    (teddy.his / "talk").write_text("in the middle of a sen")
     with pytest.raises(ValueError, match="at work on my code"):
         version.update()
     assert len(began.read_text().splitlines()) == 1
 
 
-def test_he_says_how_it_went_when_his_human_asked_him_for_it(tony, monkeypatch):
-    said = tony.root / "said"
-    program(tony.his / ".venv/bin/python", f'echo "$@" >> {said}')
-    (tony.source / "tools").mkdir()
-    tony.commit(tony.source, "he can look after himself", **{"tools/health.py": "\n"})
-    (tony.his / "talk").write_text("in the middle of a sen")
-    assert tony.update()[0] == 1 and not said.exists()  # somebody at the keyboard reads it there
-    tony.env["TONYPI_TELL"] = "1"
-    assert tony.update()[0] == 1 and "warn My update broke off" in said.read_text()
-    tony.git(tony.his, "checkout", "-q", "talk")
+def test_he_says_how_it_went_when_his_human_asked_him_for_it(teddy, monkeypatch):
+    said = teddy.root / "said"
+    program(teddy.his / ".venv/bin/python", f'echo "$@" >> {said}')
+    (teddy.source / "tools").mkdir()
+    teddy.commit(teddy.source, "he can look after himself", **{"tools/health.py": "\n"})
+    (teddy.his / "talk").write_text("in the middle of a sen")
+    assert teddy.update()[0] == 1 and not said.exists()  # somebody at the keyboard reads it there
+    teddy.env["TEDDYPI_TELL"] = "1"
+    assert teddy.update()[0] == 1 and "warn My update broke off" in said.read_text()
+    teddy.git(teddy.his, "checkout", "-q", "talk")
     said.unlink()
-    assert tony.update()[0] == 0 and "health.py --wait 90 --tell" in said.read_text() and "broke off" not in said.read_text()
+    assert teddy.update()[0] == 0 and "health.py --wait 90 --tell" in said.read_text() and "broke off" not in said.read_text()
 
     spec = importlib.util.spec_from_file_location("health", HEALTH)
     health = importlib.util.module_from_spec(spec)

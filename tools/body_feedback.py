@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Read-only tonyd snapshots and target comparison; no body commands."""
+"""Read-only teddyd snapshots and target comparison; no body commands."""
 import argparse
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tonypi.tonyd.client import TonydClient, TonydError
+from teddypi.teddyd.client import TeddydClient, TeddydError
 
 LIMITATIONS = [
     'Heading is relative integrated gyro and drifts; compare nearby readings only.',
@@ -60,7 +60,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         targets = targets_from_json(args.targets)
-        client = TonydClient()
+        client = TeddydClient()
         try:
             result = capture(client, targets, args.label)
         finally:
@@ -69,7 +69,7 @@ def main(argv=None):
             with args.log.open('a', encoding='utf-8') as output:
                 output.write(json.dumps(result, allow_nan=False) + '\n')
         print(json.dumps(result, indent=2, allow_nan=False))
-    except (ValueError, KeyError, OSError, TonydError) as exc:
+    except (ValueError, KeyError, OSError, TeddydError) as exc:
         print(f'body feedback: {exc}', file=sys.stderr)
         return 1
     return 0

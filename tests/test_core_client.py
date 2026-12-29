@@ -9,17 +9,17 @@ import numpy as np
 import pytest
 from conftest import until
 
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.core.feed import BodyFeed, EyeWriter
-from tonypi.core.paths import robot_lock
-from tonypi.home import desk
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.moves import file_digest, full_pose, move_digest, read_file, standing
-from tonypi.mind.models import NoModel
-from tonypi.motion import around, gait, going, usual, way
-from tonypi.motion.library import REPO_DATA_DIR, Frame
-from tonypi.motion.neck import Look
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.feed import BodyFeed, EyeWriter
+from teddypi.core.paths import robot_lock
+from teddypi.home import desk
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.moves import file_digest, full_pose, move_digest, read_file, standing
+from teddypi.mind.models import NoModel
+from teddypi.motion import around, gait, going, usual, way
+from teddypi.motion.library import REPO_DATA_DIR, Frame
+from teddypi.motion.neck import Look
 
 ARM_UP = {"name": "arm_up", "description": "raise the left arm", "return_to_start": True, "return_ms": 400,
           "keyframes": [{"ms": 400, "pose": {"left_shoulder_pitch": -40}, "ease": "linear"}]}
@@ -32,37 +32,37 @@ def verify(path, row):
 
 
 @pytest.fixture
-def client(tony, monkeypatch):
+def client(teddy, monkeypatch):
     """Two own moves in the user's folder: one that was checked, one that was changed afterwards."""
-    folder = tony.body.studio.user_dir / "moves"
+    folder = teddy.body.studio.user_dir / "moves"
     folder.mkdir(parents=True)
     ok = {**ARM_UP, "verified": {"digest": move_digest(ARM_UP), "worlds": 64, "passed": 64}}
     (folder / "arm_up.json").write_text(json.dumps(ok))
     changed = json.loads(json.dumps(ok | {"name": "arm_higher"}))
     changed["keyframes"][0]["pose"]["left_shoulder_pitch"] = -90
     (folder / "arm_higher.json").write_text(json.dumps(changed))
-    monkeypatch.setattr(tony.body, "check_eeprom", lambda max_age_s=0: None)
-    tony.puppet.pos.update(STANDING)
-    until(lambda: tony.body.senses.positions() == STANDING)
+    monkeypatch.setattr(teddy.body, "check_eeprom", lambda max_age_s=0: None)
+    teddy.puppet.pos.update(STANDING)
+    until(lambda: teddy.body.senses.positions() == STANDING)
     c = BodyClient()
     yield c
     c.close()
 
 
-def test_a_checked_move_runs_from_where_the_joints_are_and_a_changed_one_does_not(client, tony):
+def test_a_checked_move_runs_from_where_the_joints_are_and_a_changed_one_does_not(client, teddy):
     job = client.act("arm_up", wait=True)
     assert job["state"] == "done" and job["everyday"]
-    moved = [goal for sid, goal, _ in tony.moves() if sid == 8]
+    moved = [goal for sid, goal, _ in teddy.moves() if sid == 8]
     assert moved[0] == Calibration().to_pulse(8, -40) and moved[-1] == STANDING[8]  # the angle asked for, then back
     with pytest.raises(BodyError, match="arm_higher"):
         client.act("arm_higher")
-    until(lambda: tony.d.record.of("arm_up", tony.body.book.version("arm_up")))
+    until(lambda: teddy.d.record.of("arm_up", teddy.body.book.version("arm_up")))
     rows = {m["name"]: m for m in client.moves()}
     assert rows["arm_up"]["ok"] and rows["arm_up"]["ms"] == 800 and not rows["arm_higher"]["ok"]
     assert rows["arm_up"]["went"] == {"done": 1, "fell": 0} and "went" not in rows["bow"]
 
 
-def test_the_wave_that_somebody_has_chosen_is_the_next_one(client, tony):
+def test_the_wave_that_somebody_has_chosen_is_the_next_one(client, teddy):
     """Asked for a wave he does another one from one moment to the next. His body is told which move, and plays just that."""
     row = lambda name: next(m for m in client.moves() if m["name"] == name)  # noqa: E731
     before = row("wave")
@@ -76,15 +76,15 @@ def test_the_wave_that_somebody_has_chosen_is_the_next_one(client, tony):
     client.stop()
 
 
-def test_a_walk_that_was_not_checked_is_refused_and_nothing_else_plays(client, tony):
+def test_a_walk_that_was_not_checked_is_refused_and_nothing_else_plays(client, teddy):
     """Until 2026-12-23 the old factory recording of the same name ran in its place, without a word."""
     walk = read_file(REPO_DATA_DIR / "moves" / "walk_forward.json")
     walk["verified"]["digest"] = "gait.py has changed since"
-    (tony.body.studio.user_dir / "moves" / "walk_forward.json").write_text(json.dumps(walk))
-    with pytest.raises(BodyError, match="has changed since it was checked.*tonypi-lab check --write"):
+    (teddy.body.studio.user_dir / "moves" / "walk_forward.json").write_text(json.dumps(walk))
+    with pytest.raises(BodyError, match="has changed since it was checked.*teddypi-lab check --write"):
         client.act("walk_forward", 2)
-    assert not tony.moves() and tony.d.current is None
-    assert "tonypi-lab check" in {m["name"]: m for m in client.moves()}["walk_forward"]["why"]
+    assert not teddy.moves() and teddy.d.current is None
+    assert "teddypi-lab check" in {m["name"]: m for m in client.moves()}["walk_forward"]["why"]
 
 
 def test_every_brain_can_see_the_whole_room(client, monkeypatch):
@@ -109,14 +109,14 @@ def test_every_brain_can_turn_him_call_him_and_send_him_back(client, monkeypatch
     assert client.go_back() == {"there": True, "walked_cm": 13, "why": None, "person": None}
 
 
-def test_without_a_model_his_eyes_know_nobody(client, tony, monkeypatch):
+def test_without_a_model_his_eyes_know_nobody(client, teddy, monkeypatch):
     def nobody_answers(*args, **kwargs):
         raise NoModel("claude: not signed in")
 
-    monkeypatch.setattr("tonypi.companion.sight.ask", nobody_answers)
+    monkeypatch.setattr("teddypi.companion.sight.ask", nobody_answers)
     monkeypatch.setattr(around.Turning, "view", lambda self: around.View(np.zeros((480, 640, 3), np.uint8), 0.0))
     got = client.face()
-    assert not got["found"] and "who is there: claude: not signed in" in got["why"] and not tony.moves()
+    assert not got["found"] and "who is there: claude: not signed in" in got["why"] and not teddy.moves()
 
 
 class Desk:
@@ -138,11 +138,11 @@ class Desk:
         return self.free | {"age_s": 0.0} | self.new
 
 
-def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, tony, monkeypatch):
+def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, teddy, monkeypatch):
     eye = Desk(monkeypatch, None, {})
-    tony.d.leash.walked = 40
+    teddy.d.leash.walked = 40
     client._may_go("walk_forward")
-    assert eye.asked == ["old"] and tony.d.leash.walked == 0  # he has been seen on his place
+    assert eye.asked == ["old"] and teddy.d.leash.walked == 0  # he has been seen on his place
     with pytest.raises(BodyError, match='walk left.*"little"'):
         client._may_go("step_left")
     with pytest.raises(BodyError, match='walk back.*"unclear"'):
@@ -154,11 +154,11 @@ def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, tony
     with pytest.raises(BodyError, match="nobody sees .* nobody has looked"):
         client._may_go("walk_forward")
     assert eye.asked == ["old"] * 5  # none of these looks was an old one
-    client.tonyd.call("tether", on=False)
+    client.teddyd.call("tether", on=False)
     client._may_go("walk_forward")
 
 
-def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(client, tony, monkeypatch):
+def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(client, teddy, monkeypatch):
     eye, sees = Desk(monkeypatch, None, {}), [way.Free(42.0, "a black cable")]
 
     def ahead(turning):
@@ -173,24 +173,24 @@ def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(cli
     eye.new = {"may_walk": False, "why_not": "his feet are not in the picture"}
     with pytest.raises(BodyError, match="too dark .*, and I may not walk forward now: his feet are not in the picture"):
         client._ahead(None)
-    client.tonyd.call("tether", on=False)
+    client.teddyd.call("tether", on=False)
     assert client._ahead(None).cm == math.inf  # without cables nobody holds him back
 
 
-def test_an_old_yes_is_enough_to_walk_but_an_old_no_is_worth_a_new_look(client, tony, monkeypatch):
+def test_an_old_yes_is_enough_to_walk_but_an_old_no_is_worth_a_new_look(client, teddy, monkeypatch):
     eye = Desk(monkeypatch, {"reckoned": True}, {})
-    tony.d.leash.walked = 40
+    teddy.d.leash.walked = 40
     client._may_go("walk_forward")
-    assert eye.asked == ["old"] and tony.d.leash.walked == 40  # he has gone on since then, so nobody saw him here
+    assert eye.asked == ["old"] and teddy.d.leash.walked == 40  # he has gone on since then, so nobody saw him here
     eye.old = {"room": {"forward": "little"}}
     client._may_go("walk_forward")
-    assert eye.asked[1:] == ["old", "new"] and tony.d.leash.walked == 0
+    assert eye.asked[1:] == ["old", "new"] and teddy.d.leash.walked == 0
     eye.new = None
     with pytest.raises(BodyError, match='walk forward.*"little"'):  # nobody can look now
         client._may_go("walk_forward")
 
 
-def test_before_a_turn_nobody_is_waited_for(client, tony, monkeypatch):
+def test_before_a_turn_nobody_is_waited_for(client, teddy, monkeypatch):
     tight = {"may_walk": False, "why_not": "his cables are tight", "cables": "tight"}
     eye = Desk(monkeypatch, None, tight)
     client._may_go("turn_left")
@@ -205,24 +205,24 @@ def test_before_a_turn_nobody_is_waited_for(client, tony, monkeypatch):
     assert eye.asked[2:] == ["at once", "new"] * 2
 
 
-def test_the_head_can_be_asked_for_by_both_names_of_the_request(client, tony, monkeypatch):
+def test_the_head_can_be_asked_for_by_both_names_of_the_request(client, teddy, monkeypatch):
     for ask in ({"op": "act", "move": "look_up"}, {"op": "execute", "skill": "look_up"}):
-        assert tony.c.call(**ask)["job"]["state"] == "running"
-    monkeypatch.setattr(tony.d.head.neck, "aim", lambda *a, **k: Look(why="something holds it"))
+        assert teddy.c.call(**ask)["job"]["state"] == "running"
+    monkeypatch.setattr(teddy.d.head.neck, "aim", lambda *a, **k: Look(why="something holds it"))
     job = client.act("look_down", wait=True)
     assert (job["state"], job["error"]) == ("failed", "something holds it")  # as for every other move
 
 
-def test_a_gesture_by_the_way_is_in_nobodys_way(client, tony, monkeypatch):
+def test_a_gesture_by_the_way_is_in_nobodys_way(client, teddy, monkeypatch):
     """While he talks: it is no event and no job, everything else comes first, and after a stop there is none."""
     assert "talk_open_left" in client.asides() and not any(m["name"].startswith("talk") for m in client.moves())
-    arm = lambda: [goal for sid, goal, _ in tony.moves() if sid == 8]  # noqa: E731
-    monkeypatch.setattr(tony.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
-    tony.d.touch.held = False  # ... and that felt like hands
+    arm = lambda: [goal for sid, goal, _ in teddy.moves() if sid == 8]  # noqa: E731
+    monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
+    teddy.d.touch.held = False  # ... and that felt like hands
     with bus.subscribe("moving", "moved") as told:
         assert 1.5 < client.aside("talk_open_left") < 2.5
         until(arm)
-        assert not BodyFeed().latest().busy and not tony.c.state()["busy"] and tony.d.current
+        assert not BodyFeed().latest().busy and not teddy.c.state()["busy"] and teddy.d.current
         with pytest.raises(BodyError, match="busy"):
             client.aside("talk_beat_left")
         job = client.act("arm_up")  # what he is asked for takes over at once
@@ -232,11 +232,11 @@ def test_a_gesture_by_the_way_is_in_nobodys_way(client, tony, monkeypatch):
         while events[-1].topic != "moved":
             events.append(told.get(2))
         assert {ev.data["job"] for ev in events} == {job["id"]}  # not a word about the gesture
-    assert tony.c.job()["id"] == job["id"]
+    assert teddy.c.job()["id"] == job["id"]
     client.aside("talk_open_left")
     until(lambda: arm()[-1] < STANDING[8] - 100)
     assert client.aside("stand") > 1  # somebody interrupts him: the arm comes down
-    until(lambda: tony.d.current is None)
+    until(lambda: teddy.d.current is None)
     assert arm()[-1] == STANDING[8] and client.aside("stand") == 0
     with open(robot_lock(), "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -247,28 +247,28 @@ def test_a_gesture_by_the_way_is_in_nobodys_way(client, tony, monkeypatch):
         client.aside("talk_open_left")
 
 
-def test_a_gesture_of_the_arms_is_a_move_and_goes_by_the_way_too(client, tony, monkeypatch):
+def test_a_gesture_of_the_arms_is_a_move_and_goes_by_the_way_too(client, teddy, monkeypatch):
     names = {m["name"] for m in client.moves()}
     assert {"wave_right", "shrug", "hand_on_heart_left"} <= names - set(client.asides())  # he can be asked for them
-    monkeypatch.setattr(tony.d.touch, "feed", lambda *a: [])
-    tony.d.touch.held = False
+    monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])
+    teddy.d.touch.held = False
     for name in ("bow", "walk_forward", "lie_down", "nothing"):
         with pytest.raises(BodyError, match="not a gesture"):
             client.aside(name)
     assert 3 < client.aside("wave_right") < 5
-    until(lambda: tony.d.current)
-    assert not tony.c.state()["busy"]
+    until(lambda: teddy.d.current)
+    assert not teddy.c.state()["busy"]
     client.aside("stand")
 
 
-def test_out_of_the_low_squat_he_stands_up_first(client, tony):
+def test_out_of_the_low_squat_he_stands_up_first(client, teddy):
     """A punch names every joint, so it may begin wherever he is. Right after `rest` that threw him over."""
-    book, cal = tony.body.book, Calibration()
+    book, cal = teddy.body.book, Calibration()
     names = ("punch_left", "sway", "bow", "talk_offer_left", "stand", "rest", "get_up_back")
     before = {name: book.takes_ms(name) for name in names}
     low = full_pose(read_file(REPO_DATA_DIR / "moves" / "rest.json")["move"])
-    tony.puppet.pos.update({sid: cal.to_pulse(sid, deg) for sid, deg in low.items()})
-    until(lambda: tony.body.senses.positions() == tony.puppet.pos)
+    teddy.puppet.pos.update({sid: cal.to_pulse(sid, deg) for sid, deg in low.items()})
+    until(lambda: teddy.body.senses.positions() == teddy.puppet.pos)
     longer = {name: book.takes_ms(name) - ms for name, ms in before.items()}
     assert {name for name in names if longer[name]} == {"punch_left", "sway", "bow", "talk_offer_left"}
     assert all(1000 < ms < 2500 for ms in longer.values() if ms)  # the way up, which a voice has to know
@@ -277,19 +277,19 @@ def test_out_of_the_low_squat_he_stands_up_first(client, tony):
     assert sum(f.ms for f in played[:up + 1]) == longer["punch_left"] and len(played) > up + 1
 
 
-def test_arms_that_are_far_away_come_home_first(tony):
+def test_arms_that_are_far_away_come_home_first(teddy):
     """A gesture that was cut short leaves them anywhere. A punch gives them 0.35 s for its first pose."""
-    book, cal = tony.body.book, Calibration()
+    book, cal = teddy.body.book, Calibration()
     far = standing() | {8: cal.to_deg(8, 500) - 90, 14: -90.0}
-    tony.puppet.pos.update({sid: cal.to_pulse(sid, deg) for sid, deg in far.items()})
-    until(lambda: tony.body.senses.positions() == tony.puppet.pos)
+    teddy.puppet.pos.update({sid: cal.to_pulse(sid, deg) for sid, deg in far.items()})
+    until(lambda: teddy.body.senses.positions() == teddy.puppet.pos)
     for name in ("punch_right", "kung_fu", "stand"):
         played = book.resolve(name)[0].make().frames
         home = next(i for i, f in enumerate(played) if f.pos == STANDING)
         assert 500 < sum(f.ms for f in played[:home + 1]) < 3000 and (name == "stand" or len(played) > home + 1)
 
 
-def test_a_model_can_use_the_body(client, tony):
+def test_a_model_can_use_the_body(client, teddy):
     for style, key in (("openai", "parameters"), ("gemini", "parameters_json_schema"), ("anthropic", "input_schema")):
         tools = {t["name"]: t for t in client.tool_schemas(style)}
         assert set(tools) == {"act", "stop", "look", "see", "feel"}
@@ -309,39 +309,39 @@ def test_a_model_can_use_the_body(client, tony):
 
 
 def test_a_request_goes_straight_to_the_body(client, monkeypatch):
-    """Not by way of the list of all his moves: tonyd and the lab take 40 ms and more for that."""
+    """Not by way of the list of all his moves: teddyd and the lab take 40 ms and more for that."""
     monkeypatch.setattr(client, "moves", None)
     assert client.call_tool("act", {"move": "arm_up"})["ok"] and client.call_tool("stop")["ok"]
 
 
-def test_he_knows_how_long_a_walk_will_take(tony):
+def test_he_knows_how_long_a_walk_will_take(teddy):
     """He sways before the first step and after the last, once, however many there are: five steps take no 10 s."""
     for name, n, sim in (("walk_forward", 1, 3.4), ("walk_forward", 3, 5.5), ("walk_forward", 5, 7.6), ("turn_left", 4, 9.6)):
-        told = sum(m.duration_ms for m in tony.body.book.resolve(name, n)) / 1000
+        told = sum(m.duration_ms for m in teddy.body.book.resolve(name, n)) / 1000
         assert told == pytest.approx(sim, abs=0.7), (name, n)
 
 
-def test_what_his_hands_do_he_does_once_however_often_he_is_asked(tony):
+def test_what_his_hands_do_he_does_once_however_often_he_is_asked(teddy):
     """And he knows about how long it takes: a brain has to wait for him."""
-    stand, picks = tony.body.book.resolve("pick_up", 3)
+    stand, picks = teddy.body.book.resolve("pick_up", 3)
     assert (stand.name, picks.name) == ("stand", "pick_up") and 8000 < picks.duration_ms < 25_000
     move = picks.make()
     assert move.plan == {"hands": "pick_up"} and move.tells() is None  # nothing has come of it yet
 
 
-def test_a_servo_that_does_not_answer_does_not_keep_his_hands_waiting(tony):
+def test_a_servo_that_does_not_answer_does_not_keep_his_hands_waiting(teddy):
     """They go by his joints in the loop that balances him, twenty times a second."""
-    move = tony.body.book.resolve("take")[1].make()
-    tony.board.mute.update((6, 15))
-    until(lambda: {i for i, p in tony.body.senses.lately(0.1).items() if p is None} == {6, 15})
+    move = teddy.body.book.resolve("take")[1].make()
+    teddy.board.mute.update((6, 15))
+    until(lambda: {i for i, p in teddy.body.senses.lately(0.1).items() if p is None} == {6, 15})
     began = time.monotonic()
-    assert all(move.step(tony.body.senses, gait.FRAME_S) for _ in range(20))
+    assert all(move.step(teddy.body.senses, gait.FRAME_S) for _ in range(20))
     assert time.monotonic() - began < 0.1  # asking them took 0.15 s each, every time
 
 
-def test_his_voice_knows_when_none_of_his_joints_answers(tony, client):
+def test_his_voice_knows_when_none_of_his_joints_answers(teddy, client):
     assert "joints answers" not in client.context()
-    tony.board.mute.update(range(1, 17))
+    teddy.board.mute.update(range(1, 17))
     until(lambda: "None of your joints answers" in client.context(), 6)
 
 
@@ -364,68 +364,68 @@ def test_looking_takes_the_newest_frame_from_memory(client):
 
 
 def test_a_picture_of_a_camera_that_had_to_be_opened_has_its_real_age(client, monkeypatch):
-    from tonypi.home import desk
+    from teddypi.home import desk
 
     monkeypatch.setattr(desk, "get", lambda what, **query: desk.Answer(b"\xff\xd8", {"x-age-s": "4.2"}))
     assert client.call_tool("see", {"eye": "desk"}) == {"ok": True, "eye": "desk", "age_s": 4.2, "jpeg": b"\xff\xd8"}
 
 
-def test_the_body_in_words(client, tony):
+def test_the_body_in_words(client, teddy):
     text = client.context()
     assert "standing" in text and "11.5 V (good)" in text and "35 C" in text
     bus.publish("felt.lifted", {"text": "Someone picked me up."})
     until(lambda: "picked me up" in client.context())
-    tony.d.close()
+    teddy.d.close()
     until(lambda: client.now() is None)
     assert "does not answer" in client.context()
 
 
-def test_a_new_move_is_known_as_soon_as_it_was_saved(client, monkeypatch, tony):
+def test_a_new_move_is_known_as_soon_as_it_was_saved(client, monkeypatch, teddy):
     assert "wiggle" not in {m["name"] for m in client.moves()}
     row = ARM_UP | {"name": "wiggle"}
-    (tony.body.studio.user_dir / "moves" / "wiggle.json").write_text(json.dumps(row | {"verified": {"digest": move_digest(row)}}))
+    (teddy.body.studio.user_dir / "moves" / "wiggle.json").write_text(json.dumps(row | {"verified": {"digest": move_digest(row)}}))
     bus.publish("skill_saved", {"move": "wiggle"})
     assert {m["name"]: m["ok"] for m in client.moves()}["wiggle"]
 
 
-def test_a_sequence_repeats_only_its_starred_part(client, tony, monkeypatch):
-    folder = tony.body.studio.user_dir / "moves"
+def test_a_sequence_repeats_only_its_starred_part(client, teddy, monkeypatch):
+    folder = teddy.body.studio.user_dir / "moves"
     verify(folder / "up_twice.json", {"description": "up and up", "sequence": ["arm_up", "*arm_up"]})
-    segments = tony.body.book.resolve("up_twice", 3)
+    segments = teddy.body.book.resolve("up_twice", 3)
     assert [m.name for m in segments] == ["arm_up"] * 4
     assert all(isinstance(f, Frame) for m in segments for f in m.make().frames)
     (folder / "arm_up.json").write_text((folder / "arm_higher.json").read_text())  # a part changed since the check
     with pytest.raises(ValueError):
-        tony.body.book.resolve("up_twice", 3)
+        teddy.body.book.resolve("up_twice", 3)
 
 
-def test_a_move_begins_standing_whatever_came_before(client, tony):
+def test_a_move_begins_standing_whatever_came_before(client, teddy):
     """Standing is what it was checked from. After a get-up, or a move that ends somewhere else, he takes that pose first."""
-    segment = tony.body.book.resolve("arm_up")[0]
+    segment = teddy.body.book.resolve("arm_up")[0]
     assert segment.make().frames[0].pos != STANDING  # he is there already
-    verify(tony.body.studio.user_dir / "moves" / "arm_down.json",
+    verify(teddy.body.studio.user_dir / "moves" / "arm_down.json",
            {"name": "arm_down", "keyframes": [{"ms": 600, "pose": {"left_shoulder_pitch": -60}}]})
     client.act("arm_down", wait=True)
-    until(lambda: abs(tony.body.senses.positions()[8] - STANDING[8]) > 100)
+    until(lambda: abs(teddy.body.senses.positions()[8] - STANDING[8]) > 100)
     frames = segment.make().frames
     there = next(i for i, f in enumerate(frames) if f.pos == STANDING)
     assert sum(f.ms for f in frames[:there + 1]) > 300 and frames[-1].pos == STANDING
 
 
 @pytest.mark.parametrize("name", ["get_up_back", "get_up_front"])
-def test_a_get_up_is_played_as_it_is_until_his_feet_carry_him_and_then_steered(client, tony, name):
+def test_a_get_up_is_played_as_it_is_until_his_feet_carry_him_and_then_steered(client, teddy, name):
     row = json.loads((REPO_DATA_DIR / "moves" / f"{name}.json").read_text())
     ms, k = [key["ms"] + key.get("hold_ms", 0) for key in row["keyframes"]], row["balance_from"]
-    floor, rest = tony.body.book.resolve(name)
+    floor, rest = teddy.body.book.resolve(name)
     before, steered = floor.make().frames, rest.make()
     assert [f.ms for f in before] == ms[:k]
-    first = steered.step(tony.body.senses, 0.005)
+    first = steered.step(teddy.body.senses, 0.005)
     assert first == pytest.approx(before[-1].pos, abs=15)  # it goes on from there, wherever the joints are by then
     plan = steered.plan  # what the twin hears
     assert plan["balance"] == "both" and sum(t for t, _ in plan["frames"]) == sum(ms[k:])
     assert plan["frames"][-1][1] == pytest.approx(STANDING, abs=1)
     assert next(m["ms"] for m in client.moves() if m["name"] == name) == sum(ms)
-    assert [m.name for m in tony.body.book.resolve("pose_crane")] == ["stand", "pose_crane"]  # on his feet: from there
+    assert [m.name for m in teddy.body.book.resolve("pose_crane")] == ["stand", "pose_crane"]  # on his feet: from there
 
 
 class Sway:
@@ -446,10 +446,10 @@ class Sway:
         self.left = 1
 
 
-def test_a_gait_is_steered_from_the_senses_while_it_runs(client, tony, monkeypatch):
+def test_a_gait_is_steered_from_the_senses_while_it_runs(client, teddy, monkeypatch):
     monkeypatch.setitem(gait.MOVES, "sway", Sway)
-    verify(tony.body.studio.user_dir / "moves" / "sway.json", {"description": "sway", "gait": "sway"})
+    verify(teddy.body.studio.user_dir / "moves" / "sway.json", {"description": "sway", "gait": "sway"})
     job = client.act("sway", count=2, wait=True)
-    frames = [(goal, ms) for sid, goal, ms in tony.moves() if sid == 8][-4:]  # what came before is the stand
+    frames = [(goal, ms) for sid, goal, ms in teddy.moves() if sid == 8][-4:]  # what came before is the stand
     assert job["state"] == "done" and all(ms == 50 for _, ms in frames)
     assert [Calibration().to_deg(8, goal) for goal, _ in frames] == pytest.approx([-32, -28, -24, -20], abs=2)

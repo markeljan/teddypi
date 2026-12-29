@@ -208,7 +208,7 @@ def test_it_knows_which_moves_leave_him_lying():
 
 
 def test_a_careful_round_ends_with_his_first_fall_and_asks_why(tmp_path, monkeypatch, capsys):
-    """tonyd gets him up and finishes the move, so the job itself says "done"."""
+    """teddyd gets him up and finishes the move, so the job itself says "done"."""
     jobs = []
 
     class Robot:
@@ -233,7 +233,7 @@ def test_a_careful_round_ends_with_his_first_fall_and_asks_why(tmp_path, monkeyp
     (tmp_path / "recordings").mkdir()
     for n, name in enumerate(("wave", "turn_left", "turn_left-fell"), 1):
         np.savez(tmp_path / "recordings" / f"2026122{n}-{name}.npz", rows=np.zeros(1), about=json.dumps({"job": n}))
-    for name, fake in {"TonydClient": Robot, "Tape": Tape, "robot_lock": nullcontext, "USER_DIR": tmp_path}.items():
+    for name, fake in {"TeddydClient": Robot, "Tape": Tape, "robot_lock": nullcontext, "USER_DIR": tmp_path}.items():
         monkeypatch.setattr(try_moves, name, fake)
     asked = []
     monkeypatch.setattr(try_moves.subprocess, "run", lambda args, **_: asked.append(args[-1].name))

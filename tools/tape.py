@@ -1,4 +1,4 @@
-"""His body on tape: 100 samples a second, and what tonyd played and the simulator beside him said meanwhile."""
+"""His body on tape: 100 samples a second, and what teddyd played and the simulator beside him said meanwhile."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from tonypi.core import bus
-from tonypi.core.feed import BODY_DTYPE, BodyFeed
+from teddypi.core import bus
+from teddypi.core.feed import BODY_DTYPE, BodyFeed
 
 
 class Tape:

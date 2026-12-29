@@ -1,4 +1,4 @@
-"""He sees where he stands (tonyd/place.py): drawn carpets through his own lens."""
+"""He sees where he stands (teddyd/place.py): drawn carpets through his own lens."""
 
 import itertools
 import math
@@ -8,11 +8,11 @@ import numpy as np
 import pytest
 from conftest import until
 
-from tonypi.core import bus
-from tonypi.core.feed import EyeWriter, Frame
-from tonypi.tonyd import place
-from tonypi.tonyd.leash import At, Leash, Step
-from tonypi.tonyd.place import MISSES, SURE, Exposure, Places, between, floor, seen_from
+from teddypi.core import bus
+from teddypi.core.feed import EyeWriter, Frame
+from teddypi.teddyd import place
+from teddypi.teddyd.leash import At, Leash, Step
+from teddypi.teddyd.place import MISSES, SURE, Exposure, Places, between, floor, seen_from
 
 cv2 = pytest.importorskip("cv2")
 HERE = At()
@@ -79,9 +79,9 @@ def test_with_straight_knees_he_sees_the_same_carpet_from_higher_up(carpet):
 def test_where_his_lens_is_fits_the_model():
     """The same legs in MuJoCo: from the middle between his soles to the axis his head nods about."""
     mujoco = pytest.importorskip("mujoco")
-    from tonypi.lab.joints import JOINTS
-    from tonypi.lab.model import repository
-    from tonypi.motion import body_model
+    from teddypi.lab.joints import JOINTS
+    from teddypi.lab.model import repository
+    from teddypi.motion import body_model
 
     if not (path := repository() / "model" / "scene.xml").exists():
         pytest.skip("the model is not here")
@@ -192,11 +192,11 @@ def test_in_the_dark_he_looks_longer(carpet, leash, tmp_path):
     assert one.look(*carpet.seen(there, light=0.12, noise=8)) is None
 
 
-def test_he_looks_once_he_stands_still_after_a_step(tony, carpet):
+def test_he_looks_once_he_stands_still_after_a_step(teddy, carpet):
     placed = bus.subscribe("placed")
-    eye, d = EyeWriter("head", 640, 480), tony.d
-    tony.c.call("tether", reset=True)
-    until(lambda: not tony.c.state()["tether"]["looking"])  # no picture yet: he doesn't wait for one
+    eye, d = EyeWriter("head", 640, 480), teddy.d
+    teddy.c.call("tether", reset=True)
+    until(lambda: not teddy.c.state()["tether"]["looking"])  # no picture yet: he doesn't wait for one
     picture = carpet.seen(HERE)[0]
 
     def look():
@@ -205,20 +205,20 @@ def test_he_looks_once_he_stands_still_after_a_step(tony, carpet):
 
     until(look, 5, 0.05)  # but looks when it comes
     assert len(d.places.known) == 1 and placed.get(timeout=0.1) is None  # that is the place he knows
-    tony.c.run("walk_forward", 2)
-    assert tony.c.state()["tether"]["looking"] and tony.c.state()["tether"]["ahead_cm"] == 10
+    teddy.c.run("walk_forward", 2)
+    assert teddy.c.state()["tether"]["looking"] and teddy.c.state()["tether"]["ahead_cm"] == 10
     picture = carpet.seen(At(0.06, 0.01, 0.0))[0]
     until(look, 5, 0.05)
-    told, now = placed.get(timeout=1).data, tony.c.state()["tether"]
+    told, now = placed.get(timeout=1).data, teddy.c.state()["tether"]
     assert told["job"] and told["points"] > 60 and told["off_cm"] == pytest.approx(4.1, abs=1.5)
     assert now["ahead_cm"] == pytest.approx(6, abs=1.5) and now["walked"] <= 1 and not now["looking"]
     eye.close()
 
 
-def test_he_notices_that_somebody_has_pushed_him_over_the_carpet(tony, carpet, monkeypatch):
-    monkeypatch.setattr("tonypi.tonyd.server.LOOK_SHAKEN_S", 0.3)
+def test_he_notices_that_somebody_has_pushed_him_over_the_carpet(teddy, carpet, monkeypatch):
+    monkeypatch.setattr("teddypi.teddyd.server.LOOK_SHAKEN_S", 0.3)
     felt, placed = bus.subscribe("felt"), bus.subscribe("placed")
-    eye, d, senses = EyeWriter("head", 640, 480), tony.d, tony.d.body.senses
+    eye, d, senses = EyeWriter("head", 640, 480), teddy.d, teddy.d.body.senses
 
     def looks(there: At, hands: bool = True):
         picture, last = carpet.seen(there)[0], d.looked
@@ -234,28 +234,28 @@ def test_he_notices_that_somebody_has_pushed_him_over_the_carpet(tony, carpet, m
     assert told.topic == "felt.slid" and told.data["text"].startswith("Someone moved me 1") and told.data["text"].endswith(" cm back.")
     assert near(d.leash.at, At(-0.13, 0.03, 0.0))
     time.sleep(0.2)  # that picture is old now
-    tony.c.run("walk_forward", 1)
+    teddy.c.run("walk_forward", 1)
     looks(At(-0.05, 0.03, 0.0), hands=False)  # his own step
     assert felt.get(timeout=0.1) is None and placed.get(timeout=1)
     eye.close()
 
 
-def test_hands_that_turn_him_wind_his_cables_too(tony):
-    until(lambda: tony.d.leash.heading is not None)
-    was = tony.d.leash.turned
-    tony.d.body.senses.heading += 70.0
-    until(lambda: tony.d.leash.turned == pytest.approx(was + 70, abs=3))
+def test_hands_that_turn_him_wind_his_cables_too(teddy):
+    until(lambda: teddy.d.leash.heading is not None)
+    was = teddy.d.leash.turned
+    teddy.d.body.senses.heading += 70.0
+    until(lambda: teddy.d.leash.turned == pytest.approx(was + 70, abs=3))
     time.sleep(0.3)
-    assert tony.d.leash.turned == pytest.approx(was + 70, abs=3)  # counted once
+    assert teddy.d.leash.turned == pytest.approx(was + 70, abs=3)  # counted once
 
 
-def test_when_looking_fails_his_motors_still_go_off(tony, monkeypatch):
+def test_when_looking_fails_his_motors_still_go_off(teddy, monkeypatch):
     def broken(*a, **k):
         raise RuntimeError("no such picture")
 
-    monkeypatch.setattr(tony.d.places, "look", broken)
+    monkeypatch.setattr(teddy.d.places, "look", broken)
     eye = EyeWriter("head", 64, 48)
-    tony.c.run("walk_forward", 1)
-    until(lambda: eye.write(np.zeros((48, 64, 3), np.uint8)) and not tony.d.places.due, 5, 0.05)
-    until(lambda: not any(tony.puppet.servos.on.values()), 5)
+    teddy.c.run("walk_forward", 1)
+    until(lambda: eye.write(np.zeros((48, 64, 3), np.uint8)) and not teddy.d.places.due, 5, 0.05)
+    until(lambda: not any(teddy.puppet.servos.on.values()), 5)
     eye.close()

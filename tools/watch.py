@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watch what Tony is doing, live: every Codex thread of the deep brain (L, autonomy sessions, background tasks,
+"""Watch what Teddy is doing, live: every Codex thread of the deep brain (L, autonomy sessions, background tasks,
 their subagents) and what goes into his memory, one line per step.
 
     uv run python tools/watch.py            # follow from now, with the last 10 minutes as backlog
@@ -20,17 +20,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from tonypi.brain import live_dir
-from tonypi.mind.memory import memory
+from teddypi.brain import live_dir
+from teddypi.mind.memory import memory
 
-SESSIONS = Path.home() / ".config/tonypi/codex-live/sessions"
+SESSIONS = Path.home() / ".config/teddypi/codex-live/sessions"
 COLORS = {"L": "36", "auto": "35", "task": "33", "memory": "32"}
 TOOL_RE = re.compile(r"tools\.(?:mcp__(\w+?)__)?(\w+)\(")
 CMD_RE = re.compile(r"cmd\s*:\s*[\"'`]([^\"'`]{0,160})")
 
 
 def autonomy_ids() -> set[str]:
-    out = subprocess.run(["journalctl", "-u", "tonypi-voice", "--since", "today", "-o", "cat", "--no-pager"],
+    out = subprocess.run(["journalctl", "-u", "teddypi-voice", "--since", "today", "-o", "cat", "--no-pager"],
                          capture_output=True, text=True).stdout
     return set(re.findall(r"autonomy session ([0-9a-f-]{36})", out))
 

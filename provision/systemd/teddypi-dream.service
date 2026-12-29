@@ -1,0 +1,23 @@
+[Unit]
+Description=TeddyPi daydreams: tries out moves in the simulator while nobody needs the computer, and keeps what works
+After=teddypi-lab.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+User=pi
+Environment=PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+Environment=MALLOC_MMAP_THRESHOLD_=262144
+ExecStart=/home/pi/teddypi/.venv/bin/teddypi-lab dream --threads 3
+Restart=on-failure
+RestartSec=30
+# Only what nobody else wants. The program itself waits while he moves, on a low battery and when the computer is warm.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+# about 400 MB at its peak; the first to go when memory runs out
+MemoryMax=700M
+OOMScoreAdjust=900
+
+[Install]
+WantedBy=multi-user.target

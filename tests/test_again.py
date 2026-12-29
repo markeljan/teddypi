@@ -7,12 +7,12 @@ import time
 import numpy as np
 import pytest
 
-from tonypi.core.paths import user_dir
-from tonypi.lab import again
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.recorder import read
-from tonypi.lab.service import Lab
-from tonypi.lab.sim import BESIDE_M, World
+from teddypi.core.paths import user_dir
+from teddypi.lab import again
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.recorder import read
+from teddypi.lab.service import Lab
+from teddypi.lab.sim import BESIDE_M, World
 
 from test_lab import needs_model
 from test_why_he_fell import recording
@@ -83,7 +83,7 @@ def test_the_newest_first_and_no_stand_that_went_well(tmp_path):
 def test_both_of_them_on_the_live_page(world, tmp_path):
     from starlette.testclient import TestClient
 
-    from tonypi.lab.server import create_app
+    from teddypi.lab.server import create_app
 
     (folder := user_dir() / "recordings").mkdir(parents=True)
     recording(world.physics, folder / "20261224T161419-rock-fell.npz", ahead=24.0)

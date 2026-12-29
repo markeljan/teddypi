@@ -1,6 +1,6 @@
 """Try moves on the body one after the other and write down what happened.
 
-    uv run python tools/try_moves.py                    # Tony's own moves that passed the simulation
+    uv run python tools/try_moves.py                    # Teddy's own moves that passed the simulation
     uv run python tools/try_moves.py --original         # Hiwonder's recordings that end on his feet in simulation
     uv run python tools/try_moves.py --original chest   # just this one of them
     uv run python tools/try_moves.py wave_left bow      # just these; the name of a move, a skill or a recording
@@ -8,9 +8,9 @@
     uv run python tools/try_moves.py --watch            # the desk camera looks on (docs/HOME.md)
     uv run python tools/try_moves.py --careful turn_left:2 turn_right:2    # moves that he may fall in
 
-Everything goes through tonyd and its guards, gentlest move first. Before each one Tony has to be on his feet, cool and
+Everything goes through teddyd and its guards, gentlest move first. Before each one Teddy has to be on his feet, cool and
 charged: after a fall he gets up, above 65 C he rests with his motors off, and the round ends below 11 V, when he
-cannot get up, or as soon as someone says stop. It works on the simulated body too (tonyd --sim, same TONYPI_RUN_DIR).
+cannot get up, or as soon as someone says stop. It works on the simulated body too (teddyd --sim, same TEDDYPI_RUN_DIR).
 
 --watch: the desk camera is open all the time and says after each move how it looked. Before a move that takes him
 somewhere it has to say that he may go that way and so far, before one that takes him to the floor that there is enough
@@ -29,8 +29,8 @@ does not see what is behind him and beside him. In front of him his own look cou
 --careful: the round ends with his first fall, and tools/why_he_fell.py says at once what explains it. It looks at every
 turn too, because a turn shows most about his carpet.
 
-Results in ~/.local/share/tonypi/trials/<time>/: moves.jsonl, one line per move, with what the simulator beside him had
-expected (`compared`, while tonypi-lab runs) and how far it took him, as his legs tell (`went_cm`), as he sees it on the
+Results in ~/.local/share/teddypi/trials/<time>/: moves.jsonl, one line per move, with what the simulator beside him had
+expected (`compared`, while teddypi-lab runs) and how far it took him, as his legs tell (`went_cm`), as he sees it on the
 carpet (`placed`) and as the desk camera sees it (`before`, `after`); and the whole course of each move (tools/tape.py).
 """
 
@@ -47,18 +47,18 @@ from pathlib import Path
 
 from tape import Tape
 
-from tonypi.core.client import WAYS, BodyClient, BodyError
-from tonypi.home import desk
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.check import EVERYDAY
-from tonypi.lab.moves import ends, read_file
-from tonypi.lab.recorder import read
-from tonypi.lab.robot import robot_lock
-from tonypi.motion import way
-from tonypi.motion.around import Ended, Turning, measured
-from tonypi.motion.library import REPO_DATA_DIR, load
-from tonypi.tonyd.client import TonydClient, TonydError
-from tonypi.tonyd.studio import USER_DIR
+from teddypi.core.client import WAYS, BodyClient, BodyError
+from teddypi.home import desk
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.check import EVERYDAY
+from teddypi.lab.moves import ends, read_file
+from teddypi.lab.recorder import read
+from teddypi.lab.robot import robot_lock
+from teddypi.motion import way
+from teddypi.motion.around import Ended, Turning, measured
+from teddypi.motion.library import REPO_DATA_DIR, load
+from teddypi.teddyd.client import TeddydClient, TeddydError
+from teddypi.teddyd.studio import USER_DIR
 
 REST_C, COOL_C, EMPTY_MV, GUARD_DEG = 65, 58, 11_000, 40
 GOES = ("walk_", "step_left", "step_right", "turn_")
@@ -87,9 +87,9 @@ def share(stays_up: str) -> float:
     return up / of
 
 
-def ready(tonyd: TonydClient) -> dict:
+def ready(teddyd: TeddydClient) -> dict:
     while True:
-        s = tonyd.state(fresh=True)
+        s = teddyd.state(fresh=True)
         hottest = max((t for t in s["temps"].values() if t is not None), default=0)
         if s["stop_latched"]:
             raise Over("someone said stop")
@@ -99,24 +99,24 @@ def ready(tonyd: TonydClient) -> dict:
             print(f"  resting at {hottest} C", flush=True)
             while hottest > COOL_C:
                 time.sleep(20)
-                hottest = max(t for t in tonyd.state(fresh=True)["temps"].values() if t is not None)
+                hottest = max(t for t in teddyd.state(fresh=True)["temps"].values() if t is not None)
             continue
         if not s["lying"]:
             return s
-        job = tonyd.call("act", timeout=65, move="get_up", wait=True, wait_s=60)["job"]
-        if tonyd.state(fresh=True)["lying"]:
+        job = teddyd.call("act", timeout=65, move="get_up", wait=True, wait_s=60)["job"]
+        if teddyd.state(fresh=True)["lying"]:
             raise Over(f"he cannot get up ({job.get('error') or job['state']})")
 
 
-def play(tonyd: TonydClient, name: str, count: int, own: set[str], saved: set[str]) -> dict:
+def play(teddyd: TeddydClient, name: str, count: int, own: set[str], saved: set[str]) -> dict:
     if name in own:
-        return tonyd.call("act", timeout=125, move=name, count=count, wait=True, wait_s=120, label="try")["job"]
+        return teddyd.call("act", timeout=125, move=name, count=count, wait=True, wait_s=120, label="try")["job"]
     if name in saved:
-        return tonyd.run(name, count, guard_tilt_deg=GUARD_DEG, label="try")
-    tonyd.call("act", timeout=35, move="ready", wait=True, wait_s=30, label="try")  # they start from a stand
+        return teddyd.run(name, count, guard_tilt_deg=GUARD_DEG, label="try")
+    teddyd.call("act", timeout=35, move="ready", wait=True, wait_s=30, label="try")  # they start from a stand
     frames = [{"ms": f.ms, "pos": f.pos} for f in load(name).frames]
     to_the_floor = SIMULATED.get(name, {}).get("tilt_deg", 0) > GUARD_DEG - 10  # push-ups and the like
-    return tonyd.play(frames, guard_tilt_deg=None if to_the_floor else GUARD_DEG, hold_s=0.5, label=f"try {name}")
+    return teddyd.play(frames, guard_tilt_deg=None if to_the_floor else GUARD_DEG, hold_s=0.5, label=f"try {name}")
 
 
 def expected(compared: dict) -> str:
@@ -167,9 +167,9 @@ def _only_feet_missing(at: dict) -> bool:
             and at["cables"] in ("free", "unclear"))
 
 
-def felt(tonyd: TonydClient, began: dict | None = None) -> dict:
-    """Where he stands by his own reckoning (tonyd/leash.py), in cm from where he stood when the round began."""
-    at = tonyd.call("tether")["tether"]
+def felt(teddyd: TeddydClient, began: dict | None = None) -> dict:
+    """Where he stands by his own reckoning (teddyd/leash.py), in cm from where he stood when the round began."""
+    at = teddyd.call("tether")["tether"]
     return {k: at[k] - (began or {}).get(k, 0) for k in ("ahead_cm", "left_cm")} | {"turned_deg": at["turned_deg"]}
 
 
@@ -293,9 +293,9 @@ def main() -> int:
     p.add_argument("--by-feel", action="store_true")
     p.add_argument("--free", type=float, default=0, metavar="CM")
     args = p.parse_args()
-    tonyd = TonydClient()
-    own = {m["name"]: m.get("ms", 0) for m in tonyd.call("moves")["moves"] if m["ok"] and m["source"] == "basic moves"}
-    saved = {name for name, row in tonyd.call("skills")["details"].items() if row["source"] == "user"}
+    teddyd = TeddydClient()
+    own = {m["name"]: m.get("ms", 0) for m in teddyd.call("moves")["moves"] if m["ok"] and m["source"] == "basic moves"}
+    saved = {name for name, row in teddyd.call("skills")["details"].items() if row["source"] == "user"}
     if args.original:
         safe = {n: r for n, r in SIMULATED.items() if share(r["stays_up"]) >= EVERYDAY}
         names = args.names or sorted(safe, key=lambda n: safe[n]["tilt_deg"])
@@ -304,7 +304,7 @@ def main() -> int:
     folder = USER_DIR / "trials" / time.strftime("%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     (folder / "calibration.json").write_text(json.dumps(Calibration.load().data))
-    rows, why, began = [], "all done", felt(tonyd) if args.by_feel else None
+    rows, why, began = [], "all done", felt(teddyd) if args.by_feel else None
     watch = desk.watching("trying moves", 1800) if args.watch else nullcontext()
     with robot_lock(), (folder / "moves.jsonl").open("a") as f, watch:
         for n, name in enumerate(names):
@@ -312,26 +312,26 @@ def main() -> int:
             seen = gone = before = placed = None
             fell = False
             try:
-                ready(tonyd)
-                feel = began and felt(tonyd, began)
+                ready(teddyd)
+                feel = began and felt(teddyd, began)
                 before = may_go(name, int(count or 1), feel) if args.watch else None
                 if before and not (began and _only_feet_missing(before)):
-                    tonyd.call("tether", seen=True)  # all is well with his cables: no more doubt about where he is
+                    teddyd.call("tether", seen=True)  # all is well with his cables: no more doubt about where he is
                 if feel:
                     sees = he_looks(name, int(count or 1))
                     if name in FLOOR:
                         known(name, feel, args.free, sees)
                 with Tape() as tape:
-                    job = play(tonyd, name, int(count or 1), set() if args.original else set(own), saved)
+                    job = play(teddyd, name, int(count or 1), set() if args.original else set(own), saved)
                     seen = tape.wait("compared", 4, job=job["id"])
-                    if name.startswith(GOES):  # then he looks at it (tonyd/place.py)
+                    if name.startswith(GOES):  # then he looks at it (teddyd/place.py)
                         placed = tape.wait("placed", 2, job=job["id"])
-                fell = any(e["event"] == "fell" for e in tape.events)  # tonyd gets him up and finishes the move
+                fell = any(e["event"] == "fell" for e in tape.events)  # teddyd gets him up and finishes the move
                 tape.save(folder / f"{n + 1:03}-{name}.npz")
             except Over as e:
                 why = str(e)
                 break
-            except (TonydError, ValueError, desk.HomeError) as e:
+            except (TeddydError, ValueError, desk.HomeError) as e:
                 job = {"state": "refused", "error": str(e)}
             row = {"move": name, "simulated": SIMULATED.get(name) if args.original else None}
             row |= {k: job.get(k) for k in KEEP} | {"fell": fell, "compared": seen, "placed": placed, "desk": None}

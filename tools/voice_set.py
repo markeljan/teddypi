@@ -2,9 +2,9 @@
 
 usage: uv run python tools/voice_set.py OUT_DIR [REAL_RECORDING.wav]
 Writes 16 kHz mono WAVs + manifest.json:
-  cmd_*.wav     "Hey Tony, <command>" for every brain_eval command (Piper voice), with expected actions
+  cmd_*.wav     "Hey Teddy, <command>" for every brain_eval command (Piper voice), with expected actions
   real_*.wav    the six commands cut from a real recording of tools/voice_set.REAL_SCRIPT (if given)
-  addr_*.wav    addressee set: lines spoken TO the robot vs room chatter (some mention Tony, one sounds like it)
+  addr_*.wav    addressee set: lines spoken TO the robot vs room chatter (some mention Teddy, one sounds like it)
 """
 
 import json
@@ -19,19 +19,19 @@ from brain_eval import CASES  # noqa: E402
 
 RATE = 16000
 REAL_SCRIPT = [  # what the user read, in order, with the expected actions
-    ("Hey Tony, show me some kung fu.", [["kung_fu"]], None),
+    ("Hey Teddy, show me some kung fu.", [["kung_fu"]], None),
     ("Can you walk forward three steps and then turn left?", [["walk_forward", "turn_left"]], None),
     ("What's the capital of Japan?", [[]], r"tokyo"),
     ("Flap your wings like a bird.", [["flap_wings"]], None),
     ("How's your battery doing?", [["report_status"]], None),
     ("Go to sleep for a while.", [["sleep"]], None),
 ]
-TO_ROBOT = ["Hey Tony, wave at us.", "Tony, can you dance for me?", "Hey Tony, what do you see right now?",
-            "Tony, stop.", "Hey robot, take a bow.", "Tony, how is your battery?", "Hi Tony, nod your head.",
-            "Okay Tony, look to the left."]
-CHATTER = ["I told Tony about the movie yesterday.", "Did you remember to feed the dog?", "Pass me the remote, please.",
+TO_ROBOT = ["Hey Teddy, wave at us.", "Teddy, can you dance for me?", "Hey Teddy, what do you see right now?",
+            "Teddy, stop.", "Hey robot, take a bow.", "Teddy, how is your battery?", "Hi Teddy, nod your head.",
+            "Okay Teddy, look to the left."]
+CHATTER = ["I told Teddy about the movie yesterday.", "Did you remember to feed the dog?", "Pass me the remote, please.",
            "We should go dancing this weekend.", "The weather is supposed to be nice tomorrow.",
-           "Tony from work called while you were out.", "Hey honey, can you grab the milk?",
+           "Teddy from work called while you were out.", "Hey honey, can you grab the milk?",
            "And in other news, the stock market rose two percent today.", "I think the robot is cute.",
            "Can you believe what happened at the game last night?"]
 
@@ -74,7 +74,7 @@ def main() -> None:
     manifest = []
     for i, (q, accept, say_re, counts) in enumerate(CASES):
         f = f"cmd_{i:02d}.wav"
-        write(out / f, synth(voice, f"Hey Tony, {q}"))
+        write(out / f, synth(voice, f"Hey Teddy, {q}"))
         manifest.append({"file": f, "kind": "cmd", "text": q, "accept": accept, "say_re": say_re, "counts": counts})
     if len(sys.argv) > 2:
         with wave.open(sys.argv[2]) as w:

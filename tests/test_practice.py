@@ -7,14 +7,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from tonypi.brain import live_dir, store
-from tonypi.core import bus
-from tonypi.core.files import keep
-from tonypi.lab import practice
-from tonypi.lab.gate import Moved
-from tonypi.lab.library import Library
-from tonypi.lab.moves import MoveError
-from tonypi.lab.practice import Practice, plan
+from teddypi.brain import live_dir, store
+from teddypi.core import bus
+from teddypi.core.files import keep
+from teddypi.lab import practice
+from teddypi.lab.gate import Moved
+from teddypi.lab.library import Library
+from teddypi.lab.moves import MoveError
+from teddypi.lab.practice import Practice, plan
 
 STANDS = {"busy": False, "job": None, "held": False, "stop_latched": False, "lying": False, "tilt_deg": 2.0,
           "battery_mv": 11_800, "hottest": [6, "left elbow", 40], "tether": {"away_cm": 12}}

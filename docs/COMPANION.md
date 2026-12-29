@@ -2,20 +2,20 @@
 
 This is how he notices. What he does with it, his voice, mind and memory: docs/MIND.md.
 
-Owner's direction (2026-12-09): Tony should behave like a real companion animal. Camera, microphone and body sensors
+Owner's direction (2026-12-09): Teddy should behave like a real companion animal. Camera, microphone and body sensors
 work passively all the time. He knows when he is being talked to or directed, reacts to what he sees, and notices
 when his body is being moved. Wake words and stop words are not separate overrides: the engine handles them. Local
 models are **off** by default, and can be switched to **on** (local only) or **fallback**.
 
-Code: `src/tonypi/companion/` (engine, attention, hearing, sight, local_ears) and `src/tonypi/local_models.py`. Touch
-is felt by tonyd itself (`tonyd/touch.py`) and comes as `felt.*` events (docs/CORE.md). The voice service
-(`src/tonypi/voice/service.py`) hosts the engine. Tests: `tests/test_companion.py`, and the engine paths in
+Code: `src/teddypi/companion/` (engine, attention, hearing, sight, local_ears) and `src/teddypi/local_models.py`. Touch
+is felt by teddyd itself (`teddyd/touch.py`) and comes as `felt.*` events (docs/CORE.md). The voice service
+(`src/teddypi/voice/service.py`) hosts the engine. Tests: `tests/test_companion.py`, and the engine paths in
 `tests/test_voice.py`.
 
 ```
 mic (every 20 ms) ──> hearing: noise floor, onsets, habituation, startle ──┐
 words, while being said ─> attention: who is it for? stop / move intents ──┤
-tonyd: felt.lifted, tilted, turned, limb_moved; held ──────────────────────┼─> CompanionEngine ─> Effects
+teddyd: felt.lifted, tilted, turned, limb_moved; held ──────────────────────┼─> CompanionEngine ─> Effects
 camera 1 Hz ─> motion diff ─> (rate-limited) cloud look: people, facing, gesture ┘   (voice service)
                                                                     wake voice · stop / unlatch · orient head
                                                                     <attention> note · <senses> notice to the voice
@@ -26,12 +26,12 @@ camera 1 Hz ─> motion diff ─> (rate-limited) cloud look: people, facing, ges
 | Before | Now |
 |---|---|
 | sherpa-onnx wake word "Tony" started GPT-Live | Any speech onset that stands out from the background wakes the voice; while his motors run, the first words do. The 2 s before that are held and replayed, so the first words arrive whole. People arriving or waving, and being handled, wake it too. |
-| GPT-Live slept after 30 s; only "Tony" woke it | The voice sleeps after 3 minutes with nothing going on (`TONYPI_TALK_IDLE_S`; GPT-Live after 60 s, `TONYPI_VOICE_IDLE_S`). The senses never sleep, so the next words wake it. |
+| GPT-Live slept after 30 s; only "Tony" woke it | The voice sleeps after 3 minutes with nothing going on (`TEDDYPI_TALK_IDLE_S`; GPT-Live after 60 s, `TEDDYPI_VOICE_IDLE_S`). The senses never sleep, so the next words wake it. |
 | Keyword stop: spotter + transcript regex, latched | Stop is an intent in the engine (below). |
 | Bridge only if "Tony" was said within 60 s | Bridge only what the engine judged addressed. L gets an `<attention>` note when the engine doubts. |
 | Local ASR + Piper always loaded | Loaded only if local models are allowed (`fallback` / `on`). |
 
-## Attention: is this for Tony?
+## Attention: is this for Teddy?
 
 `attention.judge()` sums cues as log-odds, starting from a prior of −1.5. The result is **yes** (p ≥ 0.7), **maybe**
 or **no** (p < 0.35). It runs deterministically and instantly on every finished utterance, and already on the first
@@ -40,15 +40,15 @@ three words of one that is still being said, so the doubt reaches the voice befo
 - **Name:** called by name at the start or end of a sentence is +3.5. Mentioned in a question or with a "you" is +1.5.
   Known mishearings (Toni, Tiny, Pony, Ciao; Teddie, Eddie, Ready) count as the name. Teddy, Teddy Pie and Tony are his.
 - **Conversation:**
-  - Answering Tony's question: up to +3.5 for 25 s.
-  - Right after Tony spoke: up to +2.5 for 12 s.
+  - Answering Teddy's question: up to +3.5 for 25 s.
+  - Right after Teddy spoke: up to +2.5 for 12 s.
   - Ongoing addressed exchange: up to +2.3 for 30 s.
   - As loud as whoever has talked to him in the last three minutes, give or take 6 dB: +0.7.
   - The owner typed a request in the last minute: +0.8.
 - **Sight:**
   - Someone facing the camera: up to +1.8 for 8 s.
   - Someone in view: up to +0.6.
-  - Gestured at Tony: +1.
+  - Gestured at Teddy: +1.
 - **Touch:** being handled in the last 15 s: +1.
 - **Language:**
   - A robot-verb imperative ("walk", "turn", "wave", "come", …): +2.5.
@@ -100,7 +100,7 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
 - His name and the stop words need no opinion, the tool `stop` is never held back, and neither the latch nor what stops his
   body knows of any of this.
 - When nobody can tell (Claude is not signed in, the plan is used up, no answer for 5 s) the cues above decide alone.
-  `TONYPI_MODEL_WHOM=none` turns it off.
+  `TEDDYPI_MODEL_WHOM=none` turns it off.
 
 ## Stop and the latch (safety code, never a model)
 
@@ -109,8 +109,8 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   along (`eleven.read_along`: live transcription, `scribe_v3_live`) while his body moves, with or without a conversation,
   and as long as an ElevenLabs conversation is open. It costs $0.28 an hour of listening. Without its key or a
   network, and in the moment before it is connected, the voice's own words and the `stop` tool remain.
-- **Moving** (a tonyd job, or body work between moves): a stop at the start of the words so far ("stop", "whoa,
-  stop", "Tony, freeze"; "wait" and "hold on" too) stops tonyd at once on the partial transcript, with the latch, about
+- **Moving** (a teddyd job, or body work between moves): a stop at the start of the words so far ("stop", "whoa,
+  stop", "Teddy, freeze"; "wait" and "hold on" too) stops teddyd at once on the partial transcript, with the latch, about
   a third of a second after the word. Background voices count too.
   Safety wins over attention. For 3 s after a pause without a latch (below) he counts as moving: the word may come a
   moment after the shout.
@@ -163,7 +163,7 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   `Hub.play_music`). The music box (`voice/songs.py`) has seven old songs that belong to nobody, from Brahms' lullaby to
   Jingle Bells, computed note by note like the tunes, and each can be asked for by name (`play_lullaby`). It is there
   because he does not sing: asked to, he said so in his own dry way and left it at that.
-- **Idle:** a stop judged *yes* stops tonyd and latches. A doubtful one goes to the voice like any words, with the note.
+- **Idle:** a stop judged *yes* stops teddyd and latches. A doubtful one goes to the voice like any words, with the note.
 - **Startle:** a shout (≥ 48 dB over the floor, held ≥ 140 ms; servo clicks don't qualify) pauses a moving body. It
   does not latch, and he is told that a sound startled him, not that somebody told him to stop. It counts while he talks
   or plays a tune, too: what his filters leave of himself is never that loud (at most 44 dB in 384 answers in simulated
@@ -173,17 +173,17 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   Without it he pauses at once. Getting up after a fall he does not pause, because half way up he would only fall again;
   the word "stop" holds him there too. The 48 dB are a guess: every sentence, and every sound that startled him, is
   logged with how loud it was for so long (`companion: heard … 'db': 36`).
-- **Held:** a move that starts while Tony is being handled is paused (no latch). Tony is told "I'm being held".
-- **Unlatch:** happens when the owner talks to Tony again. The utterance must be addressed *yes*, come from Tony's own
+- **Held:** a move that starts while Teddy is being handled is paused (no latch). Teddy is told "I'm being held".
+- **Unlatch:** happens when the owner talks to Teddy again. The utterance must be addressed *yes*, come from Teddy's own
   mic or local ears or be typed, contain no stop/halt/freeze, and not be the replay of audio held around the stop.
   Phone speech never unlatches.
-- **tonyd's own reflexes are unchanged:** latch file, tilt guards, temperature and battery refusals. Stop, battery and
+- **teddyd's own reflexes are unchanged:** latch file, tilt guards, temperature and battery refusals. Stop, battery and
   thermal refusals still win.
 
 ## Hearing (no model)
 
 Hearing is an energy voice detector over 20 ms chunks. The noise floor falls fast and rises slowly, and freezes while
-someone talks. What comes in while Tony talks himself is ignored here.
+someone talks. What comes in while Teddy talks himself is ignored here.
 
 - **Onset:** 9 dB over the floor for 160 ms. The offset comes after 0.6 s of quiet.
 - **His own motors** sound like somebody talking, and nearly every move opened a conversation (2026-12-24). While they are on,
@@ -192,7 +192,7 @@ someone talks. What comes in while Tony talks himself is ignored here.
   sound (no key, no network), it counts after all. Whether somebody is in the middle of a sentence, words alone tell him then,
   too. The last words of a conversation that has just ended do not open the next one.
 - **Habituation:** segments judged *no* teach the engine the background level, for example a TV. After that, an
-  onset wakes the voice only if it is 6 dB louder than that background, or if someone is engaged with Tony. Words to
+  onset wakes the voice only if it is 6 dB louder than that background, or if someone is engaged with Teddy. Words to
   somebody else by name and talk about him do not count for it: whoever says them is in the room, and next they may say
   something to him.
 - **Dishabituation:** speech judged *yes* resets the background.
@@ -212,7 +212,7 @@ someone talks. What comes in while Tony talks himself is ignored here.
 
 ## Touch (no model)
 
-tonyd feels it (`tonyd/touch.py`): lifted, tilted, turned, a limb moved while the motors are off, set down again. Each
+teddyd feels it (`teddyd/touch.py`): lifted, tilted, turned, a limb moved while the motors are off, set down again. Each
 event wakes the voice, except set-down, and reaches it as a rate-limited `<senses>` line, for example "Someone is
 moving my left arm." `held` in the body's state says that he is in somebody's hands. For two minutes after that his arms
 do not talk along and he does not look up by himself (`engine.handled`): somebody may be setting a pose. Asked to stand like
@@ -227,7 +227,7 @@ not walk around" for what his human wanted.
 
 ## Sight
 
-Every second (`TONYPI_SIGHT_S`), the engine takes a tonyd snapshot, downsizes it to 80×60 grayscale and compares it
+Every second (`TEDDYPI_SIGHT_S`), the engine takes a teddyd snapshot, downsizes it to 80×60 grayscale and compares it
 with the last frame.
 
 - Frames with a moving head are skipped.
@@ -265,28 +265,28 @@ over a restart (`asleep.json`), and needs the key for ElevenLabs: without it he 
 
 ## Local models: off | on | fallback
 
-Set with `tonypi-models set off|on|fallback [--apply]`. The setting is stored in
-`~/.config/tonypi/local-models.json`, and `TONYPI_LOCAL_MODELS` overrides it.
+Set with `teddypi-models set off|on|fallback [--apply]`. The setting is stored in
+`~/.config/teddypi/local-models.json`, and `TEDDYPI_LOCAL_MODELS` overrides it.
 
-| Mode | Voice service | Offline agent (LFM3) | tonypi-llm |
+| Mode | Voice service | Offline agent (LFM3) | teddypi-llm |
 |---|---|---|---|
 | **off** (default) | Nothing local loads. A voice that fails is retried with backoff, then the next one is tried. Speech for the owner uses a cloud voice, never Piper. | never started by the system | disabled (frees ~3 GB) |
-| **on** | Hands over to the offline agent at start. | Tony's brain | enabled |
+| **on** | Hands over to the offline agent at start. | Teddy's brain | enabled |
 | **fallback** | After 2 failed starts of the voice, the local ears (continuous sherpa ASR, no wake word, judged by the same engine) take requests to L, and Piper answers. If the cloud brain itself fails twice, it switches to the offline agent. | Switches back to live mode once the internet has been up for 60 s | enabled, started on demand |
 
-`--apply` starts or stops `tonypi-llm` and switches the brain unit to match. Provisioning enables `tonypi-llm` only
+`--apply` starts or stops `teddypi-llm` and switches the brain unit to match. Provisioning enables `teddypi-llm` only
 when the mode isn't off.
 
 ## Tuning knobs
 
 | Variable | Default | What it does |
 |---|---|---|
-| `TONYPI_TALK_IDLE_S` | 180 | how long the voice stays connected without anything happening |
-| `TONYPI_VOICE_IDLE_S` | 60 | the same for GPT-Live |
-| `TONYPI_SIGHT_S` | 1.0 | camera motion check interval; 0 turns sight off |
-| `TONYPI_ORIENT` | 0 | head orienting reflex |
-| `TONYPI_STARTLE` | 1 | a shout pauses a moving body |
-| `TONYPI_MODEL_LOOK` | see `mind/models.py` | which models look, best first |
+| `TEDDYPI_TALK_IDLE_S` | 180 | how long the voice stays connected without anything happening |
+| `TEDDYPI_VOICE_IDLE_S` | 60 | the same for GPT-Live |
+| `TEDDYPI_SIGHT_S` | 1.0 | camera motion check interval; 0 turns sight off |
+| `TEDDYPI_ORIENT` | 0 | head orienting reflex |
+| `TEDDYPI_STARTLE` | 1 | a shout pauses a moving body |
+| `TEDDYPI_MODEL_LOOK` | see `mind/models.py` | which models look, best first |
 
 ## Not verified yet
 
@@ -295,4 +295,4 @@ was wrong with them, and that is cured above. Still open:
 
 - How loud a shout is in his own ears (`companion: heard … 'db'` in his log).
 - Hearing from farther away than two metres.
-- The offline agent (`tonypi-agent`, mode `on`) still uses its own "hey Tony" listener.
+- The offline agent (`teddypi-agent`, mode `on`) still uses its own "hey Teddy" listener.

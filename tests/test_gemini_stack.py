@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from google.genai import interactions as genai_interactions
 
-from tonypi.agent import brain, gemini_brain, vision
-from tonypi.agent.gemini_brain import (
+from teddypi.agent import brain, gemini_brain, vision
+from teddypi.agent.gemini_brain import (
     FORBIDDEN_GEMINI4_PARAMS,
     GEMINI_BRAIN_MODEL,
     GEMINI_DECISION_MODEL,
@@ -28,7 +28,7 @@ from tonypi.agent.gemini_brain import (
     make_beta_client,
     make_v1_client,
 )
-from tonypi.mind import accounts, models
+from teddypi.mind import accounts, models
 
 
 class _FakeInteractions:
@@ -91,10 +91,10 @@ def test_dual_clients_api_version_split() -> None:
 
 
 def test_his_own_key_only_within_the_free_credit(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path))
     monkeypatch.setenv("GEMINI_API_KEY", "made-up")
-    monkeypatch.setenv("TONYPI_BRAIN_PROVIDER", "auto")
-    monkeypatch.setenv("TONYPI_VISION_PROVIDER", "auto")
+    monkeypatch.setenv("TEDDYPI_BRAIN_PROVIDER", "auto")
+    monkeypatch.setenv("TEDDYPI_VISION_PROVIDER", "auto")
     for make in (make_v1_client, make_beta_client):
         with pytest.raises(models.NoModel, match="no free credit is set"):
             make()
@@ -279,7 +279,7 @@ def test_brain_auto_routing_explicit_url_and_offline_fallback(monkeypatch: pytes
 
     # 3. Explicit custom url= stays on local path even if GEMINI_API_KEY is set under auto.
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("TONYPI_BRAIN_PROVIDER", "auto")
+    monkeypatch.setenv("TEDDYPI_BRAIN_PROVIDER", "auto")
     b_custom = brain.Brain(url="http://127.0.0.1:9999/v1/chat/completions")
     assert b_custom._use_gemini() is False
 
@@ -289,7 +289,7 @@ def test_vision_describe_auto_routing_and_local_fallback(tmp_path: Path, monkeyp
     img.write_bytes(b"\xff\xd8\xff\xe0snap\xff\xd9")
 
     # 1. Provider=gemini calls describe_image_gemini.
-    monkeypatch.setenv("TONYPI_VISION_PROVIDER", "gemini")
+    monkeypatch.setenv("TEDDYPI_VISION_PROVIDER", "gemini")
     monkeypatch.setattr(gemini_brain, "describe_image_gemini", lambda data, prompt=None: "I see a friendly judge.")
     assert vision.describe(img, threading.Event()) == "I see a friendly judge."
 
@@ -306,6 +306,6 @@ def test_vision_describe_auto_routing_and_local_fallback(tmp_path: Path, monkeyp
     assert vision.describe(img, threading.Event()) == "I see a wooden table."
 
     # 3. Provider=local skips Gemini entirely.
-    monkeypatch.setenv("TONYPI_VISION_PROVIDER", "local")
+    monkeypatch.setenv("TEDDYPI_VISION_PROVIDER", "local")
     assert vision._should_use_gemini() is False
     assert vision.describe(img, threading.Event()) == "I see a wooden table."

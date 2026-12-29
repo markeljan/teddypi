@@ -1,4 +1,4 @@
-/* The same room as the lab's live page: light by day, dark by night, a rug, and what Tony imagines in blue. */
+/* The same room as the lab's live page: light by day, dark by night, a rug, and what Teddy imagines in blue. */
 :root { color-scheme:light dark;
   --wall:light-dark(#e8ecea,#161c1f); --ink:light-dark(#1c2629,#e6ecea); --soft:light-dark(#526063,#9aaaac);
   --paper:light-dark(#f8faf9,#1f272b); --line:light-dark(#cdd6d3,#323d41); --rug:light-dark(#2d6a6c,#2b5f61);

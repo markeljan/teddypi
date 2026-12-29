@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from tonypi.motion.library import load
+from teddypi.motion.library import load
 
 spec = importlib.util.spec_from_file_location("factory_import", Path(__file__).parents[1] / "tools/import_factory_motions.py")
 importer = importlib.util.module_from_spec(spec)
@@ -63,7 +63,7 @@ def test_import_rejects_unignored_repository_destination(source, tmp_path, monke
 
 
 def test_the_official_moves_ship_and_the_owners_own_come_first(tmp_path):
-    from tonypi.motion.library import ORIGINAL_DIR, load, read_factory
+    from teddypi.motion.library import ORIGINAL_DIR, load, read_factory
 
     assert len(list(ORIGINAL_DIR.glob("*.json"))) == 116 and "Hiwonder" in (ORIGINAL_DIR / "LICENSE").read_text()
     assert load("go_forward", tmp_path).frames == load("go_forward", ORIGINAL_DIR).frames

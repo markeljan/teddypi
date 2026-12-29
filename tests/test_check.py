@@ -1,4 +1,4 @@
-"""Moves are checked in many worlds, and Tony learns which worlds are likely."""
+"""Moves are checked in many worlds, and Teddy learns which worlds are likely."""
 
 import json
 from dataclasses import replace
@@ -7,21 +7,21 @@ import numpy as np
 import pytest
 from test_lab import needs_model
 
-from tonypi.lab import things
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.check import ITS_WAY, _its_way, check, from_recording, get_ups, on_his_body, parts, simulator
-from tonypi.lab.moves import ends, file_digest, read_file, standing
-from tonypi.lab.physics import SIDS
-from tonypi.lab.worlds import FIELDS, Belief, sample
-from tonypi.motion import gait
-from tonypi.motion.library import REPO_DATA_DIR
-from tonypi.tonyd.movebook import MoveBook
-from tonypi.tonyd.studio import Studio
+from teddypi.lab import things
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.check import ITS_WAY, _its_way, check, from_recording, get_ups, on_his_body, parts, simulator
+from teddypi.lab.moves import ends, file_digest, read_file, standing
+from teddypi.lab.physics import SIDS
+from teddypi.lab.worlds import FIELDS, Belief, sample
+from teddypi.motion import gait
+from teddypi.motion.library import REPO_DATA_DIR
+from teddypi.teddyd.movebook import MoveBook
+from teddypi.teddyd.studio import Studio
 
 
 @pytest.fixture(scope="module")
 def world():
-    from tonypi.lab.sim import World
+    from teddypi.lab.sim import World
 
     return World()
 
@@ -52,7 +52,7 @@ def test_a_good_move_is_marked_with_what_it_is_and_a_bad_one_is_not(world, tmp_p
 
 @needs_model
 def test_all_his_moves_were_checked_in_the_simulator_of_today(world):
-    """Fails after a correction of the simulator until `tonypi-lab check --write data/moves/*.json` has been run again."""
+    """Fails after a correction of the simulator until `teddypi-lab check --write data/moves/*.json` has been run again."""
     checked_in = {read_file(p)["verified"].get("simulator") for p in (REPO_DATA_DIR / "moves").glob("*.json")}
     assert checked_in == {simulator(world.physics)}
 
@@ -62,7 +62,7 @@ def test_a_corrected_simulator_has_another_name(world, monkeypatch):
     name = simulator(world.physics)
     for what, value in (("physics.SPRINGY", 0.5), ("physics.LIMP_FRICTION", 0.4), ("worlds.SLOPE_DEG", 1.0)):
         with monkeypatch.context() as m:
-            m.setattr(f"tonypi.lab.{what}", value)
+            m.setattr(f"teddypi.lab.{what}", value)
             assert simulator(world.physics) != name, what
     assert simulator(world.physics) == name
 
@@ -116,7 +116,7 @@ def test_the_way_up_from_his_knees_is_checked_from_where_he_gets_down(world, tmp
 
 @needs_model
 def test_a_recording_in_servo_counts_can_become_an_everyday_move(world, tmp_path):
-    """What a learning brain tuned on the body: as a file in degrees, checked, and tonyd plays the very same counts."""
+    """What a learning brain tuned on the body: as a file in degrees, checked, and teddyd plays the very same counts."""
     studio, cal = Studio(tmp_path), Calibration()
     studio.set_calibration(trim={"8": 6})
     stand = {s: cal.to_pulse(s, deg) for s, deg in standing().items()}
@@ -149,7 +149,7 @@ def test_on_a_carpet_he_gets_up_with_ankles_that_are_off(world, monkeypatch):
     """By 3 degrees, or his weight 7 mm too far back: once that alone tipped him over again as soon as he was up."""
     soft = [replace(w, ahead=0.0, offsets=tuple(o + 3 * (s in (2, 10)) for s, o in zip(SIDS, w.offsets)))
             for w in sample(200, 3) if w.soft > 0.25][:24]
-    monkeypatch.setattr("tonypi.lab.check.sample", lambda n, seed: soft)
+    monkeypatch.setattr("teddypi.lab.check.sample", lambda n, seed: soft)
     paths = [REPO_DATA_DIR / "moves" / f"{name}.json" for name in ("get_up_back", "get_up_front")]
     tries = get_ups(world, paths, Calibration(), n=24)["get_up_back"]["up_after_tries"]
     assert len(soft) == 24 and tries[0] >= 21 and tries[-1] >= 23, tries

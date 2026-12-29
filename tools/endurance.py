@@ -1,13 +1,13 @@
-"""A simulated Tony lives through rough minutes: moves cut short, storms of requests, stops, shoves, being laid on the floor,
+"""A simulated Teddy lives through rough minutes: moves cut short, storms of requests, stops, shoves, being laid on the floor,
 moves of his own, practice, programs that are killed. It says what was not as it should be (exit code 1).
 
     uv run python tools/endurance.py [--minutes 4] [--seed 1] [--world soft=0.9 ahead=5]
 
-What goes wrong only now and then, or after days, shows here within minutes. On 2026-12-24 it found connections to tonyd
+What goes wrong only now and then, or after days, shows here within minutes. On 2026-12-24 it found connections to teddyd
 that nobody closed, memory that nobody gave back, and moves he refused because his arms were somewhere else. Two or three
 seeds side by side see more than one long run. Whatever happens, this has to hold:
 
-- a stop is obeyed, no joint gets a new target while it is latched, and the latch outlives a crash of tonyd
+- a stop is obeyed, no joint gets a new target while it is latched, and the latch outlives a crash of teddyd
 - the motors are off soon after the last move, and the senses never stand still
 - he gets up after a shove, and when he is asked to after he was laid down
 - every program runs on, with as many threads and open files as at the beginning, and hardly more memory
@@ -30,7 +30,7 @@ from pathlib import Path
 REPO, BIN = Path(__file__).resolve().parents[1], Path(sys.executable).parent
 IDLE_S = 25  # motors on for so long with nothing to do are forgotten
 STILL_S = 0.6  # the feed has a new row every 10 ms
-MORE_MB, MORE = {"tonyd": 30, "lab": 120}, 8  # memory, and threads or files, that a program may have in addition at the end
+MORE_MB, MORE = {"teddyd": 30, "lab": 120}, 8  # memory, and threads or files, that a program may have in addition at the end
 
 
 def until(what, seconds: float = 30, every: float = 0.05):
@@ -56,9 +56,9 @@ class Life:
         self.wrong, self.answers, self.did = collections.Counter(), collections.Counter(), collections.Counter()
         self.doing, self.programs, self.crash = collections.deque(maxlen=6), {}, False
         self.commands = {
-            "tonyd": [sys.executable, "-m", "tonypi.tonyd.server", "--sim", *(["--world", *world] if world else [])],
-            "lab": [BIN / "tonypi-lab", "serve", "--host", "127.0.0.1", "--port", str(8800 + seed % 100)],
-            "dream": [BIN / "tonypi-lab", "dream"]}
+            "teddyd": [sys.executable, "-m", "teddypi.teddyd.server", "--sim", *(["--world", *world] if world else [])],
+            "lab": [BIN / "teddypi-lab", "serve", "--host", "127.0.0.1", "--port", str(8800 + seed % 100)],
+            "dream": [BIN / "teddypi-lab", "dream"]}
 
     def say(self, *words) -> None:
         print(f"{time.monotonic() - self.began:6.1f}", *words, flush=True)
@@ -74,7 +74,7 @@ class Life:
         (self.folder / f"{name}.sock").unlink(missing_ok=True)
         with open(self.folder / f"{name}.log", "a") as log:
             self.programs[name] = subprocess.Popen(self.commands[name], cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
-        up = {"tonyd": lambda: self.state()["posture"], "lab": lambda: self.lab.call("moves", timeout=3)}.get(name)
+        up = {"teddyd": lambda: self.state()["posture"], "lab": lambda: self.lab.call("moves", timeout=3)}.get(name)
         if up and not until(up, 60):
             self.bad(f"{name} does not start")
 
@@ -93,9 +93,9 @@ class Life:
     # ---- what he is asked for ---------------------------------------------------------------------------------------
 
     def state(self) -> dict:
-        from tonypi.tonyd.client import TonydClient
+        from teddypi.teddyd.client import TeddydClient
 
-        return TonydClient().state(fresh=True)  # a new connection each time, as his voice does it
+        return TeddydClient().state(fresh=True)  # a new connection each time, as his voice does it
 
     def ask(self, what, *args, **kw):
         try:
@@ -164,7 +164,7 @@ class Life:
             self.push(9)
             time.sleep(5)
         if self.rng.random() < 0.3:
-            self.tonyd_crashes()
+            self.teddyd_crashes()
         s = self.state()
         if not s["stop_latched"] or s["busy"]:
             self.bad("a latched stop is not kept", {k: s[k] for k in ("stop_latched", "busy", "job")})
@@ -174,7 +174,7 @@ class Life:
         self.gets_up()
 
     def push(self, newton: float) -> None:
-        from tonypi.core import bus
+        from teddypi.core import bus
 
         self.doing.append("shoved")
         bus.publish("sim.push", {"n": newton, "deg": self.rng.uniform(-180, 180)})
@@ -192,12 +192,12 @@ class Life:
 
     def had_enough(self) -> bool:
         """After five falls in ten minutes he says that he stays down, until somebody asks him for something."""
-        from tonypi.core import bus
+        from teddypi.core import bus
 
         return any(ev.data.get("kind") == "fall" for ev in bus.recent("warn", max_age_s=10))
 
     def laid_down(self) -> None:
-        from tonypi.core import bus
+        from teddypi.core import bus
 
         self.rest()
         how = self.rng.choice(["on_back", "face_down", "on_side", "standing"])
@@ -236,7 +236,7 @@ class Life:
                                      "return_to_start": True, "return_ms": 900}, run=True)
 
     def practice(self) -> None:
-        from tonypi.core import bus
+        from teddypi.core import bus
 
         since = time.time()
         if self.ask(self.lab.practise, minutes=1) is None:
@@ -265,12 +265,12 @@ class Life:
         self.move(wait=False)
         self.start("lab")
 
-    def tonyd_crashes(self) -> None:
-        self.doing.append("tonyd killed")
+    def teddyd_crashes(self) -> None:
+        self.doing.append("teddyd killed")
         self.crash = True
-        self.kill("tonyd")
+        self.kill("teddyd")
         time.sleep(0.5)
-        self.start("tonyd")
+        self.start("teddyd")
         time.sleep(1)
         self.crash = False
 
@@ -279,13 +279,13 @@ class Life:
 
     OFTEN = {a_move: 10, cut_short: 6, something_dreamed: 4, something_made_up: 3, a_shove: 4, a_stop: 3, a_latched_stop: 2,
              laid_down: 2, turns: 2, goes_back: 1, another_pose: 1, a_storm: 1, practice: 0.7, gestures_by_the_way: 3, looks: 3,
-             lab_crashes: 0.4, tonyd_crashes: 0.4, a_pause: 3}
+             lab_crashes: 0.4, teddyd_crashes: 0.4, a_pause: 3}
 
     # ---- and what has to hold meanwhile -----------------------------------------------------------------------------
 
     def watch(self) -> None:
         """His senses and his motors, all the time."""
-        from tonypi.core.feed import UNKNOWN, BodyFeed
+        from teddypi.core.feed import UNKNOWN, BodyFeed
 
         feed, idle, held = BodyFeed(), None, None
         while self.programs:
@@ -316,12 +316,12 @@ class Life:
                 held = (held[0], tuple(s.goals))
 
     def live(self, minutes: float) -> bool:
-        from tonypi.core.client import BodyClient, LabClient
+        from teddypi.core.client import BodyClient, LabClient
 
         self.body, self.lab = BodyClient(), LabClient()
         for name in self.commands:
             self.start(name)
-        until(lambda: len(self.lab.moves()) > 40, 60, 0.5)  # what every Tony gets once, from data/dreams.json
+        until(lambda: len(self.lab.moves()) > 40, 60, 0.5)  # what every Teddy gets once, from data/dreams.json
         self.kill("dream", signal.SIGTERM)  # it would only take the processor from the others
         del self.programs["dream"]
         self.rest()
@@ -364,11 +364,11 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--minutes", type=float, default=4)
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--world", nargs="*", default=[], help="his floor and his servos, as for tonyd --sim: soft=0.9 friction=0.6")
+    p.add_argument("--world", nargs="*", default=[], help="his floor and his servos, as for teddyd --sim: soft=0.9 friction=0.6")
     args = p.parse_args()
-    folder = Path(tempfile.mkdtemp(prefix="tony-endurance-"))
-    os.environ |= {"TONYPI_RUN_DIR": str(folder), "TONYPI_PAN": "1",  # nothing here reaches the real one
-                   "MALLOC_MMAP_THRESHOLD_": "262144"}  # as in tonypi-lab.service
+    folder = Path(tempfile.mkdtemp(prefix="teddy-endurance-"))
+    os.environ |= {"TEDDYPI_RUN_DIR": str(folder), "TEDDYPI_PAN": "1",  # nothing here reaches the real one
+                   "MALLOC_MMAP_THRESHOLD_": "262144"}  # as in teddypi-lab.service
     life, good = Life(args.seed, args.world, folder), False
     try:
         good = life.live(args.minutes)

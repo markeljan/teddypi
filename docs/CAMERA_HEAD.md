@@ -1,13 +1,13 @@
 # Camera and head
 
-`tonyd` is the only owner of the camera and of the head servos.
+`teddyd` is the only owner of the camera and of the head servos.
 
 ## Pictures
 
-The capture thread reads the USB camera (640x480, `TONYPI_CAMERA_FPS`, default 30) and writes every frame to shared memory.
-Any process reads the newest one with `core.feed.Eye("head").latest()` in about 0.1 ms, without asking tonyd. A snapshot,
-a scan or a burst through the socket gives JPEG files in `/run/tonypi` (the last 40 are kept).
-`TONYPI_MAINS_HZ` (60, in Europe 50) keeps the stripes of flickering lamps out of the pictures.
+The capture thread reads the USB camera (640x480, `TEDDYPI_CAMERA_FPS`, default 30) and writes every frame to shared memory.
+Any process reads the newest one with `core.feed.Eye("head").latest()` in about 0.1 ms, without asking teddyd. A snapshot,
+a scan or a burst through the socket gives JPEG files in `/run/teddypi` (the last 40 are kept).
+`TEDDYPI_MAINS_HZ` (60, in Europe 50) keeps the stripes of flickering lamps out of the pictures.
 
 Every frame carries when it was read (`captured_monotonic_s`, `captured_epoch_s`; the time it left the USB buffer, **not**
 the exposure) and where the head was told to look (`head_deg`, `head_pose_known`, `head_moving`). A frame read while the
@@ -18,7 +18,7 @@ filter, and a camera that stopped gives a clear error instead of an old picture.
 
 The head servos have no sensor, and the pan servo ran to one side and stuck there until it broke (December 2026). So:
 
-- Pan is on only with `TONYPI_PAN=1` in `/home/pi/tonypi/.env` (the owner's word, 2026-12-23: carefully, never hard to one
+- Pan is on only with `TEDDYPI_PAN=1` in `/home/pi/teddypi/.env` (the owner's word, 2026-12-23: carefully, never hard to one
   side; the servo has not been replaced). Tilt works.
 - A look is one timed turn for each axis, tilt first, within the limits: 15 ms a degree (the setting "neck speed") and 0.4 s
   at least. He made that himself on 2026-12-28, because small steps stutter. From one far side to the other he looks ahead

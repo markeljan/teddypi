@@ -1,4 +1,4 @@
-# GPT-Live-1 integration brief (TonyPi, 2026-10-29)
+# GPT-Live-1 integration brief (TeddyPi, 2026-10-29)
 
 Since 2026-12-22 this is the second voice, for when ElevenLabs is out of reach or has no key (docs/MIND.md). `mind/models.py`
 asks for `gpt-live-1.2`; when the plan does not know it, `voice/codex.py` takes the app-server's own default. What follows
@@ -31,8 +31,8 @@ was measured in October with codex-cli 0.166.0 and `gpt-live-1-codex`.
 - **Audio is Opus over WebRTC**, and aiortc decodes it at 48 kHz [V].
   - Mic: `arecord` on plughw:CARD=Device,DEV=0 at 16 kHz s16 mono, into an aiortc track. aiortc's Opus encoder should resample to 48 kHz itself [U].
   - Speaker: resample the 48 kHz frames to mono and pipe them to `aplay`.
-  - aiortc 1.15.0 worked in a scratch venv. It still has to be added to the tonypi venv.
-- **One process owns the USB card in both directions.** The model gets silence while Tony talks, or it would hear his own speech. Session `expires_at` was about 2 h after start.
+  - aiortc 1.15.0 worked in a scratch venv. It still has to be added to the teddypi venv.
+- **One process owns the USB card in both directions.** The model gets silence while Teddy talks, or it would hear his own speech. Session `expires_at` was about 2 h after start.
 
 ## 3. Tools, delegation, barge-in
 - **GPT-Live has no function tools; it delegates** [V].
@@ -92,7 +92,7 @@ class Mic(MediaStreamTrack):
 
 async def main(route_to_harness):
     env = {k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "CODEX_API_KEY")}
-    env["CODEX_HOME"] = "/home/pi/.config/tonypi/codex-own"
+    env["CODEX_HOME"] = "/home/pi/.config/teddypi/codex-own"
     cx = await asyncio.create_subprocess_exec("codex", "app-server", "--listen", "stdio://",
         "--enable", "realtime_conversation", "-c", 'model_provider="openai"',
         stdin=P, stdout=P, env=env, limit=1 << 24)
@@ -107,7 +107,7 @@ async def main(route_to_harness):
         nonlocal n; n += 1; fut = pend[n] = asyncio.get_running_loop().create_future()
         cx.stdin.write((json.dumps({"id": n, "method": method, "params": params or {}}) + "\n").encode())
         return await fut
-    await rpc("initialize", {"clientInfo": {"name": "tonypi-voice", "version": "0"},
+    await rpc("initialize", {"clientInfo": {"name": "teddypi-voice", "version": "0"},
                              "capabilities": {"experimentalApi": True}})
     cx.stdin.write(b'{"method":"initialized"}\n')
     tid = (await rpc("thread/start"))["thread"]["id"]       # result shape [U]
@@ -141,7 +141,7 @@ async def main(route_to_harness):
     await pc.setLocalDescription(await pc.createOffer())
     await rpc("thread/realtime/start", {"threadId": tid, "outputModality": "audio", "version": "v3",
         "transport": {"type": "webrtc", "sdp": pc.localDescription.sdp}, "voice": "cove",
-        "prompt": "You are Tony's voice. Delegate every robot action or question.",
+        "prompt": "You are Teddy's voice. Delegate every robot action or question.",
         "realtimeStartInstructions": "Reply skip. Do not use tools.", "clientManagedHandoffs": True})
     await pc.setRemoteDescription(RTCSessionDescription(await sdp_q.get(), "answer"))
     await asyncio.Event().wait()
@@ -150,7 +150,7 @@ async def main(route_to_harness):
 ## 7. Recommended architecture
 > 2026-10-30: decided. Live mode (GPT-Live + its own Codex brain, `clientManagedHandoffs:false`) is the only harness; the Hermes/pi relay below is history. See `docs/BRAIN.md`.
 
-**Shared piece:** a single `tonypi-voice` peripheral service. It owns the USB audio and runs app-server v3 plus aiortc. It sends each delegation's text to the active harness and returns the reply text. Robot motions stay serialized under the robot lock.
+**Shared piece:** a single `teddypi-voice` peripheral service. It owns the USB audio and runs app-server v3 plus aiortc. It sends each delegation's text to the active harness and returns the reply text. Robot motions stay serialized under the robot lock.
 
 - **Own Codex harness:** start realtime on the harness's own app-server thread, which already has the robot tools, with `clientManagedHandoffs:false`. That thread then does the work and avoids the extra skip turn. This setup is not yet tested live; the client-managed path is the fallback.
 - **Hermes:** its built-in `gpt-live` mode works only with an API key. Use the peripheral with `clientManagedHandoffs:true` and the "skip" instructions. Forward the delegation text to Hermes and append its final answer.

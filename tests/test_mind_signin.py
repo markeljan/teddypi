@@ -1,4 +1,4 @@
-"""Signing in with a link and a code (src/tonypi/mind/signin.py), with stand-ins for the providers' programs."""
+"""Signing in with a link and a code (src/teddypi/mind/signin.py), with stand-ins for the providers' programs."""
 
 import os
 import stat
@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from tonypi.brain import cli
-from tonypi.core import bus
-from tonypi.mind import accounts, models, signin, tools
+from teddypi.brain import cli
+from teddypi.core import bus
+from teddypi.mind import accounts, models, signin, tools
 
 CODEX = """
 import json, os, sys, time
@@ -65,7 +65,7 @@ def here(tmp_path, monkeypatch):
         p.write_text(f"#!{sys.executable}\nHERE = {str(tmp_path)!r}\n{code}")
         p.chmod(p.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("TONYPI_LIVE_CODEX_HOME", str(tmp_path / "codex-home"))
+    monkeypatch.setenv("TEDDYPI_LIVE_CODEX_HOME", str(tmp_path / "codex-home"))
     monkeypatch.setattr(models, "CODEX_HOME", tmp_path / "codex-home")
     return tmp_path
 
@@ -106,7 +106,7 @@ def test_he_says_so_when_it_did_not_work(here):
 def test_google_gives_a_code_back(here, capsys):
     assert cli.main(["login", "antigravity"]) == 0
     said = capsys.readouterr().out
-    assert "https://accounts.google.com/o/oauth2/auth?" + "x" * 400 + "\n" in said and "tony login antigravity" in said
+    assert "https://accounts.google.com/o/oauth2/auth?" + "x" * 400 + "\n" in said and "teddy login antigravity" in said
     assert cli.main(["login", "antigravity", " 4/0Ab-c "]) == 0
     assert "signed in" in capsys.readouterr().out and (here / "google").exists()
 

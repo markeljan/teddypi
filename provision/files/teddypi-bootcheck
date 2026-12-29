@@ -1,0 +1,40 @@
+#!/bin/bash
+# Did the last boot end in a failure (hang -> watchdog reboot, hardware reset, power cut)? Then the end of its log and his
+# pulse of the last hour before it are kept in /var/log/teddypi/crash-*.log, and he hears what happened to him: a `warn`
+# event, so his voice can tell it and his memory keeps it.
+# `stop` runs at every clean shutdown (teddypi-bootcheck.service ExecStop) and leaves the marker behind.
+MARK=/var/lib/teddypi/clean-shutdown
+REPO=/home/pi/teddypi
+PULSE=/home/pi/.local/share/teddypi/pulse.csv
+VOICE_SOCK=/run/teddypi/voice.sock
+mkdir -p /var/lib/teddypi /var/log/teddypi
+if [[ $1 == stop ]]; then date -Is > "$MARK"; exit 0; fi
+
+reason=""
+if journalctl -b -1 -q -t watchdog 2>/dev/null | grep -qiE "shutting down|reboot|returned"; then
+  reason="the watchdog restarted him after a freeze"
+  text="My computer froze, and its watchdog has just woken me up again."
+elif [[ ! -e $MARK ]]; then
+  reason="the last shutdown wasn't clean (hang, reset or power cut)"
+  text="My computer went off without warning, and I have just woken up again."
+fi
+rm -f "$MARK"
+[[ -z $reason ]] && { echo "previous boot ended cleanly"; exit 0; }
+
+log=/var/log/teddypi/crash-$(date +%Y%m%d-%H%M%S).log
+{
+  echo "detected: $reason"
+  [[ -f $PULSE ]] && { head -1 "$PULSE"; tail -n +2 "$PULSE" | tail -n 60; }
+  journalctl -b -1 -n 300 --no-pager -o short-iso
+} > "$log" 2>&1
+echo "previous boot ended in a failure: $reason (log: $log)"
+
+for _ in $(seq 60); do  # until his voice listens, about 20 s after the start
+  if [[ -S $VOICE_SOCK ]]; then
+    sleep 5
+    cd "$REPO" && runuser -u pi -- .venv/bin/python -m teddypi.core.bus warn "$text" restart && echo "told him: $text"
+    exit 0
+  fi
+  sleep 3
+done
+echo "his voice is not running; he was not told"

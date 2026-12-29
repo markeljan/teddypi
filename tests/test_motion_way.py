@@ -6,11 +6,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tonypi.core.client import BodyError
-from tonypi.motion import neck, way
-from tonypi.motion.around import View
-from tonypi.motion.way import FREE, LINES, TILT, TOES, Free, ahead, drawn, place, spot
-from tonypi.tonyd.place import seen_from
+from teddypi.core.client import BodyError
+from teddypi.motion import neck, way
+from teddypi.motion.around import View
+from teddypi.motion.way import FREE, LINES, TILT, TOES, Free, ahead, drawn, place, spot
+from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
 PIXELS = np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2)
@@ -121,7 +121,7 @@ def test_he_says_why_he_does_not_know():
 
 
 def test_without_a_model_he_says_so(monkeypatch):
-    from tonypi.mind import models
+    from teddypi.mind import models
 
     def nobody_answers(*args, **kwargs):
         raise models.NoModel("claude: not signed in")

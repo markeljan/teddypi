@@ -8,14 +8,14 @@ import pytest
 
 cv2 = pytest.importorskip("cv2")
 
-from tonypi.motion import neck  # noqa: E402
+from teddypi.motion import neck  # noqa: E402
 
 LENS = neck.Lens.load()
 W, H = 640, 480
 
 
 def room(seed=0, blobs=900):
-    """Everything around Tony as an equirectangular picture, 10 pixels a degree."""
+    """Everything around Teddy as an equirectangular picture, 10 pixels a degree."""
     rng = np.random.default_rng(seed)
     img = np.full((1800, 3600), 120, np.uint8)
     for _ in range(blobs):

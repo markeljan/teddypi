@@ -16,11 +16,11 @@ import json
 
 import numpy as np
 
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.physics import LYING, SIDS, Physics, Program
-from tonypi.lab.sim import model_path
-from tonypi.lab.worlds import Variant, sample
-from tonypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.physics import LYING, SIDS, Physics, Program
+from teddypi.lab.sim import model_path
+from teddypi.lab.worlds import Variant, sample
+from teddypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
 
 WORLDS, ON_HIS_FEET_DEG = 24, 30
 FROM_THE_FLOOR = {"stand_up_front": "face_down", "stand_up_back": "on_back"}

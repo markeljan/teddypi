@@ -5,9 +5,9 @@ import json
 import numpy as np
 import pytest
 
-from tonypi import local_models
-from tonypi.companion import CompanionEngine, Hearing, MotionDetector, Percept, Social, judge, sight
-from tonypi.companion.sight import Motion, bearing
+from teddypi import local_models
+from teddypi.companion import CompanionEngine, Hearing, MotionDetector, Percept, Social, judge, sight
+from teddypi.companion.sight import Motion, bearing
 
 
 class Clock:
@@ -24,11 +24,11 @@ def chunk(level):
 
 # ---- attention ------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("text", ["Tony, wave", "hey Tony what time is it", "walk forward", "can you turn left?",
+@pytest.mark.parametrize("text", ["Teddy, wave", "hey Teddy what time is it", "walk forward", "can you turn left?",
                                   "Tony stop", "Teddy, are you there", "Good night, Teddy", "Eddie, what are you doing",
                                   "Teddy stop", "Hey, can you dance?", "Yeah, just sit down.", "Fine. Now wave with both arms.",
                                   "Very good. Could you turn a little?", "Okay, cool, and then bow."])
-def test_speech_for_tony_is_addressed(text):
+def test_speech_for_teddy_is_addressed(text):
     assert judge(text, Social(), 0.0).addressed == "yes", judge(text, Social(), 0.0).reasons
 
 
@@ -79,9 +79,9 @@ def test_a_sentence_that_breaks_off_is_doubted():
 def test_context_makes_plain_words_addressed():
     s = Social()
     assert judge("Yes, please.", s, 100.0).addressed == "no"
-    s.tony_asked_t = 95.0  # Tony just asked something: the answer needs no name
+    s.teddy_asked_t = 95.0  # Teddy just asked something: the answer needs no name
     assert judge("Yes, please.", s, 100.0).addressed == "yes"
-    s = Social(facing_t=99.0, addressed_t=90.0)  # someone facing Tony, mid-conversation
+    s = Social(facing_t=99.0, addressed_t=90.0)  # someone facing Teddy, mid-conversation
     assert judge("What about the red one?", s, 100.0).addressed == "yes"
 
 
@@ -89,8 +89,8 @@ def test_stop_and_move_intents():
     v = judge("Whoa, stop!", Social(), 0.0)
     assert v.stop and not v.move
     assert not judge("don't stop the music", Social(), 0.0).stop
-    assert judge("Tony, walk to the door", Social(), 0.0).move
-    assert not judge("Tony, don't walk", Social(), 0.0).move
+    assert judge("Teddy, walk to the door", Social(), 0.0).move
+    assert not judge("Teddy, don't walk", Social(), 0.0).move
     assert judge("anything", Social(), 0.0, source="typed").addressed == "yes"
 
 
@@ -145,7 +145,7 @@ def test_habituation_and_muted_chunks():
     assert not h.salient()
     floor = h.floor
     for _ in range(200):
-        h.feed(bytes(640), deaf=True)  # Tony talking: the mic sends zeros
+        h.feed(bytes(640), deaf=True)  # Teddy talking: the mic sends zeros
     assert h.floor == floor
     h.dishabituate()
     assert h.salient()
@@ -216,7 +216,7 @@ def test_engine_stops_moving_body_on_partial_and_idle_only_when_meant():
     c.t += 5
     e.on_utterance("Sarah, stop it, you're blocking the TV and I want to watch the rest of this game in peace")
     assert "stop" not in fx.kinds()
-    e.on_utterance("Tony, stop")
+    e.on_utterance("Teddy, stop")
     assert ("stop", True) in fx.calls
 
 
@@ -487,7 +487,7 @@ def test_somebody_who_was_there_all_along_does_not_arrive():
     assert fx.calls == []
 
 
-def test_engine_tells_what_tonyd_feels_and_lets_no_move_start_in_somebodys_hands():
+def test_engine_tells_what_teddyd_feels_and_lets_no_move_start_in_somebodys_hands():
     c, fx = Clock(), Fx()
     e = CompanionEngine(fx, clock=c)
     assert e.on_felt("lifted", "Someone picked me up or is shaking me.")
@@ -503,7 +503,7 @@ def test_engine_tells_what_tonyd_feels_and_lets_no_move_start_in_somebodys_hands
 
     e.on_body(busy=False, held=True)
     c.t += 0.1
-    e.on_body(busy=True, held=False)  # tonyd forgets the hands the moment a move starts
+    e.on_body(busy=True, held=False)  # teddyd forgets the hands the moment a move starts
     assert fx.calls == [("stop", False)]  # paused, no latch
     fx.calls = []
     c.t += 5
@@ -530,7 +530,7 @@ def test_engine_orients_to_motion_only_when_allowed_and_asks_for_a_look():
 # ---- local models ---------------------------------------------------------------------------------------------
 
 def test_local_models_mode(tmp_path, monkeypatch):
-    monkeypatch.delenv("TONYPI_LOCAL_MODELS", raising=False)
+    monkeypatch.delenv("TEDDYPI_LOCAL_MODELS", raising=False)
     monkeypatch.setattr(local_models, "CONFIG", tmp_path / "local-models.json")
     assert local_models.mode() == "off" and not local_models.allowed()
     local_models.set_mode("fallback")
@@ -543,9 +543,9 @@ def test_local_models_mode(tmp_path, monkeypatch):
     assert local_models.use_local(health, net)
     health.ok()
     assert local_models.use_local(health, type("N", (), {"online": lambda self: False})())
-    monkeypatch.setenv("TONYPI_LOCAL_MODELS", "on")
+    monkeypatch.setenv("TEDDYPI_LOCAL_MODELS", "on")
     assert local_models.local_only() and local_models.use_local()
-    monkeypatch.setenv("TONYPI_LOCAL_MODELS", "off")
+    monkeypatch.setenv("TEDDYPI_LOCAL_MODELS", "off")
     assert not local_models.use_local(health, type("N", (), {"online": lambda self: False})())
     with pytest.raises(ValueError):
         local_models.set_mode("maybe")
@@ -557,10 +557,10 @@ def test_codex_gets_doubt_and_notices(monkeypatch):
     """GPT-Live has no head of its own: Codex behind it hears who words were for and what the senses noticed."""
     from types import SimpleNamespace
 
-    from tonypi.mind import models
-    from tonypi.voice import live
+    from teddypi.mind import models
+    from teddypi.voice import live
 
-    monkeypatch.setenv("TONYPI_MODEL_VOICE", "codex:gpt-live-1.2")
+    monkeypatch.setenv("TEDDYPI_MODEL_VOICE", "codex:gpt-live-1.2")
     monkeypatch.setattr(models, "health", models._Health())
     brain = live.LiveBrain(SimpleNamespace(audio=SimpleNamespace(voice_until=0.0)))
     brain.tid, calls = "L", []
@@ -572,8 +572,8 @@ def test_codex_gets_doubt_and_notices(monkeypatch):
 
     async def run():
         brain.brain_up.set()
-        await brain.attention(judge("Tony, wave", Social(), 0.0))
-        assert calls == []  # sure it was for Tony: nothing to add
+        await brain.attention(judge("Teddy, wave", Social(), 0.0))
+        assert calls == []  # sure it was for Teddy: nothing to add
         await brain.attention(judge("the quarterly numbers were", Social(), 0.0), early=True)
         assert calls == []  # Codex starts only when they are over
         await brain.attention(judge("the quarterly numbers were fine", Social(), 0.0))

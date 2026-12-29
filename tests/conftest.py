@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tonypi.lab.sim import model_path
-from tonypi.motion.gait import stand
+from teddypi.lab.sim import model_path
+from teddypi.motion.gait import stand
 
 needs_model = pytest.mark.skipif(importlib.util.find_spec("mujoco") is None or not model_path().is_file(),
                                  reason="MuJoCo or the PAB47 model is not installed")
@@ -21,28 +21,28 @@ needs_model = pytest.mark.skipif(importlib.util.find_spec("mujoco") is None or n
 def _private_places(tmp_path, monkeypatch):
     """Tests never meet the real robot: their own run dir (sockets, shared memory, the stop latch), job log and robot
     lock (a live harness test may hold the real one)."""
-    from tonypi.agent import daemon
-    from tonypi.lab import robot as lab_robot
-    from tonypi.learn import runner
-    from tonypi.tonyd import server
-    from tonypi.voice import autonomy
+    from teddypi.agent import daemon
+    from teddypi.lab import robot as lab_robot
+    from teddypi.learn import runner
+    from teddypi.teddyd import server
+    from teddypi.voice import autonomy
 
-    run = Path(tempfile.mkdtemp(prefix="tony"))  # short: a Unix socket path has room for 107 characters
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(run))
-    monkeypatch.delenv("TONYPI_PAN", raising=False)
+    run = Path(tempfile.mkdtemp(prefix="teddy"))  # short: a Unix socket path has room for 107 characters
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(run))
+    monkeypatch.delenv("TEDDYPI_PAN", raising=False)
     monkeypatch.setattr(server, "JOBS_LOG", tmp_path / "jobs.jsonl")
     monkeypatch.setattr(server, "TRACE_DIR", tmp_path / "traces")
     for module in (daemon, runner, autonomy, lab_robot):
         monkeypatch.setattr(module, "ROBOT_LOCK", str(tmp_path / "robot.lock"))
-    monkeypatch.setenv("TONYPI_LIVE_DIR", str(tmp_path / "live"))
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
-    monkeypatch.setenv("TONYPI_MODEL_WHOM", "none")  # it would hold a real `claude` open for every conversation
+    monkeypatch.setenv("TEDDYPI_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")  # it would hold a real `claude` open for every conversation
     yield
     shutil.rmtree(run, ignore_errors=True)
 
 
 class FakeSenses:
-    """What the senses say, set by the test (see tonyd/senses.py)."""
+    """What the senses say, set by the test (see teddyd/senses.py)."""
 
     def __init__(self):
         self.up, self.temp = [-1.0, 0.0, 0.0], dict.fromkeys(range(1, 17), 40)
@@ -104,15 +104,15 @@ def frames(*arm: int, ms: int = 40) -> list[dict]:
 
 
 @pytest.fixture
-def tony(tmp_path):
+def teddy(tmp_path):
     """The real daemon with the real board driver on a simulated board (no physics), and a client on its socket. A
     learning brain left a few small recordings there under the names of library moves; `run` plays them."""
-    from tonypi import config
-    from tonypi.hal.emulator import Emulator, Puppet
-    from tonypi.tonyd.body import Body
-    from tonypi.tonyd.client import TonydClient
-    from tonypi.tonyd.server import Tonyd
-    from tonypi.tonyd.studio import Studio
+    from teddypi import config
+    from teddypi.hal.emulator import Emulator, Puppet
+    from teddypi.teddyd.body import Body
+    from teddypi.teddyd.client import TeddydClient
+    from teddypi.teddyd.server import Teddyd
+    from teddypi.teddyd.studio import Studio
 
     factory = tmp_path / "factory"
     factory.mkdir()
@@ -124,11 +124,11 @@ def tony(tmp_path):
     board = Emulator(Puppet(), battery_mv=11_500, eeprom=config.eeprom())
     body = Body(board.device, studio=studio)
     body.went = lambda: None  # his legs do not carry him anywhere here: every step counts as it usually does
-    daemon = Tonyd(body).start()
-    sock = daemon.run_dir / "tonyd.sock"
+    daemon = Teddyd(body).start()
+    sock = daemon.run_dir / "teddyd.sock"
     threading.Thread(target=daemon.serve, args=(sock,), daemon=True).start()
     until(lambda: sock.exists() and body.senses.tilt is not None and all(v is not None for v in body.senses.temp.values()))
-    client = TonydClient(str(sock))
+    client = TeddydClient(str(sock))
     moves = lambda after=0.0: [v for t, kind, v in list(board.log) if kind == "move" and t >= after]  # noqa: E731
     yield SimpleNamespace(d=daemon, c=client, body=body, board=board, puppet=board.body, moves=moves,
                           arm=lambda after=0.0: [goal for sid, goal, _ in moves(after) if sid == 8],

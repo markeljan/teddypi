@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Why did he fall? A recording that his lab kept of a real move (lab/recorder.py), and the same servo frames played in
-many simulated Tonys: which of them lean and tip over the way he did.
+many simulated Teddys: which of them lean and tip over the way he did.
 
     .venv/bin/python tools/why_he_fell.py              # his last fall
     .venv/bin/python tools/why_he_fell.py turn_left    # the last recording of a move, whether he fell or not
@@ -22,17 +22,17 @@ from pathlib import Path
 
 import numpy as np
 
-from tonypi.core.feed import UNKNOWN
-from tonypi.core.files import kept
-from tonypi.core.paths import user_dir
-from tonypi.lab import worlds
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.feel import BOARD
-from tonypi.lab.joints import JOINTS
-from tonypi.lab.moves import standing
-from tonypi.lab.physics import SIDS, Physics, Program, Variant
-from tonypi.lab.recorder import read
-from tonypi.lab.sim import model_path, radians
+from teddypi.core.feed import UNKNOWN
+from teddypi.core.files import kept
+from teddypi.core.paths import user_dir
+from teddypi.lab import worlds
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.feel import BOARD
+from teddypi.lab.joints import JOINTS
+from teddypi.lab.moves import standing
+from teddypi.lab.physics import SIDS, Physics, Program, Variant
+from teddypi.lab.recorder import read
+from teddypi.lab.sim import model_path, radians
 
 LOST_DEG = 30.0  # from here on nothing saves him, and the course is compared no further
 FRAME_S = 0.05  # a walk and a balanced move tell the servos anew so often
@@ -136,7 +136,7 @@ def explain(p: Physics, program: Program, real: dict, n: int, rounds: int = ROUN
         best = np.argsort(cost + 0.05 * unlikely)[:max(4, n // 8)]
         mean, sd = facts[best].mean(0), 0.3 * sd + 0.7 * facts[best].std(0)
     usual, _, usually_turned = apart(p, program, real, [world(typical)])
-    print(f"   On average he leaned {far[best].mean():.1f} degrees differently from the simulated Tonys that are most "
+    print(f"   On average he leaned {far[best].mean():.1f} degrees differently from the simulated Teddys that are most "
           f"like him, and {usual.mean():.1f} from the usual one. In the end he had turned {real['turned'][-1]:+.0f} "
           f"degrees, they {real['turned'][-1] + turned[best, -1].mean():+.0f}, and the usual one "
           f"{real['turned'][-1] + usually_turned[0, -1]:+.0f}. What is different with them:")
@@ -203,7 +203,7 @@ def main() -> int:
             print(f"There is no recording of {what.strip('-')} in {args.folder}")
             return 1
         paths.append(found[-1])
-    os.nice(5)  # tonyd comes first
+    os.nice(5)  # teddyd comes first
     cal, trim = Calibration.load(), (kept(user_dir() / "calibration.json") or {}).get("trim") or {}
     off = np.array([float(trim.get(str(s), 0)) for s in SIDS])
     angles = lambda counts: np.radians([cal.to_deg(s, c) for s, c in zip(SIDS, counts + off)])  # noqa: E731

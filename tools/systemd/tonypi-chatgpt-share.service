@@ -1,7 +1,0 @@
-[Unit]
-Description=Share the Hermes ChatGPT login with the voice and live-brain Codex homes (tools/share_chatgpt_login.py)
-
-[Service]
-Type=oneshot
-User=pi
-ExecStart=/usr/bin/python3 /home/pi/tonypi/tools/share_chatgpt_login.py

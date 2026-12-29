@@ -1,4 +1,4 @@
-# Where Tony's moves and his simulated body come from
+# Where Teddy's moves and his simulated body come from
 
 What each everyday move was made from: [MOVES.md](MOVES.md). What may be shipped, and under which license:
 [THIRD_PARTY.md](../THIRD_PARTY.md).
@@ -24,14 +24,14 @@ also documents `.d6a` group integration. Documentation was read, linked and summ
 ## Simulator and other skills
 
 [pab47/TonyPi](https://github.com/pab47/TonyPi/tree/97807f5e26049ce1c3d90b1c80d5d2a92606d40f) is the body in MuJoCo, a
-TonyPi Pro. `tonypi-sim install` (`src/tonypi/lab/model.py`) checks out that one revision next to the user data; it is not
+TonyPi Pro. `teddypi-sim install` (`src/teddypi/lab/model.py`) checks out that one revision next to the user data; it is not
 copied into this repository. Its [MIT license](https://github.com/pab47/TonyPi/blob/97807f5e26049ce1c3d90b1c80d5d2a92606d40f/LICENSE)
 is copyright 2026 Pranav Bhounsule and stays in that checkout. Its model and the signs of its servo mapping are used, never
-its controllers. `motion/body_model.py` corrects the model for Tony when it is loaded; what it still gets wrong:
+its controllers. `motion/body_model.py` corrects the model for Teddy when it is loaded; what it still gets wrong:
 [MOTION_LAB.md](MOTION_LAB.md#limits-of-the-model).
 
 The Pi's `~/src/bruhOS` at `3fd3ca5acbb7d1dc59ef18adbfedf29ae6068cb6` was inspected read-only,
-including README, `configs/tonypi.toml`, LICENSE and `docs/design.zh-CN.md`. It is Apache-2.0 software, with a
+including README, `configs/teddypi.toml`, LICENSE and `docs/design.zh-CN.md`. It is Apache-2.0 software, with a
 short skill JSON whitelist and mocked/kinematic model results. Its README explicitly labels its TonyPi body
 **not yet validated on a robot**. Therefore it supplies useful interface precedent, but no verified physical
 motor skill or additional motion asset was taken from it.

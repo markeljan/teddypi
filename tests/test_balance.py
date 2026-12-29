@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from tonypi.learn.balance import main, summarize, zero_failure_upper95
+from teddypi.learn.balance import main, summarize, zero_failure_upper95
 
 
 def row(exp="one", cand="hash", **updates):

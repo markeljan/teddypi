@@ -10,7 +10,7 @@ import re
 import sqlite3
 import tempfile
 
-DEFAULT_DEST = Path(os.environ.get("TONYPI_FACTORY_MOTIONS_DIR", Path.home() / ".local/share/tonypi/factory-motions"))
+DEFAULT_DEST = Path(os.environ.get("TEDDYPI_FACTORY_MOTIONS_DIR", Path.home() / ".local/share/teddypi/factory-motions"))
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 

@@ -1,7 +1,7 @@
 # Factory actions live outside Git
 
 Read docs/FACTORY_MOTIONS.md. The recordings of the owner's own Hiwonder image are imported to
-~/.local/share/tonypi/factory-motions; Hiwonder's 116 official ones are in data/original.
+~/.local/share/teddypi/factory-motions; Hiwonder's 116 official ones are in data/original.
 No other recordings or derived joint-target tables are distributed here.
 
 Learning-only format: {"name":"synthetic_example","frames":[{"ms":100,"pos":{"1":510}}]}.

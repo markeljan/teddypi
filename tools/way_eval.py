@@ -5,7 +5,7 @@
     uv run python tools/way_eval.py --first 24      # 24 others, to see that a change was not made for the first ones
     uv run python tools/way_eval.py --light 0.15    # in the evening, with the lamp off
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
-    TONYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
+    TEDDYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
 
 Each room is a carpet that ends somewhere, with things on it, now and then a cable across or somebody's legs, and he looks
 down at it.
@@ -25,12 +25,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from tonypi.core.client import BodyError
-from tonypi.lab.sim import ensure_gl
-from tonypi.motion import neck, way
-from tonypi.motion.around import View
-from tonypi.motion.going import SPARE_CM
-from tonypi.tonyd.place import seen_from
+from teddypi.core.client import BodyError
+from teddypi.lab.sim import ensure_gl
+from teddypi.motion import neck, way
+from teddypi.motion.around import View
+from teddypi.motion.going import SPARE_CM
+from teddypi.teddyd.place import seen_from
 
 UPRIGHT, FAR_CM = (-1.0, 0.0, 0.0), 120
 SIDE, WIDE = 1200, 100.0  # pixels and degrees of the straight picture that his lens then bends

@@ -5,10 +5,10 @@ import json
 import numpy as np
 import pytest
 
-from tonypi.lab.library import BASIC, Library
-from tonypi.lab.moves import read_file
-from tonypi.lab.vary import Changes, vary
-from tonypi.motion.tunes import BEATS, RATE, TUNES, Tunes, tune
+from teddypi.lab.library import BASIC, Library
+from teddypi.lab.moves import read_file
+from teddypi.lab.vary import Changes, vary
+from teddypi.motion.tunes import BEATS, RATE, TUNES, Tunes, tune
 
 
 def poses(name):

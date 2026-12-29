@@ -3,8 +3,8 @@
 import itertools
 import threading
 
-from tonypi.agent.brain import Plan, debug_command
-from tonypi.agent.daemon import Agent
+from teddypi.agent.brain import Plan, debug_command
+from teddypi.agent.daemon import Agent
 
 
 def test_debug_phrases():

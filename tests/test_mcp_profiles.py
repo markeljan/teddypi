@@ -9,12 +9,12 @@ from pathlib import Path
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from tonypi import mcp_server as server
+from teddypi import mcp_server as server
 
 
 def profile_tools(profile):
-    code = 'import asyncio,json; from tonypi.mcp_server import mcp; print(json.dumps([x.name for x in asyncio.run(mcp.list_tools())]))'
-    p = subprocess.run([sys.executable, '-c', code], env={**os.environ, 'TONYPI_MCP_PROFILE': profile},
+    code = 'import asyncio,json; from teddypi.mcp_server import mcp; print(json.dumps([x.name for x in asyncio.run(mcp.list_tools())]))'
+    p = subprocess.run([sys.executable, '-c', code], env={**os.environ, 'TEDDYPI_MCP_PROFILE': profile},
                        capture_output=True, text=True, check=True)
     return set(json.loads(p.stdout))
 
@@ -32,7 +32,7 @@ def test_everyday_has_only_the_curated_lab_home_and_memory_tools_and_learning_is
 
 
 def test_a_session_without_a_body_gets_no_tool_that_moves_it():
-    from tonypi.voice.live import BODY_TOOLS
+    from teddypi.voice.live import BODY_TOOLS
 
     assert server.EVERYDAY_TOOLS - set(BODY_TOOLS) == {'perceive', 'stop', 'status', 'lab_moves', 'lab_dream'}
 
@@ -40,7 +40,7 @@ def test_a_session_without_a_body_gets_no_tool_that_moves_it():
 def test_he_updates_himself_when_he_stands_still(monkeypatch):
     call = lambda: json.loads(asyncio.run(server.mcp.call_tool('update_myself', {})).content[0].text)  # noqa: E731
     now = {'busy': False, 'torque_on': 0}
-    monkeypatch.setattr(server.tonyd, 'state', lambda fresh: now)
+    monkeypatch.setattr(server.teddyd, 'state', lambda fresh: now)
     monkeypatch.setattr(server.version, 'update', lambda: ['He walks straight'])
     assert call() == {'begins_in_s': server.version.IN_S, 'new': ['He walks straight'], 'how_many': 1}
     monkeypatch.setattr(server.version, 'update', lambda: [])
@@ -79,9 +79,9 @@ def test_his_mind_turns_him_and_sends_him_to_somebody_or_back(monkeypatch):
 
 def test_on_the_robot_the_learning_tools_have_a_server_that_runs_only_when_asked():
     units = Path(server.__file__).parents[2] / 'provision/systemd'
-    everyday, learning = ((units / f'tonypi-mcp{x}.service').read_text() for x in ('', '-learning'))
-    assert 'UnsetEnvironment=TONYPI_MCP_PROFILE' in everyday and 'TONYPI_MCP_PORT=8765' in everyday  # gemini.env had it
-    assert 'TONYPI_MCP_PROFILE=learning' in learning and 'TONYPI_MCP_HOST=127.0.0.1 TONYPI_MCP_PORT=8768' in learning
+    everyday, learning = ((units / f'teddypi-mcp{x}.service').read_text() for x in ('', '-learning'))
+    assert 'UnsetEnvironment=TEDDYPI_MCP_PROFILE' in everyday and 'TEDDYPI_MCP_PORT=8765' in everyday  # gemini.env had it
+    assert 'TEDDYPI_MCP_PROFILE=learning' in learning and 'TEDDYPI_MCP_HOST=127.0.0.1 TEDDYPI_MCP_PORT=8768' in learning
     assert '\n[Install]' not in learning  # it cannot be enabled at boot
 
 
@@ -98,7 +98,7 @@ def test_validation_refuses_before_any_daemon_call(monkeypatch, call):
     class NoRobot:
         def call(self, *args, **kwargs):
             pytest.fail('invalid argument reached the robot')
-    monkeypatch.setattr(server, 'tonyd', NoRobot())
+    monkeypatch.setattr(server, 'teddyd', NoRobot())
     with pytest.raises(ToolError):
         call()
 
@@ -109,7 +109,7 @@ def test_everyday_routes_to_curated_daemon_not_raw_run(monkeypatch):
         def call(self, op, **kwargs):
             calls.append((op, kwargs))
             return {'job': {'state': 'queued'}}
-    monkeypatch.setattr(server.body, 'tonyd', Robot())
+    monkeypatch.setattr(server.body, 'teddyd', Robot())
     server.move('backward', 2, False)
     server.run_skill('wave')
     assert [c[0] for c in calls] == ['act', 'act']

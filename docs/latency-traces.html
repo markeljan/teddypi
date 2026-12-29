@@ -1,4 +1,4 @@
-<title>Tony Latency Traces</title>
+<title>Teddy Latency Traces</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -76,9 +76,9 @@ footer { font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 
 <div class="wrap">
 <header>
-  <div class="eyebrow">TonyPi · live mode · traces from 2026-10-30</div>
-  <h1>Tony Latency Traces</h1>
-  <p class="muted">Five real requests from today, broken into every step between you speaking and Tony answering. Times are seconds after Tony first heard you (or after the wake word / typed text). Hover or focus a bar for the exact span and where it came from.</p>
+  <div class="eyebrow">TeddyPi · live mode · traces from 2026-10-30</div>
+  <h1>Teddy Latency Traces</h1>
+  <p class="muted">Five real requests from today, broken into every step between you speaking and Teddy answering. Times are seconds after Teddy first heard you (or after the wake word / typed text). Hover or focus a bar for the exact span and where it came from.</p>
   <div class="legend" id="legend"></div>
 </header>
 
@@ -105,7 +105,7 @@ footer { font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 </section>
 
 <footer>
-  <div><b>Sources.</b> GPT-Live and voice-service events: <code>journalctl -u tonypi-voice</code> (ms timestamps for transcript deltas, delegation, <code>[FINAL]</code>, speech segments, wake/replay). Codex brain: rollout files in <code>~/.config/tonypi/codex-live/sessions/2026/10/30/</code> (model outputs, tool start/finish ms, first-token and turn durations, token counts). Body jobs: <code>~/.local/share/tonypi/jobs.jsonl</code>.</div>
+  <div><b>Sources.</b> GPT-Live and voice-service events: <code>journalctl -u teddypi-voice</code> (ms timestamps for transcript deltas, delegation, <code>[FINAL]</code>, speech segments, wake/replay). Codex brain: rollout files in <code>~/.config/teddypi/codex-live/sessions/2026/10/30/</code> (model outputs, tool start/finish ms, first-token and turn durations, token counts). Body jobs: <code>~/.local/share/teddypi/jobs.jsonl</code>.</div>
   <div>"Speaking" ends when GPT-Live closes the transcript segment, which can trail the last word by a second or two. Background worker threads are not saved as rollouts, so trace 4's worker steps come from the journal (start of each item, so tool calls show as instants).</div>
 </footer>
 </div>
@@ -121,7 +121,7 @@ const LANES = { you: "You", voice: "GPT-Live", brain: "Codex brain", tool: "Back
 // [lane, cat, start, end, label, detail]  (seconds from t0; end == start → instant)
 const CASES = [
 {
-  quote: "Tony, wave your hand", kind: "Body move · voice · 07:52:37 · robot MCP run_skill → tonyd",
+  quote: "Tony, wave your hand", kind: "Body move · voice · 07:52:37 · robot MCP run_skill → teddyd",
   t0: "07:52:37.263 first word transcribed",
   chips: [["Wave finished", 6.52], ["Answer audio starts", 8.38]],
   marks: [[8.38, "answer"]],
@@ -129,14 +129,14 @@ const CASES = [
     ["you", "speech", 0, 0.62, "“Tony, wave your hand”", "GPT-Live streaming transcript, first to last delta"],
     ["voice", "voice", 0.62, 1.27, "end of turn → handoff", "last word → delegation: handoff_request sent to Codex"],
     ["brain", "model", 1.29, 3.26, "plan + “Waving now.”", "model call 1, gpt-6.1-terra low; first token 1.66 s after turn start; 27.1k input tokens (0 cached)"],
-    ["tool", "tool", 3.32, 6.52, "run_skill wave (motion 3.2 s)", "mcp tonypi.run_skill {wave, wait:true}; tonyd job 1 ran 3.20 s; MCP overhead ≈ 5 ms"],
+    ["tool", "tool", 3.32, 6.52, "run_skill wave (motion 3.2 s)", "mcp teddypi.run_skill {wave, wait:true}; teddyd job 1 ran 3.20 s; MCP overhead ≈ 5 ms"],
     ["brain", "model", 6.53, 7.37, "→ [FINAL] “I waved!”", "model call 2; 27.5k input, 26.9k cached"],
     ["voice", "voice", 7.37, 8.38, "FINAL → audio", "brain's [FINAL] → GPT-Live first speech delta"],
     ["voice", "voice", 8.38, 10.62, "speaking “I waved!”", "GPT-Live speech segment"]
   ]
 },
 {
-  quote: "What do you see right now", kind: "Vision (image to text) · voice · 07:54:24 · tonypi.snapshot → gpt-6.1-terra reads the JPEG",
+  quote: "What do you see right now", kind: "Vision (image to text) · voice · 07:54:24 · teddypi.snapshot → gpt-6.1-terra reads the JPEG",
   t0: "07:54:24.554 first word transcribed",
   chips: [["Snapshot taken", 3.83], ["Answer audio starts", 5.63]],
   marks: [[5.63, "answer"]],
@@ -144,7 +144,7 @@ const CASES = [
     ["you", "speech", 0, 1.22, "“What do you see right now”", "GPT-Live streaming transcript"],
     ["voice", "voice", 1.22, 2.19, "end of turn → handoff", "last word → delegation"],
     ["brain", "model", 2.22, 3.77, "plan + “I’ll use my look-around skill”", "model call 1; first token 1.10 s; 28.2k input, 27.9k cached"],
-    ["tool", "tool", 3.83, 3.85, "snapshot + read SKILL.md", "parallel: mcp tonypi.snapshot (≈10 ms, latest camera frame) and cat look-around/SKILL.md; script wall 0.1 s"],
+    ["tool", "tool", 3.83, 3.85, "snapshot + read SKILL.md", "parallel: mcp teddypi.snapshot (≈10 ms, latest camera frame) and cat look-around/SKILL.md; script wall 0.1 s"],
     ["brain", "vision", 3.85, 5.06, "image → text → [FINAL]", "model call 2 reads the 640×480 JPEG and answers: 1.21 s; 28.9k input, only 13.6k cached (image breaks the cache)"],
     ["voice", "voice", 5.06, 5.63, "FINAL → audio", "brain's [FINAL] → GPT-Live first speech delta"],
     ["voice", "voice", 5.63, 11.26, "speaking “I see a patterned rug…”", "GPT-Live speech segment"]
@@ -167,16 +167,16 @@ const CASES = [
   ]
 },
 {
-  quote: "In the background, count how many Python files are under src/tonypi… answer me right away that you started it.",
-  kind: "Background task · typed · 04:08:37 · tony_start_task → worker thread t1 (first turn after a voice restart)",
+  quote: "In the background, count how many Python files are under src/teddypi… answer me right away that you started it.",
+  kind: "Background task · typed · 04:08:37 · teddy_start_task → worker thread t1 (first turn after a voice restart)",
   t0: "04:08:37.0 typed text on voice.sock",
   chips: [["Ack audio", 11.03], ["Result audio", 23.18]],
   marks: [[11.03, "ack"], [23.18, "result"]],
   steps: [
-    ["you", "speech", 0, 0, "typed", "op text on /run/tonypi/voice.sock"],
+    ["you", "speech", 0, 0, "typed", "op text on /run/teddypi/voice.sock"],
     ["brain", "overhead", 0.03, 3.67, "cold turn setup 3.6 s", "turn/started → user message in context; first turn on the thread after the voice restarted at 04:08:34"],
     ["brain", "model", 3.67, 7.97, "plan + “Starting the background count.”", "model call 1: 4.3 s; first token 6.40 s after turn start; 37.3k input"],
-    ["tool", "tool", 8.02, 8.12, "tony_start_task", "dynamic tool call: 0.10 s"],
+    ["tool", "tool", 8.02, 8.12, "teddy_start_task", "dynamic tool call: 0.10 s"],
     ["brain", "model", 8.14, 9.99, "→ [FINAL] ack", "model call 2: 1.85 s"],
     ["voice", "voice", 9.99, 11.03, "FINAL → audio", ""],
     ["voice", "voice", 11.03, 13.63, "speaking “Got it, I've started…”", ""],
@@ -224,18 +224,18 @@ const STATS = [
   ["Reasoning item", 741, 0.65, 5.34, "model", "all threads"],
   ["Context compaction", 19, 20.07, 74.24, "overhead", "brain stalls while it runs"],
   ["Backend tools"],
-  ["tonypi.snapshot (camera frame)", 57, 0.01, 0.01, "tool", ""],
+  ["teddypi.snapshot (camera frame)", 57, 0.01, 0.01, "tool", ""],
   ["phone.phone_snapshot", 36, 0.13, 0.34, "tool", ""],
-  ["tonypi.scan (3 head angles)", 4, 2.78, 2.79, "tool", ""],
-  ["tonypi.video (burst)", 5, 5.03, 10.03, "tool", ""],
-  ["tonypi.run_skill (body move)", 36, 1.07, 4.11, "tool", "mostly the motion itself"],
-  ["tonypi.get_state", 176, 0.07, 0.11, "tool", ""],
+  ["teddypi.scan (3 head angles)", 4, 2.78, 2.79, "tool", ""],
+  ["teddypi.video (burst)", 5, 5.03, 10.03, "tool", ""],
+  ["teddypi.run_skill (body move)", 36, 1.07, 4.11, "tool", "mostly the motion itself"],
+  ["teddypi.get_state", 176, 0.07, 0.11, "tool", ""],
   ["web.search", 13, 3.51, 4.10, "tool", ""],
   ["Shell command", 1043, 0.0, 0.14, "tool", ""],
-  ["tonypi.trial (learning trial)", 48, 30.59, 34.11, "tool", ""],
-  ["tony_restart_voice", 4, 6.91, 11.42, "overhead", ""],
+  ["teddypi.trial (learning trial)", 48, 30.59, 34.11, "tool", ""],
+  ["teddy_restart_voice", 4, 6.91, 11.42, "overhead", ""],
   ["Background tasks"],
-  ["tony_start_task call", 35, 0.10, 0.25, "tool", ""],
+  ["teddy_start_task call", 35, 0.10, 0.25, "tool", ""],
   ["Worker boot (start → first item)", 20, 1.20, 4.13, "overhead", "max 5.9 s"],
   ["Whole background task", 20, 47.1, 165.4, "worker", "12 s to 278 s"],
 ];

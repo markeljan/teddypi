@@ -1,4 +1,4 @@
-"""tools/why_he_fell.py: a recording of a move, and the simulated Tonys that explain it."""
+"""tools/why_he_fell.py: a recording of a move, and the simulated Teddys that explain it."""
 
 import importlib.util
 import json
@@ -7,13 +7,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tonypi.core.feed import BODY_DTYPE, UNKNOWN
-from tonypi.lab import worlds
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.moves import standing
-from tonypi.lab.physics import SIDS, Physics, Program, Trace
-from tonypi.lab.sim import controller, model_path, radians
-from tonypi.motion import gait
+from teddypi.core.feed import BODY_DTYPE, UNKNOWN
+from teddypi.lab import worlds
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.moves import standing
+from teddypi.lab.physics import SIDS, Physics, Program, Trace
+from teddypi.lab.sim import controller, model_path, radians
+from teddypi.motion import gait
 
 from test_lab import needs_model
 

@@ -6,9 +6,9 @@ import math
 import numpy as np
 import pytest
 
-from tonypi.motion import body_model
-from tonypi.motion.library import ORIGINAL_DIR
-from tonypi.motion.recovery import TRIES, lying, posture, recovery
+from teddypi.motion import body_model
+from teddypi.motion.library import ORIGINAL_DIR
+from teddypi.motion.recovery import TRIES, lying, posture, recovery
 
 STAND, FRONT, BACK = (-1, 0, 0), (0, 0, 1), (0, 0, -1)
 
@@ -17,7 +17,7 @@ def _path():
     try:
         import mujoco  # noqa: F401
 
-        from tonypi.lab.sim import model_path
+        from teddypi.lab.sim import model_path
 
         return model_path() if model_path().is_file() else None
     except (ImportError, FileNotFoundError):
@@ -38,14 +38,14 @@ def test_ranges_are_mirrored():
 
 def _original(name):
     """Hiwonder's move as [(ms, degrees in servo order)]."""
-    from tonypi.lab.calibration import Calibration
+    from teddypi.lab.calibration import Calibration
 
     cal, rows = Calibration(), json.loads((ORIGINAL_DIR / f"{name}.json").read_text())["frames"]
     return [(f["ms"], [cal.to_deg(s, f["pos"][str(s)]) for s in range(1, 17)]) for f in rows]
 
 
 def test_the_ranges_hold_whatever_hiwonders_moves_command():
-    from tonypi.lab.joints import JOINTS
+    from teddypi.lab.joints import JOINTS
 
     for path in ORIGINAL_DIR.glob("*.json"):
         for _, pose in _original(path.stem):
@@ -87,8 +87,8 @@ def test_what_the_corrections_change():
 def test_he_stands_with_his_weight_over_the_middle_of_his_soles():
     import mujoco as mj
 
-    from tonypi.lab.joints import JOINTS
-    from tonypi.motion import gait
+    from teddypi.lab.joints import JOINTS
+    from teddypi.motion import gait
 
     model = body_model.load_model(PATH)
     data, sole = mj.MjData(model), body_model.SOLE
@@ -110,9 +110,9 @@ def test_he_stands_with_his_weight_over_the_middle_of_his_soles():
 
 @needs_model
 @pytest.mark.parametrize("name,up", [("stand_up_front", "face_down"), ("stand_up_back", "on_back")])
-def test_hiwonders_get_ups_work_as_on_the_real_tony(name, up):
-    """They got the real Tony up in 21 of 22 tries. With the pinned model and its zeros the second one never did."""
-    from tonypi.lab.physics import LYING, SIDS, Physics, Program, Variant
+def test_hiwonders_get_ups_work_as_on_the_real_teddy(name, up):
+    """They got the real Teddy up in 21 of 22 tries. With the pinned model and its zeros the second one never did."""
+    from teddypi.lab.physics import LYING, SIDS, Physics, Program, Variant
 
     p, world = Physics(PATH, threads=1), Variant(stiffness=2.7, strength=0.95)
     frames = [{"ms": ms, "pose": dict(zip(SIDS, pose))} for ms, pose in _original(name) + _original("stand_slow")]

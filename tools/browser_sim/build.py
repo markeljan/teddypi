@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tony's simulator as a web page that needs no robot: his MuJoCo body and all his moves, running in the browser.
+"""Teddy's simulator as a web page that needs no robot: his MuJoCo body and all his moves, running in the browser.
 
     uv run python tools/browser_sim/build.py OUT            # writes the whole page into the folder OUT
     uv run python tools/browser_sim/build.py OUT --check    # and plays every move in Python and in the page's code (node)
 
 Everything in it comes from the lab: the body (lab/physics.py `build`), the worlds (lab/worlds.py), the moves (data/moves),
 what he dreamed up (data/dreams.json), the numbers of the gait and of his balance (motion/gait.py, motion/balance.py,
-lab/feel.py). Run it again after any of these changed. tony.js is the page's copy of the servo rule, the gait, his balance
+lab/feel.py). Run it again after any of these changed. teddy.js is the page's copy of the servo rule, the gait, his balance
 and the get-up reflex; `--check` says when it no longer does the same as Python. MuJoCo itself is its official build for
 browsers, fetched from npm in the version Python has here.
 """
@@ -31,24 +31,24 @@ from pathlib import Path
 
 import numpy as np
 
-from tonypi.hal.proto import GYRO_STEP
-from tonypi.lab import check, dream, feel, worlds
-from tonypi.lab import moves as lab_moves
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.joints import JOINTS
-from tonypi.lab.physics import BOARD_MM, LIMP_FRICTION, LYING, SIDS, TWIST, Physics, Program, Variant, build
-from tonypi.lab.sim import World, model_path
-from tonypi.lab.worlds import TYPICAL
-from tonypi.motion import balance, gait
-from tonypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
-from tonypi.motion.recovery import OFF_HIS_SOLES_DEG, SIDE_LEAN, TRIES, UPRIGHT_DEG
-from tonypi.motion.tunes import RATE, Tunes
-from tonypi.tonyd import senses
+from teddypi.hal.proto import GYRO_STEP
+from teddypi.lab import check, dream, feel, worlds
+from teddypi.lab import moves as lab_moves
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import JOINTS
+from teddypi.lab.physics import BOARD_MM, LIMP_FRICTION, LYING, SIDS, TWIST, Physics, Program, Variant, build
+from teddypi.lab.sim import World, model_path
+from teddypi.lab.worlds import TYPICAL
+from teddypi.motion import balance, gait
+from teddypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
+from teddypi.motion.recovery import OFF_HIS_SOLES_DEG, SIDE_LEAN, TRIES, UPRIGHT_DEG
+from teddypi.motion.tunes import RATE, Tunes
+from teddypi.teddyd import senses
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PAGE = ("index.html", "page.css", "page.js", "tony.js")
-VENDOR = ROOT / "src/tonypi/lab/web/vendor"
+PAGE = ("index.html", "page.css", "page.js", "teddy.js")
+VENDOR = ROOT / "src/teddypi/lab/web/vendor"
 BALLS, BALL_R, BALL_KG = 3, 0.033, 0.11
 CREASE = math.cos(math.radians(35))  # edges sharper than this stay sharp in the picture
 DOWN = {"kneeling": "kneel", "sitting": "sit_down"}  # how he can be, and the move that takes him there
@@ -64,7 +64,7 @@ def body_spec(path: Path):
     import mujoco as mj
 
     spec = build(path)
-    spec.memory = 4 << 20  # bytes of working memory per simulated Tony: the page has nine of them
+    spec.memory = 4 << 20  # bytes of working memory per simulated Teddy: the page has nine of them
     for i in range(BALLS):
         ball = spec.worldbody.add_body(name=f"ball{i}", pos=[i, 0, -1], gravcomp=1)
         ball.add_freejoint(name=f"ball{i}")
@@ -419,7 +419,7 @@ def licences(model: Path) -> str:
     """Of everything in the folder that somebody else made."""
     mujoco = {f.name: Path(f.locate()) for f in importlib.metadata.files("mujoco") if "licenses" in f.parts}
     return "\n\n".join(f"{'=' * 100}\n{what}\n{'=' * 100}\n\n{path.read_text().strip()}" for what, path in {
-        "Tony's body: github.com/PAB47/TonyPi": next(p / "LICENSE" for p in model.parents if (p / "LICENSE").exists()),
+        "Teddy's body: github.com/PAB47/TonyPi": next(p / "LICENSE" for p in model.parents if (p / "LICENSE").exists()),
         "The 116 original moves: github.com/Hiwonder/TonyPi, ActionGroups": ORIGINAL_DIR / "LICENSE",
         "three.js, the drawing: threejs.org": VENDOR / "THREE-LICENSE",
         "MuJoCo, the physics: github.com/google-deepmind/mujoco": mujoco["LICENSE"],

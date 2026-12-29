@@ -1,4 +1,4 @@
-"""Model routing (src/tonypi/mind/models.py) with stand-ins for the Claude and Codex command line tools."""
+"""Model routing (src/teddypi/mind/models.py) with stand-ins for the Claude and Codex command line tools."""
 
 import asyncio
 import json
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tonypi.mind import accounts, models
+from teddypi.mind import accounts, models
 
 SCHEMA = {"type": "object", "properties": {"fell": {"type": "boolean"}}, "required": ["fell"],
           "additionalProperties": False}
@@ -116,7 +116,7 @@ for line in sys.stdin:
     elif "method" in d:
         say(id=d["id"], result={})
     elif len(log["answers"]) < 3:
-        may(2, "call_mcp_tool", "execute", ServerName="tonypi", ToolName=("status", "say")[len(log["answers"]) - 1], Arguments={})
+        may(2, "call_mcp_tool", "execute", ServerName="teddypi", ToolName=("status", "say")[len(log["answers"]) - 1], Arguments={})
     else:
         for piece in ('```json\\n{"fell": ', 'true}\\n```') if "schema" in text else ("No, he ", "stands."):
             words(piece)
@@ -152,7 +152,7 @@ def test_antigravity_answers_too(tools, tmp_path, monkeypatch):
     assert said.startswith("You watch a robot.\n\nYou have no shell") and "\n\nDid he fall?\n\n" in said
     assert models.ask("Does he stand?", job="deep", tools=True) == "No, he stands."
     ran = tools("agy")
-    assert "tonypi" in [x["name"] for x in ran["session/new"]["mcpServers"]]
+    assert "teddypi" in [x["name"] for x in ran["session/new"]["mcpServers"]]
     assert [a["optionId"] for a in ran["answers"]] == ["no", "yes", "no"]  # his own tools, but he doesn't talk through it
     (tmp_path / "agy.down").touch()
     with pytest.raises(models.NoModel, match="Individual quota reached"):
@@ -196,7 +196,7 @@ def test_a_claude_that_stays_open_answers_one_question_after_the_other(tools, tm
 
 
 def test_the_next_one_is_running_before_he_looks(tools, tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_MODEL_LOOK", "claude:claude-haiku-5-5:low")
+    monkeypatch.setenv("TEDDYPI_MODEL_LOOK", "claude:claude-haiku-5-5:low")
     p, starts = tmp_path / "bin/claude", tmp_path / "starts"
     p.write_text(f"""#!{sys.executable}
 import json, os, sys
@@ -232,20 +232,20 @@ sys.stdin.read()  # it stays until it is sent away
 
 def test_a_job_can_be_left_undone(monkeypatch):
     assert [str(r) for r in models.JOBS["whom"]] == ["claude:claude-opus-5-6:low"]
-    monkeypatch.setenv("TONYPI_MODEL_WHOM", "none")
+    monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")
     assert models.routes("whom") == [] and models.pick("whom") is None
 
 
 def test_it_may_look_things_up(tools, monkeypatch):
-    monkeypatch.setenv("TONYPI_MODEL_DEEP", "claude:claude-opus-5-6:medium")
+    monkeypatch.setenv("TEDDYPI_MODEL_DEEP", "claude:claude-opus-5-6:medium")
     models.ask("Will it rain tomorrow?", job="deep", tools=True)
     a = tools("claude")["args"]
     said = {flag: a[a.index(flag) + 1] for flag in ("--tools", "--mcp-config", "--allowedTools", "--disallowedTools")}
     assert said["--tools"] == "WebSearch,WebFetch"  # no shell and no files
-    assert json.loads(said["--mcp-config"])["mcpServers"]["tonypi"] == {"type": "http", "url": "http://127.0.0.1:8765/mcp"}
-    assert said["--allowedTools"] == "WebSearch,WebFetch,mcp__tonypi,mcp__phone" and "mcp__tonypi__say" in said["--disallowedTools"]
+    assert json.loads(said["--mcp-config"])["mcpServers"]["teddypi"] == {"type": "http", "url": "http://127.0.0.1:8765/mcp"}
+    assert said["--allowedTools"] == "WebSearch,WebFetch,mcp__teddypi,mcp__phone" and "mcp__teddypi__say" in said["--disallowedTools"]
     assert "--strict-mcp-config" in a
-    monkeypatch.setenv("TONYPI_MODEL_DEEP", "codex:gpt-6.2-sol:low")
+    monkeypatch.setenv("TEDDYPI_MODEL_DEEP", "codex:gpt-6.2-sol:low")
     models.ask("Will it rain tomorrow?", job="deep", tools=True)
     assert 'web_search="live"' in tools("codex")["args"]
     models.ask("Did he fall?", job="deep")
@@ -262,7 +262,7 @@ def test_a_sign_in_of_his_own_goes_before_the_one_in_his_settings(tools, monkeyp
 
 def test_a_quick_look_at_the_web(tools, monkeypatch):
     assert models.search("Who won last night?") == "Yes." and 'web_search="live"' in tools("codex")["args"]
-    monkeypatch.setenv("TONYPI_MODEL_SEARCH", "claude:claude-sonnet-5-6:low")
+    monkeypatch.setenv("TEDDYPI_MODEL_SEARCH", "claude:claude-sonnet-5-6:low")
     assert models.search("Who won last night?") == "No."
     a = tools("claude")["args"]
     assert a[a.index("--allowedTools") + 1] == "WebSearch,WebFetch" and "--mcp-config" not in a  # his own would take time
@@ -293,13 +293,13 @@ def test_the_next_route_answers_when_one_is_down(tools, tmp_path):
 
 
 def test_everything_down_says_why(tools, monkeypatch):
-    monkeypatch.setenv("TONYPI_MODEL_NOTE", "gemini:gemini-helium, eleven:agent")
+    monkeypatch.setenv("TEDDYPI_MODEL_NOTE", "gemini:gemini-helium, eleven:agent")
     with pytest.raises(models.NoModel, match="no GEMINI_API_KEY.*no ELEVENLABS_API_KEY"):
         models.ask("hello", job="note")
 
 
 def test_an_owner_can_choose_the_model(tools, monkeypatch):
-    monkeypatch.setenv("TONYPI_MODEL_LOOK", "codex:gpt-6.2-sol:medium")
+    monkeypatch.setenv("TEDDYPI_MODEL_LOOK", "codex:gpt-6.2-sol:medium")
     assert models.pick("look") == models.Route("codex", "gpt-6.2-sol", "medium")
     assert models.ask("What is there?", job="look") == "Yes."
     assert 'model_reasoning_effort="medium"' in tools("codex")["args"]
@@ -307,7 +307,7 @@ def test_an_owner_can_choose_the_model(tools, monkeypatch):
 
 def test_a_route_reads_back_as_it_was_written(monkeypatch):
     for text in ("codex:gpt-live-1.2", "eleven:gpt-6-sol:none:fast", "eleven:gemini-helium::fast"):
-        monkeypatch.setenv("TONYPI_MODEL_VOICE", text)
+        monkeypatch.setenv("TEDDYPI_MODEL_VOICE", text)
         assert [str(r) for r in models.routes("voice")] == [text]
     assert models.routes("voice")[0].tier == "fast"
 
@@ -315,7 +315,7 @@ def test_a_route_reads_back_as_it_was_written(monkeypatch):
 def test_with_a_voice_of_his_own_nobody_else_speaks_for_him(tools, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "x")
     assert len(models.routes("voice")) > 1 and {r.via for r in models.routes("voice")} == {"eleven"}
-    monkeypatch.setenv("TONYPI_MODEL_VOICE", "codex:gpt-live-1.2")  # unless his owner says so
+    monkeypatch.setenv("TEDDYPI_MODEL_VOICE", "codex:gpt-live-1.2")  # unless his owner says so
     assert [r.via for r in models.routes("voice")] == ["codex"]
 
 

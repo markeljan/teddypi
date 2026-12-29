@@ -10,17 +10,17 @@ import pytest
 from conftest import until
 from test_neck import view
 
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.hal.emulator import Emulator, Puppet
-from tonypi.motion.neck import CENTRE_US, US_PER_DEG
-from tonypi.tonyd import camera as camera_module
-from tonypi.tonyd import look as look_module
-from tonypi.tonyd.body import Body
-from tonypi.tonyd.camera import Camera
-from tonypi.tonyd.client import TonydError
-from tonypi.tonyd.head import Head, HeadBusy
-from tonypi.tonyd.look import Look
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.hal.emulator import Emulator, Puppet
+from teddypi.motion.neck import CENTRE_US, US_PER_DEG
+from teddypi.teddyd import camera as camera_module
+from teddypi.teddyd import look as look_module
+from teddypi.teddyd.body import Body
+from teddypi.teddyd.camera import Camera
+from teddypi.teddyd.client import TeddydError
+from teddypi.teddyd.head import Head, HeadBusy
+from teddypi.teddyd.look import Look
 
 
 class FakeCamera(Camera):
@@ -49,10 +49,10 @@ class FakeCamera(Camera):
 
 
 @pytest.fixture
-def watching(tony, monkeypatch):
+def watching(teddy, monkeypatch):
     """The daemon with a camera and a neck that may turn."""
-    d = tony.d
-    cam = FakeCamera(tony.board)
+    d = teddy.d
+    cam = FakeCamera(teddy.board)
     cam.head_state = d.head.state
     d.camera = d.look.camera = cam
     d.head.neck._eye = cam.newest
@@ -60,7 +60,7 @@ def watching(tony, monkeypatch):
     d.head.neck.off.clear()
     cam.start()
     until(lambda: cam.newest() is not None)
-    yield tony
+    yield teddy
     cam.stop()
 
 
@@ -99,15 +99,15 @@ def test_his_human_frees_his_neck_with_a_word(watching):
     assert body.look(tilt=-10)["tilt"] == -10
 
 
-def heads(tony):
+def heads(teddy):
     """Pulses that reached the head servos: {channel: us}."""
-    return [v for _, kind, v in list(tony.board.log) if kind == "head"]
+    return [v for _, kind, v in list(teddy.board.log) if kind == "head"]
 
 
 @pytest.mark.parametrize("operation", ["burst", "scan", "snapshot"])
 @pytest.mark.parametrize("command", ["head", "stop"])
-def test_camera_request_does_not_queue_head_or_stop_on_same_socket(tony, command, operation):
-    d, c = tony.d, tony.c
+def test_camera_request_does_not_queue_head_or_stop_on_same_socket(teddy, command, operation):
+    d, c = teddy.d, teddy.c
     entered, release = threading.Event(), threading.Event()
 
     def slow(*args, **kwargs):
@@ -144,42 +144,42 @@ def test_freshness_filter_never_waits_or_returns_old_frame(tmp_path):
     cam.stop()
 
 
-def test_head_obeys_stop_latch(tony):
-    tony.c.stop(latch=True)
-    with pytest.raises(TonydError, match="stop latch"):
-        tony.c.head(0, 5)
+def test_head_obeys_stop_latch(teddy):
+    teddy.c.stop(latch=True)
+    with pytest.raises(TeddydError, match="stop latch"):
+        teddy.c.head(0, 5)
     time.sleep(0.05)
-    assert not heads(tony)
-    tony.c.unlatch()
-    assert tony.c.head(0, 5)["tilt"] == 5
-    until(lambda: heads(tony))
+    assert not heads(teddy)
+    teddy.c.unlatch()
+    assert teddy.c.head(0, 5)["tilt"] == 5
+    until(lambda: heads(teddy))
 
 
-def test_whoever_waits_for_a_look_always_hears_how_it_ended(tony):
+def test_whoever_waits_for_a_look_always_hears_how_it_ended(teddy):
     ends = []
     for k in range(4):  # each overrules the one before, most of them before they began
-        tony.d.head.gesture("nod", done=lambda look, k=k: ends.append((k, look.ok, look.why)))
+        teddy.d.head.gesture("nod", done=lambda look, k=k: ends.append((k, look.ok, look.why)))
     until(lambda: len(ends) == 3)
     assert all(not ok and why for _, ok, why in ends) and {k for k, *_ in ends} == {0, 1, 2}
-    tony.c.stop()
+    teddy.c.stop()
     until(lambda: len(ends) == 4)
     assert ends[3][:2] == (3, False)
-    waiting = threading.Timer(0.3, tony.c.stop)
+    waiting = threading.Timer(0.3, teddy.c.stop)
     waiting.start()
     t = time.monotonic()
-    job = tony.c.call("act", move="nod", wait=True)["job"]
+    job = teddy.c.call("act", move="nod", wait=True)["job"]
     assert job["state"] == "failed" and time.monotonic() - t < 1
 
 
-def test_the_neck_turns_only_when_it_is_switched_on(tony):
-    with pytest.raises(TonydError, match="pan servo"):
-        tony.c.head(5, 0)
-    job = tony.c.run("look_left")
+def test_the_neck_turns_only_when_it_is_switched_on(teddy):
+    with pytest.raises(TeddydError, match="pan servo"):
+        teddy.c.head(5, 0)
+    job = teddy.c.run("look_left")
     assert job["state"] == "failed" and "pan servo" in job["error"]
-    tony.c.head(0, -20)
-    until(lambda: heads(tony))
+    teddy.c.head(0, -20)
+    until(lambda: heads(teddy))
     time.sleep(0.6)
-    assert all(set(ch) == {1} for ch in heads(tony))  # channel 2 never got a pulse
+    assert all(set(ch) == {1} for ch in heads(teddy))  # channel 2 never got a pulse
 
 
 def test_the_camera_knows_which_mains_the_lamps_hang_on(tmp_path, monkeypatch):
@@ -239,8 +239,8 @@ def test_exposure_never_blocks_head_and_a_picture_keeps_its_pose(tmp_path, monke
     head.close(), body.close(), board.close()
 
 
-def test_camera_capacity_is_bounded_but_head_and_stop_still_work(tony):
-    d, c = tony.d, tony.c
+def test_camera_capacity_is_bounded_but_head_and_stop_still_work(teddy):
+    d, c = teddy.d, teddy.c
     entered, release = threading.Semaphore(0), threading.Event()
 
     def burst(*args, **kwargs):
@@ -254,7 +254,7 @@ def test_camera_capacity_is_bounded_but_head_and_stop_still_work(tony):
         thread.start()
     try:
         assert entered.acquire(timeout=1) and entered.acquire(timeout=1)
-        with pytest.raises(TonydError, match="capacity"):
+        with pytest.raises(TeddydError, match="capacity"):
             c.snapshot()
         assert c.head(0, 1)["tilt"] == 1
         c.stop(latch=True)
@@ -280,7 +280,7 @@ def test_scan_is_cancelled_without_restoring_over_stop_or_new_head(watching, com
     def scan():
         try:
             c.scan([10, -10])
-        except TonydError as exc:
+        except TeddydError as exc:
             errors.append(str(exc))
 
     thread = threading.Thread(target=scan)
@@ -319,7 +319,7 @@ def test_delayed_scan_cannot_start_after_newer_stop_or_head(watching, command):
     def request():
         try:
             c.scan([5])
-        except TonydError as exc:
+        except TeddydError as exc:
             errors.append(str(exc))
 
     thread = threading.Thread(target=request)
@@ -403,7 +403,7 @@ def test_asked_to_look_further_he_says_where_his_neck_ends(watching):
 
 def test_his_head_came_back_by_itself_and_looking_up_is_straight_up(watching, monkeypatch):
     """The state says where it went, and the next look does not turn it aside again."""
-    monkeypatch.setattr("tonypi.motion.neck.FAR_HOLD_S", 0.2)
+    monkeypatch.setattr("teddypi.motion.neck.FAR_HOLD_S", 0.2)
     head = watching.d.head
     head.aim(20, 0)
     until(lambda: head.neck.angle["pan"] > 18, 8)
@@ -423,13 +423,13 @@ def test_a_newer_command_overrules_an_older_one(watching):
         head.gesture("nod", asked_at=epoch)
 
 
-def test_latched_stop_survives_daemon_restart_without_accepting_head(tony, tmp_path):
-    from tonypi.tonyd.server import Tonyd
+def test_latched_stop_survives_daemon_restart_without_accepting_head(teddy, tmp_path):
+    from teddypi.teddyd.server import Teddyd
 
-    tony.c.stop(latch=True)
-    tony.d.close()
+    teddy.c.stop(latch=True)
+    teddy.d.close()
     board = Emulator(Puppet())
-    again = Tonyd(Body(board.device)).start()
+    again = Teddyd(Body(board.device)).start()
     try:
         assert again.stop_latched
         with pytest.raises(ValueError, match="stop latch"):

@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from conftest import needs_model, until
 
-from tonypi.lab import moves
-from tonypi.motion import balance, gait
+from teddypi.lab import moves
+from teddypi.motion import balance, gait
 
 FOLDER = Path(__file__).parents[1] / "data" / "moves"
 ROWS = {p.stem: json.loads(p.read_text()) for p in FOLDER.glob("*.json")}
@@ -36,9 +36,9 @@ def test_it_reads_the_sensor():
 def flat_sole():
     """Which way the torso leans when the sole of one leg is flat on the floor, from the model's own kinematics."""
     mj = pytest.importorskip("mujoco")
-    from tonypi.lab.joints import JOINTS
-    from tonypi.lab.sim import model_path
-    from tonypi.motion.body_model import load_model
+    from teddypi.lab.joints import JOINTS
+    from teddypi.lab.sim import model_path
+    from teddypi.motion.body_model import load_model
 
     if not model_path().is_file():
         pytest.skip("the PAB47 model is not installed")
@@ -153,7 +153,7 @@ def test_a_move_file_says_which_leg():
 
 @pytest.mark.parametrize("name", ["get_up_front", "get_up_back"])
 def test_a_get_up_balances_from_the_moment_his_feet_carry_him(name):
-    from tonypi.lab.calibration import Calibration
+    from teddypi.lab.calibration import Calibration
 
     up = ROWS[name]
     c = moves.compile_move(up, Calibration(), moves.standing())
@@ -173,8 +173,8 @@ def test_a_get_up_balances_from_the_moment_his_feet_carry_him(name):
 def test_a_strong_answer_throws_him_as_it_did_on_the_real_carpet(monkeypatch, leg):
     """With the numbers of 24 December 2026 he rocked further and further on one leg and fell, twice in two tries. What he
     feels is a tenth of a second old when his ankle has answered it."""
-    from tonypi.lab import check, gate, sim
-    from tonypi.lab.calibration import Calibration
+    from teddypi.lab import check, gate, sim
+    from teddypi.lab.calibration import Calibration
 
     world, worlds = sim.World(threads=2), check.sample(24, 5)
     file = moves.read_file(FOLDER / f"one_leg_{leg}.json")["move"]
@@ -194,25 +194,25 @@ def test_a_strong_answer_throws_him_as_it_did_on_the_real_carpet(monkeypatch, le
 @needs_model
 @pytest.mark.parametrize("push_deg", [180, 0], ids=["backward", "forward"])
 def test_pushed_over_in_the_middle_of_a_move_he_gets_up_and_finishes_it(tmp_path, push_deg):
-    """The whole way, in real time: his body program on a simulated Tony on a carpet. The lab checks the get-ups, but
+    """The whole way, in real time: his body program on a simulated Teddy on a carpet. The lab checks the get-ups, but
     only this plays them the way he does."""
-    from tonypi import config
-    from tonypi.hal.emulator import Emulator, Physical
-    from tonypi.tonyd.body import Body
-    from tonypi.tonyd.client import TonydClient
-    from tonypi.tonyd.server import Tonyd
-    from tonypi.tonyd.studio import Studio
+    from teddypi import config
+    from teddypi.hal.emulator import Emulator, Physical
+    from teddypi.teddyd.body import Body
+    from teddypi.teddyd.client import TeddydClient
+    from teddypi.teddyd.server import Teddyd
+    from teddypi.teddyd.studio import Studio
 
-    tony = Physical("standing", world={"soft": 0.9})
-    board = Emulator(tony, eeprom=config.eeprom())
+    teddy = Physical("standing", world={"soft": 0.9})
+    board = Emulator(teddy, eeprom=config.eeprom())
     body = Body(board.device, studio=Studio(tmp_path / "user", defaults=()))
-    daemon = Tonyd(body).start()
-    sock = daemon.run_dir / "tonyd.sock"
+    daemon = Teddyd(body).start()
+    sock = daemon.run_dir / "teddyd.sock"
     threading.Thread(target=daemon.serve, args=(sock,), daemon=True).start()
     until(lambda: sock.exists() and body.senses.tilt is not None and all(v is not None for v in body.senses.temp.values()))
-    client = TonydClient(str(sock))
+    client = TeddydClient(str(sock))
     try:
-        threading.Timer(1.0, tony.push, (24, push_deg)).start()
+        threading.Timer(1.0, teddy.push, (24, push_deg)).start()
         job = client.act("bow")
         assert job["state"] == "done" and job["max_tilt_deg"] > 60 and job["params"]["recoveries"] == 1
         assert body.senses.tilt < 20

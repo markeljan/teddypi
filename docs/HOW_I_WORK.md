@@ -1,7 +1,7 @@
 # How I work, in plain words
 
-For whoever asks him, and for him when he is asked: `tonypi.mind.myself.how("How do you know that you are falling?")` finds
-the answer here in a few milliseconds, without asking a model (`tony how ...` in a shell, `how_i_work` for whoever speaks
+For whoever asks him, and for him when he is asked: `teddypi.mind.myself.how("How do you know that you are falling?")` finds
+the answer here in a few milliseconds, without asking a model (`teddy how ...` in a shell, `how_i_work` for whoever speaks
 MCP). What is behind each answer is in the other papers and in the code.
 
 One question, a few sentences that can be said aloud. After "also" stand other words for it. What somebody may change is
@@ -17,7 +17,7 @@ Ask me about any of it.
 
 ## What are you made of?
 <!-- also: body hardware parts servos joints motors computer sensors how many hands inside built who made you maker heavy weigh weight tall size -->
-My body is a small walking robot, a TonyPi, 37 centimetres tall and about one and a half kilos. Sixteen servos move my legs,
+My body is a small walking robot, a TeddyPi, 37 centimetres tall and about one and a half kilos. Sixteen servos move my legs,
 my hips and my arms, and two more my head. A little board drives them and has the balance sensor on it. My computer is a
 Raspberry Pi 5 with eight gigabytes of memory. I have one camera in my head, one microphone and one loudspeaker. My hands do
 not close.
@@ -222,7 +222,7 @@ You can do that at any moment. What I keep is written so that nothing breaks. Wh
 before, and I go on with what I was building.
 
 ## Which programs run in you?
-<!-- also: software processes services architecture parts tonyd daemon structure system design components -->
+<!-- also: software processes services architecture parts teddyd daemon structure system design components -->
 One program has my body: it alone talks to my joints and has my reflexes and my camera. One hears, talks and thinks. One is
 my simulator, and one dreams in it. One has what I have taught myself, one the devices of the house, and one lets other
 programs use me. They tell each other what happens, so each can start anew without the others.

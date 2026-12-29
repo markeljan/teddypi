@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from tonypi.home import cli, owner, settings
-from tonypi.home.hap import Camera
+from teddypi.home import cli, owner, settings
+from teddypi.home.hap import Camera
 
 CODE = ["Blink: 2FA verification required. Enter your verification code in the plugin config ...",
         "Error: 2FA verification required. Enter your PIN code ..."]
@@ -126,7 +126,7 @@ from pathlib import Path
 os.open(os.ttyname(0), os.O_RDWR)  # makes it the terminal of this session: closing it hangs up
 sys.path.insert(0, {str(Path(__file__).parent)!r})
 from test_home_owner import CODE, FakeHomebridge
-from tonypi.home import owner, settings
+from teddypi.home import owner, settings
 settings.CONFIG, hb = Path({str(tmp_path)!r}, "home.json"), FakeHomebridge([CODE])
 hb.restart = lambda: settings.CONFIG.with_name("after").write_text(json.dumps(hb.block))
 owner.Homebridge.from_settings = lambda: hb
@@ -164,7 +164,7 @@ def test_a_new_window_waits_until_the_older_one_has_tidied_up(tmp_path, monkeypa
     older = """
 import sys, time
 from pathlib import Path
-from tonypi.home import owner, settings
+from teddypi.home import owner, settings
 settings.CONFIG = Path(sys.argv[1])
 with owner._newest_window():
     owner._when_ended(owner._stop)

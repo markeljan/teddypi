@@ -9,13 +9,13 @@ import types
 
 import pytest
 
-from tonypi.core import bus, overlay, settings
+from teddypi.core import bus, overlay, settings
 
 
 @pytest.fixture(autouse=True)
 def his_own(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
     monkeypatch.setattr(overlay, "_own", {})
     monkeypatch.setattr(overlay, "_hooks", {at: [*hooks] for at, hooks in overlay._hooks.items()})  # a module hooks in once
 
@@ -61,7 +61,7 @@ def test_a_constant_without_a_name_of_its_own_is_found_too():
 
 
 def test_changed_and_back():
-    from tonypi.motion import neck
+    from teddypi.motion import neck
 
     n = neck.Neck(lambda ms, pulses: None, lambda: None)
     overlay.follow("body")
@@ -113,8 +113,8 @@ def test_what_makes_no_sense_he_says_so(name, value, says):
 
 
 @pytest.mark.parametrize("name, value, code, now", [
-    ("battery limit", 11.1, "tonyd.body:EVERYDAY_MV", 11100), ("battery limit", "11.1 volts", "tonyd.body:EVERYDAY_MV", 11100),
-    ("distance to people", 60, "motion.going:NEAR_M", 0.6), ("getting up", "off", "tonyd.server:SELF_RIGHT", False),
+    ("battery limit", 11.1, "teddyd.body:EVERYDAY_MV", 11100), ("battery limit", "11.1 volts", "teddyd.body:EVERYDAY_MV", 11100),
+    ("distance to people", 60, "motion.going:NEAR_M", 0.6), ("getting up", "off", "teddyd.server:SELF_RIGHT", False),
     ("neck down", 45, "motion.neck:RANGE.tilt.0", -45), ("own moves hold up", 80, "lab.service:HOLDS_UP", 0.8)])
 def test_the_code_has_it_in_its_own_units(name, value, code, now):
     assert settings.change(name, value)["ok"]
@@ -123,8 +123,8 @@ def test_the_code_has_it_in_its_own_units(name, value, code, now):
 
 PROGRAM = """
 import sys, time
-from tonypi.core import overlay
-from tonypi.motion import neck
+from teddypi.core import overlay
+from teddypi.motion import neck
 overlay.follow(sys.argv[1])
 print("ready", flush=True)
 for line in sys.stdin:
@@ -164,8 +164,8 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
 def a_module(monkeypatch, name, text, tmp_path):
     path = tmp_path / f"{name}.py"
     path.write_text(text)
-    module = types.ModuleType(f"tonypi.{name}")
-    module.__file__, module.__package__ = str(path), "tonypi"
+    module = types.ModuleType(f"teddypi.{name}")
+    module.__file__, module.__package__ = str(path), "teddypi"
     exec(compile(text, str(path), "exec"), module.__dict__)
     monkeypatch.setitem(sys.modules, module.__name__, module)
     return module
@@ -173,7 +173,7 @@ def a_module(monkeypatch, name, text, tmp_path):
 
 def test_who_took_it_over_has_it_and_who_made_something_of_it_says_so(tmp_path, monkeypatch):
     one = a_module(monkeypatch, "one", "FAR = 3\nTWICE = 2\n\ndef far():\n    return FAR\n", tmp_path)
-    two = a_module(monkeypatch, "two", "from tonypi.one import FAR as F, TWICE\n\ndef f(x=TWICE):\n    return x * F\n", tmp_path)
+    two = a_module(monkeypatch, "two", "from teddypi.one import FAR as F, TWICE\n\ndef f(x=TWICE):\n    return x * F\n", tmp_path)
     monkeypatch.setattr(overlay, "saved", lambda: {"now": {"one:FAR": 5, "one:TWICE": 7}})
     monkeypatch.setattr(overlay, "path_of", lambda module: tmp_path / f"{module.rpartition('.')[2]}.py")
     told = lambda name: overlay.late([overlay._answer({"changed": [f"one:{name}"]}, "voice")])  # noqa: E731
@@ -184,36 +184,36 @@ def test_who_took_it_over_has_it_and_who_made_something_of_it_says_so(tmp_path, 
 def test_a_value_he_cannot_start_with_goes_again(monkeypatch):
     warned = bus.subscribe("warn")
     settings.change("neck speed", 30)
-    monkeypatch.setattr(overlay, "_unit", lambda: "tonypi-tonyd")
+    monkeypatch.setattr(overlay, "_unit", lambda: "teddypi-teddyd")
     for _ in range(overlay.TRIES):
-        overlay._give_up("tonypi.motion.neck")
+        overlay._give_up("teddypi.motion.neck")
         assert settings.find()[0]["value"] == 30
-    overlay._give_up("tonypi.motion.neck")
+    overlay._give_up("teddypi.motion.neck")
     assert not settings.find() and "neck speed" in warned.get(1).data["text"]
     warned.close()
 
 
 def test_with_a_value_that_holds_he_may_start_as_often_as_he_likes(monkeypatch):
     settings.change("neck speed", 30)
-    monkeypatch.setattr(overlay, "_unit", lambda: "tonypi-tonyd")
-    from tonypi.motion import neck  # noqa: F401 - this program has it
+    monkeypatch.setattr(overlay, "_unit", lambda: "teddypi-teddyd")
+    from teddypi.motion import neck  # noqa: F401 - this program has it
 
     overlay._lasts()
     for _ in range(5):
-        overlay._give_up("tonypi.motion.neck")
+        overlay._give_up("teddypi.motion.neck")
     assert settings.find()[0]["value"] == 30
 
 
 def test_none_of_the_named_ones_needs_a_new_start():
     """What people ask him about he can show at once."""
-    import tonypi.companion.engine
-    import tonypi.lab.gate
-    import tonypi.lab.practice
-    import tonypi.lab.service
-    import tonypi.tonyd.server
-    import tonypi.voice.service  # noqa: F401
-    from tonypi.companion import CompanionEngine
-    from tonypi.tonyd.head import Head
+    import teddypi.companion.engine
+    import teddypi.lab.gate
+    import teddypi.lab.practice
+    import teddypi.lab.service
+    import teddypi.teddyd.server
+    import teddypi.voice.service  # noqa: F401
+    from teddypi.companion import CompanionEngine
+    from teddypi.teddyd.head import Head
 
     alive = Head(None), CompanionEngine(None)  # noqa: F841 - whoever has made something of them
     late = [path for s in LISTED for path in s.at if overlay.late([overlay._answer({"changed": [path.lstrip("-")]}, "all")])]

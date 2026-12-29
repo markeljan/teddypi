@@ -1,0 +1,27 @@
+[Unit]
+Description=TeddyPi agent (terminal + "hey Teddy" voice commands -> Gemini 4 / local LFM3 fallback speech, and motion via teddyd)
+After=teddypi-teddyd.service teddypi-llm.service sound.target
+Wants=teddypi-teddyd.service teddypi-llm.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=pi
+# /run/teddypi/agent.sock is how teddypi-chat talks to it
+RuntimeDirectory=teddypi
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+Environment=PYTHONUNBUFFERED=1 TEDDYPI_BRAIN_PROVIDER=auto TEDDYPI_VISION_PROVIDER=auto
+# Optional Gemini credentials: with GEMINI_API_KEY and free credit for it (teddy credit gemini 10), uses Gemini 4 Hydrogen brain +
+# Gemini Robotics ER 2 vision automatically; falls back cleanly to local LFM3 / Piper offline
+EnvironmentFile=-/etc/teddypi/gemini.env
+# API keys (gitignored, chmod 600; see .env.example)
+EnvironmentFile=-/home/pi/teddypi/.env
+ExecStart=/home/pi/teddypi/.venv/bin/teddypi-agent
+Restart=on-failure
+# voice front end: keep it over dev jobs and the LLM
+OOMScoreAdjust=-500
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

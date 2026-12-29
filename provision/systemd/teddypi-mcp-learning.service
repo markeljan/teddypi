@@ -1,0 +1,18 @@
+[Unit]
+Description=TeddyPi MCP server with the learning tools too: joints, torque, calibration, trials (127.0.0.1:8768/mcp)
+After=teddypi-teddyd.service
+Wants=teddypi-teddyd.service
+
+# For learning sessions and RoboHarness, opened when the owner asks (docs/MOTION_LAYER.md):
+# sudo systemctl start teddypi-mcp-learning. No [Install] section: it never starts by itself.
+[Service]
+User=pi
+Environment=PYTHONUNBUFFERED=1
+# Loopback only, the server refuses anything else: MCP over HTTP has no login of its own.
+Environment=TEDDYPI_MCP_HOST=127.0.0.1 TEDDYPI_MCP_PORT=8768
+Environment=TEDDYPI_MCP_PROFILE=learning TEDDYPI_MCP_ALLOW_LOCAL_HTTP=1
+EnvironmentFile=-/etc/teddypi/gemini.env
+EnvironmentFile=-/home/pi/teddypi/.env
+ExecStart=/home/pi/teddypi/.venv/bin/teddypi-mcp
+Restart=on-failure
+RestartSec=5

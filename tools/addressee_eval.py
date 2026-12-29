@@ -15,8 +15,8 @@ import urllib.request
 from pathlib import Path
 
 DIR, MODE = Path(sys.argv[1]), sys.argv[2]
-QUESTION = ("Is the speaker talking to Tony, a small humanoid robot, giving it a command or asking it something "
-            "(not talking to another person or about Tony, and not a TV or radio)?")
+QUESTION = ("Is the speaker talking to Teddy, a small humanoid robot, giving it a command or asking it something "
+            "(not talking to another person or about Teddy, and not a TV or radio)?")
 
 
 def b64(f: Path) -> str:
@@ -35,8 +35,8 @@ def ask_d1(url: str, f: Path) -> float:
     return float(r["answers"]["to_robot"]["noul"])
 
 
-CHOICES = {"robot": "Tony, the small humanoid robot (a command or question for it)",
-           "person": "Another person in the room", "about": "Someone else, maybe mentioning Tony",
+CHOICES = {"robot": "Teddy, the small humanoid robot (a command or question for it)",
+           "person": "Another person in the room", "about": "Someone else, maybe mentioning Teddy",
            "media": "Nobody: TV, radio or a recording"}
 
 

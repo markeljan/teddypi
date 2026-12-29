@@ -23,9 +23,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from tonypi.mind import observer
-from tonypi.mind.memory import Memory, clean, tell
-from tonypi.mind.models import ask
+from teddypi.mind import observer
+from teddypi.mind.memory import Memory, clean, tell
+from teddypi.mind.models import ask
 
 VERDICT = {"type": "object", "properties": {"correct": {"type": "boolean"}}, "required": ["correct"],
            "additionalProperties": False}

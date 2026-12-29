@@ -1,12 +1,12 @@
-"""How long Tony's nerves take, measured on the simulated board (hal/emulator.py): no robot needed.
+"""How long Teddy's nerves take, measured on the simulated board (hal/emulator.py): no robot needed.
 
     uv run python tools/latency.py                      this checkout
     uv run python tools/latency.py --src ../old/src     another version of the code, for a before / after
-    uv run python tools/latency.py --him -n 5           on the Tony that runs here, the real one too: he shrugs 5 times
+    uv run python tools/latency.py --him -n 5           on the Teddy that runs here, the real one too: he shrugs 5 times
 
-Starts tonyd on a pseudo-terminal that behaves like the controller board (same protocol, same servo bus timing), then
+Starts teddyd on a pseudo-terminal that behaves like the controller board (same protocol, same servo bus timing), then
 times from the caller's side: command to first servo moving, stop to every servo standing still, a fall to the moment
-the move is given up, and how old the body data is. On the real Tony the same is read from his joints, which he measures
+the move is given up, and how old the body data is. On the real Teddy the same is read from his joints, which he measures
 about 30 times a second while he moves.
 """
 
@@ -27,22 +27,22 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np  # noqa: E402
 
-from tonypi.config import eeprom  # noqa: E402
-from tonypi.core.client import BodyClient  # noqa: E402
-from tonypi.core.feed import BodyFeed  # noqa: E402
-from tonypi.hal.emulator import Emulator, Puppet  # noqa: E402
-from tonypi.lab.calibration import Calibration  # noqa: E402
-from tonypi.lab.moves import move_digest, standing  # noqa: E402
-from tonypi.tonyd.client import TonydClient, TonydError  # noqa: E402
+from teddypi.config import eeprom  # noqa: E402
+from teddypi.core.client import BodyClient  # noqa: E402
+from teddypi.core.feed import BodyFeed  # noqa: E402
+from teddypi.hal.emulator import Emulator, Puppet  # noqa: E402
+from teddypi.lab.calibration import Calibration  # noqa: E402
+from teddypi.lab.moves import move_digest, standing  # noqa: E402
+from teddypi.teddyd.client import TeddydClient, TeddydError  # noqa: E402
 
 LAUNCH = """
 import os, sys, pathlib
-from tonypi.tonyd import server
-from tonypi.tonyd.body import Body
-run = pathlib.Path(os.environ["TONYPI_RUN_DIR"])
+from teddypi.teddyd import server
+from teddypi.teddyd.body import Body
+run = pathlib.Path(os.environ["TEDDYPI_RUN_DIR"])
 server.STOP_LATCH = run / "stop-latched"
-d = server.Tonyd(Body(sys.argv[1])).start()
-d.serve(str(run / "tonyd.sock"))
+d = server.Teddyd(Body(sys.argv[1])).start()
+d.serve(str(run / "teddyd.sock"))
 """
 
 
@@ -58,9 +58,9 @@ def home(tmp: Path) -> dict[str, str]:
     move = {"name": "bench_wave", "description": "timing", "return_to_start": True, "return_ms": 800,
             "keyframes": [{"ms": 800, "pose": {"left_shoulder_pitch": -60, "right_shoulder_pitch": -60}}]}
     (user / "moves/bench_wave.json").write_text(json.dumps(move | {"verified": {"digest": move_digest(move)}}))
-    return {"TONYPI_RUN_DIR": str(tmp), "TONYPI_USER_DIR": str(user), "TONYPI_JOBS_LOG": str(user / "jobs.jsonl"),
-            "TONYPI_BRAIN_DIR": str(user / "brain"), "TONYPI_LIVE_DIR": str(user / "live"),
-            "TONYD_SOCK": str(tmp / "tonyd.sock"), "TONYD_SNAP_DIR": str(tmp)}
+    return {"TEDDYPI_RUN_DIR": str(tmp), "TEDDYPI_USER_DIR": str(user), "TEDDYPI_JOBS_LOG": str(user / "jobs.jsonl"),
+            "TEDDYPI_BRAIN_DIR": str(user / "brain"), "TEDDYPI_LIVE_DIR": str(user / "live"),
+            "TEDDYD_SOCK": str(tmp / "teddyd.sock"), "TEDDYD_SNAP_DIR": str(tmp)}
 
 
 def ms(values: list[float]) -> str:
@@ -120,7 +120,7 @@ def went_on(rows, stop: float) -> float:
 
 
 def on_him(n: int, move: str = "shrug") -> dict[str, list[float]]:
-    """Asks the tonyd that runs here for a small gesture of the arms, stops every second one halfway, and times his own
+    """Asks the teddyd that runs here for a small gesture of the arms, stops every second one halfway, and times his own
     joints: when he was told, when the first one had moved and when the last one had stopped."""
     client, feed, out = BodyClient(), BodyFeed(), {}
     say = lambda name, seconds: out.setdefault(name, []).append(seconds)  # noqa: E731
@@ -156,7 +156,7 @@ def main() -> None:
     ap.add_argument("--src", default=str(ROOT / "src"), help="the src directory of the version to time")
     ap.add_argument("-n", type=int, default=10)
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--him", action="store_true", help="time the Tony that runs here; both his feet stay on the floor")
+    ap.add_argument("--him", action="store_true", help="time the Teddy that runs here; both his feet stay on the floor")
     args = ap.parse_args()
     if args.him:
         return show(on_him(args.n), args.json)
@@ -167,8 +167,8 @@ def main() -> None:
         env = os.environ | home(Path(td)) | {"PYTHONPATH": args.src}
         proc = subprocess.Popen([sys.executable, "-c", LAUNCH, e.device], env=env, stderr=subprocess.DEVNULL)
         try:
-            c = TonydClient(str(Path(td) / "tonyd.sock"))
-            wait(lambda: c.call("ping") if (Path(td) / "tonyd.sock").exists() else None, 15, 0.05)
+            c = TeddydClient(str(Path(td) / "teddyd.sock"))
+            wait(lambda: c.call("ping") if (Path(td) / "teddyd.sock").exists() else None, 15, 0.05)
             time.sleep(4)  # let it settle and read everything once
             for name, op in (("everyday move: command to first servo", {"op": "execute", "skill": "bench_wave"}),
                              ("raw frames: command to first servo", {"op": "play", "frames": slow_wave()})):
@@ -212,5 +212,5 @@ def show(out: dict[str, list[float]], as_json: bool) -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (TimeoutError, TonydError) as err:
+    except (TimeoutError, TeddydError) as err:
         sys.exit(f"latency: {err}")

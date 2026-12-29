@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 from conftest import until
 
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.motion import around, neck
-from tonypi.motion.around import GLANCES, NEAR_DEG, STOPS, View, bearing, face, look_around, pixels, turn_by, wide
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.motion import around, neck
+from teddypi.motion.around import GLANCES, NEAR_DEG, STOPS, View, bearing, face, look_around, pixels, turn_by, wide
 
 cv2 = pytest.importorskip("cv2")
 from test_camera_head import heads, watching  # noqa: E402, F401  (a fixture)
@@ -102,7 +102,7 @@ class Body:
 
     def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0):
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
-        self.tilt, self.jobs, self.tonyd = tilt, 6, self
+        self.tilt, self.jobs, self.teddyd = tilt, 6, self
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(0.0, 0.0), job=0)
@@ -182,19 +182,19 @@ def in_a_room(watching, monkeypatch):  # noqa: F811
     """The real daemon and the real neck; the camera sees a painted room."""
     for name, quicker in (("MS_PER_DEG", 5), ("SETTLE_S", 0.12), ("REST_S", 0.2)):
         monkeypatch.setattr(neck, name, quicker)
-    client = BodyClient(str(watching.d.run_dir / "tonyd.sock"))
+    client = BodyClient(str(watching.d.run_dir / "teddyd.sock"))
     until(client.now)
     yield watching, client
     client.close()
 
 
 def test_the_picture_he_makes_with_his_neck_is_the_room(in_a_room):
-    tony, client = in_a_room
+    teddy, client = in_a_room
     got = look_around(client)
     assert got.why is None and [v.pan for v in got.views] == pytest.approx(GLANCES, abs=1.2)
-    pans = [(us[2] - neck.CENTRE_US["pan"]) / neck.US_PER_DEG for us in heads(tony) if 2 in us]
+    pans = [(us[2] - neck.CENTRE_US["pan"]) / neck.US_PER_DEG for us in heads(teddy) if 2 in us]
     assert pans == pytest.approx([0, 16, -16, 0], abs=1.2)  # in one go each
-    assert not tony.moves()
+    assert not teddy.moves()
     room = cv2.cvtColor(got.wide, cv2.COLOR_BGR2GRAY)[around.SCALE_PX:]
     first = max(v.heading for v in got.views) + around.SIDE_DEG
     left = np.tile(first - np.arange(room.shape[1]) / around.PX_PER_DEG, (room.shape[0], 1)).astype(np.float32)
@@ -207,7 +207,7 @@ def test_the_picture_he_makes_with_his_neck_is_the_room(in_a_room):
 
 
 def test_another_wish_for_his_head_ends_it_and_so_does_a_stop(in_a_room):
-    tony, client = in_a_room
+    teddy, client = in_a_room
 
     def meanwhile(do):
         until(lambda: client.now().head[0] > 9, 20)  # on his way to the left
@@ -220,7 +220,7 @@ def test_another_wish_for_his_head_ends_it_and_so_does_a_stop(in_a_room):
         other.start()
         got = look_around(client)
         other.join()
-        assert why in got.why and len(got.views) <= 2 and not tony.moves()  # 2 when that was his last step to the left
+        assert why in got.why and len(got.views) <= 2 and not teddy.moves()  # 2 when that was his last step to the left
     assert client.now().head[0] > 5  # a stop is a stop: he does not look ahead again first
 
 
@@ -344,7 +344,7 @@ def test_lying_he_gets_up_before_he_looks(views):
 
 
 def test_what_he_did_just_before_is_nothing_else_to_do(views):
-    """tonyd answers whoever waits for a move first, and tells everybody else that it is over a moment later."""
+    """teddyd answers whoever waits for a move first, and tells everybody else that it is over a moment later."""
     body = Body()
 
     def look(jpeg):

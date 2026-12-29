@@ -4,11 +4,11 @@ Few processes, no broker. Reading never asks anybody: the newest sample is in sh
 one process.
 
 ```
-            /dev/ttyAMA0, camera                       /run/tonypi (RAM)
+            /dev/ttyAMA0, camera                       /run/teddypi (RAM)
  servos ──┐                                 ┌─ body.feed  ring of 100 Hz body samples  ─> BodyFeed
- IMU ─────┼─> tonyd ────────────────────────┼─ eyes/head  the last camera frames        ─> Eye("head")
+ IMU ─────┼─> teddyd ────────────────────────┼─ eyes/head  the last camera frames        ─> Eye("head")
  camera ──┘   reflexes, moves, jobs         └─ bus/       moved, fell, felt.lifted ...  ─> bus.subscribe
-               ^ tonyd.sock
+               ^ teddyd.sock
                ├── voice, mind, MCP, companion, phone        (core.client.BodyClient)
                └── the lab: one simulator for everybody      (lab.sock, LabClient, dashboard :8770)
                      ├─ gate      every self-made move is simulated from where he is now before it may run
@@ -16,7 +16,7 @@ one process.
                      └─ dreamer   a process of its own on idle time: tries out moves and keeps what works
 ```
 
-`src/tonypi/core/` is what every part plugs into:
+`src/teddypi/core/` is what every part plugs into:
 
 | Module | What it gives you | Cost |
 |---|---|---|
@@ -29,24 +29,24 @@ one process.
 | `core.client` `LabClient` | Try a move in the simulator, save it, run it, ask him to dream about something | ~0.25 s per try |
 
 ```python
-from tonypi.core import bus
-from tonypi.core.client import BodyClient
-from tonypi.core.feed import BodyFeed, Eye
+from teddypi.core import bus
+from teddypi.core.client import BodyClient
+from teddypi.core.feed import BodyFeed, Eye
 
 s = BodyFeed().latest()                       # s.tilt, s.joints, s.busy, s.held, s.mode, s.idle_s ...
 frame = Eye("head").latest()                  # frame.bgr, frame.t, frame.meta, frame.jpeg()
 for ev in bus.subscribe("felt", "moved"):     # ev.topic, ev.data, ev.t, ev.src
     ...
-tony = BodyClient()
-tony.act("wave")                              # also moves he made up; those are simulated first
-tony.tool_schemas("openai")                   # act, stop, look, see, feel, daydream, practise; or "gemini", "anthropic"
-tony.call_tool("act", {"move": "bow"})        # {"ok": true, "takes_about_s": 3.4, ...} or {"ok": false, "why": "..."}
-tony.moves()                                  # each with "ok" or "why" not, and how it goes: {"went": {"done": 9, "fell": 1}}
-tony.aside("talk_open_left")                  # a gesture by the way, while he talks; BodyError = not now
-tony.look_around()                            # his head turns left, right and back (10 s): the room as one wide picture
-tony.turn(-45); tony.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
-tony.come(); tony.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
-tony.keep_stance(); tony.forget_stance()      # "stand like this", with him as somebody has put him; and back again
+teddy = BodyClient()
+teddy.act("wave")                              # also moves he made up; those are simulated first
+teddy.tool_schemas("openai")                   # act, stop, look, see, feel, daydream, practise; or "gemini", "anthropic"
+teddy.call_tool("act", {"move": "bow"})        # {"ok": true, "takes_about_s": 3.4, ...} or {"ok": false, "why": "..."}
+teddy.moves()                                  # each with "ok" or "why" not, and how it goes: {"went": {"done": 9, "fell": 1}}
+teddy.aside("talk_open_left")                  # a gesture by the way, while he talks; BodyError = not now
+teddy.look_around()                            # his head turns left, right and back (10 s): the room as one wide picture
+teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
+teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
+teddy.keep_stance(); teddy.forget_stance()      # "stand like this", with him as somebody has put him; and back again
 ```
 
 A gesture by the way is one that was made for it (tag `talk`; `asides()` lists them) or an everyday one that his arms can
@@ -55,7 +55,7 @@ not told to stop, not held, not sitting or lying, no warm servo, nobody holding 
 running. It is no job: no events, not `busy`, and whatever he is asked for takes over from it at once. `aside("stand")`
 ends one early. `voice/hands.py` uses them.
 
-`went` counts what his body has done with a move and how often it has thrown him over (`tonyd/record.py`), from the first
+`went` counts what his body has done with a move and how often it has thrown him over (`teddyd/record.py`), from the first
 time on that he has this very version of it. So a move that was made anew begins at nothing, and one without `went` he has
 never tried. What was stopped halfway is not counted, nor a fall when he felt that somebody had pushed him (`pushed` in the
 job's `params`). The simulator says what ought to hold up; this says what does. Gestures by the way are counted apart,
@@ -66,7 +66,7 @@ How he is right now: `state()["posture"]` is standing, kneeling, sitting, lying,
 them, nothing. The feed carries `kneeling` and `sitting` as flags, and `context()` says it in words. On his knees
 (`act("kneel")`) his legs are off and his arms do every gesture; whatever needs his feet gets him up first.
 
-**How he stands around** (`tonyd/stance.py`). Every checked move begins and ends with bent knees, because from there he can
+**How he stands around** (`teddyd/stance.py`). Every checked move begins and ends with bent knees, because from there he can
 walk, squat and catch himself: that pose is called `ready`. Who puts him on his feet as they like it and says "stand like
 this" (`keep_stance()`) gives him a *stance*: the 16 servo counts he stands there with, limp, in `stance.json`. From then
 on `stand` means the stance. He goes into it by the way (no job, no event) when he is done and before his motors let go. Out
@@ -81,7 +81,7 @@ of it
 
 A program that needs bent knees asks for `act("ready")`, with `hold_s` to keep them bent until its next move;
 `state()["in_stance"]` says where he is.
-Who first works out what he does next, as the lab does with every self-made move, asks tonyd to `stay {seconds}`: he gets
+Who first works out what he does next, as the lab does with every self-made move, asks teddyd to `stay {seconds}`: he gets
 ready if he is not, and waits like that. Otherwise his motors let go after 1.5 s and he goes back into his stance, while on
 his own computer one try in the simulator takes longer.
 
@@ -97,7 +97,7 @@ his own computer one try in the simulator takes longer.
 
 `tools/latency.py` measures this on the simulated board (`hal/emulator.py`: the real protocol and the real timing of the
 servo bus). The same numbers come out while the dreamer uses all four cores. **On the robot they still have to be
-measured:** `tools/latency.py --him -n 10` lets the Tony that runs there shrug ten times, stops every second shrug halfway
+measured:** `tools/latency.py --him -n 10` lets the Teddy that runs there shrug ten times, stops every second shrug halfway
 and reads the times from his own joints. It takes a minute, and both his feet stay on the floor.
 
 | | before 2026-12-22 | now |
@@ -117,19 +117,19 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 
 | Topic | From | Data |
 |---|---|---|
-| `felt.lifted`, `felt.tilted`, `felt.turned`, `felt.limb_moved`, `felt.set_down` | tonyd | `text` (a sentence), `deg`, `parts` |
-| `felt.slid` | tonyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
-| `felt.hands` | tonyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
-| `moving` | tonyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |
-| `moved` | tonyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `guard` (what broke it off: tilt, hot, low_battery, no_imu or cables), `label` |
-| `placed` | tonyd | After steps, a turn or a fall he has recognized the carpet: where he stands (`ahead_cm`, `left_cm`, `turned_deg` from where his cables were laid out), `off_cm` (so far off was what he had reckoned), `points` (places on the carpet that say so), `job` (the last one) |
-| `falling` | tonyd | He gave a move up because he falls: `tilt`, `ahead` (where the tilt is heading), `move` |
-| `fell`, `recovered` | tonyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
-| `caught` | tonyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
-| `stopped` | tonyd | `latched` |
-| `looked` | tonyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
-| `mode` | tonyd | `mode` (active, awake, resting), `idle_s` |
-| `warn` | tonyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer went off, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m tonypi.core.bus warn "a sentence" kind` |
+| `felt.lifted`, `felt.tilted`, `felt.turned`, `felt.limb_moved`, `felt.set_down` | teddyd | `text` (a sentence), `deg`, `parts` |
+| `felt.slid` | teddyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
+| `felt.hands` | teddyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
+| `moving` | teddyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |
+| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `guard` (what broke it off: tilt, hot, low_battery, no_imu or cables), `label` |
+| `placed` | teddyd | After steps, a turn or a fall he has recognized the carpet: where he stands (`ahead_cm`, `left_cm`, `turned_deg` from where his cables were laid out), `off_cm` (so far off was what he had reckoned), `points` (places on the carpet that say so), `job` (the last one) |
+| `falling` | teddyd | He gave a move up because he falls: `tilt`, `ahead` (where the tilt is heading), `move` |
+| `fell`, `recovered` | teddyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
+| `caught` | teddyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
+| `stopped` | teddyd | `latched` |
+| `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
+| `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
+| `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer went off, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |
 | `foreseen` | the twin | He will probably fall in a moment: `job`, `move`, `p_fall`, `in_s`, `turn_deg`, `tilt_deg` |
 | `compared` | the twin | A second after a job, or when the next one begins: `job`, `move`, `expected` and `real` (`turn_deg`, `tilt_deg`, fall), `surprise` (above 3: none of his worlds explains it), `late_ms` |
 | `learned` | the twin | His moves showed that he, or his floor, is not as he thought: `what` (`ahead`, `stiffness`, `friction`, `soft`, `lean`), `text` (a sentence), `believes`, `give_or_take`, `before`, `unit` |
@@ -137,7 +137,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `usual` | `motion/usual.py` | Somebody has chosen what he does when he is asked for a name from now on: `name`, `move`, `was` |
 | `dreamed`, `skill_saved` | the dreamer, the lab (`skill_saved`) | A new move: `name`, `says`, `effect`, `value`, `unit`, `holds_up`; `name`, `description`, `source` |
 | `dream.ask`, `dream.scene` | lab, dreamer | A wish for the dreamer; something of a dream to look at |
-| `dream.control` | tony autonomy | Wake the dreamer to reread the saved schedule |
+| `dream.control` | teddy autonomy | Wake the dreamer to reread the saved schedule |
 | `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
@@ -147,11 +147,11 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `seen` | voice | Something new in front of him: `text`, `what` (arrival, gesture, or what is remarkable), `people` (how many), `gesture` |
 | `home.*`, `seen.*`, `eval.desk` | home | Devices, the desk camera, and its score of a finished job (by `job` id) |
 
-## Where he stands (tonyd)
+## Where he stands (teddyd)
 
-His cables let him go half a metre, so tonyd has to know where he is (`tether` in the state: `ahead_cm`, `left_cm`,
-`turned_deg`, `tonyd/leash.py`). Turns count as the gyro has them. How far his steps take him his legs tell
-(`tonyd/legs.py`): the foot that carries him stays where it is, so his joints and his balance say how the rest of him moves
+His cables let him go half a metre, so teddyd has to know where he is (`tether` in the state: `ahead_cm`, `left_cm`,
+`turned_deg`, `teddyd/leash.py`). Turns count as the gyro has them. How far his steps take him his legs tell
+(`teddyd/legs.py`): the foot that carries him stays where it is, so his joints and his balance say how the rest of him moves
 over it. When a servo was silent for half a second meanwhile, his usual step counts, as it was measured in the simulator.
 In 24 simulated worlds, with his joints and his balance 2 degrees off, that was off by (2026-12-28)
 
@@ -176,10 +176,10 @@ tell 60 to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up aft
 nowhere.
 
 So he looks. Once he stands still for 0.3 s after steps, a turn or a fall, he takes the floor out of the picture of his own
-camera, as if seen from straight above, and compares it with how it looked from places he knows (`tonyd/place.py`). The
+camera, as if seen from straight above, and compares it with how it looked from places he knows (`teddyd/place.py`). The
 first of them is where his cables were laid out. That takes 20 to 60 ms on a PC, and `tether.looking` is true until it is done.
 Where his lens is, he reckons from his legs: with straight knees it is a centimetre higher and 2.5 further back.
-On the simulated Tony, with a drawn room in front of his eyes (three kinds of carpet, the whole daemon each time):
+On the simulated Teddy, with a drawn room in front of his eyes (three kinds of carpet, the whole daemon each time):
 
 | | reckoned only | with a look |
 |---|---|---|
@@ -198,7 +198,7 @@ thinks. So he looks again when something has shaken him and he has been still fo
 himself since the last look, the carpet decides however far away it says he is, as long as at least 80 places on it agree.
 Then his reckoning is right again and the event `felt.slid` says where to he was moved.
 
-## Reflexes (tonyd)
+## Reflexes (teddyd)
 
 No brain is needed for these and none can switch them off:
 
@@ -213,7 +213,7 @@ No brain is needed for these and none can switch them off:
 - **Getting up by himself**, after a fall while he had nothing to do: five times in ten minutes at most, and only after a real
   fall (fast, with a hit, then still within 3 s), also when he leans on something and is not flat on the floor. Not when he slowly sagged down, not in somebody's hands, and not after
   any `stop`, latched or not, or after joints were switched off by hand, until somebody asks him for a move. If he cannot,
-  he says why (`warn`). `TONYPI_SELF_RIGHT=0` turns it off.
+  he says why (`warn`). `TEDDYPI_SELF_RIGHT=0` turns it off.
 - **A joint that is caught**: more than 15° from where it should have arrived a while ago (three readings in a row), it goes
   limp for 0.2 s and is told again, at most twice in a job. Arms at any time, legs only while he lies. The job's record
   counts it (`params.caught`).
@@ -224,7 +224,7 @@ No brain is needed for these and none can switch them off:
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, after a high five: the
   board asked each of them and heard nothing for 4 ms (`ff` in its reply), while battery, balance and head went on. Then only
   switching him off and on helps, or a look at the plugs, and whether the motors are on nobody knows.
-- **Pulse** (`tonyd/pulse.py`): one row a minute in `~/.local/share/tonypi/pulse.csv` (battery and how fast it changes at
+- **Pulse** (`teddyd/pulse.py`): one row a minute in `~/.local/share/teddypi/pulse.csv` (battery and how fast it changes at
   rest, hottest servo, the computer's heat, load and free memory, which networks are up and whether one is stuck), written
   through to the card: when he falls silent, the last rows say what came before. If he is plugged in and the battery goes
   down all the same, he says so (`warn`, kind `charger`), at the earliest after 25 minutes. When nobody answers him over the
@@ -241,7 +241,7 @@ No brain is needed for these and none can switch them off:
   waits on a branch `own/<commit>`, and work that is not committed yet stops the update.
 - **Network port**: a Raspberry Pi 5's can stop sending from one moment to the next, with the link up and nothing in the
   log, and it stays like that ([7339](https://github.com/raspberrypi/linux/issues/7339),
-  [7661](https://github.com/raspberrypi/linux/issues/7661)). `tonypi-net.service` (`provision/files/tonypi-net-check`,
+  [7661](https://github.com/raspberrypi/linux/issues/7661)). `teddypi-net.service` (`provision/files/teddypi-net-check`,
   root) sees that nothing leaves, switches the port off and on, starts its driver anew if that does not help, and tells
   him (`warn`, kind `network`). `tools/update.sh` keeps it up to date but never turns it on: that is up to the owner.
 - **Torque off** 1.5 s after the last job. Every move of the library begins and ends with bent knees (`ready`), which stays
@@ -254,13 +254,13 @@ No brain is needed for these and none can switch them off:
 
 - **Physics** (`lab/physics.py`): MuJoCo rollouts on all cores, many worlds at once. A core of a PC is 140 times faster than
   real time while he stands and 55 times while he walks, on his soft carpet (2026-12-25).
-- **Worlds** (`lab/worlds.py`): nobody knows Tony's exact weight, his servos' stiffness or how soft and slippery his carpet
+- **Worlds** (`lab/worlds.py`): nobody knows Teddy's exact weight, his servos' stiffness or how soft and slippery his carpet
   is, so a move has to hold up in many likely worlds. `Belief` weighs 64 of them by how well they predicted his real moves.
   `ahead` is how many millimetres all of his weight sits further in front than the model has it.
 - **A move he made up** (`Lab.run_move`) is tried from where he is before his body gets it: in the likeliest world and in a
   dozen others, a second for 14 seconds of dancing. In his stance he has to bend his knees first, and it is tried from the
-  stand meanwhile, so he begins 1.3 to 1.8 s after he was asked (simulated Tony, 2026-12-24).
-- **Feeler** (`lab/feel.py`): tonyd's own senses, fed with what his balance sensor would say in such a world: in coarse
+  stand meanwhile, so he begins 1.3 to 1.8 s after he was asked (simulated Teddy, 2026-12-24).
+- **Feeler** (`lab/feel.py`): teddyd's own senses, fed with what his balance sensor would say in such a world: in coarse
   steps, a little off and a little late. Whatever steers by it is tried with that.
 - **Something for his hands** (`lab/things.py`): a can before his toes, or a carton that somebody holds out to him and
   takes back. That is how `pick_up` and `take` are checked.
@@ -281,19 +281,19 @@ No brain is needed for these and none can switch them off:
   that. It also keeps the first guess (`FIELDS`): when somebody has corrected the simulator and fitted that anew to his
   recordings, he begins to learn from there again. `compared` also says how late his servos were (`late_ms`).
 - **Recorder** (`lab/recorder.py`): the body feed of every move, from half a second before it until he has stood still for
-  eight seconds, with the frames he was given: `~/.local/share/tonypi/recordings/<time>-<move>.npz`, and `-fell` when he
+  eight seconds, with the frames he was given: `~/.local/share/teddypi/recordings/<time>-<move>.npz`, and `-fell` when he
   fell. The last 60 stay and 400 falls, about 100 KB each. `rows, about = recorder.read(path)`: which way he tipped first,
-  and which joint gave way. "Watch again" on Tony live shows one of them (`lab/again.py`), without any camera: the real
+  and which joint gave way. "Watch again" on Teddy live shows one of them (`lab/again.py`), without any camera: the real
   one as his joints, the way up and his heading say, and beside him, in step, the simulated one with the same frames in
   the world he takes for his own. How far he went nobody measures: his lower foot stays where it is. On the simulated
   board that found his way again to within 1 cm in ten of thirteen moves and 2 cm in the others.
-- **Dreamer** (`lab/dream.py`, `tonypi-dream.service`): varies the moves he knows, keeps the best one for every step of
+- **Dreamer** (`lab/dream.py`, `teddypi-dream.service`): varies the moves he knows, keeps the best one for every step of
   32 effects (crouch 1 cm, 2 cm ..., reach, balance on one leg, kick, bob up and down 2 times, 3 times ...), and builds
   the next ones on those. From all of them together he makes up dances (`lab/dance.py`). Where a foot leaves the floor he
   also tries out which ankle should keep his balance meanwhile (`motion/balance.py`). What passes the gate in 90 % of 64
   likely worlds becomes a move of the library (`crouch_5cm`, `lean_forward_30deg`). It waits while he moves, below 11.1 V,
   while his charger does not charge him, and above 75 C, rests more and more from 58 C on, and thinks less and less when
-  nothing new turns up. With `tony autonomy dream` it
+  nothing new turns up. With `teddy autonomy dream` it
   skips that last delay and thinks about one effect after the other, except the six that take him somewhere: those only
   on request, because after 680 rounds they got him 2 cm and 20 degrees far, and his steered walks do it better. All
   battery and thermal checks still apply. It only saves simulated moves. On a separate request for physical practice,
@@ -303,28 +303,28 @@ No brain is needed for these and none can switch them off:
 - **Practice** (`lab/practice.py`, `LabClient().practise()`): when somebody asks for it, his body does what he has only
   dreamed, one move after the other, and with `keep_on` also what he dreams meanwhile, until somebody stops him
   (docs/MOTION_LAB.md, "Learning").
-- **Check** (`tonypi-lab check FILE`): the same worlds for the moves in `data/moves`; tonyd plays only what has passed.
-  `tonypi-lab check --his` tries all of them in the worlds that he takes for his own by now, and names those that he should
+- **Check** (`teddypi-lab check FILE`): the same worlds for the moves in `data/moves`; teddyd plays only what has passed.
+  `teddypi-lab check --his` tries all of them in the worlds that he takes for his own by now, and names those that he should
   be careful with: after somebody has given him something to carry, or when a move goes wrong again and again.
 
-## A simulated Tony
+## A simulated Teddy
 
 ```sh
-TONYPI_RUN_DIR=/tmp/tonypi-sim uv run python -m tonypi.tonyd.server --sim     # --start on_back | face_down | on_side
-TONYPI_RUN_DIR=/tmp/tonypi-sim uv run tonypi-lab serve                        # http://127.0.0.1:8770
-TONYPI_RUN_DIR=/tmp/tonypi-sim uv run tonypi-lab dream
+TEDDYPI_RUN_DIR=/tmp/teddypi-sim uv run python -m teddypi.teddyd.server --sim     # --start on_back | face_down | on_side
+TEDDYPI_RUN_DIR=/tmp/teddypi-sim uv run teddypi-lab serve                        # http://127.0.0.1:8770
+TEDDYPI_RUN_DIR=/tmp/teddypi-sim uv run teddypi-lab dream
 ```
 
 This is the real daemon on a simulated board with a body in MuJoCo: he sways, falls, gets up, gets warm. With `--world
 friction=0.6 strength=0.8 lean=2` his floor and his servos are not what he expects (the names are in `lab/worlds.py`),
 and nobody tells him: a test of whether he finds out and stays on his feet meanwhile. `--puppet` leaves out the physics.
-Everything of his lives in `TONYPI_RUN_DIR`, also what the real one keeps in `~/.local/share/tonypi` (`user/`: job log,
+Everything of his lives in `TEDDYPI_RUN_DIR`, also what the real one keeps in `~/.local/share/teddypi` (`user/`: job log,
 self-made moves, what he learned about his body), so the two never meet. To give him the real one's moves and
-calibration, copy them there, or point `TONYPI_USER_DIR` at a copy.
+calibration, copy them there, or point `TEDDYPI_USER_DIR` at a copy.
 
-`uv run python tools/endurance.py --minutes 4 --seed 1` lets such a Tony live through rough minutes by himself: moves cut
-short, storms of requests, stops, shoves, being laid down, his own moves, practice, a killed tonyd or lab. It ends with
+`uv run python tools/endurance.py --minutes 4 --seed 1` lets such a Teddy live through rough minutes by himself: moves cut
+short, storms of requests, stops, shoves, being laid down, his own moves, practice, a killed teddyd or lab. It ends with
 what was wrong, for example a joint that moved after a stop, or a program that needs more and more memory. Run it after a
-change in `core/`, `tonyd/` or `lab/`, best with three seeds side by side. Its first runs (2026-12-24) found what no test
-had asked for: every client left its connection to tonyd open, the lab grew to twice its size, and a move began with
+change in `core/`, `teddyd/` or `lab/`, best with three seeds side by side. Its first runs (2026-12-24) found what no test
+had asked for: every client left its connection to teddyd open, the lab grew to twice its size, and a move began with
 "too fast for the servo" when his arms were up.

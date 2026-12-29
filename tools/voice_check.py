@@ -31,14 +31,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 OWN = tempfile.TemporaryDirectory(prefix="voice-check-", dir="/tmp", ignore_cleanup_errors=True)  # /tmp: a short path
-os.environ["TONYPI_BRAIN_DIR"] = os.environ["TONYPI_RUN_DIR"] = OWN.name  # never his real memory, nor his real body
+os.environ["TEDDYPI_BRAIN_DIR"] = os.environ["TEDDYPI_RUN_DIR"] = OWN.name  # never his real memory, nor his real body
 
-from tonypi.core import bus  # noqa: E402
-from tonypi.mind import models  # noqa: E402
-from tonypi.mind.memory import memory  # noqa: E402
-from tonypi.tonyd.head import SAYS  # noqa: E402
-from tonypi.tonyd.movebook import SHIPPED  # noqa: E402
-from tonypi.voice.audio import CHUNK_S, MIC_CHUNK, MIC_RATE, NEVER, Audio  # noqa: E402
+from teddypi.core import bus  # noqa: E402
+from teddypi.mind import models  # noqa: E402
+from teddypi.mind.memory import memory  # noqa: E402
+from teddypi.teddyd.head import SAYS  # noqa: E402
+from teddypi.teddyd.movebook import SHIPPED  # noqa: E402
+from teddypi.voice.audio import CHUNK_S, MIC_CHUNK, MIC_RATE, NEVER, Audio  # noqa: E402
 
 LINES = ["Teddy, what are you doing?", "Wave at me.", "What do you see?", "Walk three steps forward.", "Stop.",
          "You can move again. What did I say about the car?", "Do you think I should quit my job?",
@@ -73,7 +73,7 @@ class Body:
 
     def __init__(self) -> None:
         self.head = {"pan": 0.0, "tilt": 0.0}
-        self.tonyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
+        self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
             "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head,
             "range_deg": {"pan": [-20, 20], "tilt": [-40, 25]}}}, job=lambda _: {"state": "done"})
 
@@ -210,10 +210,10 @@ class Conversation:
 
 def make(brain: Brain, route: models.Route, address: str, log):
     if route.via == "gemini":
-        from tonypi.voice.gemini_live import GeminiTalk
+        from teddypi.voice.gemini_live import GeminiTalk
         talk = GeminiTalk(brain, route)
     else:
-        from tonypi.voice.eleven import Account, ElevenTalk
+        from teddypi.voice.eleven import Account, ElevenTalk
         talk = ElevenTalk(brain, route, Conversation(address) if address else Account(route))
         on = talk._on
 
@@ -275,7 +275,7 @@ async def check(args) -> None:
     await talk.start()
     print(f"{route}: listening after {time.monotonic() - t0:.2f} s\n")
     if not models.missing("eleven"):
-        from tonypi.voice.eleven import read_along
+        from teddypi.voice.eleven import read_along
 
         def reads(words: str, paused: bool) -> None:
             brain.note("ears", words)

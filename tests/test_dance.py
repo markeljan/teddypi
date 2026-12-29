@@ -9,16 +9,16 @@ import pytest
 
 pytest.importorskip("mujoco")
 
-from tonypi.core import bus
-from tonypi.lab import dance, dream
-from tonypi.lab.dream import EFFECTS, Dreamer, Idea, _few, what_for
-from tonypi.lab.joints import JOINTS, mirror
-from tonypi.lab.practice import plan
-from tonypi.lab.sim import World, model_path
-from tonypi.motion.tunes import RATE, Tunes, tune, tune_to
+from teddypi.core import bus
+from teddypi.lab import dance, dream
+from teddypi.lab.dream import EFFECTS, Dreamer, Idea, _few, what_for
+from teddypi.lab.joints import JOINTS, mirror
+from teddypi.lab.practice import plan
+from teddypi.lab.sim import World, model_path
+from teddypi.motion.tunes import RATE, Tunes, tune, tune_to
 
 if not Path(model_path()).exists():
-    pytest.skip("no MuJoCo model of Tony here (tools/fetch_model.py)", allow_module_level=True)
+    pytest.skip("no MuJoCo model of Teddy here (tools/fetch_model.py)", allow_module_level=True)
 
 
 @pytest.fixture(scope="module")
@@ -180,7 +180,7 @@ def test_what_is_too_far_for_a_beat_becomes_smaller(dreamer):
 
 def test_the_higher_his_hand_the_higher_the_note(monkeypatch):
     """The left one plays the music box: which pitch is there when he lifts it that is not there when he does not?"""
-    monkeypatch.setattr("tonypi.motion.tunes.zlib.crc32", lambda data: 12)  # the same chords and key for all of them
+    monkeypatch.setattr("teddypi.motion.tunes.zlib.crc32", lambda data: 12)  # the same chords and key for all of them
 
     def tune_with(pitch: float) -> np.ndarray:
         beats = [(480, 0, 0), (480, 0, pitch)] * 4 + [(960, 0, 0), (960, 480, 0), (600, 0, 0)]

@@ -1,4 +1,4 @@
-"""Whom was that said to (src/tonypi/voice/whom.py)? With a stand-in for the `claude` that is held open."""
+"""Whom was that said to (src/teddypi/voice/whom.py)? With a stand-in for the `claude` that is held open."""
 import asyncio
 import re
 import time
@@ -7,11 +7,11 @@ from types import SimpleNamespace
 import pytest
 from test_voice_talk import house, said, soon  # noqa: F401
 
-from tonypi.mind import accounts, models, soul
-from tonypi.mind.memory import memory
-from tonypi.mind.models import Route
-from tonypi.voice import eleven, whom
-from tonypi.voice.audio import NEVER
+from teddypi.mind import accounts, models, soul
+from teddypi.mind.memory import memory
+from teddypi.mind.models import Route
+from teddypi.voice import eleven, whom
+from teddypi.voice.audio import NEVER
 
 OPUS = Route("claude", "claude-opus-5-6", "low")
 
@@ -352,7 +352,7 @@ def test_what_is_said_to_somebody_else_he_neither_answers_nor_does(house, judge,
 
             await h.somebody_says("And the umbrella?", joins_in)  # too short to be told in time, so he waits
             await soon(lambda: told(h, eleven.UNHEARD) == 2)
-            assert result == [eleven.NOT_FOR_HIM] * 2 and not h.tony.moves()
+            assert result == [eleven.NOT_FOR_HIM] * 2 and not h.teddy.moves()
             assert said() == ["Hello."] and len(h.played) == 1
 
             async def does_it(e):
@@ -361,7 +361,7 @@ def test_what_is_said_to_somebody_else_he_neither_answers_nor_does(house, judge,
             judge.takes_s = 0.4
             await h.somebody_says("Can you wave?", does_it)
             await soon(lambda: said() == ["Hello.", "Like this."])
-            assert h.tony.moves() and not memory().events(("heard",))[-1]["data"]
+            assert h.teddy.moves() and not memory().events(("heard",))[-1]["data"]
             waited, = [float(x[1]) for m in caplog.messages if (x := re.match(r"he waited ([\d.]+) s to know", m))]
             assert 0.2 < waited < 1
     asyncio.run(run())

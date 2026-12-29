@@ -1,4 +1,4 @@
-"""How he stands when there is nothing to do: as somebody's hands have put him (tonyd/stance.py)."""
+"""How he stands when there is nothing to do: as somebody's hands have put him (teddyd/stance.py)."""
 
 import contextlib
 import fcntl
@@ -9,17 +9,17 @@ import time
 
 import pytest
 from conftest import frames, needs_model, until
-from test_tonyd import simulated
+from test_teddyd import simulated
 
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.core.paths import robot_lock, run_dir
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.moves import read_file, standing
-from tonypi.motion.library import REPO_DATA_DIR, Frame
-from tonypi.tonyd import server, touch
-from tonypi.tonyd.movebook import ARMS, COMES_MS, LEAVES_MS
-from tonypi.tonyd.stance import MEANT_S, Pose, Shown, Stance
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.paths import robot_lock, run_dir
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.moves import read_file, standing
+from teddypi.motion.library import REPO_DATA_DIR, Frame
+from teddypi.teddyd import server, touch
+from teddypi.teddyd.movebook import ARMS, COMES_MS, LEAVES_MS
+from teddypi.teddyd.stance import MEANT_S, Pose, Shown, Stance
 
 LEGS = (1, 2, 3, 4, 5, 9, 10, 11, 12, 13)
 # a relaxed stand, the knees almost straight: found by hand on the real body, rounded
@@ -29,19 +29,19 @@ LAID = Pose(SHOWN, -2.4, 0.0)
 
 
 @pytest.fixture
-def shown(tony, monkeypatch):
+def shown(teddy, monkeypatch):
     """The daemon, with a stance that it was shown before, and in a hurry to go limp."""
     monkeypatch.setattr(server, "IDLE_RELAX_S", 0.15)
     monkeypatch.setattr(server, "LIMP_S", 0.05)
     monkeypatch.setattr(touch, "SETTLE_S", 0.3)
-    tony.puppet.pos.update(READY)
-    until(lambda: tony.body.senses.positions(max_age=0) and tony.body.posture() == "standing" and tony.torque() == 0)
-    tony.stance = tony.body.book.stance
-    tony.stance.take(LAID)
-    tony.told = lambda since=0.0, ids=LEGS: {sid: goal for sid, goal, _ in tony.moves(since) if sid in ids}  # the last ones
-    tony.at = lambda pose, ids=range(1, 17): all(abs(tony.puppet.pos[i] - pose[i]) <= 2 for i in ids)
-    tony.act = lambda move, **kw: tony.c.call("act", move=move, wait=True, timeout=30, **kw)["job"]
-    return tony
+    teddy.puppet.pos.update(READY)
+    until(lambda: teddy.body.senses.positions(max_age=0) and teddy.body.posture() == "standing" and teddy.torque() == 0)
+    teddy.stance = teddy.body.book.stance
+    teddy.stance.take(LAID)
+    teddy.told = lambda since=0.0, ids=LEGS: {sid: goal for sid, goal, _ in teddy.moves(since) if sid in ids}  # the last ones
+    teddy.at = lambda pose, ids=range(1, 17): all(abs(teddy.puppet.pos[i] - pose[i]) <= 2 for i in ids)
+    teddy.act = lambda move, **kw: teddy.c.call("act", move=move, wait=True, timeout=30, **kw)["job"]
+    return teddy
 
 
 def test_after_a_move_he_goes_into_his_stance_and_then_limp(shown):
@@ -151,7 +151,7 @@ def test_he_does_not_go_there(shown, why):
         if why == "somebody works with him":
             lock = after.enter_context(open(robot_lock(), "a"))
             fcntl.flock(lock, fcntl.LOCK_EX)
-        if why == "his own frames":  # a learning brain: tonyd only switches his motors off
+        if why == "his own frames":  # a learning brain: teddyd only switches his motors off
             assert shown.c.play([{"ms": 100, "pos": {str(i): v for i, v in READY.items()}}])["state"] == "done"
         elif why == "stop":
             shown.c.call("act", move="wave")

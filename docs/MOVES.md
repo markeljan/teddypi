@@ -1,6 +1,6 @@
-# Tony's moves
+# Teddy's moves
 
-What Tony can do with his body, where each move lives, and how sure we are of it. Joint names and degrees are the
+What Teddy can do with his body, where each move lives, and how sure we are of it. Joint names and degrees are the
 Motion Lab's (docs/MOTION_LAB.md). **"In simulation" means exactly that**: the last section says what the real body has
 shown and what it still has to confirm.
 
@@ -21,39 +21,39 @@ shown and what it still has to confirm.
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
 | `dance_1`, `dance_2` ... and their tunes | `data/dreams.json`, `lab/dance.py`, `motion/tunes.py` | His own: he makes them up in the simulator from what he has dreamed, and the tune is made from the dance (docs/MOTION_LAB.md) |
 | `push_ups` | `data/moves/` | Over his hands into a plank, three times down and up, and then he stays on his front |
-| 22 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.7 to 2.5 s: a hand opens, offers, beats time, weighs (see "Gestures"). No brain knows them; tonyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
+| 22 gestures for talking | `data/moves/talk_*.json`, picked by `voice/hands.py` | Small, 1.7 to 2.5 s: a hand opens, offers, beats time, weighs (see "Gestures"). No brain knows them; teddyd plays them by the way (`aside`), as it does the gestures of the arms alone that he puts into his words as a sign (`SIGNS` in `voice/hands.py`). The tag `talk` is all a new one needs |
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
 | Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees |
 | Come, and go back | `motion/going.py` `come`, `go_back` | Turns to somebody, walks up and stops in front of them; or walks back to his place |
-| Turn the head | `motion/neck.py` `Neck`; to the side only with `TONYPI_PAN=1` | Small steps, each checked with the camera |
+| Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
 
-tonyd plays a file from `data/moves` only while it carries `verified` with the digest of exactly this move. After any
-change: `tonypi-lab check --write data/moves/<name>.json` (64 random worlds). `tools/try_moves.py` then plays moves on
+teddyd plays a file from `data/moves` only while it carries `verified` with the digest of exactly this move. After any
+change: `teddypi-lab check --write data/moves/<name>.json` (64 random worlds). `tools/try_moves.py` then plays moves on
 the body, gentlest first, and writes down what happened.
 
-After a correction of the simulator all of them have to be checked again: `tonypi-lab check --write data/moves/*.json`.
+After a correction of the simulator all of them have to be checked again: `teddypi-lab check --write data/moves/*.json`.
 `verified.simulator` names the simulator a move was checked in, and `tests/test_check.py` fails while any is from another
 one.
 
 ## The body in the simulator
 
-Every simulator loads Tony through `motion/body_model.py`: the pinned PAB47 model, which is the CAD of a TonyPi Pro,
-plus what did not fit Tony. On 23 December 2026 all of it was compared with recordings of the real one from October
+Every simulator loads Teddy through `motion/body_model.py`: the pinned PAB47 model, which is the CAD of a TonyPi Pro,
+plus what did not fit Teddy. On 23 December 2026 all of it was compared with recordings of the real one from October
 (four get-ups from the back, one that failed with an arm that hung, one from the front, and leaning sideways until he
 fell), with eleven pictures the iPhone took of him then, and with his first moves on his carpet. On 24 December came the
 first 60 recordings of everything he feels, 100 times a second: turns, side steps, gestures, a dance, two falls from one
 leg, two in walking and seven times getting up. Points 6 to 8 come from them.
 
 1. **Joint zeros** (`lab/calibration.py`), by far the largest error: the table measured on a TonyPi Pro was 22 degrees
-   off at Tony's hips, 15 at the knees and 11 at the shoulders. Every pose in degrees came out bent by that. The new
+   off at Teddy's hips, 15 at the knees and 11 at the shoulders. Every pose in degrees came out bent by that. The new
    zeros come from the pictures and agree within 2 degrees with a fit of the recorded get-ups. They are close to
    Hiwonder's own zero pose (action group `0`).
 2. **Joint ranges.** The model stopped the hip at -62 degrees; Hiwonder's moves drive it to -85. The ankles stop at 28.5
    degrees outward: that is where the real ones stopped.
-3. **Shapes that touch the floor.** The model's collision shapes are shrunk, so lying Tony was 30 mm too thin. The CAD
+3. **Shapes that touch the floor.** The model's collision shapes are shrunk, so lying Teddy was 30 mm too thin. The CAD
    outline of every part above the ankles now touches the floor (and only the floor).
 4. **Feet.** The soles are 60 mm out, 27 in, 50 back and 59 ahead of the ankle's axis. The servo that rolls the ankle
    sits on the foot plate and turns with it; in the model it hung from the shank and lifted a tilted foot off the floor.
@@ -72,30 +72,30 @@ leg, two in walking and seven times getting up. Points 6 to 8 come from them.
    his two tries on one leg. The joints of the simulated one were led where the real ones had been, and his torso had to
    lean as the real one did, moment by moment. With these three it is 1.3 to 1.8 degrees off forward and 0.9 to the side;
    with hips alone 1.3 to 2.4 to the side, with nothing that bends 1.2 to 2.6.
-8. **The floor.** Tony stands on a carpet, not on a board. He sinks in by 0.4 mm, slides on it more easily than on a
+8. **The floor.** Teddy stands on a carpet, not on a board. He sinks in by 0.4 mm, slides on it more easily than on a
    board, and his feet twist in it. More about that below.
 
 With this the recordings of October came out as they were: Hiwonder's get-ups worked in 18 of 24 (back) and 24 of 24
 worlds (front) on a board, the failed one failed in 24 of 24, and leaning sideways he tipped over where he did. On the
-carpet the one from the back is still a little harder for the simulated Tony than for the real one (63 of 96 worlds, he
+carpet the one from the back is still a little harder for the simulated Teddy than for the real one (63 of 96 worlds, he
 16 times of 17), so with get-ups the simulator errs on the careful side.
 
-His accelerometer showed him 3 degrees further forward than the pictures. Its z axis reads 0.05 g too high; tonyd takes
+His accelerometer showed him 3 degrees further forward than the pictures. Its z axis reads 0.05 g too high; teddyd takes
 that off and measures it again whenever he has lain still on his back and on his face.
 
 Two traps for anyone who writes a test with it:
 
 - The pads of the soles are the only thing of his feet that touches the floor, with a higher contact priority than the
   floor: their friction and their softness count, not the floor's. Set them with a `Variant` (`lab/physics.py`).
-- A timed servo move starts where the joint **is**, and under load a joint hangs a little below its target. So tonyd and
-  the simulator do not send a target again that did not change (tonyd does when the joint should be there and is more
+- A timed servo move starts where the joint **is**, and under load a joint hangs a little below its target. So teddyd and
+  the simulator do not send a target again that did not change (teddyd does when the joint should be there and is more
   than 10 degrees away: then a frame was lost).
 
-"Random worlds" below are copies of Tony (`lab/worlds.py`) with other servo stiffness (32 ± 6 N·m/rad), strength (0.95 ±
+"Random worlds" below are copies of Teddy (`lab/worlds.py`) with other servo stiffness (32 ± 6 N·m/rad), strength (0.95 ±
 0.07 of what they can do), brackets (± 25 %), weight (± 4 %, and its place ± 5 mm forward or back), friction (0.5 ± 0.2
 times the model's), carpet (he sinks in 0.4 ± 0.2 mm), floor slope (± 1.5 degrees both ways), every joint off by ± 1.2
 degrees and both ankles by another ± 1.5. The number after ± is one standard deviation. A move that steers by the balance
-sensor gets one with the faults of the real one (`lab/feel.py`, which is tonyd's own `senses.py`): the pitch gyro in steps
+sensor gets one with the faults of the real one (`lab/feel.py`, which is teddyd's own `senses.py`): the pitch gyro in steps
 of 15.6 degrees/s, zero points that are a little off, a board that sits a degree crooked, and an answer that reaches the
 servos 50 ms after what it answers.
 
@@ -138,7 +138,7 @@ So the moves do four things:
 The moves are made for the weight of the model, and the first ones were made for a wrong one. The CAD puts it 15 mm too
 far back. Four things say so, and none of them knows of the others:
 
-- **He fell.** On 23 December five of six turns of the real Tony ended on his face, within a second or two. The
+- **He fell.** On 23 December five of six turns of the real Teddy ended on his face, within a second or two. The
   simulated one did that with 15 mm in 8 of 32 worlds, with 20 in 28 of 48, with 25 in 38 of 48, and with none or 5 mm in
   hardly any.
 - **He leaned** 2 to 4 degrees forward on his carpet, standing with his joints at 1. That is 15 mm, too.
@@ -172,14 +172,14 @@ front, and with 16 behind the rocking threw him in 3 of 4 worlds.
 
 ## Balancing on one leg
 
-A move file with `"balance": "left"` or `"right"` names the leg that carries him, and tonyd plays it through
+A move file with `"balance": "left"` or `"right"` names the leg that carries him, and teddyd plays it through
 `motion/balance.py`: 20 times a second the ankle of that leg takes off what the balance sensor says he leans away from
 the pose, at most 8 degrees and 200 degrees/s. It works against how far, how fast and how long he leans.
 
 **The first two real tries fell**, on 24 December after 5 and 7 seconds, and it was the balancing itself that threw him.
 He rocked to and fro every 0.5 to 0.9 seconds, a little further each time, from 2 degrees up to 6. From what he feels to
 what his ankle does takes a tenth of a second. A strong answer that comes so late pushes him on instead of holding him.
-The simulated Tony did not show that until his servos rubbed and his brackets bent like the real ones (28 December). In
+The simulated Teddy did not show that until his servos rubbed and his brackets bent like the real ones (28 December). In
 192 random worlds each he fell
 
 | | without balancing | with the numbers of the two real falls | now |
@@ -205,7 +205,7 @@ before 95 (not counting the worlds in which he cannot even stand). A kick is qui
 swung too far out, so now it goes 1.5 degrees less far over and takes a quarter of a second longer: 35 falls in 768
 tries instead of 76.
 
-What else goes wrong in `tonypi-lab check`, in 1 to 4 of 100 worlds: his lifted foot touches the one he stands on, or he
+What else goes wrong in `teddypi-lab check`, in 1 to 4 of 100 worlds: his lifted foot touches the one he stands on, or he
 ends more than 3 cm from where he stood. The foot passes 78 mm to the side of the other one; with 61 mm the servos at
 his ankles scraped along each other.
 
@@ -273,7 +273,7 @@ still knows how the move will end.
 - He begins with the right foot, but a turn to the left on the spot with the left one, so that both turns are mirror
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
-`tonypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
+`teddypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
 he should: 60 to 63 of 64 for each of the eight. In 384 other worlds, the same ones for each (the middle one, and what
 two of three stay within; in eight of these worlds he cannot even stand):
 
@@ -340,7 +340,7 @@ stand that throws him about every second time.
 **A step that catches him comes too late.** Whoever is quick enough puts a foot where he is falling. With him 0.12 s go
 by from the beginning of the push until his servos hear of it, and 0.23 to 0.39 s until a foot is off the floor. By then
 he leans too far. With the best numbers that a search found he stands a push of 0.43 m/s and not only 0.33. For that his
-motors would have to be on all the time, and tonyd would have to wait before it lets go of the servos in a fall. So he
+motors would have to be on all the time, and teddyd would have to wait before it lets go of the servos in a fall. So he
 has no such step.
 
 **Standing firm does not have to be quick.** `brace` puts his right foot 8 cm ahead of the left one and both 2 cm further
@@ -509,7 +509,7 @@ fingertips still come down to 6 cm above the floor. His hands come in to the mid
 degrees while they close, or they would lie on his knees. Both ankles balance, because he reaches with his weight near
 his toes.
 
-`tonypi-lab check` tries both moves twice: with nothing there, where they have to pass the gate like every other move
+`teddypi-lab check` tries both moves twice: with nothing there, where they have to pass the gate like every other move
 (61 and 63 of 64), and with a thing there, where all of it has to go right: he gets it, holds it out, knows when
 somebody has taken it, and leaves it standing if nobody does. That was so in 56 of 64 worlds with a can on the floor,
 and in 63 of 64 with a carton held out to him.
@@ -532,7 +532,7 @@ one: try it last on the real body. They hold in 61 to 63 of 64 random worlds.
 `lie_down_front` begins like Hiwonder's crawl: squat, lean onto both hands, slide them forward. In 63 and 64 of 64
 random worlds he comes down gently. His centre of mass came down at 0.11 and 0.23 m/s when that was measured, with the
 stand from before (0.4 at most). Hiwonder's `lie_down` lets him drop at 0.7 m/s. The gate knows this kind of move
-(`"limits": {"objective": "lie_down"}`): it has to end lying and may not drop faster than 0.4 m/s. tonyd plays it
+(`"limits": {"objective": "lie_down"}`): it has to end lying and may not drop faster than 0.4 m/s. teddyd plays it
 without the tilt guard and does not take it for a fall. The next move first gets him up, so `lie_down lie_down_front
 stand` tries both get-ups without a fall.
 
@@ -563,7 +563,7 @@ A shove of 6 N from the side or 10 N from the front does not throw him over.
 `sit_down`: he sits back like on the way to lying and stops there, legs stretched out. Sitting he needs both hands on
 the floor: of 14 gestures 12 tipped him over backwards. So on his seat he gestures with nothing.
 
-tonyd sees from his joints and his balance sensor how he is (`motion/recovery.py` `posture`): upright on his knees his
+teddyd sees from his joints and his balance sensor how he is (`motion/recovery.py` `posture`): upright on his knees his
 soles look backward, sitting they look forward. On his knees he plays a gesture of the arms with the arm joints alone,
 and `kneel` there just brings his arms down. For everything else he first gets up, with the get-up that fits (`"after"`
 in its file names the way down; it is checked from where that left him in each world).
@@ -609,7 +609,7 @@ when he fell with his arms in the air. Both moves end in `stand`.
 
 What keeps him down are weak servos, and always at the push with both arms. From his back (the fifth keyframe) servos at
 three quarters of their strength need 0.8 s for it, not 0.5. From his front Hiwonder's own move never failed on the real
-Tony, but in the simulator of 28 December it left him lying after 41 of 1017 falls, all four tries the same way: his
+Teddy, but in the simulator of 28 December it left him lying after 41 of 1017 falls, all four tries the same way: his
 arms swept in (the fourth keyframe) without lifting the chest, and then his legs folded under him the wrong way. With
 the elbows bent by 85 degrees and not 64, the arms 10 degrees further up and 0.4 s more for the sweep that happens after
 1 of the same falls. With servos 13 % weaker than usual the first try works in 99 of 112 falls, before in 45.
@@ -621,21 +621,21 @@ leg. Before it the keyframes run whole, because in steps of 50 ms his arms push 
 CAD's weight: the first try worked in 90 of 100 falls without the ankles and in 97 with them, and with ankles that are 3
 degrees off in 75 and 96. In the stand he has now they matter less, 97 and 98 of 100, because he comes up in the middle
 of his soles. More than 40 degrees from where he should lean the ankles do nothing: then he falls, and that is the
-business of tonyd's reflex.
+business of teddyd's reflex.
 
 The last step goes straight to the stand. Hiwonder's came up with straight knees, bent them again within 0.4 s and then
 put the hips right, and his soles rocked for it: by 2.2 degrees from his front and 1.9 from his back, on average over the
 random carpets. Teddy found this out by himself on 23 December and also the cure (his branch `live-task/1223-t29-get-up`,
 still with the stand from before). Now it is 1.5 and 1.2 degrees, his body sways less, and he gets up as often as before.
 
-A joint that hangs somewhere (the right arm did, in the one get-up that failed on the real Tony) is let go for a moment
-and told again (`tonyd/motor.py`).
+A joint that hangs somewhere (the right arm did, in the one get-up that failed on the real Teddy) is let go for a moment
+and told again (`teddyd/motor.py`).
 
 ## Motors off
 
 `stand` with the motors off needs friction in the gears to stay up: with 0.25 N·m he stays standing in 31 of 32 random
 worlds, with 0.2 in 26, with 0.15 in 17, and about as often in Hiwonder's stand and in the one that somebody gave him by
-hand. The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Tony stood limp for
+hand. The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Teddy stood limp for
 hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23 and 24
 December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
 
@@ -684,15 +684,15 @@ their feet in the picture he knows how far away they are and keeps his head down
 steps he makes those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in
 front of me".
 
-On a simulated Tony in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
+On a simulated Teddy in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
 cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn rooms with cables, boxes, edges and legs.
 Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
-the way he did there. He turns first, then walks back or ahead, then sideways. tonyd says where he is (`ahead_cm` and
+the way he did there. He turns first, then walks back or ahead, then sideways. teddyd says where he is (`ahead_cm` and
 `left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at the carpet and puts that right
-(docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Tony he ended 1 to 6 cm from his place.
+(docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Teddy he ended 1 to 6 cm from his place.
 Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals, after coming to somebody.
 
 `BodyClient().come()` and the tool `go` (docs/MOTION_LAYER.md) ask the desk camera only where he cannot see the floor
@@ -720,7 +720,7 @@ older notes here say so. They ship in `data/original`, frames unchanged (docs/FA
   `hurdles`), some of the long sequences (`17`, `19`, `20`, `24`, `sit_ups`), `right`, `go_hand_up`, and `lie_down`,
   which is supposed to end lying. They have no balance sensor to answer.
 - From random falls on a board `stand_up_front` got him up in 64 of 64, `stand_up_back` in 48; on carpets 22 and 14 of
-  24. The real Tony got up with the second one 16 times of 17.
+  24. The real Teddy got up with the second one 16 times of 17.
 - `stand_up_front` bends the knees backwards (-73 degrees). That is right for this robot.
 - On a carpet `go_forward` walks about 30 mm/s, the fast one 70, `back` 10. `turn_left` turns 11 degrees per 1.2 s play,
   `turn_right` 10.
@@ -768,14 +768,14 @@ him within 0.13 degrees of where he had faced, `crouch`, `squat`, `twist`, `bow`
 fifths of what his feet were told, and lost up to half of it again while one was up ("Walking" says why).
 
 **When he falls**, `tools/why_he_fell.py` says why, or at least what would explain it. Every real move and every fall is
-kept as he felt it, 100 times a second (`~/.local/share/tonypi/recordings/`, docs/CORE.md). The tool prints the course of
-the last fall, or of the last time he did the move you name, and then lets simulated Tonys play exactly what his servos
+kept as he felt it, 100 times a second (`~/.local/share/teddypi/recordings/`, docs/CORE.md). The tool prints the course of
+the last fall, or of the last time he did the move you name, and then lets simulated Teddys play exactly what his servos
 were told, from the pose and the lean he had, until it knows in which world it ends like that: where his weight is, which
 ankle is off, how the floor slopes. Tried on simulated falls whose cause it was not told: his weight 19 mm in front, found
 18; 16 behind, found 17. One short fall alone gives a rough answer, several of them a good one. A turn says most about how
 soft his carpet is, and hardly anything about how much it grips.
 
-Everything else on this page still has to be tried on him. **A simulated Tony goes first**: `tools/rehearse.sh
+Everything else on this page still has to be tried on him. **A simulated Teddy goes first**: `tools/rehearse.sh
 "try_moves.py --careful turn_left:2" measure_body.py` starts the whole body program and the Motion Lab in a folder of
 their own, in the typical world (or another one: `WORLD="friction=1.2 soft=0.8"`), and calls each tool as it will be
 called on him. On 25 December his 90 upright moves went through it one after the other without a fall, and Hiwonder's 77
@@ -811,6 +811,6 @@ with one (`put_down_object`), and on the 28th everything below up to `measure_bo
 7. `tools/look_around.py --watch` and `tools/neck_range.py`, and the original moves that end on his feet in simulation.
 
 These tools keep the whole course of every move (`tools/tape.py`: joints told and measured, balance, what the
-simulator beside him expected) in `~/.local/share/tonypi/trials/<time>/`, so the simulator can be compared with him
+simulator beside him expected) in `~/.local/share/teddypi/trials/<time>/`, so the simulator can be compared with him
 afterwards. In its `moves.jsonl`, steps and turns also have how far they took him: as his legs tell
 (`went_cm`), as he sees it on the carpet (`placed`), and as the desk camera sees it (`before`, `after`).

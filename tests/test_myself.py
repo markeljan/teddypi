@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-from tonypi.core import settings
-from tonypi.mind import myself
+from teddypi.core import settings
+from teddypi.mind import myself
 
 SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that"}
 
@@ -37,7 +37,7 @@ def test_he_tells_how_he_is_set_now():
 
 def test_the_places_in_his_code():
     found = myself.find("restart the programs that use the changed files", 6, code=True)
-    assert any(p.where.startswith("src/tonypi/workshop/") for p in found)
+    assert any(p.where.startswith("src/teddypi/workshop/") for p in found)
     assert re.search(r"\.py:\d+", myself.how("latch", 6, code=True))
     began = time.perf_counter()
     assert myself.how("xylophone quux") == "" and time.perf_counter() - began < 0.2

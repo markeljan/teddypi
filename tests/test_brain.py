@@ -1,4 +1,4 @@
-"""The goal ledger and the `tony` CLI, on a temporary brain and live dir (no robot, no voice, no model)."""
+"""The goal ledger and the `teddy` CLI, on a temporary brain and live dir (no robot, no voice, no model)."""
 
 import json
 import os
@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from tonypi.brain import cli, store
-from tonypi.mind.memory import memory
+from teddypi.brain import cli, store
+from teddypi.mind.memory import memory
 
 
 @pytest.fixture(autouse=True)
 def brain(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
-    monkeypatch.setenv("TONYPI_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_LIVE_DIR", str(tmp_path / "live"))
     (tmp_path / "live").mkdir()
     return tmp_path / "brain"
 
@@ -27,18 +27,18 @@ def did() -> list[str]:
 
 def python(*args: str, **env: str) -> str:
     """Python in a process of its own that knows nothing of these tests' folders."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TONYPI_")} | env
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TEDDYPI_")} | env
     return subprocess.run([sys.executable, *args], env=env, capture_output=True, text=True, check=True, timeout=60).stdout
 
 
-def test_a_tony_with_a_folder_of_his_own_has_a_memory_of_his_own(tmp_path):
-    show = "import tonypi.brain as b; print(b.root(), b.live_dir(), b.JOBS_LOG, b.LEARN_DIR, sep='\\n')"
-    real, own = tmp_path / ".local/share/tonypi", tmp_path / "simulated"
+def test_a_teddy_with_a_folder_of_his_own_has_a_memory_of_his_own(tmp_path):
+    show = "import teddypi.brain as b; print(b.root(), b.live_dir(), b.JOBS_LOG, b.LEARN_DIR, sep='\\n')"
+    real, own = tmp_path / ".local/share/teddypi", tmp_path / "simulated"
     names = ("brain", "live", "jobs.jsonl", "brain/learning")
     assert python("-c", show, HOME=str(tmp_path)).split() == [str(real / n) for n in names]
-    assert python("-c", show, HOME=str(tmp_path), TONYPI_USER_DIR=str(own)).split() == [str(own / n) for n in names]
-    assert python("-c", show, TONYPI_USER_DIR=str(own), TONYPI_BRAIN_DIR="/b", TONYPI_LIVE_DIR="/l",
-               TONYPI_JOBS_LOG="/j").split() == ["/b", "/l", "/j", "/b/learning"]
+    assert python("-c", show, HOME=str(tmp_path), TEDDYPI_USER_DIR=str(own)).split() == [str(own / n) for n in names]
+    assert python("-c", show, TEDDYPI_USER_DIR=str(own), TEDDYPI_BRAIN_DIR="/b", TEDDYPI_LIVE_DIR="/l",
+               TEDDYPI_JOBS_LOG="/j").split() == ["/b", "/l", "/j", "/b/learning"]
 
 
 def test_the_watch_tool_shows_what_goes_into_his_memory(brain, tmp_path):
@@ -46,7 +46,7 @@ def test_the_watch_tool_shows_what_goes_into_his_memory(brain, tmp_path):
     memory().event("did", "wave: done")
     memory().event("heard", "An hour ago.", t=time.time() - 3600)
     lines = python(str(Path(__file__).parents[1] / "tools/watch.py"), "--once", "--no-color", HOME=str(tmp_path),
-                TONYPI_BRAIN_DIR=str(brain)).splitlines()
+                TEDDYPI_BRAIN_DIR=str(brain)).splitlines()
     assert [line.split(maxsplit=3)[1:] for line in lines] == [["memory", "heard", "Wave at me."],
                                                               ["memory", "did", "wave: done"]]
 

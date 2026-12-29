@@ -12,9 +12,9 @@ import pytest
 from conftest import needs_model, until
 from test_core_client import verify
 
-from tonypi.core import bus
-from tonypi.motion import gait, grip
-from tonypi.motion.grip import TOLD, Hands, pick_up, take
+from teddypi.core import bus
+from teddypi.motion import gait, grip
+from teddypi.motion.grip import TOLD, Hands, pick_up, take
 
 
 def width(joints):
@@ -131,11 +131,11 @@ def test_he_takes_what_somebody_holds_between_his_hands():
 @pytest.mark.parametrize("name", grip.MOVES)
 def test_in_the_simulator_he_holds_it_out_until_somebody_takes_it_or_puts_it_down(name):
     """Somebody takes it in the first of the two worlds and nobody in the other one."""
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.moves import standing
-    from tonypi.lab.sim import model_path, radians
-    from tonypi.lab.things import FOR, RIGHT, Handling
-    from tonypi.lab.worlds import TYPICAL
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.moves import standing
+    from teddypi.lab.sim import model_path, radians
+    from teddypi.lab.things import FOR, RIGHT, Handling
+    from teddypi.lab.worlds import TYPICAL
 
     stands = np.tile(radians(standing()), (2, 1))
     trace, went = Handling(model_path(), FOR[name]).do(name, stands, [TYPICAL] * 2, Calibration(), seed=1)
@@ -146,37 +146,37 @@ def test_in_the_simulator_he_holds_it_out_until_somebody_takes_it_or_puts_it_dow
 def test_his_body_program_picks_up_a_can_and_says_what_became_of_it(tmp_path, monkeypatch):
     """In real time on the simulated board: his joints are read one after the other while he moves, and that has to be
     quick enough for him to feel the can, and that somebody takes it."""
-    from tonypi import config
-    from tonypi.hal.emulator import Emulator, Physical
-    from tonypi.lab import physics
-    from tonypi.lab.things import CAN, TOES_M, Handling
-    from tonypi.tonyd.body import Body
-    from tonypi.tonyd.client import TonydClient
-    from tonypi.tonyd.server import Tonyd
-    from tonypi.tonyd.studio import Studio
+    from teddypi import config
+    from teddypi.hal.emulator import Emulator, Physical
+    from teddypi.lab import physics
+    from teddypi.lab.things import CAN, TOES_M, Handling
+    from teddypi.teddyd.body import Body
+    from teddypi.teddyd.client import TeddydClient
+    from teddypi.teddyd.server import Teddyd
+    from teddypi.teddyd.studio import Studio
 
     with monkeypatch.context() as m:
         m.setattr(physics, "Physics", lambda path, threads: Handling(path, CAN, threads))
-        tony = Physical("standing", world={"soft": 0.9})
-    at, d = tony.p.at - tony.p.q0, tony.d
+        teddy = Physical("standing", world={"soft": 0.9})
+    at, d = teddy.p.at - teddy.p.q0, teddy.d
     x, y = np.mean([d.site(f"{side}_ankle_roll_site").xpos[:2] for side in "lr"], 0)
     d.qpos[at:at + 3] = x, y - TOES_M - CAN.wide / 2 - 0.01, CAN.high / 2
     file = tmp_path / "user" / "moves" / "pick_up.json"
     file.parent.mkdir(parents=True)
     verify(file, {"hands": "pick_up", "description": "picks it up"})
-    board = Emulator(tony, eeprom=config.eeprom())
+    board = Emulator(teddy, eeprom=config.eeprom())
     body = Body(board.device, studio=Studio(tmp_path / "user", defaults=()))
-    daemon = Tonyd(body).start()
-    sock = daemon.run_dir / "tonyd.sock"
+    daemon = Teddyd(body).start()
+    sock = daemon.run_dir / "teddyd.sock"
     threading.Thread(target=daemon.serve, args=(sock,), daemon=True).start()
     until(lambda: sock.exists() and body.senses.tilt is not None and None not in body.senses.temp.values())
-    client, felt = TonydClient(str(sock)), bus.subscribe("felt.hands")
+    client, felt = TeddydClient(str(sock)), bus.subscribe("felt.hands")
     try:
         with ThreadPoolExecutor(1) as asks:
             job = asks.submit(client.act, "pick_up", timeout=40)
             until(lambda: d.qpos[at + 2] > 0.24 or job.done(), 20)
             time.sleep(1.0)
-            d.mocap_pos[0], d.eq_active[tony.p.holds] = d.qpos[at:at + 3] + [0, -0.05, 0.1], True  # somebody takes it
+            d.mocap_pos[0], d.eq_active[teddy.p.holds] = d.qpos[at:at + 3] + [0, -0.05, 0.1], True  # somebody takes it
             job = job.result()
         assert job["state"] == "done" and job["max_tilt_deg"] < 25
         assert job["said"] == [TOLD["offered"], TOLD["taken"]] == [felt.get(1.0).data["text"] for _ in job["said"]]

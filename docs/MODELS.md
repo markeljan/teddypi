@@ -1,4 +1,4 @@
-# Models on TonyPi (decided 2026-10-29)
+# Models on TeddyPi (decided 2026-10-29)
 
 All numbers measured on this Raspberry Pi 5 (8 GB, CPU only), llama.cpp b11971 (74a4fb0), unless marked "Liquid".
 
@@ -6,12 +6,12 @@ All numbers measured on this Raspberry Pi 5 (8 GB, CPU only), llama.cpp b11971 (
 
 | Job | Model | Where |
 |---|---|---|
-| Brain (request → JSON plan of speech + actions) | **LFM3-Omni-2B Q4_0** | `tonypi-llm.service`, :8080 |
+| Brain (request → JSON plan of speech + actions) | **LFM3-Omni-2B Q4_0** | `teddypi-llm.service`, :8080 |
 | Vision ("what do you see") | same server, **mmproj-LFM3-Omni-2B Q4_0** | :8080 |
 | Speech-to-text (second pass on each command) | same server | :8080 |
-| Wake word "hey Tony" | sherpa-onnx KWS zipformer gigaspeech 3.3M | in `tonypi-agent` |
-| End-of-speech + fallback transcript | sherpa-onnx streaming zipformer en-2023-06-26 | in `tonypi-agent` |
-| Voice out | Piper `en_US-lessac-medium` | in `tonypi-agent` |
+| Wake word "hey Teddy" | sherpa-onnx KWS zipformer gigaspeech 3.3M | in `teddypi-agent` |
+| End-of-speech + fallback transcript | sherpa-onnx streaming zipformer en-2023-06-26 | in `teddypi-agent` |
+| Voice out | Piper `en_US-lessac-medium` | in `teddypi-agent` |
 
 Installed but not running: **LFM3-1.7B QAD-Q4_0** (text-only backup brain; has a thinking mode).
 No LFM2.5 models remain. Liquid has no wake-word or streaming end-of-speech model, so those stay non-Liquid.
@@ -73,7 +73,7 @@ One Omni server with 2 slots: ~3.1 GB. Separate LFM3 servers were 2.8–3.1 GB e
 
 ## Voice pipeline and latency (2026-10-29)
 
-From the end of a spoken command to Tony moving: **~7.3 s → ~3.5 s** (typed commands: first move at ~1.5 s).
+From the end of a spoken command to Teddy moving: **~7.3 s → ~3.5 s** (typed commands: first move at ~1.5 s).
 
 | Stage | Before | Now | How |
 |---|---|---|---|
@@ -82,9 +82,9 @@ From the end of a spoken command to Tony moving: **~7.3 s → ~3.5 s** (typed co
 | Plan → first move | 4.5 s | ~1.4 s | no conversation history in the prompt (it changed every turn, so never cached: +1.7 s); moves start as soon as the streamed plan contains them |
 | Speech | after whole reply synthesised | after the first sentence | Piper chunks streamed into aplay |
 
-`tools/voice_eval.py` (30 synthetic "Hey Tony, …" commands + the user's 6 real ones):
+`tools/voice_eval.py` (30 synthetic "Hey Teddy, …" commands + the user's 6 real ones):
 
-| Voice mode (`TONYPI_VOICE`) | Synthetic | Real | Median |
+| Voice mode (`TEDDYPI_VOICE`) | Synthetic | Real | Median |
 |---|---|---|---|
 | **transcribe** (default): Omni transcribes, then plans from text | **26/30** | **6/6** | 4.4–4.8 s |
 | direct: audio straight into the plan | 24/30 | 6/6 | 3.2–3.4 s |
@@ -93,16 +93,16 @@ From the end of a spoken command to Tony moving: **~7.3 s → ~3.5 s** (typed co
 `direct` is ~1.3 s faster but picked wrong moves live ("take a bow" → wave): the keyword rules only see the rough
 streaming text there. Correct moves beat 1.3 s, so `transcribe` is the default.
 
-Listening timing: after "hey Tony" the command must start within 3 s; after Tony answers a voice command he waits
-6 s for a follow-up to start without "hey Tony" (`TONYPI_FOLLOWUP_S`); either way the command ends 0.7 s after you
-stop. No listening tones (removed: the user found them unnecessary). A lone "hey Tony"
+Listening timing: after "hey Teddy" the command must start within 3 s; after Teddy answers a voice command he waits
+6 s for a follow-up to start without "hey Teddy" (`TEDDYPI_FOLLOWUP_S`); either way the command ends 0.7 s after you
+stop. No listening tones (removed: the user found them unnecessary). A lone "hey Teddy"
 inside the window acts as a wake. Silence/noise never goes to LFM3 (it invents "Thank you"); known hallucinations
 are dropped and a move only the streaming draft heard is passed along ("not your head (or: nodd your head)").
 
 ## Always listening? (addressee detection, `tools/addressee_eval.py`)
 
-Question: is a speech clip addressed to Tony? 12 real lines by the user, 6 facing Tony and 6 turned to "someone else"
-(several share words: "what do you see", dancing, Tony's name).
+Question: is a speech clip addressed to Teddy? 12 real lines by the user, 6 facing Teddy and 6 turned to "someone else"
+(several share words: "what do you see", dancing, Teddy's name).
 
 | Detector | Real voice | Time per clip | Memory |
 |---|---|---|---|
@@ -111,13 +111,13 @@ Question: is a speech clip addressed to Tony? 12 real lines by the user, 6 facin
 | d1-omni-600M, choice (robot/person/about/media) | 5/12 | 0.36 s | 1.0 GB |
 | d1-Omni-2B Q8_0, noul | **8/12** | 1.2 s | 3.1 GB |
 
-From one microphone, "Can you pass me the remote?" (to a person) and "How's your battery?" (to Tony) sound alike.
-d1-Omni-2B mostly detects *direct address by name* (0.86–0.90 for "Wave at us, Tony" / "Tony, look to the left",
-0.36 for "I told Tony about the movie") and misses unnamed requests. Synthetic test speech is scored as "media" (TV),
+From one microphone, "Can you pass me the remote?" (to a person) and "How's your battery?" (to Teddy) sound alike.
+d1-Omni-2B mostly detects *direct address by name* (0.86–0.90 for "Wave at us, Teddy" / "Teddy, look to the left",
+0.36 for "I told Teddy about the movie") and misses unnamed requests. Synthetic test speech is scored as "media" (TV),
 so only real recordings count. Not deployed: wake word + follow-up window instead. The d1 and Silero VAD files were
 removed; re-download: `LiquidAI/d1-Omni-2B-GGUF` (Q8_0 + mmproj), `LiquidAI/d1-omni-600M-GGUF` (built on
 LFM2.5-Encoder).
-Idea worth trying later: spot the bare word "Tony" anywhere (not just "hey Tony …"), then ask d1 whether it's
+Idea worth trying later: spot the bare word "Teddy" anywhere (not just "hey Teddy …"), then ask d1 whether it's
 addressed; or add a visual cue (someone facing the camera).
 
 ## Known issues

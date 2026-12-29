@@ -16,7 +16,7 @@ evidence/
 **/*.d6a
 /data/learned_own/
 
-# secrets (API keys): never committed; the services read /home/pi/tonypi/.env
+# secrets (API keys): never committed; the services read /home/pi/teddypi/.env
 .env
 .env.*
 !.env.example

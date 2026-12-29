@@ -1,5 +1,5 @@
-# The deep half of Teddy's mind (src/tonypi/voice/live.py, docs/BRAIN.md): this Codex app-server runs thread L, background
-# tasks and autonomy sessions, and GPT-Live when that is his voice. Live copy: ~/.config/tonypi/codex-live/config.toml (keep
+# The deep half of Teddy's mind (src/teddypi/voice/live.py, docs/BRAIN.md): this Codex app-server runs thread L, background
+# tasks and autonomy sessions, and GPT-Live when that is his voice. Live copy: ~/.config/teddypi/codex-live/config.toml (keep
 # both identical).
 # Full access is intended by the owner. Auth: access token shared from Hermes by tools/share_chatgpt_login.py
 # (placeholder refresh_token): never run codex login/logout here.
@@ -16,7 +16,7 @@ web_search = "live"
 project_doc_max_bytes = 32768
 # L must stay small and fast: compact at 80k instead of carrying ~130k tokens into every request.
 model_auto_compact_token_limit = 80000
-compact_prompt = """Summarize this thread so Tony's brain can continue without it. Tony is a self-improving TonyPi \
+compact_prompt = """Summarize this thread so Teddy's brain can continue without it. Teddy is a self-improving TeddyPi \
 humanoid robot; this thread is his brain (or a task / autonomy session of it). Keep, in short plain lines: \
 (1) the owner's requests still open and his exact words for decisions and preferences; \
 (2) running background tasks (ids, titles, what they wait for) and the active goal id, success criteria and progress; \
@@ -24,8 +24,8 @@ humanoid robot; this thread is his brain (or a task / autonomy session of it). K
 placement); \
 (4) measured results with their numbers (trial/compare scores, yaw per step, tilt, distances, exp ids, saved motion \
 and skill names) and commits made; \
-(5) promises Tony made and the next step. \
-Drop greetings, tool chatter, images, raw logs and what the memory (tony recall) or goals.json already has. \
+(5) promises Teddy made and the next step. \
+Drop greetings, tool chatter, images, raw logs and what the memory (teddy recall) or goals.json already has. \
 Under 400 words."""
 
 [realtime]
@@ -45,7 +45,7 @@ max_depth = 1
 [shell_environment_policy]
 inherit = "all"
 
-[mcp_servers.tonypi]
+[mcp_servers.teddypi]
 # The everyday profile only. Never register the separate learning stdio server here by default.
 url = "http://127.0.0.1:8765/mcp"
 required = false
@@ -55,8 +55,8 @@ default_tools_approval_mode = "approve"
 disabled_tools = ["say"]
 
 [mcp_servers.phone]
-# Tony's iPhone (tonypi-phone bridge, repo iPeripheral): camera, LiDAR depth, detection, on-phone models, tracking and
-# recording of Tony from outside (companion mode). Optional: the brain works without it when the phone isn't connected.
+# Teddy's iPhone (teddypi-phone bridge, repo iPeripheral): camera, LiDAR depth, detection, on-phone models, tracking and
+# recording of Teddy from outside (companion mode). Optional: the brain works without it when the phone isn't connected.
 # phone_say is off: in companion mode the phone mic hears its own speaker and the words come back as a command.
 url = "http://127.0.0.1:8767/mcp"
 required = false
@@ -65,5 +65,5 @@ tool_timeout_sec = 200
 default_tools_approval_mode = "approve"
 disabled_tools = ["phone_say"]
 
-[projects."/home/pi/tonypi"]
+[projects."/home/pi/teddypi"]
 trust_level = "trusted"

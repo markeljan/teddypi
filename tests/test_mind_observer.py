@@ -1,12 +1,12 @@
-"""What may become a note (src/tonypi/mind/observer.py), with the model's answers written out: no network."""
+"""What may become a note (src/teddypi/mind/observer.py), with the model's answers written out: no network."""
 
 from datetime import datetime
 
 import pytest
 
-from tonypi.brain import store
-from tonypi.mind import observer
-from tonypi.mind.memory import Memory
+from teddypi.brain import store
+from teddypi.mind import observer
+from teddypi.mind.memory import Memory
 
 NOW = datetime(2026, 12, 22, 15, 30).timestamp()
 H, D = 3600, 86400
@@ -14,7 +14,7 @@ H, D = 3600, 86400
 
 @pytest.fixture
 def m(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
     mem = Memory(tmp_path / "memory.sqlite")
     yield mem
     mem.close()

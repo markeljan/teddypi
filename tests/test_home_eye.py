@@ -10,8 +10,8 @@ pytest.importorskip("cv2")
 
 from home_fakes import HomeKitCamera, Replay, camera_service, film  # noqa: E402
 
-from tonypi.home import hap  # noqa: E402
-from tonypi.home.eye import EyeConfig, LiveEye, NoPicture  # noqa: E402
+from teddypi.home import hap  # noqa: E402
+from teddypi.home.eye import EyeConfig, LiveEye, NoPicture  # noqa: E402
 
 QUICK = {"linger_s": 0.2, "retry_s": (0.05, 0.1), "blocked_s": 5.0}
 

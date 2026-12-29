@@ -9,13 +9,13 @@ safeties too. Nobody else may.
 docs/HOW_I_WORK.md has the answers to what people ask about him ("How do you know that you are falling?", "Where does what you
 hear and see go?") in plain words that can be said aloud. `myself.how(question)` finds them in 2 ms, without a model, with what
 the settings that they name are now, and beside them the passages of the other papers that are about it. `code=True` adds the
-places in his code. `tony how "..."` in a shell, `how_i_work` for whoever speaks MCP. Of 54 questions in the words of people 52 get
+places in his code. `teddy how "..."` in a shell, `how_i_work` for whoever speaks MCP. Of 54 questions in the words of people 52 get
 the right answer first and the other two second (2026-12-28).
 
 ## Settings (`core/settings.py`)
 
 ```python
-from tonypi.core import settings
+from teddypi.core import settings
 
 settings.find("neck limit")            # [{"name": "neck sideways", "value": 20, "unit": "degrees", "says": ..., "show": "look_left"}, ...]
 settings.change("neck sideways", 35)   # {"ok": True, "was": 20, "is": 35, "show": "look_left"}: every program has it, 10 ms later
@@ -24,7 +24,7 @@ settings.undo()                        # as it was before
 settings.find()                        # what was changed
 ```
 
-In a shell: `tony settings neck`, `tony set "neck sideways" 35`, `tony unset`. For every brain that speaks MCP: `settings`.
+In a shell: `teddy settings neck`, `teddy set "neck sideways" 35`, `teddy unset`. For every brain that speaks MCP: `settings`.
 
 - **What there is.** `config/settings.yaml` gives a name and a plain sentence to what people ask about: neck, heat, battery,
   falls, cable, how near he comes, how long he listens, practice, dreams. Everything else that stands in capitals in his code
@@ -33,9 +33,9 @@ In a shell: `tony settings neck`, `tony set "neck sideways" 35`, `tony unset`. F
 - **What he asks about first.** Where a change can hurt him it has a `risk` and a range that is `usual`. Beyond that nothing
   changes until somebody has answered: `change` gives back the question, and the same call counts as the yes only when he has
   heard somebody since (an event `heard` that was meant for him). It is the code that looks, so no web page, file or program can
-  say yes for his human. A yes to 80 degrees is none to 84. In `tonyd`, `hal` and the gate every constant without a name of its
+  say yes for his human. A yes to 80 degrees is none to 84. In `teddyd`, `hal` and the gate every constant without a name of its
   own asks as well.
-- **Not everything is a preference.** The measures of his body (`tonyd/senses.py`, `legs.py`, `motion/gait.py`, `balance.py`)
+- **Not everything is a preference.** The measures of his body (`teddyd/senses.py`, `legs.py`, `motion/gait.py`, `balance.py`)
   are what all his checked moves rest on. Another walk is another move, not another constant.
 
 **How it gets there** (`core/overlay.py`). The code stays as it is, so an update neither fails on a change nor undoes it:
@@ -53,23 +53,23 @@ In a shell: `tony settings neck`, `tony set "neck sideways" 35`, `tony unset`. F
 
 ## What he teaches himself (`abilities/`)
 
-A file in `src/tonypi/abilities/` is something he can do: a function with `@ability`, or one that watches for something
-(`@on("seen")`, `@every(60)`). They run in a program of their own (`tonypi-abilities.service`), which reads a file as soon as it is
+A file in `src/teddypi/abilities/` is something he can do: a function with `@ability`, or one that watches for something
+(`@on("seen")`, `@every(60)`). They run in a program of their own (`teddypi-abilities.service`), which reads a file as soon as it is
 there or has changed. Nothing of him starts anew, and a file that is broken leaves the last one that worked in place.
 
 ```python
-from tonypi import abilities
+from teddypi import abilities
 
 abilities.known()                          # each with its sentence and the arguments it takes
 abilities.do("whistle", {"tune": "sad"})   # {"ok": True, "says": "I whistled the sad one."}
 ```
 
-`tony do whistle tune=sad` in a shell, `ability` for whoever speaks MCP. `abilities/AGENTS.md` tells how one is written.
+`teddy do whistle tune=sad` in a shell, `ability` for whoever speaks MCP. `abilities/AGENTS.md` tells how one is written.
 
 ## His workshop (`workshop/`)
 
 ```python
-from tonypi import workshop
+from teddypi import workshop
 
 workshop.start("whistle when somebody comes in", said=last_lines_of_the_talk)   # returns at once
 workshop.more("a bit louder")
@@ -80,7 +80,7 @@ workshop.undo()       # as he was before. While he is still at it: he stops
 workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the way back
 ```
 
-`tony build "..."` in a shell, `build` for whoever speaks MCP. When something is there, has a question or has failed, the event
+`teddy build "..."` in a shell, `build` for whoever speaks MCP. When something is there, has a question or has failed, the event
 `built` says so: {`ok`, `name`, `what`, `says`, `show`, `asks`, `why`}.
 
 1. **A copy of his code** on a branch `teddy/<name>` (a Git worktree in `workshop/trees` of his user dir), and in it a coding agent:
@@ -96,14 +96,14 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its
    branch is there, to be looked at. When main has changed in the same places meanwhile, an agent brings both together.
 
-- **Asked first** is only what is about his joints, their protection or how he stops (`tonyd/`, `hal/`, the engine of his ears): its
+- **Asked first** is only what is about his joints, their protection or how he stops (`teddyd/`, `hal/`, the engine of his ears): its
   tests run before, and it goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
-- **What one of his minds has changed by hand** in the running code: `tony live "what it is"` takes it from there. The same way,
+- **What one of his minds has changed by hand** in the running code: `teddy live "what it is"` takes it from there. The same way,
   without the agent.
 - **Any branch of his** ("run the branch with the new walk", "back to main"): `tools/update.sh` brings him there, and he says what
   is wrong with it that was right before. Is his voice or his body gone with it, he goes back by himself.
 - **What he has built himself and what does not fit a new version** waits on a branch `own/...` (`tools/update.sh`), and he brings
   both together himself: `workshop.bring_back`, a build like any other. It was in him before, so he does not ask again.
-- He works on two things at a time, each in a process of its own (`tonypi-workshop-<name>`), so nothing is lost when his voice
+- He works on two things at a time, each in a process of its own (`teddypi-workshop-<name>`), so nothing is lost when his voice
   starts anew. Switched off in the middle of it he goes on a minute after he is up again (`shop.catch_up`). `workshop/<name>.json` in
-  the user dir has all about it, `journalctl -u 'tonypi-workshop-*'` what happened.
+  the user dir has all about it, `journalctl -u 'teddypi-workshop-*'` what happened.

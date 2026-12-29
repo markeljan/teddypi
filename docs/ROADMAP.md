@@ -5,22 +5,22 @@ Status markers: [x] done · [~] in progress · [ ] todo
 ## 0. Clean OS (2026-10-28)
 - [x] Audit of the old Hiwonder image (users, services, hardware, protocol)
 - [x] Motion library converted to JSON (`data/motions`, 83 motions)
-- [x] New HAL (`src/tonypi/hal`) tested live: IMU 102 Hz, battery, 16 servos, head PWM
-- [x] Reflash to Raspberry Pi OS Lite 64-bit (trixie 2026-10-06) with cloud-init: user `pi`, same SSH host keys, Wi-Fi, this repo in `/home/pi/tonypi`
+- [x] New HAL (`src/teddypi/hal`) tested live: IMU 102 Hz, battery, 16 servos, head PWM
+- [x] Reflash to Raspberry Pi OS Lite 64-bit (trixie 2026-10-06) with cloud-init: user `pi`, same SSH host keys, Wi-Fi, this repo in `/home/pi/teddypi`
 - [x] First-boot provisioning (`provision/provision.sh`): packages, groups, udev, journald cap, uv, llama.cpp, LFM models, systemd units
   (ran clean 2026-10-28; `tools/bench.py` passes on the new OS, I2C-1 still empty)
 
 ## 1. Local models (first priority)
 - [x] llama.cpp built natively (NEON/KleidiAI); `llama-bench` + task benchmarks on this Pi → `docs/MODELS.md` (2026-10-29)
-- [x] `tonypi-llm.service`: llama-server on 127.0.0.1:8080 with **LFM3-Omni-2B** (brain + vision + speech-to-text), ~2 s per command (2026-10-29; replaced LFM2.5-1.2B)
+- [x] `teddypi-llm.service`: llama-server on 127.0.0.1:8080 with **LFM3-Omni-2B** (brain + vision + speech-to-text), ~2 s per command (2026-10-29; replaced LFM2.5-1.2B)
 - [x] Vision: same LFM3-Omni server (no separate VLM service), ~15 s per image
 - [x] Speech-to-text second pass with LFM3-Omni: 0% word errors on the robot mic vs 18% streaming-only
-- [x] Tested audio straight into the plan (1.3 s faster, less accurate: kept as `TONYPI_VOICE=direct`); end-to-end voice latency 7.3 s → ~3.5 s (2026-10-29)
+- [x] Tested audio straight into the plan (1.3 s faster, less accurate: kept as `TEDDYPI_VOICE=direct`); end-to-end voice latency 7.3 s → ~3.5 s (2026-10-29)
 - [x] Follow-up window: 6 s to start a follow-up without the wake phrase after each answer (no tones)
 - [ ] Always-on listening: audio-only addressee detection was 5–8/12 on real speech (docs/MODELS.md); try name-anywhere + d1, or a visual "facing me" cue
 - [ ] Same prompts against the Mac's OpenAI-compatible endpoint (LM Studio) for comparison
 
-## 2. Body runtime (`tonyd`)
+## 2. Body runtime (`teddyd`)
 - [x] One program owns the board and the camera; torque off when idle; watchdogs for heat, battery and balance (2026-10-29)
 - [x] Rebuilt (2026-12-22, `docs/CORE.md`): body and pictures in shared memory, events, everything else a client. Simulated
   board, 2026-12-25: 5 ms from a request to the first servo, 9 ms from a stop to the last one
@@ -35,18 +35,18 @@ Status markers: [x] done · [~] in progress · [ ] todo
 - [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `look`), `tools/latency.py --him` open
 
 ## 3. Senses
-- [x] Camera service in tonyd: continuous capture, latest frame, ~30 ms JPEG snapshot (M1)
+- [x] Camera service in teddyd: continuous capture, latest frame, ~30 ms JPEG snapshot (M1)
 - [ ] Detectors on the live frame (person/YOLO26n, AprilTag)
-- [x] Audio: always-on mic → "hey Tony" wake word → streaming STT → command; Piper TTS → speaker (2026-10-28)
+- [x] Audio: always-on mic → "hey Teddy" wake word → streaming STT → command; Piper TTS → speaker (2026-10-28)
 - [ ] Barge-in while speaking; better far-field mic
 - [x] No wake word: the companion engine hears, sees and feels all the time (2026-12-09, `docs/COMPANION.md`)
 - [~] "Stop" while it is being said, with every voice: live transcription reads along while he moves or talks
   (2026-12-22); its speed is to be measured on the robot
 
 ## 4. Brain
-- [x] Robot MCP server `tonypi-mcp` (Streamable HTTP :8765); current everyday and learning profiles are documented
+- [x] Robot MCP server `teddypi-mcp` (Streamable HTTP :8765); current everyday and learning profiles are documented
   in `docs/MOTION_LAYER.md` (original broad interface replaced).
-- [x] Local fast loop: JSON-schema plan (say + ≤6 enum actions), offline, ~2–4 s (`tonypi-agent`, 2026-10-28; LFM3-Omni since 2026-10-29)
+- [x] Local fast loop: JSON-schema plan (say + ≤6 enum actions), offline, ~2–4 s (`teddypi-agent`, 2026-10-28; LFM3-Omni since 2026-10-29)
 - [x] Harness bake-off own / Hermes / pi (2026-10-30, `docs/archive/HARNESS_BAKEOFF.md`): retired to branches
   `deprecated/harness-*`; live mode (GPT-Live-1 voice + Codex brain) is the one harness, LFM3 agent the offline fallback
 - [x] Live mode default at boot; root `AGENTS.md` self-model, skills in `.agents/skills/`, robot-specific compaction

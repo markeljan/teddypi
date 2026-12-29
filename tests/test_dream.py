@@ -13,20 +13,20 @@ pytest.importorskip("mujoco")
 from conftest import until
 from test_stance import LAID
 
-from tonypi.brain import store
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError, LabClient
-from tonypi.lab import dream
-from tonypi.lab.moves import compile_move, read_file, standing
-from tonypi.lab.robot import RobotLink
-from tonypi.lab.service import Lab
-from tonypi.lab.sim import World, model_path
-from tonypi.lab.worlds import FIELDS, sample, variant
-from tonypi.motion.library import REPO_DATA_DIR
-from tonypi.tonyd import server
+from teddypi.brain import store
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError, LabClient
+from teddypi.lab import dream
+from teddypi.lab.moves import compile_move, read_file, standing
+from teddypi.lab.robot import RobotLink
+from teddypi.lab.service import Lab
+from teddypi.lab.sim import World, model_path
+from teddypi.lab.worlds import FIELDS, sample, variant
+from teddypi.motion.library import REPO_DATA_DIR
+from teddypi.teddyd import server
 
 if not Path(model_path()).exists():
-    pytest.skip("no MuJoCo model of Tony here (tools/fetch_model.py)", allow_module_level=True)
+    pytest.skip("no MuJoCo model of Teddy here (tools/fetch_model.py)", allow_module_level=True)
 
 
 @pytest.fixture(scope="module")
@@ -142,11 +142,11 @@ def test_one_request_does_not_reenable_idle_dreams(idle, monkeypatch):
 def test_a_stop_for_his_body_does_not_end_the_dreams(idle):
     """Nothing moves while he dreams, and "stop!" on the way across the carpet has nothing to do with it. They end when
     somebody says so in words."""
-    from tonypi.brain import cli
+    from teddypi.brain import cli
 
     d, _ = idle
     heard = bus.subscribe("stopped")
-    bus.publish("stopped", {"latched": True}, src="tonyd")
+    bus.publish("stopped", {"latched": True}, src="teddyd")
     assert heard.get(2).data["latched"] and d._idle_mode() == "until-stop"
     assert cli.main(["autonomy", "wander", "60"]) == cli.main(["autonomy", "stop"]) == 0
     assert d._idle_mode() == "until-stop"  # that was about the wandering
@@ -213,10 +213,10 @@ def test_stop_during_final_worlds_prevents_save(idle, monkeypatch):
 
 
 def test_what_holds_up_in_a_dream_is_kept(world, tmp_path, monkeypatch):
-    from tonypi.lab.dream import EFFECTS, Dreamer, called, what_for
+    from teddypi.lab.dream import EFFECTS, Dreamer, called, what_for
 
     (tmp_path / "none.json").write_text('{"made": null, "dreams": []}')
-    monkeypatch.setattr("tonypi.lab.dream.GIVEN", tmp_path / "none.json")  # all that is found is his own
+    monkeypatch.setattr("teddypi.lab.dream.GIVEN", tmp_path / "none.json")  # all that is found is his own
     dreamer = Dreamer(tmp_path / "lab", world=world, seed=1)
     heard = bus.subscribe("dreamed", "skill_saved")
     dreamer.about = "crouch"
@@ -242,13 +242,13 @@ def test_what_holds_up_in_a_dream_is_kept(world, tmp_path, monkeypatch):
 
 def test_he_takes_over_once_what_a_faster_computer_dreamed(world, tmp_path):
     """All of it is there to practise at once, nothing of his own gets lost, and what he gave up does not come back."""
-    from tonypi.lab.check import simulator
-    from tonypi.lab.dream import EFFECTS, GIVEN, Dreamer, called, what_for
-    from tonypi.lab.practice import plan
+    from teddypi.lab.check import simulator
+    from teddypi.lab.dream import EFFECTS, GIVEN, Dreamer, called, what_for
+    from teddypi.lab.practice import plan
 
     file = json.loads(GIVEN.read_text())
     given = file["dreams"]
-    assert file["stand"] == [round(standing()[s], 1) for s in range(1, 17)]  # else: tonypi-lab dream, then dream --pass-on
+    assert file["stand"] == [round(standing()[s], 1) for s in range(1, 17)]  # else: teddypi-lab dream, then dream --pass-on
     assert file["simulator"] == simulator(world.physics)  # the same after a correction of the simulator
     assert len(given) > 40 and all(r["share"] >= 0.9 and not EFFECTS[r["effect"]].travels for r in given)
     assert all(what_for(r["move"]) == (r["effect"], r["step"]) for r in given)
@@ -274,16 +274,16 @@ def test_he_takes_over_once_what_a_faster_computer_dreamed(world, tmp_path):
 def test_when_he_stands_differently_every_dream_has_to_hold_up_again(world, tmp_path, monkeypatch):
     """The same once he has found out something about himself. What does not hold up any more loses its place, but not what
     his body has done."""
-    from tonypi.lab.dream import Dreamer, Elite, called
-    from tonypi.lab.worlds import Belief
+    from teddypi.lab.dream import Dreamer, Elite, called
+    from teddypi.lab.worlds import Belief
 
     (tmp_path / "none.json").write_text('{"made": null, "dreams": []}')
-    monkeypatch.setattr("tonypi.lab.dream.GIVEN", tmp_path / "none.json")
+    monkeypatch.setattr("teddypi.lab.dream.GIVEN", tmp_path / "none.json")
     lab, heard = tmp_path / "lab", bus.subscribe("dreamed", "skill_saved")
     bent = {**standing(), 3: standing()[3] + 8, 11: standing()[11] + 8}  # how he stood before
     fine, shaky, proven, forgotten = keys = [("both_hands_up", 4), ("crouch", 3), ("crouch", 4), ("lean_left", 5)]
     with monkeypatch.context() as before:
-        before.setattr("tonypi.lab.dream.standing", lambda: bent)
+        before.setattr("teddypi.lab.dream.standing", lambda: bent)
         dreamer = Dreamer(lab, world=world, seed=1)
         dreamer.close()
         for key in keys:
@@ -320,7 +320,7 @@ def test_when_he_stands_differently_every_dream_has_to_hold_up_again(world, tmp_
     now.harvest()
     assert checked == [3, 1] and not now.mind.elites[fine].doubted
 
-    monkeypatch.setattr("tonypi.lab.physics.SPRINGY", 0.5)  # somebody corrects the carpet of the simulator
+    monkeypatch.setattr("teddypi.lab.physics.SPRINGY", 0.5)  # somebody corrects the carpet of the simulator
     corrected = Dreamer(lab, world=world, seed=1)
     corrected.close()
     assert corrected.mind.elites[fine].doubted
@@ -328,9 +328,9 @@ def test_when_he_stands_differently_every_dream_has_to_hold_up_again(world, tmp_
 
 def test_what_counts_is_how_long_how_far_and_that_he_stands(world):
     """One leg, a kick, arms spread, a foot put ahead: each of the kinds sees what it is about, and its mirror image does not."""
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import Idea, Mind
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Idea, Mind
+    from teddypi.lab.physics import Variant
 
     mind = Mind(world, Calibration(), standing(), seed=1)
 
@@ -362,8 +362,8 @@ def test_what_counts_is_how_long_how_far_and_that_he_stands(world):
 
 
 def test_he_builds_on_what_he_found_however_many_moves_he_knows(world):
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import Elite, Mind
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Elite, Mind
 
     mind = Mind(world, Calibration(), standing(), seed=1)
     mind.ideas *= 150
@@ -378,8 +378,8 @@ def test_he_builds_on_what_he_found_however_many_moves_he_knows(world):
 
 def test_some_of_his_ideas_are_the_same_once_more(world):
     """That is how a crouch becomes a rhythm."""
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import Mind
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Mind
 
     mind = Mind(world, Calibration(), standing(), seed=1)
     crouch = mind.idea_of({"name": "crouch", "keyframes": [{"ms": 600, "hold_ms": 120, "pose": {"left_knee": 60, "right_knee": -60}}]})
@@ -396,8 +396,8 @@ def test_some_of_his_ideas_are_the_same_once_more(world):
 
 
 def test_moves_that_take_about_as_long_are_simulated_together(world):
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import SETTLES_S, SHORT_S, TOGETHER_S, Idea, Mind
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import SETTLES_S, SHORT_S, TOGETHER_S, Idea, Mind
 
     mind = Mind(world, Calibration(), standing(), seed=1)
     ideas = [Idea(np.zeros((1, 16)), np.array([1000 * s - 1000 * SETTLES_S]), np.zeros(1), leg=leg)
@@ -420,8 +420,8 @@ def test_moves_that_take_about_as_long_are_simulated_together(world):
 
 
 def test_a_move_he_could_not_do_is_a_start_for_dreams(world, tmp_path):
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import Mind
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Mind
 
     mind = Mind(world, Calibration(), standing(), seed=1)
     hasty = {"name": "hasty", "keyframes": [{"ms": 100, "pose": {"left_shoulder_pitch": -400, "left_knee": 60}}]}
@@ -432,8 +432,8 @@ def test_a_move_he_could_not_do_is_a_start_for_dreams(world, tmp_path):
 
 def test_an_idea_keeps_the_leg_that_carries_him(world):
     """What lifts a foot stands in many more worlds while the other ankle balances: he can find that out, and remembers it."""
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.dream import Elite, Mind
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Elite, Mind
 
     mind, again = (Mind(world, Calibration(), standing(), seed=1) for _ in range(2))
     crane = mind.idea_of(read_file(REPO_DATA_DIR / "moves" / "pose_crane.json")["move"])
@@ -450,8 +450,8 @@ def test_an_idea_keeps_the_leg_that_carries_him(world):
 def test_he_does_not_dream_his_battery_away(monkeypatch):
     from types import SimpleNamespace
 
-    from tonypi.core.feed import BodyState, flags
-    from tonypi.lab import dream
+    from teddypi.core.feed import BodyState, flags
+    from teddypi.lab import dream
 
     monkeypatch.setattr(dream, "cpu_celsius", lambda: 40.0)
     why = lambda s: dream.Dreamer.why_not(SimpleNamespace(feed=SimpleNamespace(latest=lambda max_age: s)))  # noqa: E731
@@ -461,7 +461,7 @@ def test_he_does_not_dream_his_battery_away(monkeypatch):
 
 
 def test_dreams_leave_a_warm_computer_time_to_cool(monkeypatch):
-    from tonypi.lab import dream
+    from teddypi.lab import dream
 
     rests = []
     for celsius in (0, 50, 66.5, 74, 90):
@@ -471,19 +471,19 @@ def test_dreams_leave_a_warm_computer_time_to_cool(monkeypatch):
 
 
 @pytest.fixture
-def lab(tony, world, tmp_path):
+def lab(teddy, world, tmp_path):
     lab = Lab(world, RobotLink(), root=tmp_path / "lab", live=False)
     stand = {i: lab.cal.to_pulse(i, deg) for i, deg in standing().items()}
-    tony.puppet.pos.update(stand)
+    teddy.puppet.pos.update(stand)
     until(lambda: lab.feed.latest().joints == tuple(stand[i] for i in range(1, 17)))  # whoever reads the feed knows it, too
     return lab
 
 
-def test_the_twin_warns_of_a_fall_and_is_surprised_when_there_is_none(lab, tony):
-    from tonypi.lab.twin import Twin
+def test_the_twin_warns_of_a_fall_and_is_surprised_when_there_is_none(lab, teddy):
+    from teddypi.lab.twin import Twin
 
     twin, heard = Twin(lab), bus.subscribe("foreseen", "compared")
-    held = tony.c.joints()["pos"]
+    held = teddy.c.joints()["pos"]
     dive = held | {"2": held["2"] + 140, "10": held["10"] - 140}  # both ankles
     bus.publish("moving", {"job": 900, "move": "dive", "frames": [[2500, held], [300, dive], [1500, dive]]})
     ev = heard.get(10)
@@ -503,14 +503,14 @@ def test_the_twin_warns_of_a_fall_and_is_surprised_when_there_is_none(lab, tony)
     twin.close()
 
 
-def test_lying_down_is_no_fall_and_the_twin_begins_before_the_first_frame(lab, tony):
-    from tonypi.lab.twin import Twin
+def test_lying_down_is_no_fall_and_the_twin_begins_before_the_first_frame(lab, teddy):
+    from teddypi.lab.twin import Twin
 
     twin, began = Twin(lab), time.monotonic()
-    held = tony.c.joints()["pos"]
+    held = teddy.c.joints()["pos"]
     down = held | {"2": held["2"] + 140, "10": held["10"] - 140}  # both ankles: he topples
-    tony.puppet.pos.update({2: down["2"], 10: down["10"]})  # by the time the twin looks, his servos have gone ahead
-    until(lambda: tony.body.senses.positions()[10] == down["10"])
+    teddy.puppet.pos.update({2: down["2"], 10: down["10"]})  # by the time the twin looks, his servos have gone ahead
+    until(lambda: teddy.body.senses.positions()[10] == down["10"])
     twin.ahead({"job": 901, "move": "lie_down", "to_floor": True, "frames": [[2000, down], [1500, down]]}, began)
     ankles = twin.jobs[901]["parts"][0][2][:, 0, [1, 9]]
     assert abs(ankles - [standing()[2], standing()[10]]).max() < 3
@@ -523,9 +523,9 @@ def test_lying_down_is_no_fall_and_the_twin_begins_before_the_first_frame(lab, t
     twin.close()
 
 
-def test_the_twin_balances_as_he_does(lab, tony):
+def test_the_twin_balances_as_he_does(lab, teddy):
     """On one leg nearly every world falls without it. The moments of the move stay comparable."""
-    from tonypi.lab.twin import Twin
+    from teddypi.lab.twin import Twin
 
     lab.belief.rows[:, list(FIELDS).index("soft")] = 1.2  # mm: a deep carpet
     crane = read_file(REPO_DATA_DIR / "moves" / "pose_crane.json")["move"]
@@ -542,10 +542,10 @@ def test_the_twin_balances_as_he_does(lab, tony):
 
 def fed(world, root, rows):
     """A lab without a body. What the body feed says is rows[0], which the test fills."""
-    from tonypi.lab.calibration import Calibration
-    from tonypi.lab.worlds import Belief
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.worlds import Belief
 
-    robot = SimpleNamespace(available=True, tonyd_calibration=lambda: {"trim": {}})
+    robot = SimpleNamespace(available=True, teddyd_calibration=lambda: {"trim": {}})
     lab = Lab(world, robot, Calibration(), root=root, live=False)
     lab.belief, lab.feed = Belief(seed=3), SimpleNamespace(window=lambda s: rows[0], latest=lambda max_age: None)
     return lab
@@ -555,9 +555,9 @@ def fed(world, root, rows):
                                         ("he does something else", False), ("he had given up", True)])
 def test_a_fall_in_the_second_after_a_move_counts(world, tmp_path, then, fell):
     """With weak servos he tips over slowly, with the last pose already reached."""
-    from tonypi.core.feed import BODY_DTYPE, flags
-    from tonypi.lab.physics import SIDS
-    from tonypi.lab.twin import Twin
+    from teddypi.core.feed import BODY_DTYPE, flags
+    from teddypi.lab.physics import SIDS
+    from teddypi.lab.twin import Twin
 
     lab = fed(world, tmp_path, rows := [np.zeros(200, BODY_DTYPE)])  # two seconds
     twin, heard, ended = Twin(lab), bus.subscribe("compared"), 1.0
@@ -580,8 +580,8 @@ def test_a_fall_in_the_second_after_a_move_counts(world, tmp_path, then, fell):
 
 def on_the_feed(felt, cal, late):
     """What the body feed says of a simulated move that begins at 0: how he stood, and then every step of it."""
-    from tonypi.core.feed import BODY_DTYPE
-    from tonypi.lab.physics import SIDS
+    from teddypi.core.feed import BODY_DTYPE
+    from teddypi.lab.physics import SIDS
 
     counts = lambda rad: np.array([[round(cal.to_pulse(s, a)) for s, a in zip(SIDS, q)] for q in np.degrees(rad)])  # noqa: E731
     now, told, steps = np.zeros(felt.state.shape[1], BODY_DTYPE), felt.programs[0], np.arange(felt.state.shape[1])
@@ -596,11 +596,11 @@ def on_the_feed(felt, cal, late):
 @pytest.mark.parametrize("ahead", [-9.0, 13.0])
 def test_he_learns_from_a_few_steps_where_his_weight_sits(world, ahead, tmp_path):
     """Every world walks in its own rhythm, but how far the joints give way under him says it."""
-    from tonypi.lab.physics import SIDS
-    from tonypi.lab.sim import controller
-    from tonypi.lab.twin import Twin
-    from tonypi.lab.worlds import variant
-    from tonypi.motion import gait
+    from teddypi.lab.physics import SIDS
+    from teddypi.lab.sim import controller
+    from teddypi.lab.twin import Twin
+    from teddypi.lab.worlds import variant
+    from teddypi.motion import gait
 
     lab = fed(world, tmp_path, rows := [])
     p, cal, stand, rng = world.physics, lab.cal, standing(), np.random.default_rng(1)
@@ -627,10 +627,10 @@ def test_he_learns_from_a_few_steps_where_his_weight_sits(world, ahead, tmp_path
 def test_he_learns_how_stiffly_his_servos_hold(world, late, tmp_path):
     """The same moves in a hidden world; all he gets to know is what the body feed says, and that is always late: by the
     way over the servo bus and back, and by what a servo itself may take to start."""
-    from tonypi.lab.moves import compile_move
-    from tonypi.lab.physics import SIDS, Program
-    from tonypi.lab.twin import Twin
-    from tonypi.lab.worlds import variant
+    from teddypi.lab.moves import compile_move
+    from teddypi.lab.physics import SIDS, Program
+    from teddypi.lab.twin import Twin
+    from teddypi.lab.worlds import variant
 
     lab = fed(world, tmp_path, rows := [])
     p, cal, belief, stand = world.physics, lab.cal, lab.belief, standing()
@@ -652,16 +652,16 @@ def test_he_learns_how_stiffly_his_servos_hold(world, late, tmp_path):
     assert before["believes"] > 2.2 and abs(now["believes"] - 1.8) < 0.3 and now["give_or_take"] < before["give_or_take"]
 
 
-def test_his_body_practises_what_he_has_dreamed(lab, tony, monkeypatch):
+def test_his_body_practises_what_he_has_dreamed(lab, teddy, monkeypatch):
     """From the request to the counted trials, with the twin beside it. He has a stance of his own, and the simulator takes
     longer than his motors stay on after a move, as on his own computer. A move somebody asks for ends it."""
-    from tonypi.lab.server import open_door
-    from tonypi.lab.twin import Twin
+    from teddypi.lab.server import open_door
+    from teddypi.lab.twin import Twin
 
     monkeypatch.setattr(server, "IDLE_RELAX_S", 0.1)
-    tony.body.book.stance.take(LAID)
-    monkeypatch.setattr(tony.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
-    tony.d.touch.held = False  # ... and that felt like hands
+    teddy.body.book.stance.take(LAID)
+    monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
+    teddy.d.touch.held = False  # ... and that felt like hands
     for cm, deg in ((12, -40), (16, -60)):
         lab.library.save({"name": f"left_hand_up_{cm}cm", "description": f"Raise the left hand {cm} cm", "author": "dream",
                           "tags": ["dreamed", "left_hand_up"], "keyframes": [{"ms": 900, "pose": {"left_shoulder_pitch": deg}},
@@ -683,7 +683,7 @@ def test_his_body_practises_what_he_has_dreamed(lab, tony, monkeypatch):
     for name in ("left_hand_up_12cm", "left_hand_up_16cm"):  # once more, as if they were new
         lab.library.save(lab.library.get(name)["move"] | {"description": "again"})
     body.lab.practise(1)
-    until(lambda: (tony.c.state()["job"] or {}).get("label") == "lab:left_hand_up_12cm")
+    until(lambda: (teddy.c.state()["job"] or {}).get("label") == "lab:left_hand_up_12cm")
     assert body.act("left_hand_up_16cm", wait=True)["state"] == "done"  # it waits for the move that is running
     assert not lab.practice.is_alive()
     twin.close()
@@ -698,7 +698,7 @@ def _answers(client: LabClient) -> bool:
 
 
 def test_brains_use_the_running_lab(lab):
-    from tonypi.lab.server import open_door
+    from teddypi.lab.server import open_door
 
     door, client = open_door(lab), LabClient()
     held = client.try_move({"name": "hold", "keyframes": [{"ms": 400, "pose": {"left_shoulder_pitch": -10}}]})

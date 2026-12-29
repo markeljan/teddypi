@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tonypi.agent.brain import SCHEMA, SYSTEM  # noqa: E402
+from teddypi.agent.brain import SCHEMA, SYSTEM  # noqa: E402
 
 A = lambda *x: list(x)  # noqa: E731
 # (request, acceptable action-name sequences, regex the spoken reply must match, {action: min count})

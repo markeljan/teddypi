@@ -1,5 +1,5 @@
-"""The brain-region harness (src/tonypi/cortex, docs/CORTEX.md): regions in isolation, the whole loop in simulation,
-and the safety contract with tonyd."""
+"""The brain-region harness (src/teddypi/cortex, docs/CORTEX.md): regions in isolation, the whole loop in simulation,
+and the safety contract with teddyd."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ import os
 
 import pytest
 
-from tonypi.cortex import PRESETS, Brain, SimBody, SimObject
-from tonypi.cortex.body import MotionRefused, Observation, TonydBody
-from tonypi.cortex.brainstem import MOTION_FAMILIES, Hypothalamus, Interoception
-from tonypi.cortex.cerebellum import Cerebellum
-from tonypi.cortex.columns import ColumnEnsemble, to_points
-from tonypi.cortex.experiment import CHAIR, SCENARIOS, TABLE, run, run_one, table
-from tonypi.cortex.prefrontal import parse_goal
-from tonypi.cortex.workspace import Content, Workspace
+from teddypi.cortex import PRESETS, Brain, SimBody, SimObject
+from teddypi.cortex.body import MotionRefused, Observation, TeddydBody
+from teddypi.cortex.brainstem import MOTION_FAMILIES, Hypothalamus, Interoception
+from teddypi.cortex.cerebellum import Cerebellum
+from teddypi.cortex.columns import ColumnEnsemble, to_points
+from teddypi.cortex.experiment import CHAIR, SCENARIOS, TABLE, run, run_one, table
+from teddypi.cortex.prefrontal import parse_goal
+from teddypi.cortex.workspace import Content, Workspace
 
 
 # ---- workspace ---------------------------------------------------------------------------------------------------
@@ -71,7 +71,7 @@ def test_cerebellum_falls_raise_risk_and_surprise():
     assert s > 0.5 and any(c.kind == "prediction_error" for c in ws.pending)
 
 
-def test_cerebellum_seeds_from_tonyd_job_log(tmp_path):
+def test_cerebellum_seeds_from_teddyd_job_log(tmp_path):
     log = tmp_path / "jobs.jsonl"
     log.write_text("\n".join('{"skill": "turn_left", "count": 2, "state": "done", "yaw_deg": 20.0}' for _ in range(20))
                    + "\nnot json\n")
@@ -157,7 +157,7 @@ def test_lying_vetoes_get_up_unless_policy_allows():
 # ---- prefrontal ----------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text,kind,target", [
-    ("Hey Tony, go to the red ball", "approach", "red_ball"),
+    ("Hey Teddy, go to the red ball", "approach", "red_ball"),
     ("find the chair", "find", "chair"),
     ("look at the door", "face", "door"),
     ("wave", "gesture", "wave"),
@@ -247,7 +247,7 @@ def test_experiment_table(tmp_path):
 
 # ---- the real robot's port ------------------------------------------------------------------------------------------
 
-class FakeTonyd:
+class FakeTeddyd:
     def __init__(self):
         self.calls = []
 
@@ -273,22 +273,22 @@ class FakeTonyd:
         return {"path": "/nonexistent.jpg", "head_deg": {"pan": 10}}
 
 
-def test_tonyd_body_is_observe_only_by_default():
-    t = FakeTonyd()
-    body = TonydBody(client=t)
+def test_teddyd_body_is_observe_only_by_default():
+    t = FakeTeddyd()
+    body = TeddydBody(client=t)
     with pytest.raises(MotionRefused):
         body.execute("wave")
     assert not any(op == "execute" for op, _ in t.calls)
 
 
-def test_tonyd_body_uses_everyday_execute_only(tmp_path):
-    t = FakeTonyd()
-    body = TonydBody(client=t, allow_motion=True, lock_path=str(tmp_path / "robot.lock"),
+def test_teddyd_body_uses_everyday_execute_only(tmp_path):
+    t = FakeTeddyd()
+    body = TeddydBody(client=t, allow_motion=True, lock_path=str(tmp_path / "robot.lock"),
                      vision=lambda path, pan: [Observation("vision", "red", pan, 1.0)])
     assert body.available() == {"wave", "turn_left"}  # "dance" isn't everyday, kick_left isn't available
     with pytest.raises(MotionRefused):
         body.execute("dance")
-    assert body.execute("turn_left", 9)["count"] == 5  # tonyd's count limit
+    assert body.execute("turn_left", 9)["count"] == 5  # teddyd's count limit
     assert [op for op, _ in t.calls if op not in ("catalog",)] == ["execute"]
     body.stop()
     assert t.calls[-1] == ("stop", {"latch": False})  # the cortex never sets or clears the owner's latch
@@ -296,13 +296,13 @@ def test_tonyd_body_uses_everyday_execute_only(tmp_path):
     body.close()
 
 
-def test_tonyd_body_respects_the_shared_robot_lock(tmp_path):
+def test_teddyd_body_respects_the_shared_robot_lock(tmp_path):
     lock = tmp_path / "robot.lock"
     fd = os.open(lock, os.O_RDWR | os.O_CREAT)
     fcntl.flock(fd, fcntl.LOCK_EX)
     try:
         with pytest.raises(MotionRefused):
-            TonydBody(client=FakeTonyd(), allow_motion=True, lock_path=str(lock))
+            TeddydBody(client=FakeTeddyd(), allow_motion=True, lock_path=str(lock))
     finally:
         os.close(fd)
 
@@ -310,7 +310,7 @@ def test_tonyd_body_respects_the_shared_robot_lock(tmp_path):
 def test_claude_deliberator_uses_opus_with_structured_goals():
     from types import SimpleNamespace
 
-    from tonypi.cortex.prefrontal import CLAUDE_DEFAULT_MODEL, claude_deliberator
+    from teddypi.cortex.prefrontal import CLAUDE_DEFAULT_MODEL, claude_deliberator
 
     sent = {}
 
@@ -336,7 +336,7 @@ def test_claude_deliberator_uses_opus_with_structured_goals():
 def test_claude_vision_turns_labels_into_bearings(tmp_path):
     from types import SimpleNamespace
 
-    from tonypi.cortex.body import claude_vision
+    from teddypi.cortex.body import claude_vision
 
     img = tmp_path / "snap.jpg"
     img.write_bytes(b"\xff\xd8fake")
@@ -357,10 +357,10 @@ def test_claude_vision_turns_labels_into_bearings(tmp_path):
     assert obs[1].bearing_deg == pytest.approx(10, abs=3) and obs[1].confidence == pytest.approx(0.4)
 
 
-def test_tonyd_body_reuses_a_look_until_something_moves(tmp_path):
-    t = FakeTonyd()
+def test_teddyd_body_reuses_a_look_until_something_moves(tmp_path):
+    t = FakeTeddyd()
     looks = []
-    body = TonydBody(client=t, allow_motion=True, lock_path=str(tmp_path / "robot.lock"),
+    body = TeddydBody(client=t, allow_motion=True, lock_path=str(tmp_path / "robot.lock"),
                      vision=lambda path, pan: looks.append(pan) or [Observation("vision", "red", pan, 1.0)])
     body.observe()
     body.observe()

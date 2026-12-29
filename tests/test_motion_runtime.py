@@ -9,18 +9,18 @@ from types import SimpleNamespace
 import pytest
 from conftest import FakeSenses, until
 
-from tonypi import config
-from tonypi.core import bus
-from tonypi.motion.gait import stand
-from tonypi.motion.library import Frame, Motion
-from tonypi.motion.recovery import TRIES, recovery
-from tonypi.tonyd import body as body_module
-from tonypi.tonyd import server, touch
-from tonypi.tonyd.body import EVERYDAY_TILT, POSTURE_TILT, Body
-from tonypi.tonyd.client import TonydError
-from tonypi.tonyd.leash import At, Leash, Step
-from tonypi.tonyd.motor import IDS
-from tonypi.tonyd.server import Tonyd
+from teddypi import config
+from teddypi.core import bus
+from teddypi.motion.gait import stand
+from teddypi.motion.library import Frame, Motion
+from teddypi.motion.recovery import TRIES, recovery
+from teddypi.teddyd import body as body_module
+from teddypi.teddyd import server, touch
+from teddypi.teddyd.body import EVERYDAY_TILT, POSTURE_TILT, Body
+from teddypi.teddyd.client import TeddydError
+from teddypi.teddyd.leash import At, Leash, Step
+from teddypi.teddyd.motor import IDS
+from teddypi.teddyd.server import Teddyd
 
 
 @pytest.fixture
@@ -394,17 +394,17 @@ def test_temperature_rise_at_fall_prevents_get_up(everyday):
 @pytest.mark.parametrize("count", [True, False, 0, 6, -1, 1.5, "2", None])
 def test_everyday_submit_rejects_invalid_count_before_touching_body(count):
     with pytest.raises(ValueError, match="count"):
-        Tonyd.__new__(Tonyd).submit("walk_forward", count, everyday=True)
+        Teddyd.__new__(Teddyd).submit("walk_forward", count, everyday=True)
 
 
 def test_everyday_submit_rejects_custom_frames_before_touching_body():
     with pytest.raises(ValueError, match="learning"):
-        Tonyd.__new__(Tonyd).submit("wave", frames=[{"ms": 20, "pos": {1: 500}}], everyday=True)
+        Teddyd.__new__(Teddyd).submit("wave", frames=[{"ms": 20, "pos": {1: 500}}], everyday=True)
 
 
 def test_everyday_submit_honors_stop_latch_before_queueing(everyday):
     robot, _ = everyday
-    daemon = Tonyd.__new__(Tonyd)
+    daemon = Teddyd.__new__(Teddyd)
     daemon.body, daemon.stop_latched = robot, True
     with pytest.raises(ValueError, match="stop latch"):
         daemon.submit("walk_forward", everyday=True)
@@ -413,7 +413,7 @@ def test_everyday_submit_honors_stop_latch_before_queueing(everyday):
 
 def test_everyday_submit_honors_tether_before_queueing(everyday, tmp_path):
     robot, _ = everyday
-    daemon = Tonyd.__new__(Tonyd)
+    daemon = Teddyd.__new__(Teddyd)
     daemon.body, daemon.stop_latched, daemon.leash = robot, False, Leash(tmp_path / "tether.json", tmp_path / "leash.json")
     daemon.leash.x = 0.5
     with pytest.raises(ValueError, match="where my cables"):
@@ -552,7 +552,7 @@ def test_the_last_drop_onto_his_hands_is_no_fall(everyday):
 
 
 def test_a_servo_is_told_only_what_is_new():
-    from tonypi.tonyd.motor import FAR_COUNTS, Motor
+    from teddypi.teddyd.motor import FAR_COUNTS, Motor
 
     sent, at = [], {1: 500, 2: 500}
     board = SimpleNamespace(move=lambda ms, pos: sent.append((ms, dict(pos))), stop=lambda ids: None,
@@ -582,7 +582,7 @@ def test_a_servo_is_told_only_what_is_new():
 
 
 def test_a_slow_joint_is_not_a_caught_one():
-    from tonypi.tonyd.motor import CAUGHT_READINGS, CAUGHT_S, Motor
+    from teddypi.teddyd.motor import CAUGHT_READINGS, CAUGHT_S, Motor
 
     let_go, raw, raw_t = [], {8: 500}, {8: 0.0}
     board = SimpleNamespace(move=lambda ms, pos: None, stop=lambda ids: None, torque=lambda ids, on: let_go.append(ids))
@@ -619,103 +619,103 @@ def move(name, *arm, ms=300):
 
 
 @pytest.fixture
-def library(tony, monkeypatch):
+def library(teddy, monkeypatch):
     """Three small segments for a walk, and get-ups that put the puppet back on its feet."""
     moves = {"walk_forward": [move("start", 510), move("step", 520, 530, ms=700), move("end", 540)], "wave": [move("wave", 700, 500)],
              "get_up_front": [move("get_up_front", 610)], "get_up_back": [move("get_up_back", 620)]}
-    monkeypatch.setattr(tony.body.book, "resolve", lambda name, count=1, aside=False: moves[name])
-    monkeypatch.setattr(tony.body, "check_eeprom", lambda max_age_s=0: None)
-    tony.lib = moves
-    return tony
+    monkeypatch.setattr(teddy.body.book, "resolve", lambda name, count=1, aside=False: moves[name])
+    monkeypatch.setattr(teddy.body, "check_eeprom", lambda max_age_s=0: None)
+    teddy.lib = moves
+    return teddy
 
 
 @pytest.mark.parametrize("latch", [False, True])
 def test_stop_after_dequeue_before_worker_start_does_not_restart_motion(library, latch):
-    tony = library
-    tony.d.body_lock.acquire()
+    teddy = library
+    teddy.d.body_lock.acquire()
     try:
-        job = tony.d.submit("wave", everyday=True)
-        until(tony.d.queue.empty)  # the worker has it and waits for the body
-        tony.d.stop(latch=latch)
+        job = teddy.d.submit("wave", everyday=True)
+        until(teddy.d.queue.empty)  # the worker has it and waits for the body
+        teddy.d.stop(latch=latch)
     finally:
-        tony.d.body_lock.release()
-    assert job.finished.wait(1) and job.state == "cancelled" and tony.body.cancelled.is_set()
-    assert tony.d.current is None and not tony.moves()
+        teddy.d.body_lock.release()
+    assert job.finished.wait(1) and job.state == "cancelled" and teddy.body.cancelled.is_set()
+    assert teddy.d.current is None and not teddy.moves()
 
 
-def how_it_went(tony, name):
-    return tony.d.record.of(name, tony.body.book.version(name))
+def how_it_went(teddy, name):
+    return teddy.d.record.of(name, teddy.body.book.version(name))
 
 
 def test_he_counts_how_his_moves_go_on_his_body(library):
     """On 2026-12-24 the simulator said 62 of 64 for one leg, and his body fell both times."""
-    from tonypi.tonyd.record import Record
+    from teddypi.teddyd.record import Record
 
-    tony, record = library, library.d.record
+    teddy, record = library, library.d.record
     for _ in range(2):
-        tony.c.call("execute", skill="wave", wait=True)
-    tony.c.call("execute", skill="wave")
-    until(lambda: tony.d.current)
-    tony.c.stop(latch=False)  # says nothing about the move
-    until(lambda: not tony.c.state()["busy"])
-    until(lambda: how_it_went(tony, "wave") == {"done": 2, "fell": 0})
-    assert how_it_went(tony, "bow") is None
+        teddy.c.call("execute", skill="wave", wait=True)
+    teddy.c.call("execute", skill="wave")
+    until(lambda: teddy.d.current)
+    teddy.c.stop(latch=False)  # says nothing about the move
+    until(lambda: not teddy.c.state()["busy"])
+    until(lambda: how_it_went(teddy, "wave") == {"done": 2, "fell": 0})
+    assert how_it_went(teddy, "bow") is None
     record.count("wave", "made anew", fell=True)
-    assert Record(record.path).of("wave", "made anew") == {"done": 0, "fell": 1} and how_it_went(tony, "wave") is None
+    assert Record(record.path).of("wave", "made anew") == {"done": 0, "fell": 1} and how_it_went(teddy, "wave") is None
 
 
 def test_a_push_during_a_walk_is_caught_and_he_goes_on(library):
-    tony = library
-    tony.c.call("tether", on=False)
+    teddy = library
+    teddy.c.call("tether", on=False)
     with bus.subscribe("falling", "fell", "recovered", "moved") as told:
-        tony.c.call("execute", skill="walk_forward")
-        until(lambda: 520 in tony.arm())
+        teddy.c.call("execute", skill="walk_forward")
+        until(lambda: 520 in teddy.arm())
         t = time.monotonic()
-        tony.puppet.tip(-85, 0.5)
-        let_go = until(lambda: next((at for at, kind, _ in list(tony.board.log) if kind == "torque" and at > t), None))
-        until(lambda: tony.body.senses.tilt > 80)
-        until(lambda: 610 in tony.arm())
-        tony.puppet.tip(0, 0.25)
-        until(lambda: not tony.c.state()["busy"], 6)
+        teddy.puppet.tip(-85, 0.5)
+        let_go = until(lambda: next((at for at, kind, _ in list(teddy.board.log) if kind == "torque" and at > t), None))
+        until(lambda: teddy.body.senses.tilt > 80)
+        until(lambda: 610 in teddy.arm())
+        teddy.puppet.tip(0, 0.25)
+        until(lambda: not teddy.c.state()["busy"], 6)
         events = [told.get(1) for _ in range(4)]
-    job = tony.c.job()
+    job = teddy.c.job()
     assert job["state"] == "done" and job["params"]["recoveries"] == 1 and job["max_tilt_deg"] > 80
-    assert tony.arm() == [510, 520, 610, 520, 530, 540]  # the interrupted segment once more, then the rest
+    assert teddy.arm() == [510, 520, 610, 520, 530, 540]  # the interrupted segment once more, then the rest
     assert let_go - t < 0.4  # soft before he is on the floor
     assert [ev.topic for ev in events] == ["falling", "fell", "recovered", "moved"]
     assert events[1].data["text"] == "I fell forward during walk forward."
-    until(lambda: how_it_went(tony, "walk_forward") == {"done": 0, "fell": 1})
+    until(lambda: how_it_went(teddy, "walk_forward") == {"done": 0, "fell": 1})
 
 
 def test_what_throws_him_over_by_the_way_he_leaves_out(library, monkeypatch):
     """The gestures he makes while he talks are no jobs, so nobody could see which of them he fell with."""
-    tony, record, version = library, library.d.record, library.body.book.version("wave")
-    monkeypatch.setattr(tony.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
-    tony.d.touch.held = False  # ... and that felt like hands
-    tony.lib["wave"] = [move("wave", 700, 500, ms=700)]
+    teddy, record, version = library, library.d.record, library.body.book.version("wave")
+    monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
+    teddy.d.touch.held = False  # ... and that felt like hands
+    teddy.lib["wave"] = [move("wave", 700, 500, ms=700)]
     for n in (1, 2):
         t = time.monotonic()
-        tony.c.call("aside", move="wave")
-        until(lambda t=t: 700 in tony.arm(t))
-        tony.puppet.tip(-85, 0.5)
-        until(lambda t=t: 610 in tony.arm(t))
-        tony.puppet.tip(0, 0.25)
+        teddy.c.call("aside", move="wave")
+        until(lambda t=t: 700 in teddy.arm(t))
+        teddy.puppet.tip(-85, 0.5)
+        until(lambda t=t: 610 in teddy.arm(t))
+        teddy.puppet.tip(0, 0.25)
         until(lambda n=n: record.of("wave", version, aside=True) == {"done": 0, "fell": n}, 6)
-        assert tony.arm(t) == [700, 610]  # not once more: what he was saying is long over
-    with pytest.raises(TonydError, match="thrown me over"):
-        tony.c.call("aside", move="wave")
-    assert how_it_went(tony, "wave") is None  # that was his arms alone, and says nothing about the whole wave
-    assert tony.c.call("execute", skill="wave", wait=True)["job"]["state"] == "done"
-    until(lambda: how_it_went(tony, "wave") == {"done": 1, "fell": 0})
+        assert teddy.arm(t) == [700, 610]  # not once more: what he was saying is long over
+    with pytest.raises(TeddydError, match="thrown me over"):
+        teddy.c.call("aside", move="wave")
+    assert how_it_went(teddy, "wave") is None  # that was his arms alone, and says nothing about the whole wave
+    assert teddy.c.call("execute", skill="wave", wait=True)["job"]["state"] == "done"
+    until(lambda: how_it_went(teddy, "wave") == {"done": 1, "fell": 0})
 
 
-def test_only_what_he_falls_with_by_himself_counts(tony):
-    from tonypi.tonyd.record import Record
+def test_only_what_he_falls_with_by_himself_counts(teddy):
+    from teddypi.teddyd.record import Record
 
-    record, name = tony.d.record, "talk_beat_left"
-    version = tony.body.book.version(name)
-    row = lambda: next(m for m in tony.c.call("moves")["moves"] if m["name"] == name)  # noqa: E731
-    did = lambda **how: tony.d._count(server.Job(1, name, 1, everyday=True, aside=True, state="done", params=how))  # noqa: E731
+    record, name = teddy.d.record, "talk_beat_left"
+    version = teddy.body.book.version(name)
+    row = lambda: next(m for m in teddy.c.call("moves")["moves"] if m["name"] == name)  # noqa: E731
+    did = lambda **how: teddy.d._count(server.Job(1, name, 1, everyday=True, aside=True, state="done", params=how))  # noqa: E731
     did(recoveries=1, pushed=True)
     assert "went" not in row()
     for _ in range(18):
@@ -729,151 +729,151 @@ def test_only_what_he_falls_with_by_himself_counts(tony):
 
 
 def test_peak_tilt_covers_all_segments(library):
-    tony = library
-    tony.c.call("tether", on=False)
-    tony.c.call("execute", skill="walk_forward")
-    until(lambda: 510 in tony.arm())
-    tony.puppet.tip(-15, 0.05)
-    until(lambda: tony.body.senses.tilt > 10)
-    tony.puppet.tip(0, 0.05)
-    until(lambda: not tony.c.state()["busy"])
-    assert tony.c.job()["state"] == "done" and 10 <= tony.c.job()["max_tilt_deg"] < 20  # rounded: 10.04 is 10.0
+    teddy = library
+    teddy.c.call("tether", on=False)
+    teddy.c.call("execute", skill="walk_forward")
+    until(lambda: 510 in teddy.arm())
+    teddy.puppet.tip(-15, 0.05)
+    until(lambda: teddy.body.senses.tilt > 10)
+    teddy.puppet.tip(0, 0.05)
+    until(lambda: not teddy.c.state()["busy"])
+    assert teddy.c.job()["state"] == "done" and 10 <= teddy.c.job()["max_tilt_deg"] < 20  # rounded: 10.04 is 10.0
 
 
-def knock_over(tony, monkeypatch, hit=2.5, seconds=0.4):
+def knock_over(teddy, monkeypatch, hit=2.5, seconds=0.4):
     monkeypatch.setattr(touch, "SETTLE_S", 0.4)
     time.sleep(0.3)
-    tony.puppet.hit = hit
-    tony.puppet.tip(88, seconds)
+    teddy.puppet.hit = hit
+    teddy.puppet.tip(88, seconds)
 
 
 @pytest.mark.parametrize("zero", [2.8, 9.0])
 def test_he_gets_up_after_a_fall_nobody_asked_about(library, monkeypatch, zero):
-    tony = library
-    tony.board.gyro_zero[1] = zero  # 9: warmed up, his pitch gyro says 15.6 degrees/s while he lies still
-    knock_over(tony, monkeypatch)
-    until(lambda: tony.d.current, 5)
-    assert tony.d.current.label == "reflex" and tony.d.current.skill == "get_up" and tony.body.senses.still_for() >= 1
-    until(lambda: 620 in tony.arm())
-    tony.puppet.tip(0, 0.25)
-    until(lambda: not tony.c.state()["busy"], 5)
-    assert tony.c.job()["state"] == "done" and 620 in tony.arm()
+    teddy = library
+    teddy.board.gyro_zero[1] = zero  # 9: warmed up, his pitch gyro says 15.6 degrees/s while he lies still
+    knock_over(teddy, monkeypatch)
+    until(lambda: teddy.d.current, 5)
+    assert teddy.d.current.label == "reflex" and teddy.d.current.skill == "get_up" and teddy.body.senses.still_for() >= 1
+    until(lambda: 620 in teddy.arm())
+    teddy.puppet.tip(0, 0.25)
+    until(lambda: not teddy.c.state()["busy"], 5)
+    assert teddy.c.job()["state"] == "done" and 620 in teddy.arm()
 
 
 @pytest.mark.parametrize("why", ["stopped", "stopped on the floor", "latched", "posed by hand", "laid down", "picked up",
                                  "switched off"])
 def test_he_stays_down_when_stopped_or_in_somebodys_hands(library, monkeypatch, why):
-    tony = library
+    teddy = library
     if why in ("stopped", "latched"):
-        tony.c.stop(latch=why == "latched")
+        teddy.c.stop(latch=why == "latched")
     elif why == "posed by hand":
-        tony.c.call("torque", ids=[1, 2], on=False)
+        teddy.c.call("torque", ids=[1, 2], on=False)
     elif why == "switched off":
         monkeypatch.setattr(server, "SELF_RIGHT", False)
-    knock_over(tony, monkeypatch, *((1.0, 2.0) if why == "laid down" else ()))
-    until(lambda: tony.c.state()["lying"], 5)
+    knock_over(teddy, monkeypatch, *((1.0, 2.0) if why == "laid down" else ()))
+    until(lambda: teddy.c.state()["lying"], 5)
     if why == "stopped on the floor":
-        tony.c.stop()
+        teddy.c.stop()
     elif why == "picked up":  # carried around before he has lain still, then laid down somewhere else
-        tony.puppet.hit = 1.0
+        teddy.puppet.hit = 1.0
         for deg in (45, 88):
-            tony.puppet.tip(deg, 1.5)
+            teddy.puppet.tip(deg, 1.5)
             time.sleep(1.5)
     time.sleep(1.8)
-    assert not tony.arm() and not tony.c.state()["busy"]
+    assert not teddy.arm() and not teddy.c.state()["busy"]
     if why.startswith("stopped") or why == "laid down":  # until somebody asks for a move
         with bus.subscribe("fell") as told:
-            tony.c.call("execute", skill="wave")
-            until(lambda: 620 in tony.arm())
+            teddy.c.call("execute", skill="wave")
+            until(lambda: 620 in teddy.arm())
             assert told.get(0.1) is None  # he has said so already, or it was no fall
 
 
 def test_he_stays_down_when_he_lay_down(library, monkeypatch):
-    tony = library
-    tony.lib["lie_down"] = [move("lie_down", 630, ms=900)]
+    teddy = library
+    teddy.lib["lie_down"] = [move("lie_down", 630, ms=900)]
     with bus.subscribe("moving", "falling", "fell") as told:
-        tony.c.call("execute", skill="lie_down")
-        until(lambda: 630 in tony.arm())
-        knock_over(tony, monkeypatch, seconds=0.3)  # harder than he ever lies down
-        until(lambda: not tony.c.state()["busy"])
-        assert tony.c.job()["state"] == "done" and tony.c.job()["lying_after"]
+        teddy.c.call("execute", skill="lie_down")
+        until(lambda: 630 in teddy.arm())
+        knock_over(teddy, monkeypatch, seconds=0.3)  # harder than he ever lies down
+        until(lambda: not teddy.c.state()["busy"])
+        assert teddy.c.job()["state"] == "done" and teddy.c.job()["lying_after"]
         time.sleep(1.8)
-        assert not tony.c.state()["busy"] and tony.arm() == [630]
+        assert not teddy.c.state()["busy"] and teddy.arm() == [630]
         assert told.get(1).data["to_floor"] and told.get(0.1) is None
-        tony.c.call("execute", skill="wave")
-        until(lambda: 620 in tony.arm())
-        tony.puppet.tip(0, 0.25)
-        until(lambda: 700 in tony.arm())
+        teddy.c.call("execute", skill="wave")
+        until(lambda: 620 in teddy.arm())
+        teddy.puppet.tip(0, 0.25)
+        until(lambda: 700 in teddy.arm())
         assert [told.get(1).topic for _ in range(2)] == ["moving", "moving"]  # no fall: he lay there because he wanted to
 
 
 @pytest.mark.parametrize("then", ["wave", "stop"])
 def test_what_he_is_asked_while_he_gets_up_comes_after_it(library, then):
-    tony = library
-    tony.lib["get_up_back"] = [move("get_up_back", 620, 640, ms=400)]
-    tony.puppet.tip(88, 1.0)
-    until(lambda: tony.c.state()["lying"], 5)
-    first = tony.c.call("act", move="get_up")["job"]
-    until(lambda: 620 in tony.arm())
-    second = tony.c.call("act", move="wave")["job"]
-    tony.puppet.tip(0, 0.3)
+    teddy = library
+    teddy.lib["get_up_back"] = [move("get_up_back", 620, 640, ms=400)]
+    teddy.puppet.tip(88, 1.0)
+    until(lambda: teddy.c.state()["lying"], 5)
+    first = teddy.c.call("act", move="get_up")["job"]
+    until(lambda: 620 in teddy.arm())
+    second = teddy.c.call("act", move="wave")["job"]
+    teddy.puppet.tip(0, 0.3)
     if then == "stop":
-        tony.c.stop()
-    until(lambda: not tony.c.state()["busy"], 5)
-    states = [tony.c.call("job", id=j["id"])["job"]["state"] for j in (first, second)]
-    assert (states, tony.arm()) == ((["done", "done"], [620, 640, 700, 500]) if then == "wave"
+        teddy.c.stop()
+    until(lambda: not teddy.c.state()["busy"], 5)
+    states = [teddy.c.call("job", id=j["id"])["job"]["state"] for j in (first, second)]
+    assert (states, teddy.arm()) == ((["done", "done"], [620, 640, 700, 500]) if then == "wave"
                                     else (["cancelled", "cancelled"], [620]))
 
 
 @pytest.mark.parametrize("falls", [4, 5])
 def test_after_five_falls_in_ten_minutes_he_asks_for_help(library, monkeypatch, falls):
-    tony = library
-    tony.d.falls.extend([time.monotonic() - 500] * falls)
+    teddy = library
+    teddy.d.falls.extend([time.monotonic() - 500] * falls)
     with bus.subscribe("fell", "warn", "moving") as told:
-        knock_over(tony, monkeypatch)
+        knock_over(teddy, monkeypatch)
         assert told.get(6).topic == "fell"
         then = told.get(1)
     assert then.topic == "moving" if falls == 4 else then.data["text"].startswith("I keep falling over")
 
 
 def test_when_he_may_not_get_up_he_says_so(library, monkeypatch):
-    tony = library
-    tony.board.battery_mv = 10_800
-    until(lambda: tony.c.state()["battery_mv"] == 10_800)
+    teddy = library
+    teddy.board.battery_mv = 10_800
+    until(lambda: teddy.c.state()["battery_mv"] == 10_800)
     with bus.subscribe("warn", "moved") as told:
-        knock_over(tony, monkeypatch)
+        knock_over(teddy, monkeypatch)
         warn, moved = told.get(6), told.get(1)
     assert warn.data["kind"] == "fall" and "10.9 V" in warn.data["why"]
-    assert moved.data["label"] == "reflex" and moved.data["result"] == "failed" and not tony.arm()
+    assert moved.data["label"] == "reflex" and moved.data["result"] == "failed" and not teddy.arm()
 
 
 def test_a_stop_beats_the_get_up_that_was_just_decided(library):
-    tony = library
-    decided = tony.d.generation
-    tony.c.stop()
+    teddy = library
+    decided = teddy.d.generation
+    teddy.c.stop()
     with pytest.raises(ValueError, match="overtaken"):
-        tony.d.submit("get_up", everyday=True, since=decided)
-    assert tony.d.queue.empty() and tony.d.stay_down
+        teddy.d.submit("get_up", everyday=True, since=decided)
+    assert teddy.d.queue.empty() and teddy.d.stay_down
 
 
 def test_a_job_remembers_that_somebody_held_him_when_it_was_asked_for(library):
-    tony = library
-    tony.d.body_lock.acquire()
+    teddy = library
+    teddy.d.body_lock.acquire()
     try:
-        tony.d.touch.held = True
-        job = tony.d.submit("wave", everyday=True)
-        until(lambda: not tony.d.touch.held)  # touch feels nothing while he moves
+        teddy.d.touch.held = True
+        job = teddy.d.submit("wave", everyday=True)
+        until(lambda: not teddy.d.touch.held)  # touch feels nothing while he moves
     finally:
-        tony.d.body_lock.release()
-    assert until(lambda: tony.d.current) is job and tony.body.in_hands()
-    assert job.finished.wait(2) and not tony.body.in_hands()
+        teddy.d.body_lock.release()
+    assert until(lambda: teddy.d.current) is job and teddy.body.in_hands()
+    assert job.finished.wait(2) and not teddy.body.in_hands()
 
 
 def test_why_a_move_failed_is_in_its_record(library):
-    tony = library
-    tony.c.call("execute", skill="wave")
-    until(lambda: 700 in tony.arm())
-    tony.board.battery_mv = 10_800
-    until(lambda: not tony.c.state()["busy"])
-    assert tony.c.job()["state"] == "failed" and "battery" in tony.c.job()["error"]
-    until(lambda: not tony.torque(), 0.1)
+    teddy = library
+    teddy.c.call("execute", skill="wave")
+    until(lambda: 700 in teddy.arm())
+    teddy.board.battery_mv = 10_800
+    until(lambda: not teddy.c.state()["busy"])
+    assert teddy.c.job()["state"] == "failed" and "battery" in teddy.c.job()["error"]
+    until(lambda: not teddy.torque(), 0.1)

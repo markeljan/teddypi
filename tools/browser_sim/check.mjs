@@ -5,22 +5,22 @@ import { pathToFileURL } from "node:url";
 const folder = process.argv[2], only = process.argv.slice(3);
 const read = (name) => JSON.parse(fs.readFileSync(`${folder}/${name}`, "utf8"));
 const load = (await import(pathToFileURL(`${folder}/mujoco.js`))).default;
-const { Tony } = await import(pathToFileURL(`${folder}/tony.js`));
+const { Teddy } = await import(pathToFileURL(`${folder}/teddy.js`));
 const mj = await load(), files = new mj.MjVFS();
-files.addBuffer("tony.mjb", new Uint8Array(Buffer.from(read("body.json").mjb, "base64")));
-const model = mj.MjModel.from_binary_path("tony.mjb", files), facts = read("facts.json");
+files.addBuffer("teddy.mjb", new Uint8Array(Buffer.from(read("body.json").mjb, "base64")));
+const model = mj.MjModel.from_binary_path("teddy.mjb", files), facts = read("facts.json");
 const rows = [...read("moves.json"), ...read("originals.json").map((r) => ({ ...r, raw: 1, name: `original/${r.name}` }))];
 const moves = new Map(rows.map((r) => [r.name, r])), out = {};
-const tony = new Tony(mj, model, facts, moves, { reflexes: false });
+const teddy = new Teddy(mj, model, facts, moves, { reflexes: false });
 for (const { name, begins } of rows) {
   if (only.length && !only.includes(name)) continue;
-  tony.put(begins || "stand");
-  if (begins) tony.start({ name, count: 1 }); else tony.play(name, moves.get(name).gait ? 2 : 1);
+  teddy.put(begins || "stand");
+  if (begins) teddy.start({ name, count: 1 }); else teddy.play(name, moves.get(name).gait ? 2 : 1);
   let tilt = 0;
-  const [x, y] = tony.place, heading = tony.senses.heading, t = performance.now();
-  while (tony.state === "moving" && tony.n < 30000) { tony.step(); tilt = Math.max(tilt, tony.tilt); }
-  for (let i = 0; i < 250; i++) { tony.step(); tilt = Math.max(tilt, tony.tilt); }
-  out[name] = { seconds: tony.n * tony.dt, tilt, end: tony.tilt, forward: -(tony.place[1] - y), left: tony.place[0] - x,
-    turn: tony.senses.heading - heading, joints: tony.joints, us: (performance.now() - t) / tony.n * 1000 };
+  const [x, y] = teddy.place, heading = teddy.senses.heading, t = performance.now();
+  while (teddy.state === "moving" && teddy.n < 30000) { teddy.step(); tilt = Math.max(tilt, teddy.tilt); }
+  for (let i = 0; i < 250; i++) { teddy.step(); tilt = Math.max(tilt, teddy.tilt); }
+  out[name] = { seconds: teddy.n * teddy.dt, tilt, end: teddy.tilt, forward: -(teddy.place[1] - y), left: teddy.place[0] - x,
+    turn: teddy.senses.heading - heading, joints: teddy.joints, us: (performance.now() - t) / teddy.n * 1000 };
 }
 console.log(JSON.stringify(out));

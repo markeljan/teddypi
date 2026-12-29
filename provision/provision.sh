@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# TonyPi first-boot provisioning for Raspberry Pi OS Lite 64-bit (trixie). Idempotent: safe to re-run.
-# Runs as root (tonypi-provision.service on first boot, or: sudo /home/pi/tonypi/provision/provision.sh).
-# Log: /var/log/tonypi-provision.log
+# TeddyPi first-boot provisioning for Raspberry Pi OS Lite 64-bit (trixie). Idempotent: safe to re-run.
+# Runs as root (teddypi-provision.service on first boot, or: sudo /home/pi/teddypi/provision/provision.sh).
+# Log: /var/log/teddypi-provision.log
 set -uo pipefail   # no -e: one failed step must not block the rest; steps are stamped only on success
 
 USER_NAME=pi
 HOME_DIR=/home/$USER_NAME
-REPO=$HOME_DIR/tonypi
-SEED=/opt/tonypi-seed
+REPO=$HOME_DIR/teddypi
+SEED=/opt/teddypi-seed
 MODELS=$HOME_DIR/models
 LLAMA_SRC=$HOME_DIR/src/llama.cpp
-STAMP_DIR=/var/lib/tonypi
+STAMP_DIR=/var/lib/teddypi
 mkdir -p "$STAMP_DIR"
 
 log() { echo "[$(date '+%F %T')] $*"; }
@@ -56,12 +56,12 @@ log "user groups, udev, journald, boot config"
 for g in dialout gpio i2c spi video audio input render plugdev; do
   getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME"
 done
-install -m 0644 "$REPO/provision/files/99-tonypi.rules" /etc/udev/rules.d/99-tonypi.rules
+install -m 0644 "$REPO/provision/files/99-teddypi.rules" /etc/udev/rules.d/99-teddypi.rules
 udevadm control --reload-rules && udevadm trigger || true
 
 mkdir -p /etc/systemd/journald.conf.d
 # persistent: a freeze leaves logs behind (2026-10-29), all but its last minute (by default the last five are lost)
-printf '[Journal]\nStorage=persistent\nSystemMaxUse=200M\nRuntimeMaxUse=64M\nSyncIntervalSec=1m\n' > /etc/systemd/journald.conf.d/tonypi.conf
+printf '[Journal]\nStorage=persistent\nSystemMaxUse=200M\nRuntimeMaxUse=64M\nSyncIntervalSec=1m\n' > /etc/systemd/journald.conf.d/teddypi.conf
 systemctl restart systemd-journald || true
 
 log "earlyoom (kill optional jobs before RAM runs out; robot core protected)"
@@ -71,16 +71,16 @@ systemctl enable earlyoom >/dev/null 2>&1 && systemctl restart earlyoom || true
 
 log "watchdog (reboot by itself when userspace hangs) + crash check"
 dpkg -s watchdog >/dev/null 2>&1 || apt-get -y install watchdog || log "  apt: could not install watchdog"
-install -d /usr/local/lib/tonypi /etc/systemd/system.conf.d
-install -m 0755 "$REPO/provision/files/tonypi-health-check" /usr/local/lib/tonypi/health-check
-install -m 0755 "$REPO/provision/files/tonypi-bootcheck" /usr/local/lib/tonypi/bootcheck
-install -m 0755 "$REPO/provision/files/tonypi-net-check" /usr/local/lib/tonypi/net-check
+install -d /usr/local/lib/teddypi /etc/systemd/system.conf.d
+install -m 0755 "$REPO/provision/files/teddypi-health-check" /usr/local/lib/teddypi/health-check
+install -m 0755 "$REPO/provision/files/teddypi-bootcheck" /usr/local/lib/teddypi/bootcheck
+install -m 0755 "$REPO/provision/files/teddypi-net-check" /usr/local/lib/teddypi/net-check
 install -m 0644 "$REPO/provision/files/watchdog.conf" /etc/watchdog.conf
-install -m 0644 "$REPO/provision/files/tonypi-watchdog.conf" /etc/systemd/system.conf.d/tonypi-watchdog.conf
+install -m 0644 "$REPO/provision/files/teddypi-watchdog.conf" /etc/systemd/system.conf.d/teddypi-watchdog.conf
 systemctl daemon-reexec   # systemd lets go of /dev/watchdog (RuntimeWatchdogSec=off) so the daemon can own it
 systemctl enable watchdog >/dev/null 2>&1 && systemctl restart watchdog || true
-mkdir -p /var/lib/tonypi
-[[ -e /var/lib/tonypi/clean-shutdown ]] || date -Is > /var/lib/tonypi/clean-shutdown  # provisioning isn't a crash
+mkdir -p /var/lib/teddypi
+[[ -e /var/lib/teddypi/clean-shutdown ]] || date -Is > /var/lib/teddypi/clean-shutdown  # provisioning isn't a crash
 # memory pressure stats (/proc/pressure) for diagnosing hangs; takes effect on the next boot
 CMDLINE=/boot/firmware/cmdline.txt
 grep -qw 'psi=1' "$CMDLINE" || sed -i '1 s/$/ psi=1/' "$CMDLINE"
@@ -146,7 +146,7 @@ log "python env"
 as_user bash -c "cd '$REPO' && uv sync --extra agent --extra voice --extra vision --extra gemini --extra simulation --extra lab --extra home" || \
   log "  uv sync failed (fix and re-run)"
 # MuJoCo model for the simulator and the Motion Lab (pinned PAB47/TonyPi checkout; refuses to touch a modified one)
-as_user bash -c "cd '$REPO' && .venv/bin/tonypi-sim install" || log "  tonypi-sim install failed (network?); the lab needs it"
+as_user bash -c "cd '$REPO' && .venv/bin/teddypi-sim install" || log "  teddypi-sim install failed (network?); the lab needs it"
 
 # The deep half of his mind on the owner's ChatGPT plan. Claude Code needs no step: the lab extra brings it.
 if [[ ! -x $HOME_DIR/.local/bin/codex ]]; then
@@ -154,15 +154,15 @@ if [[ ! -x $HOME_DIR/.local/bin/codex ]]; then
   as_user sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' || log "  codex install failed (network?); re-run"
 fi
 
-# Keys stay out of Git: $REPO/.env, or Google's in /etc/tonypi/gemini.env
-install -d -m 0750 -o root -g "$USER_NAME" /etc/tonypi
-[[ -f $REPO/.env || -f /etc/tonypi/gemini.env ]] || \
-  log "no keys yet: copy .env.example to $REPO/.env (chmod 600), fill in what you have, restart tonypi-voice, see: tony models"
+# Keys stay out of Git: $REPO/.env, or Google's in /etc/teddypi/gemini.env
+install -d -m 0750 -o root -g "$USER_NAME" /etc/teddypi
+[[ -f $REPO/.env || -f /etc/teddypi/gemini.env ]] || \
+  log "no keys yet: copy .env.example to $REPO/.env (chmod 600), fill in what you have, restart teddypi-voice, see: teddy models"
 
 # ---------------------------------------------------------------------------
 # Hiwonder's official moves ship with the repository. Recordings of the owner's own image: only from where the owner says.
-if [[ -n ${TONYPI_FACTORY_SOURCE:-} ]]; then
-  as_user python3 "$REPO/tools/import_factory_motions.py" "$TONYPI_FACTORY_SOURCE" || \
+if [[ -n ${TEDDYPI_FACTORY_SOURCE:-} ]]; then
+  as_user python3 "$REPO/tools/import_factory_motions.py" "$TEDDYPI_FACTORY_SOURCE" || \
     log "  those recordings were not imported, see docs/FACTORY_MOTIONS.md"
 fi
 
@@ -173,31 +173,31 @@ for unit in "$REPO"/provision/systemd/*.service; do
   install -m 0644 "$unit" /etc/systemd/system/
 done
 # retired 2026-10-30 with the bake-off harnesses (branches deprecated/harness-*): drop old installed copies
-for u in tonypi-brain@.service tonypi-switch@.service; do
+for u in teddypi-brain@.service teddypi-switch@.service; do
   [[ -f /etc/systemd/system/$u ]] && { systemctl stop "${u%@.service}@*" 2>/dev/null; rm -f "/etc/systemd/system/$u"; }
 done
 systemctl daemon-reload
-for b in tony tonypi-chat; do ln -sf "$REPO/.venv/bin/$b" /usr/local/bin/$b; done
-# USB mic gain to max (default ~82%): the robot's mic is weak at a distance (tonypi-voice sets its own: voice/audio.py)
+for b in teddy teddypi-chat; do ln -sf "$REPO/.venv/bin/$b" /usr/local/bin/$b; done
+# USB mic gain to max (default ~82%): the robot's mic is weak at a distance (teddypi-voice sets its own: voice/audio.py)
 amixer -c 0 -q cset name='Mic Capture Volume' 496 && alsactl store || log "  could not set mic gain"
-log "homebridge and tonypi-home (the desk camera and the home's devices)"
+log "homebridge and teddypi-home (the desk camera and the home's devices)"
 "$REPO/provision/homebridge.sh" || log "  not finished (network?); re-run: sudo $REPO/provision/homebridge.sh"
-for u in tonypi-tonyd.service tonypi-mcp.service tonypi-bootcheck.service tonypi-lab.service tonypi-dream.service \
-         tonypi-abilities.service tonypi-net.service; do
+for u in teddypi-teddyd.service teddypi-mcp.service teddypi-bootcheck.service teddypi-lab.service teddypi-dream.service \
+         teddypi-abilities.service teddypi-net.service; do
   [[ -f /etc/systemd/system/$u ]] && systemctl enable --now "$u" || true
 done
 # local models (owner, 2026-12-09): off by default, so llama-server (~3 GB) runs only when they are allowed
-# (`tonypi-models set on|fallback --apply`; tonypi-agent also pulls it in when started)
-lm_mode=$(as_user "$REPO/.venv/bin/python" -c 'from tonypi import local_models; print(local_models.mode())' 2>/dev/null || echo off)
+# (`teddypi-models set on|fallback --apply`; teddypi-agent also pulls it in when started)
+lm_mode=$(as_user "$REPO/.venv/bin/python" -c 'from teddypi import local_models; print(local_models.mode())' 2>/dev/null || echo off)
 if [[ $lm_mode == off ]]; then
-  systemctl disable --now tonypi-llm.service >/dev/null 2>&1 || true
+  systemctl disable --now teddypi-llm.service >/dev/null 2>&1 || true
 else
-  [[ -f /etc/systemd/system/tonypi-llm.service ]] && systemctl enable --now tonypi-llm.service || true
+  [[ -f /etc/systemd/system/teddypi-llm.service ]] && systemctl enable --now teddypi-llm.service || true
 fi
-# live mode (tonypi-voice) is Tony's brain at boot; tonypi-agent (offline LFM3) stays installed as the fallback that
+# live mode (teddypi-voice) is Teddy's brain at boot; teddypi-agent (offline LFM3) stays installed as the fallback that
 # "switch to local" starts. They conflict, so starting the voice stops a running agent.
-systemctl disable tonypi-agent.service >/dev/null 2>&1 || true
-[[ -f /etc/systemd/system/tonypi-voice.service ]] && systemctl enable --now tonypi-voice.service || true
+systemctl disable teddypi-agent.service >/dev/null 2>&1 || true
+[[ -f /etc/systemd/system/teddypi-voice.service ]] && systemctl enable --now teddypi-voice.service || true
 
 if [[ -f $STAMP_DIR/apt.done && -f $STAMP_DIR/uv.done && -f $STAMP_DIR/llama.done ]]; then
   touch "$STAMP_DIR/provisioned"

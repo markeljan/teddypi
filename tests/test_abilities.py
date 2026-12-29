@@ -9,16 +9,16 @@ import time
 
 import pytest
 
-from tonypi import abilities
-from tonypi.abilities.__main__ import Host
-from tonypi.core import bus
+from teddypi import abilities
+from teddypi.abilities.__main__ import Host
+from teddypi.core import bus
 
 
 @pytest.fixture
 def his(tmp_path, monkeypatch):
     """A folder of abilities, a process for them, and `write(name, code)`."""
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
     package = f"taught_{time.monotonic_ns()}"
     folder = tmp_path / package
     folder.mkdir()
@@ -26,7 +26,7 @@ def his(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     host = Host(folder, package)
     host.write = lambda name, code: (folder / f"{name}.py").write_text(
-        "from tonypi.abilities import *\nfrom tonypi.abilities import ability, every, on, stopped, AbilityError\n" + textwrap.dedent(code))
+        "from teddypi.abilities import *\nfrom teddypi.abilities import ability, every, on, stopped, AbilityError\n" + textwrap.dedent(code))
     threading.Thread(target=host.serve, daemon=True).start()
     end = time.monotonic() + 5
     while not (tmp_path / "run/abilities.sock").exists() and time.monotonic() < end:
@@ -143,16 +143,16 @@ def test_he_needs_to_say_what_it_is_for():
 
 
 def test_nobody_there(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path))
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path))
     assert abilities.known() == []
     with pytest.raises(abilities.AbilityError, match="does not answer"):
         abilities.do("count", to=3)
 
 
 def test_the_abilities_in_the_repository_can_all_be_used(tmp_path):
-    code = ("import json; from tonypi.abilities.__main__ import Host; h = Host(); print(json.dumps([h.load(), "
+    code = ("import json; from teddypi.abilities.__main__ import Host; h = Host(); print(json.dumps([h.load(), "
             "[a for a, x in h.can.items() if not x['says']]]))")
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
-                       env={"TONYPI_RUN_DIR": str(tmp_path), "TONYPI_USER_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"})
+                       env={"TEDDYPI_RUN_DIR": str(tmp_path), "TEDDYPI_USER_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"})
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout) == [{}, []]

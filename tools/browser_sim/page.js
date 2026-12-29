@@ -1,7 +1,7 @@
-// The page around tony.js: the room, what a finger can do to him, and the list of his moves.
+// The page around teddy.js: the room, what a finger can do to him, and the list of his moves.
 import * as THREE from "./three.module.min.js";
 import { OrbitControls } from "./OrbitControls.js";
-import { Tony, anyWorld } from "./tony.js";
+import { Teddy, anyWorld } from "./teddy.js";
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => { $("says").style.setProperty("outline-color", `var(${name})`); return getComputedStyle($("says")).outlineColor; };  // as rgb()
@@ -40,14 +40,14 @@ async function get(name, json = true) {
 async function wake() {
   const [engine, wasm, body, facts, rows, looks] = await Promise.all([import("./mujoco.js"), get("mujoco.wasm", false), get("body.json"),
     get("facts.json"), get("moves.json"), get("looks.json")]);
-  say("Tony wakes up", "His joints find their place.");
+  say("Teddy wakes up", "His joints find their place.");
   const mj = await engine.default({ instantiateWasm: (needs, done) => {
     WebAssembly.instantiate(wasm, needs).then(({ instance, module }) => done(instance, module), (e) => trouble(e));
     return {};
   } });
   const files = new mj.MjVFS();
-  files.addBuffer("tony.mjb", decode(body.mjb, Uint8Array));
-  return { mj, model: mj.MjModel.from_binary_path("tony.mjb", files), facts, rows, looks };
+  files.addBuffer("teddy.mjb", decode(body.mjb, Uint8Array));
+  return { mj, model: mj.MjModel.from_binary_path("teddy.mjb", files), facts, rows, looks };
 }
 
 function trouble(e) {
@@ -174,7 +174,7 @@ function figure(looks, view, copies) {
   const pose = (data, b) => { const x = data.xpos, r = data.xquat;
     p.set(x[3 * b], x[3 * b + 1], x[3 * b + 2]); q.set(r[4 * b + 1], r[4 * b + 2], r[4 * b + 3], r[4 * b]); };
   return { meshes, bodies,
-    show(tony) { for (const [b, group] of bodies) { pose(tony.data, b); group.position.copy(p); group.quaternion.copy(q); } },
+    show(teddy) { for (const [b, group] of bodies) { pose(teddy.data, b); group.position.copy(p); group.quaternion.copy(q); } },
     haunt(all, share) {
       ghostly.opacity = share; ghostly.transparent = share < 1;
       for (const many of ghosts) {
@@ -269,7 +269,7 @@ async function main() {
       note(title(words(short(name))), row.raw ? `One of Hiwonder's own moves. He ends on his feet in ${row.held[0]} of ${row.held[1]} worlds.` : sentence(row.says));
     },
     done: ({ name }) => { menu.press(null); hideMark(); going = null; if (name === "go") note("He is there", ""); },
-    falls: () => { menu.press(null); if (!tony.pulled) note("He falls, and lets go", "A soft Tony breaks nothing. He waits until he lies still."); hideMark(); },
+    falls: () => { menu.press(null); if (!teddy.pulled) note("He falls, and lets go", "A soft Teddy breaks nothing. He waits until he lies still."); hideMark(); },
     rises: ({ name, tries }) => note(name === "stand" ? "He straightens up" : words(name).replace("get", "He gets"), tries ? `Try number ${tries + 1}.` : ""),
     up: (wish) => {
       const goes = mark.visible = wish?.name === "go";
@@ -277,14 +277,14 @@ async function main() {
     },
     already: (how) => note({ kneeling: "He is on his knees already", sitting: "He sits already", lying: "He lies already" }[how], ""),
     rests: () => {
-      const how = tony.posture;
+      const how = teddy.posture;
       if (how === "kneeling") note("He rests on his knees", "His motors are off, and both his hands are free: he can wave from here.");
       else if (how === "sitting") note("He sits at ease", "His motors are off. For anything else he gets up first.");
       else if (performance.now() - news > 1200) note("He stands at ease", touched ? "His motors are off. His knees hold him." : HINT);
     },
     lost: () => note("That was too much for the simulator", "He starts over."),
   };
-  const tony = new Tony(mj, model, facts, moves, { on: (what, detail) => HEAR[what]?.(detail) });
+  const teddy = new Teddy(mj, model, facts, moves, { on: (what, detail) => HEAR[what]?.(detail) });
   const sentence = (text) => text ? `${title(text.split("(")[0].split(";")[0].trim())}.`.replace("..", ".") : "";
 
   // ---- eight worlds at once -----------------------------------------------------------------------------------------
@@ -293,13 +293,13 @@ async function main() {
     tall: [[-0.25, 0.3], [0.25, 0.3], [-0.42, 0.66], [-0.15, 0.7], [0.15, 0.7], [0.42, 0.66], [-0.3, 1.06], [0.3, 1.06]] };
   const ghosts = { on: false, all: [], alive: false, share: 0, until: 0 };
   function haunt(name, count) {
-    if (!ghosts.all.length) for (let i = 0; i < COPIES; i++) ghosts.all.push(new Tony(mj, model, facts, moves, { reflexes: "none" }));
-    const { begins, to, tags } = moves.get(name), [x, y] = tony.place, heading = tony.senses.heading;
+    if (!ghosts.all.length) for (let i = 0; i < COPIES; i++) ghosts.all.push(new Teddy(mj, model, facts, moves, { reflexes: "none" }));
+    const { begins, to, tags } = moves.get(name), [x, y] = teddy.place, heading = teddy.senses.heading;
     const from = local(camera.position), far = Math.hypot(x - from.x, y - from.y) || 1, [bx, by] = [(x - from.x) / far, (y - from.y) / far];
     const rows = view.camera.aspect < 1 ? ROWS.tall : ROWS.wide;
     ghosts.all.forEach((t, i) => {
       const [right, behind] = rows[i];
-      t.fell = false; t.world({ ...anyWorld(facts), gravity: tony.v.gravity });
+      t.fell = false; t.world({ ...anyWorld(facts), gravity: teddy.v.gravity });
       t.put(begins || "stand", [x + right * by + behind * bx, y - right * bx + behind * by, heading]);
       for (let k = 0; k < 0.4 / t.dt; k++) t.step();  // he comes to rest in that world first, as in the lab
       t.start({ name, count });
@@ -326,12 +326,12 @@ async function main() {
     touched = true;
     ear ||= new AudioContext(); ear.resume();  // a page may make a sound once somebody has pressed something
     const row = moves.get(name), count = COUNT[groupOf(row)] || 1;
-    if (tony.doing?.name === name) { tony.stop(); menu.press(null); return note("He stops", ""); }
-    if (row.begins && row.begins !== tony.posture) {  // a get-up begins on the floor
-      const [x, y] = tony.place;
-      tony.put(row.begins, [x, y, tony.senses.heading]);
-      tony.start({ name, count: 1 });
-    } else tony.play(name, count);
+    if (teddy.doing?.name === name) { teddy.stop(); menu.press(null); return note("He stops", ""); }
+    if (row.begins && row.begins !== teddy.posture) {  // a get-up begins on the floor
+      const [x, y] = teddy.place;
+      teddy.put(row.begins, [x, y, teddy.senses.heading]);
+      teddy.start({ name, count: 1 });
+    } else teddy.play(name, count);
     if (ghosts.on) haunt(name, count);
   }
   const menu = list(rows, choose, facts);
@@ -355,10 +355,10 @@ async function main() {
     heard.gain = null;
   }
   function sing() {
-    const wish = tony.state === "moving" && tony.begun !== null ? tony.doing : null;
+    const wish = teddy.state === "moving" && teddy.begun !== null ? teddy.doing : null;
     if (heard.wish !== wish) { hush(); heard = { wish, tries: 0 }; }
     if (!ear || !tunes.has(wish?.name) || heard.tries > AGAIN) return hush();
-    const at = (tony.n - tony.begun) * tony.dt, late = heard.gain ? heard.from + (ear.currentTime - heard.since) * heard.pace - at : 9;
+    const at = (teddy.n - teddy.begun) * teddy.dt, late = heard.gain ? heard.from + (ear.currentTime - heard.since) * heard.pace - at : 9;
     if (Math.abs(late) < LATE_S && heard.pace === pace) return;
     hush();
     const source = ear.createBufferSource(), gain = ear.createGain();
@@ -383,15 +383,15 @@ async function main() {
     slope: (v) => v ? `${Math.abs(v)}° ${v > 0 ? "uphill" : "downhill"}` : "level",
     strength: (v) => `${Math.round(v * 100)} %`, gravity: (v) => Math.abs(v - 0.15) < 0.03 ? "the moon" : Math.abs(v - 0.4) < 0.03 ? "Mars" : v === 1 ? "the earth" : `${Math.round(v * 100)} %` };
   function world(changes, tell = true) {
-    tony.world(changes);
-    const now = { ...tony.v, slope: tony.v.slope[1] };
+    teddy.world(changes);
+    const now = { ...teddy.v, slope: teddy.v.slope[1] };
     for (const k in SAY) { $(k).value = now[k]; $(`${k}-is`).textContent = SAY[k](k === "slope" ? Math.round(now[k]) : +(+now[k]).toFixed(2)); }
-    const g = new THREE.Vector3(...tony.model.opt.gravity).negate().normalize();
+    const g = new THREE.Vector3(...teddy.model.opt.gravity).negate().normalize();
     view.stage.quaternion.setFromUnitVectors(g, new THREE.Vector3(0, 0, 1));
-    if (tell && tony.limp && !tony.busy) { tony.motors(true); tony.idle = 0; tony.end = tony.n; tony.state = "standing"; }
+    if (tell && teddy.limp && !teddy.busy) { teddy.motors(true); teddy.idle = 0; teddy.end = teddy.n; teddy.state = "standing"; }
   }
   for (const k in SAY) $(k).oninput = () => world({ [k]: k === "slope" ? [0, +$(k).value] : +$(k).value });
-  $("any").onclick = () => { world(anyWorld(facts)); note("Another world", `He stands on ${SAY.soft(tony.v.soft)} that grips like ${SAY.friction(tony.v.friction)}, his servos have ${SAY.strength(tony.v.strength)} of their strength, and his joints and his sense of balance are a little off.`); };
+  $("any").onclick = () => { world(anyWorld(facts)); note("Another world", `He stands on ${SAY.soft(teddy.v.soft)} that grips like ${SAY.friction(teddy.v.friction)}, his servos have ${SAY.strength(teddy.v.strength)} of their strength, and his joints and his sense of balance are a little off.`); };
   $("usual").onclick = () => world({ ...facts.worlds.typical, gravity: 1 });
   world({ ...facts.worlds.typical, gravity: 1 }, false);
 
@@ -435,22 +435,22 @@ async function main() {
     if (!to) return;
     const at = local(to);
     at.z = Math.max(0.005, at.z);
-    tony.pull(held.body, held.point, at.toArray());
+    teddy.pull(held.body, held.point, at.toArray());
   });
-  function drop() { if (held?.moving) tony.pull(null); held = null; controls.enabled = true; canvas.style.cursor = ""; }
+  function drop() { if (held?.moving) teddy.pull(null); held = null; controls.enabled = true; canvas.style.cursor = ""; }
   canvas.addEventListener("pointerup", (e) => {
     const quick = down && performance.now() - down.t < 350 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8;
     if (quick && down.got && !held?.moving) {
       touched = true;
       const way = local(ray.ray.direction).toArray(), at = local(down.got.point).toArray(), size = Math.hypot(way[0], way[1]) || 1;
-      tony.push(held.body, at, [way[0] / size * PUSH_N, way[1] / size * PUSH_N, 0]);
-      if (!tony.busy) note("You push him", "");
+      teddy.push(held.body, at, [way[0] / size * PUSH_N, way[1] / size * PUSH_N, 0]);
+      if (!teddy.busy) note("You push him", "");
     } else if (quick) {
       aim(e);
       const at = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1).applyQuaternion(stage.quaternion);
       if (ray.ray.intersectPlane(new THREE.Plane(up, 0), at)) {
         const p = local(at);
-        if (Math.hypot(p.x - tony.place[0], p.y - tony.place[1]) < 3) { touched = true; mark.position.set(p.x, p.y, 0.0012); mark.visible = true; going = p; tony.goTo(p.x, p.y); if (!tony.busy) hideMark(); }
+        if (Math.hypot(p.x - teddy.place[0], p.y - teddy.place[1]) < 3) { touched = true; mark.position.set(p.x, p.y, 0.0012); mark.visible = true; going = p; teddy.goTo(p.x, p.y); if (!teddy.busy) hideMark(); }
       }
     }
     drop(); down = null;
@@ -459,11 +459,11 @@ async function main() {
 
   $("ball").onclick = () => {
     touched = true;
-    const from = local(camera.position), [x, y] = tony.place, chest = tony.data.xpos.subarray(3 * facts.body.torso, 3 * facts.body.torso + 3);
+    const from = local(camera.position), [x, y] = teddy.place, chest = teddy.data.xpos.subarray(3 * facts.body.torso, 3 * facts.body.torso + 3);
     const to = [chest[0] + (Math.random() - 0.5) * 0.05, chest[1] + (Math.random() - 0.5) * 0.05, Math.max(0.05, chest[2] - 0.01 + (Math.random() - 0.5) * 0.08)];
     const away = Math.hypot(from.x - x, from.y - y) || 1, start = [x + (from.x - x) / away * 0.75, y + (from.y - y) / away * 0.75, Math.max(0.12, Math.min(0.5, from.z))];
-    const g = tony.model.opt.gravity, flight = 0.75 / (5 + Math.random());  // the fastest ones knock him over now and then
-    tony.throwBall(start, to.map((v, i) => (v - start[i]) / flight - g[i] * flight / 2));
+    const g = teddy.model.opt.gravity, flight = 0.75 / (5 + Math.random());  // the fastest ones knock him over now and then
+    teddy.throwBall(start, to.map((v, i) => (v - start[i]) / flight - g[i] * flight / 2));
     thrownAt = performance.now();
   };
   let thrownAt = -1e9, pace = 1;
@@ -474,18 +474,18 @@ async function main() {
     note(ghosts.on ? "Now pick a move" : "Only one of him again", ghosts.on ? "Eight more of him do it too, each in another world. The ones that fall turn red." : ""); };
   $("change").onclick = () => { const show = $("world").hidden; $("world").hidden = !show; $("change").setAttribute("aria-expanded", String(show));
     view.raise(show && $("world").offsetWidth > 0.7 * canvas.clientWidth ? $("world").offsetHeight / 2 : 0); };
-  $("again").onclick = () => { tony.put("stand"); ghosts.alive = false; hideMark(); menu.press(null); balls.forEach((b, i) => { b.visible = false; park(i); }); tony.thrown = 0; controls.target.set(0, 0, 0.17); note("From the start", HINT); };
+  $("again").onclick = () => { teddy.put("stand"); ghosts.alive = false; hideMark(); menu.press(null); balls.forEach((b, i) => { b.visible = false; park(i); }); teddy.thrown = 0; controls.target.set(0, 0, 0.17); note("From the start", HINT); };
   $("about").onclick = () => $("facts").showModal();
-  function park(i) { const b = facts.body.balls[i], m = tony.model;
+  function park(i) { const b = facts.body.balls[i], m = teddy.model;
     m.geom_contype[b.geom] = m.geom_conaffinity[b.geom] = m.body_contype[b.body] = m.body_conaffinity[b.body] = 0; m.body_gravcomp[b.body] = 1;
-    tony.data.qpos.set([i, 0, -1, 1, 0, 0, 0], b.q); tony.data.qvel.fill(0, b.v, b.v + 6); }
+    teddy.data.qpos.set([i, 0, -1, 1, 0, 0, 0], b.q); teddy.data.qvel.fill(0, b.v, b.v + 6); }
 
   // Arrow keys steer him like a toy car.
   const keys = new Set(), { walk_forward, walk_backward } = facts.gaits, KEYS = { ArrowUp: "ahead", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right" };
   addEventListener("keydown", (e) => {
     if (!KEYS[e.key] || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, aside, dialog")) return;
     e.preventDefault(); keys.add(KEYS[e.key]); touched = true;
-    if (tony.doing?.name !== "drive") tony.drive(() => keys.size && { forward: walk_forward.forward * keys.has("ahead") + walk_backward.forward * keys.has("back"), turn: 15 * (keys.has("left") - keys.has("right")) }); });
+    if (teddy.doing?.name !== "drive") teddy.drive(() => keys.size && { forward: walk_forward.forward * keys.has("ahead") + walk_backward.forward * keys.has("back"), turn: 15 * (keys.has("left") - keys.has("right")) }); });
   addEventListener("keyup", (e) => keys.delete(KEYS[e.key]));
   addEventListener("blur", () => keys.clear());
 
@@ -497,10 +497,10 @@ async function main() {
     const passed = Math.min(0.05, (now - last) / 1000) * pace;
     last = now; owed += passed;
     const live = ghosts.alive ? ghosts.all : [], begun = performance.now();
-    let steps = Math.floor(owed / tony.dt);
-    owed -= steps * tony.dt;
+    let steps = Math.floor(owed / teddy.dt);
+    owed -= steps * teddy.dt;
     while (steps-- > 0) {
-      tony.step();
+      teddy.step();
       for (const t of live) t.step();
       if (performance.now() - begun > 24) { owed = 0; break; }  // a slow phone: he moves slower, the page stays alive
     }
@@ -509,19 +509,19 @@ async function main() {
     show();
   }
   function show() {
-    body.show(tony); body.haunt(ghosts.all, ghosts.share);
-    const d = tony.data, flying = performance.now() - thrownAt < 700;
-    facts.body.balls.forEach((b, i) => { balls[i].visible = d.xpos[3 * b.body + 2] > -0.5 && !!tony.thrown; balls[i].position.set(d.xpos[3 * b.body], d.xpos[3 * b.body + 1], d.xpos[3 * b.body + 2]); });
+    body.show(teddy); body.haunt(ghosts.all, ghosts.share);
+    const d = teddy.data, flying = performance.now() - thrownAt < 700;
+    facts.body.balls.forEach((b, i) => { balls[i].visible = d.xpos[3 * b.body + 2] > -0.5 && !!teddy.thrown; balls[i].position.set(d.xpos[3 * b.body], d.xpos[3 * b.body + 1], d.xpos[3 * b.body + 2]); });
     eye.copy(camera.position); stage.worldToLocal(eye);
-    const ball = tony.thrown && facts.body.balls[tony.thrown - 1].body;
-    tony.lookAt(flying ? [0, 1, 2].map((i) => d.xpos[3 * ball + i]) : eye.toArray());
-    band.visible = knob.visible = !!tony.pulled?.at;
+    const ball = teddy.thrown && facts.body.balls[teddy.thrown - 1].body;
+    teddy.lookAt(flying ? [0, 1, 2].map((i) => d.xpos[3 * ball + i]) : eye.toArray());
+    band.visible = knob.visible = !!teddy.pulled?.at;
     if (band.visible) {
-      const a = new THREE.Vector3(...tony.pulled.at), b = new THREE.Vector3(...tony.pulled.to), way = b.clone().sub(a);
+      const a = new THREE.Vector3(...teddy.pulled.at), b = new THREE.Vector3(...teddy.pulled.to), way = b.clone().sub(a);
       band.position.copy(a).addScaledVector(way, 0.5); band.scale.y = Math.max(1e-4, way.length()); band.quaternion.setFromUnitVectors(Y, way.normalize()); knob.position.copy(b);
     }
-    if (going && tony.doing?.name === "go") $("more").textContent = `${Math.max(0, Math.round(100 * Math.hypot(going.x - tony.place[0], going.y - tony.place[1])))} cm to go. He takes steps of about 5 cm.`;
-    follow.set(tony.place[0], tony.place[1], 0.17); stage.localToWorld(follow);
+    if (going && teddy.doing?.name === "go") $("more").textContent = `${Math.max(0, Math.round(100 * Math.hypot(going.x - teddy.place[0], going.y - teddy.place[1])))} cm to go. He takes steps of about 5 cm.`;
+    follow.set(teddy.place[0], teddy.place[1], 0.17); stage.localToWorld(follow);
     if (zoom !== 1) {  // make room for the others, and come back
       const part = Math.abs(zoom - 1) < 0.01 ? zoom : zoom ** 0.08;
       zoom = part === zoom ? 1 : zoom / part;
@@ -535,9 +535,9 @@ async function main() {
   view.paint(); show();
   if (camera.aspect < 1) camera.position.sub(controls.target).multiplyScalar(0.94).add(controls.target);
   note("He stands at ease", HINT);
-  setTimeout(() => { if (!touched) tony.play("wave_right"); }, 700);
+  setTimeout(() => { if (!touched) teddy.play("wave_right"); }, 700);
   requestAnimationFrame((t) => { last = t; run(t); });
-  window.tony = { tony, ghosts, view, facts, get cost() { return cost; }, get heard() { return heard; }, get ear() { return ear; } };  // to look inside from the console
+  window.teddy = { teddy, ghosts, view, facts, get cost() { return cost; }, get heard() { return heard; }, get ear() { return ear; } };  // to look inside from the console
 }
 
 main().catch(trouble);

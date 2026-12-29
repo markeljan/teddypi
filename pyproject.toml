@@ -1,5 +1,5 @@
 [project]
-name = "tonypi"
+name = "teddypi"
 version = "0.1.0"
 description = "From-scratch runtime for the Hiwonder TonyPi humanoid on Raspberry Pi 5"
 requires-python = ">=3.13"
@@ -10,29 +10,29 @@ dependencies = [
 ]
 
 [project.scripts]
-tonypi-agent = "tonypi.agent.daemon:main"
-tonypi-chat = "tonypi.agent.chat:main"
-tonyd = "tonypi.tonyd.server:main"
-tonypi-mcp = "tonypi.mcp_server:main"
-tonypi-voice = "tonypi.voice.service:main"
-tonypi-models = "tonypi.local_models:main"
-tony = "tonypi.brain.cli:main"
-tonypi-sim = "tonypi.lab.model:main"
-tonypi-cortex = "tonypi.cortex.cli:main"
-tonypi-lab = "tonypi.lab.cli:main"
-tonypi-home = "tonypi.home.cli:main"
+teddypi-agent = "teddypi.agent.daemon:main"
+teddypi-chat = "teddypi.agent.chat:main"
+teddyd = "teddypi.teddyd.server:main"
+teddypi-mcp = "teddypi.mcp_server:main"
+teddypi-voice = "teddypi.voice.service:main"
+teddypi-models = "teddypi.local_models:main"
+teddy = "teddypi.brain.cli:main"
+teddypi-sim = "teddypi.lab.model:main"
+teddypi-cortex = "teddypi.cortex.cli:main"
+teddypi-lab = "teddypi.lab.cli:main"
+teddypi-home = "teddypi.home.cli:main"
 
 [project.optional-dependencies]
 vision = ["opencv-python-headless>=5.1"]
 gemini = ["google-genai>=3.8.0"]
 agent = ["openai>=3.66", "mcp>=2.3", "claude-agent-sdk>=0.2.190", "google-genai>=3.8.0", "anthropic>=2.19"]
 simulation = ["mujoco>=4.1.0"]
-# Motion Lab dashboard (src/tonypi/lab, docs/MOTION_LAB.md): MuJoCo gate + web control plane + Claude chat
+# Motion Lab dashboard (src/teddypi/lab, docs/MOTION_LAB.md): MuJoCo gate + web control plane + Claude chat
 lab = ["mujoco>=4.1.0", "starlette>=1.10.0", "uvicorn>=0.56.0", "websockets>=17.4", "anthropic>=2.19",
        "claude-agent-sdk>=0.2.190", "pillow>=13", "segno>=1.6"]
 voice = ["sherpa-onnx>=2.0.4", "piper-tts>=1.9", "sentencepiece>=0.2.3", "aiortc>=1.17.2", "google-genai>=3.8.0",
          "httpx2>=2.18.1", "websockets>=17.4", "pillow>=13", "anthropic>=2.19", "av>=17"]
-# Home devices and the desk camera through Homebridge (src/tonypi/home, docs/HOME.md)
+# Home devices and the desk camera through Homebridge (src/teddypi/home, docs/HOME.md)
 home = ["av>=17", "pylibsrtp>=1.0", "opencv-python-headless>=5.1", "websockets>=17.4", "zeroconf>=0.150"]
 
 [dependency-groups]
@@ -43,7 +43,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tonypi"]
+packages = ["src/teddypi"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,13 +1,13 @@
-# Home: Tony sees himself from the desk and uses the devices of the house
+# Home: Teddy sees himself from the desk and uses the devices of the house
 
-Homebridge runs on the Pi and knows the home's devices, the Blink camera on the desk among them. `tonypi-home`
-(`src/tonypi/home/`, `tonypi-home.service`) opens that camera while Tony moves or somebody looks, shares the picture
+Homebridge runs on the Pi and knows the home's devices, the Blink camera on the desk among them. `teddypi-home`
+(`src/teddypi/home/`, `teddypi-home.service`) opens that camera while Teddy moves or somebody looks, shares the picture
 with every other process, scores each move from outside, and gives the agent tools to find, set up, read and switch
-devices. It only watches: nothing here can move Tony, and its picture comes through a cloud and stops for seconds at
+devices. It only watches: nothing here can move Teddy, and its picture comes through a cloud and stops for seconds at
 times, so it never belongs in a control loop.
 
 ```
-Blink camera -> Blink's cloud -> Homebridge (Blink plugin) -> tonypi-home -> Eye("desk")       live picture, shared memory
+Blink camera -> Blink's cloud -> Homebridge (Blink plugin) -> teddypi-home -> Eye("desk")       live picture, shared memory
                                                                          -> eval.desk         every finished move, scored
 lights, plugs, sensors ... <--> Homebridge (their plugins) <-----------> -> home.changed      every change of a device
                                                                          -> see_myself, home_* the agent's tools
@@ -15,17 +15,17 @@ lights, plugs, sensors ... <--> Homebridge (their plugins) <-----------> -> home
 
 ## Setting it up
 
-1. On the Pi: `sudo /home/pi/tonypi/provision/homebridge.sh` (part of `provision.sh`; safe to repeat). It installs
-   Homebridge from its own Debian repository, makes an account for Tony, installs the Blink plugin and starts
-   `tonypi-home`. The service runs from the checkout whose script was run last, so a branch can be tried in its own.
-2. The owner signs in to Blink, once: `ssh -t pi@tonypi.local tonypi-home blink`. It asks for the email, the password
-   and the code that Blink sends, lets the owner pick the camera that looks at Tony, and tries it. Nobody else types
+1. On the Pi: `sudo /home/pi/teddypi/provision/homebridge.sh` (part of `provision.sh`; safe to repeat). It installs
+   Homebridge from its own Debian repository, makes an account for Teddy, installs the Blink plugin and starts
+   `teddypi-home`. The service runs from the checkout whose script was run last, so a branch can be tried in its own.
+2. The owner signs in to Blink, once: `ssh -t pi@teddypi.local teddypi-home blink`. It asks for the email, the password
+   and the code that Blink sends, lets the owner pick the camera that looks at Teddy, and tries it. Nobody else types
    these, and no agent ever asks for them. A sign-in that is stopped or fails leaves everything as it was, and a new
    window ends one that is still open elsewhere.
-3. Optional: `ssh -t pi@tonypi.local tonypi-home page` gives the owner a login for Homebridge's page,
-   http://tonypi.local:8581, where the home can also be added to Apple's Home app.
+3. Optional: `ssh -t pi@teddypi.local teddypi-home page` gives the owner a login for Homebridge's page,
+   http://teddypi.local:8581, where the home can also be added to Apple's Home app.
 
-The camera should be one on USB power (Blink Mini), stand still, and show the whole of Tony with some floor around him:
+The camera should be one on USB power (Blink Mini), stand still, and show the whole of Teddy with some floor around him:
 without his feet and the floor nobody can say where he may walk, and of a move only what the picture shows is judged.
 For sound, Audio Streaming must be on in the Blink app (the camera's settings, Privacy).
 
@@ -35,7 +35,7 @@ For sound, Audio Streaming must be on in the Blink app (the camera's settings, P
   Wi-Fi is weak it often stops for a second or two and then catches up, and a few seconds at a time never arrive.
 - A live view ends after 5 minutes ([Blink](https://support.blinkforhome.com/en_US/extended-live-view)); it is opened
   again by itself, with a gap of about 7 s.
-- One viewer at a time. While the owner watches in the Blink app, Tony may get no picture, and the other way round.
+- One viewer at a time. While the owner watches in the Blink app, Teddy may get no picture, and the other way round.
 - On batteries live view is precious: Blink's "two years" include 98 minutes of it in all
   ([product page](https://manuals.plus/asin/B086DL32R3)). The daily limit is therefore 10 minutes for a camera on
   batteries and 120 for one on USB power (`daily_minutes`).
@@ -43,31 +43,31 @@ For sound, Audio Streaming must be on in the Blink app (the camera's settings, P
   for too much polling and too many sign-ins. So the camera opens only when needed, and nothing repeats a sign-in.
 - Some cameras get a relay that only Blink's app can play
   ([blinkpy #1375](https://github.com/fronzbot/blinkpy/issues/1375)). Then the plugin sends its last still picture as if
-  it were live; `tonypi-home` notices, says so, and does not pass it on.
+  it were live; `teddypi-home` notices, says so, and does not pass it on.
 
 ## Looking
 
 | From | How |
 |---|---|
 | The agent | `see_myself()` now, `see_myself(seconds=8)` the last seconds as one sheet of pictures, `see_myself(job=12)` how that move looked, `see_myself(where=True)` whether he may walk |
-| Python, any process | `from tonypi.home import desk`: `with desk.watching("why"): ...`, `desk.get("picture").data`, `desk.verdict(job)`, `desk.where()` |
-| Python, every picture | `Eye("desk").latest(None)` (`tonypi.core.feed`); `frame.t` is when it was taken, with the delay taken off |
+| Python, any process | `from teddypi.home import desk`: `with desk.watching("why"): ...`, `desk.get("picture").data`, `desk.verdict(job)`, `desk.where()` |
+| Python, every picture | `Eye("desk").latest(None)` (`teddypi.core.feed`); `frame.t` is when it was taken, with the delay taken off |
 | A browser, a dashboard | `http://127.0.0.1:8771/stream` (MJPEG), `/picture`, `/clip?last=8`, `/sheet?last=8`, `/sound?last=5` |
-| A terminal | `tonypi-home status`, `tonypi-home picture > now.jpg`, `tonypi-home where`, `tonypi-home check`, `tonypi-home film > night.mp4` (his best moves as one film) |
+| A terminal | `teddypi-home status`, `teddypi-home picture > now.jpg`, `teddypi-home where`, `teddypi-home check`, `teddypi-home film > night.mp4` (his best moves as one film) |
 
 A look opens the camera (some seconds, at most half a minute) and it stays open for 30 s; `watching` keeps it open for
 the length of its block. It does not open by itself: people live in that room. With `auto_watch` true in the settings it
-does, while Tony moves and when a conversation with him begins, until 60 % of the day's minutes are used up; the rest is
+does, while Teddy moves and when a conversation with him begins, until 60 % of the day's minutes are used up; the rest is
 for who asks. The last 4 minutes stay in memory, still encoded, so a move can be cut out afterwards.
 
 ## Judging moves
 
-For every `moved` event while the camera is live, `tonypi-home` cuts the move out, puts 12 moments on one sheet, cut out
-around him whoever else moves in the room, and asks a vision model (`tonypi.mind.models`, job "judge") whether he did it.
+For every `moved` event while the camera is live, `teddypi-home` cuts the move out, puts 12 moments on one sheet, cut out
+around him whoever else moves in the room, and asks a vision model (`teddypi.mind.models`, job "judge") whether he did it.
 The judge also says where he stands (`him`), so that the next move is cut out as closely. The result is
 published as `eval.desk`, with a sentence that his memory keeps, and stored with its sheet, its MP4 and a photo of the
-move's height in `~/.local/share/tonypi/home/moves` (the last 300). The lab's dashboard shows them all as a page, `/desk`,
-among the pictures and videos that he took when somebody asked him to (`~/.local/share/tonypi/pictures`):
+move's height in `~/.local/share/teddypi/home/moves` (the last 300). The lab's dashboard shows them all as a page, `/desk`,
+among the pictures and videos that he took when somebody asked him to (`~/.local/share/teddypi/pictures`):
 
 ```json
 {"job": 12, "move": "wave", "visible": true, "did_it": "yes", "score": 88, "fell": false, "seen": "...", "fix": "...",
@@ -81,7 +81,7 @@ after steps that the camera did not see) and for a film. And only his part of th
 after the move, and what moved within his reach), without sound. Of a move without a score, and of one with somebody
 undressed in what the judge saw, only the words are kept, and the judge writes about him alone: `people` says nobody,
 somebody, a face or undressed. A video of him that somebody asked for (`watch` with why = "a film") keeps the whole view
-with its sound, and `box` says where he is in it. `tonypi-home film` puts the best moves into one silent film, none
+with its sound, and `box` says where he is in it. `teddypi-home film` puts the best moves into one silent film, none
 that shows a face. Moves from before 2026-12-23 have no `people`; their pictures show the whole room, so only their words
 are handed out.
 
@@ -100,7 +100,7 @@ on his place, at its edge, off it).
 To somebody who calls him he walks by his own eyes: he looks at the floor in front of him (docs/MOVES.md, "Coming, and
 going back"). This camera decides where he cannot see that himself, and for tests from outside (`tools/try_moves.py
 --watch`): then he may walk only where it sees him, on his place, `place` in the settings ("the carpet"). `desk.where()`
-(or `tonypi-home where`) takes one picture and lets a model say where he is, for his next step:
+(or `teddypi-home where`) takes one picture and lets a model say where he is, for his next step:
 
 ```json
 {"may_walk": true, "why_not": "", "may_go": ["left"], "into_view": [], "aim": "", "place": "on", "feet": true,
@@ -177,36 +177,36 @@ Limits that do not depend on a prompt:
 - Only plugins that Homebridge has verified are installed; others need the owner.
 - Passwords, account names and codes are refused: the owner types them in Homebridge's page.
 - Locks, doors, garage doors and alarms are refused until the owner lists them under `allow`.
-- Homebridge's plugins cannot open Tony's serial port, cameras, microphone or GPIO
-  (`provision/files/homebridge-tonypi.conf`).
+- Homebridge's plugins cannot open Teddy's serial port, cameras, microphone or GPIO
+  (`provision/files/homebridge-teddypi.conf`).
 
-## Settings: `~/.config/tonypi/home.json` (chmod 600)
+## Settings: `~/.config/teddypi/home.json` (chmod 600)
 
-`desk_camera` (its name), `daily_minutes`, `auto_watch` (false), `place` (where Tony may walk), `allow` (devices the agent
-may switch although they are guarded), and `homebridge` (Tony's login, written by the setup). Changes count at once.
+`desk_camera` (its name), `daily_minutes`, `auto_watch` (false), `place` (where Teddy may walk), `allow` (devices the agent
+may switch although they are guarded), and `homebridge` (Teddy's login, written by the setup). Changes count at once.
 
 ## When there is no picture
 
-`tonypi-home status` says why in `problem`. `tonypi-home log` shows the end of Homebridge's log, `journalctl -u tonypi-home`
+`teddypi-home status` says why in `problem`. `teddypi-home log` shows the end of Homebridge's log, `journalctl -u teddypi-home`
 the sessions with their length, pictures and losses.
 
 | It says | Do |
 |---|---|
-| Blink is not signed in | The owner signs in: `ssh -t pi@tonypi.local tonypi-home blink` |
-| Homebridge has no camera yet | Blink refused the sign-in or has no camera: `tonypi-home log` says which |
+| Blink is not signed in | The owner signs in: `ssh -t pi@teddypi.local teddypi-home blink` |
+| Homebridge has no camera yet | Blink refused the sign-in or has no camera: `teddypi-home log` says which |
 | an old still picture instead of live video | The cloud gave no live view it can play: offline, battery empty, in use in the app, or the unsupported relay |
 | today's ... minutes are used up | It starts again tomorrow; `daily_minutes` changes it |
 | no sound arrived | Audio Streaming is off in the Blink app |
 
 ## Checked so far
 
-On Tony with the real camera, a Blink Mini (`owl`) on USB power (2026-12-22): first picture after 15.6 s, then 71 s of
+On Teddy with the real camera, a Blink Mini (`owl`) on USB power (2026-12-22): first picture after 15.6 s, then 71 s of
 1920x1080 at 23 pictures/s with 0 packets lost, 193 kbit/s, sound at 24 kHz.
 
 With Homebridge 2.6 and a stand-in camera that is 3.2 s late and hangs up after 35 s (2026-12-22): first picture after
 7.5 s, 0 of 2,000 packets lost, reopened by itself with a gap of 11 s, a clip in 0.2 s, device changes within 0.3 s.
 
-Its sound is 0.2 to 0.4 s late (compared twice with Tony's own microphone). A view ended after 301 s, and the next one
+Its sound is 0.2 to 0.4 s late (compared twice with Teddy's own microphone). A view ended after 301 s, and the next one
 showed its first picture 7 s later. In 50 s the picture came late 17 times by 0.4 to 2 s and caught up again; once 3.5 s
 of picture and 2.6 s of sound never arrived. The stream's own clock stays true through all of that.
 

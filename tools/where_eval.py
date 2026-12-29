@@ -1,4 +1,4 @@
-"""How well does a model see on the desk camera's picture where Tony may walk (docs/HOME.md)? It looks at drawn rooms, of
+"""How well does a model see on the desk camera's picture where Teddy may walk (docs/HOME.md)? It looks at drawn rooms, of
 which every distance is known.
 
     uv run python tools/where_eval.py                   # 24 rooms, some minutes; needs the simulator (docs/MOTION_LAB.md)
@@ -7,11 +7,11 @@ which every distance is known.
     uv run python tools/where_eval.py --cut head        # the picture ends above his legs; "feet": it does not show them
     uv run python tools/where_eval.py --out FOLDER      # keeps the pictures and answers.jsonl there
     uv run python tools/where_eval.py --draw --out FOLDER    # only draws them
-    TONYPI_MODEL_ASK=codex:gpt-6.2-sol:low uv run python tools/where_eval.py    # another model
+    TEDDYPI_MODEL_ASK=codex:gpt-6.2-sol:low uv run python tools/where_eval.py    # another model
 
 A run asks as many questions as there are rooms, on the owner's plan: a few runs in a row use up a good part of its limit.
 
-Each room is a carpet with a few things on it and Tony standing among them, turned any way, his two cables behind him, as
+Each room is a carpet with a few things on it and Teddy standing among them, turned any way, his two cables behind him, as
 the camera on the desk would see it. Free floor is measured as the model is asked to: from his feet, in a lane as wide as
 he is, to the next thing, the end of the carpet or the edge of what the model gets to see (judge.look). "plenty" with less
 than NEEDS_CM is the mistake that counts: there he would walk into something.
@@ -30,10 +30,10 @@ from pathlib import Path
 
 import numpy as np
 
-from tonypi.home import judge, media
-from tonypi.lab.sim import ensure_gl, model_path
-from tonypi.motion.body_model import load_spec
-from tonypi.motion.gait import stand
+from teddypi.home import judge, media
+from teddypi.lab.sim import ensure_gl, model_path
+from teddypi.motion.body_model import load_spec
+from teddypi.motion.gait import stand
 
 NEEDS_CM = 25  # five steps forward and a toe
 LANE, FAR_CM, NEAR_FOOT_CM = 0.09, 150, 10  # half his width; no further than this; a cable so near closes a side
@@ -44,7 +44,7 @@ WAYS = {side: (-math.sin(math.radians(45 * n)), -math.cos(math.radians(45 * n)))
 
 
 class Room:
-    """x to the right in the picture, y away from the camera, metres. Tony stands at 0, 0."""
+    """x to the right in the picture, y away from the camera, metres. Teddy stands at 0, 0."""
 
     def __init__(self, seed: int, cut: str = "") -> None:
         dice = random.Random(seed)

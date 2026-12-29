@@ -8,13 +8,13 @@ import time
 import numpy as np
 import pytest
 
-from tonypi.core import bus, feed, paths
-from tonypi.core.feed import BodyFeed, BodyFeedWriter, BodyState, Eye, EyeWriter
+from teddypi.core import bus, feed, paths
+from teddypi.core.feed import BodyFeed, BodyFeedWriter, BodyState, Eye, EyeWriter
 
 
 @pytest.fixture(autouse=True)
 def run_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path))
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path))
     return tmp_path
 
 
@@ -22,12 +22,12 @@ def run_dir(tmp_path, monkeypatch):
 
 def test_events_reach_matching_subscribers_only():
     with bus.subscribe("felt", "heard") as sub, bus.subscribe() as everything:
-        bus.publish("felt.lifted", {"up_deg": 12}, src="tonyd")
+        bus.publish("felt.lifted", {"up_deg": 12}, src="teddyd")
         bus.publish("feltpen", {})
         bus.publish("heard", {"text": "hi"}, src="voice")
         got = [sub.get(1), sub.get(1), sub.get(0.05)]
         assert [e and e.topic for e in got] == ["felt.lifted", "heard", None]
-        assert got[0].data == {"up_deg": 12} and got[0].src == "tonyd" and got[0].age() < 1
+        assert got[0].data == {"up_deg": 12} and got[0].src == "teddyd" and got[0].age() < 1
         assert [everything.get(1).topic for _ in range(3)] == ["felt.lifted", "feltpen", "heard"]
 
 
@@ -247,12 +247,12 @@ def test_eye_frames():
     w.close()
 
 
-def test_the_real_tony_keeps_his_places_and_a_simulated_one_has_his_own(monkeypatch):
-    for name in ("TONYPI_USER_DIR", "TONYPI_ROBOT_LOCK", "TONYPI_RUN_DIR"):
+def test_the_real_teddy_keeps_his_places_and_a_simulated_one_has_his_own(monkeypatch):
+    for name in ("TEDDYPI_USER_DIR", "TEDDYPI_ROBOT_LOCK", "TEDDYPI_RUN_DIR"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HOME", "/home/pi")
-    for name in ("", "/run/tonypi", "/run/tonypi/"):  # not set, or the real one named by hand: a reboot empties it
-        monkeypatch.setenv("TONYPI_RUN_DIR", name)
-        assert [str(paths.user_dir()), str(paths.robot_lock())] == ["/home/pi/.local/share/tonypi", "/run/lock/tonypi-robot.lock"]
-    monkeypatch.setenv("TONYPI_RUN_DIR", "/tmp/sim")
+    for name in ("", "/run/teddypi", "/run/teddypi/"):  # not set, or the real one named by hand: a reboot empties it
+        monkeypatch.setenv("TEDDYPI_RUN_DIR", name)
+        assert [str(paths.user_dir()), str(paths.robot_lock())] == ["/home/pi/.local/share/teddypi", "/run/lock/teddypi-robot.lock"]
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", "/tmp/sim")
     assert [str(paths.user_dir()), str(paths.robot_lock())] == ["/tmp/sim/user", "/tmp/sim/robot.lock"]

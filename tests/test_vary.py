@@ -5,17 +5,17 @@ import json
 import pytest
 from conftest import needs_model, until
 
-from tonypi.core import bus
-from tonypi.core.client import BodyError
-from tonypi.core.paths import user_dir
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.library import BASIC, Library
-from tonypi.lab.moves import MoveError, compile_move, read_file, standing, validate
-from tonypi.lab.service import KEPT, Lab, LabError
-from tonypi.lab.vary import Changes, swings, vary, ways_to
-from tonypi.motion import usual
-from tonypi.tonyd.movebook import MoveBook
-from tonypi.tonyd.studio import Studio
+from teddypi.core import bus
+from teddypi.core.client import BodyError
+from teddypi.core.paths import user_dir
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.library import BASIC, Library
+from teddypi.lab.moves import MoveError, compile_move, read_file, standing, validate
+from teddypi.lab.service import KEPT, Lab, LabError
+from teddypi.lab.vary import Changes, swings, vary, ways_to
+from teddypi.motion import usual
+from teddypi.teddyd.movebook import MoveBook
+from teddypi.teddyd.studio import Studio
 
 CAL = Calibration()
 
@@ -106,7 +106,7 @@ def test_no_further_and_no_quicker_than_his_joints_go():
 
 @pytest.fixture(scope="module")
 def world():
-    from tonypi.lab.sim import World
+    from teddypi.lab.sim import World
 
     return World()
 
@@ -188,27 +188,27 @@ def test_he_learns_it_by_heart(lab):
 
 
 @needs_model
-def test_from_the_words_to_his_body(world, tony, monkeypatch):
+def test_from_the_words_to_his_body(world, teddy, monkeypatch):
     """"Wave a bit slower, and like that from now on": the robot's tool, the lab and his body program together. At first the
-    lab simulates it once more and tonyd plays its frames, and as soon as he knows it by heart tonyd does it by itself."""
-    from tonypi import mcp_server as server
-    from tonypi.lab.robot import RobotLink
-    from tonypi.lab.server import open_door
+    lab simulates it once more and teddyd plays its frames, and as soon as he knows it by heart teddyd does it by itself."""
+    from teddypi import mcp_server as server
+    from teddypi.lab.robot import RobotLink
+    from teddypi.lab.server import open_door
 
-    monkeypatch.setenv("TONYPI_USER_DIR", str(tony.body.studio.user_dir))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(teddy.body.studio.user_dir))
     lab = Lab(world, RobotLink(), CAL, root=user_dir() / "lab", live=False)
     stand = {s: CAL.to_pulse(s, deg) for s, deg in standing().items()}
-    tony.puppet.pos.update(stand)
+    teddy.puppet.pos.update(stand)
     until(lambda: lab.feed.latest().joints == tuple(stand[s] for s in range(1, 17)))
     door = open_door(lab)
     try:
         got = server.change_move("wave", tempo=0.8, usually=True)
         assert (got["move"], got["job"]["state"], got["usual"]["value"]) == ("wave_2", "done", "wave_2")
         with pytest.raises(BodyError, match="wave_2"):
-            tony.c.call("act", move="wave_2")
+            teddy.c.call("act", move="wave_2")
         assert lab.by_heart.learn("wave_2")
         job = server.gesture("wave", wait=False)
-        assert job["skill"] == "wave_2" and tony.c.call("moves")["moves"][-1] is not None
+        assert job["skill"] == "wave_2" and teddy.c.call("moves")["moves"][-1] is not None
         server.body.stop()
         assert next(m for m in server.body.moves() if m["name"] == "wave")["usual"] == "wave_2"
     finally:

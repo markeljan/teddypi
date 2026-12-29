@@ -1,6 +1,6 @@
 """Listening flow with the real wake-word / streaming models and Piper speech, in simulated time.
 
-After "hey Tony" Tony waits WAKE_START_S for the command to start; in the follow-up window FOLLOWUP_S. Once someone
+After "hey Teddy" Teddy waits WAKE_START_S for the command to start; in the follow-up window FOLLOWUP_S. Once someone
 talks, the command ends 0.7 s after they stop. Skipped when the speech models aren't installed.
 """
 
@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("piper", reason="needs the voice extra: uv sync --all-extras")
 pytest.importorskip("sherpa_onnx", reason="needs the voice extra: uv sync --all-extras")
 
-from tonypi.agent import speech  # noqa: E402
+from teddypi.agent import speech  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not (speech.ASR_DIR.exists() and speech.KWS_DIR.exists() and speech.VOICE.exists()),
                                 reason="speech models not installed")
@@ -68,17 +68,17 @@ def waved(events):  # the streaming model's exact wording varies a little ("wave
 
 def test_wake_and_command_in_one_breath(rig):
     synth, play = rig
-    assert waved(play(0.5, synth("Hey Tony, wave at us."), 2.0))
+    assert waved(play(0.5, synth("Hey Teddy, wave at us."), 2.0))
 
 
 def test_pause_after_wake_phrase(rig):
     synth, play = rig
-    assert waved(play(0.5, synth("Hey Tony."), 1.5, synth("Wave at us."), 2.0))
+    assert waved(play(0.5, synth("Hey Teddy."), 1.5, synth("Wave at us."), 2.0))
 
 
 def test_wake_then_silence_gives_up_quickly(rig):
     synth, play = rig
-    ev = play(0.5, synth("Hey Tony."), 6.0)
+    ev = play(0.5, synth("Hey Teddy."), 6.0)
     assert commands(ev) == [""]
     wake_t = next(t for e, t in ev if e == "wake")
     assert next(t for e, t in ev if e == "") - wake_t < speech.WAKE_START_S + 1.5
@@ -94,7 +94,7 @@ def test_followup_window(rig):
 
 def test_command_ends_soon_after_speech(rig):
     synth, play = rig
-    cmd = synth("Hey Tony, wave at us.")
+    cmd = synth("Hey Teddy, wave at us.")
     ev = play(0.5, cmd, 2.0)
     spoken_end = 0.5 + len(cmd) / speech.RATE
     assert waved(ev) and next(t for e, t in ev if e.startswith("wave")) - spoken_end < 1.2

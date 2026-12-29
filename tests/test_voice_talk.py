@@ -21,32 +21,32 @@ from google.genai import types
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosedError
 
-from tonypi.brain import cli, store
-from tonypi.companion.hearing import Hearing
-from tonypi.companion.sight import Percept
-from tonypi.core import bus, settings
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.core.feed import EyeWriter
-from tonypi.core.files import keep
-from tonypi.core.paths import user_dir
-from tonypi.home import desk
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.dream import GIVEN
-from tonypi.lab.moves import standing
-from tonypi.mind import accounts, models, pictures, when
-from tonypi.mind.memory import memory
-from tonypi.mind.models import Route
-from tonypi.motion.grip import TOLD
-from tonypi.motion.neck import RANGE, Look
-from tonypi.motion.tunes import tune_to
-from tonypi.voice import eleven, songs, talk
-from tonypi.voice.audio import MIC_CHUNK, NEVER, Audio, Speaker
-from tonypi.voice.changes import changes
-from tonypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
-from tonypi.voice.gemini_live import GeminiTalk
-from tonypi.voice.live import LiveBrain, aloud
-from tonypi.voice.echo import SILENCE
-from tonypi.voice.talk import (
+from teddypi.brain import cli, store
+from teddypi.companion.hearing import Hearing
+from teddypi.companion.sight import Percept
+from teddypi.core import bus, settings
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.feed import EyeWriter
+from teddypi.core.files import keep
+from teddypi.core.paths import user_dir
+from teddypi.home import desk
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.dream import GIVEN
+from teddypi.lab.moves import standing
+from teddypi.mind import accounts, models, pictures, when
+from teddypi.mind.memory import memory
+from teddypi.mind.models import Route
+from teddypi.motion.grip import TOLD
+from teddypi.motion.neck import RANGE, Look
+from teddypi.motion.tunes import tune_to
+from teddypi.voice import eleven, songs, talk
+from teddypi.voice.audio import MIC_CHUNK, NEVER, Audio, Speaker
+from teddypi.voice.changes import changes
+from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
+from teddypi.voice.gemini_live import GeminiTalk
+from teddypi.voice.live import LiveBrain, aloud
+from teddypi.voice.echo import SILENCE
+from teddypi.voice.talk import (
     ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, COUNTS, COUNTS_NOT, DID, FINISH, GO_ON,
     HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD,
     NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW,
@@ -81,7 +81,7 @@ def promise(say: str, every: str = "", wake: bool = False, late: float = 0) -> d
 
 # ---- what he is told --------------------------------------------------------------------------------------------------
 
-def test_he_knows_his_moves_by_name_and_not_how_they_were_made(tony):
+def test_he_knows_his_moves_by_name_and_not_how_they_were_made(teddy):
     body = BodyClient()
     text = moves_text(body)
     assert "get_up (from lying to standing)" in text and "get_up_" not in text  # the body picks the side
@@ -245,7 +245,7 @@ class Brain:
         return {"ok": True, "started": True}
 
 
-def test_a_conversation_from_words_to_move_to_answer(tony, monkeypatch):
+def test_a_conversation_from_words_to_move_to_answer(teddy, monkeypatch):
     memory().note("Likes tea without milk.", "fact", "human", source="owner")
 
     async def run():
@@ -263,7 +263,7 @@ def test_a_conversation_from_words_to_move_to_answer(tony, monkeypatch):
             got = await e.calls("act", move="wave")
             assert got["result"]["ok"] and not got["is_error"] and got["result"]["job"] in t.jobs
             assert got["result"]["finished"] is False
-            assert await asyncio.to_thread(until, tony.moves)
+            assert await asyncio.to_thread(until, teddy.moves)
             await e.speaks("There. I waved.")
             await soon(lambda: b.audio.speaker.queue)
             assert ("said", "There. I waved.") not in b.log  # it has not been heard yet
@@ -390,7 +390,7 @@ class FakeGemini:
         self.messages.put_nowait(types.LiveServerMessage(server_content=types.LiveServerContent(**content)))
 
 
-def test_googles_voice_hears_acts_and_answers(tony, monkeypatch):
+def test_googles_voice_hears_acts_and_answers(teddy, monkeypatch):
     async def run():
         g, b = FakeGemini(), Brain()
         t = GeminiTalk(b, Route("gemini", "gemini-live-1"), client=g)
@@ -440,27 +440,27 @@ def test_googles_voice_hears_acts_and_answers(tony, monkeypatch):
 # ---- the whole service ------------------------------------------------------------------------------------------------
 
 @pytest.fixture
-def house(tony, monkeypatch):
+def house(teddy, monkeypatch):
     """The voice service on a simulated body, with a pretend ElevenLabs and no sound card, camera, Codex or Google."""
-    from tonypi.mind import models
-    from tonypi.voice import service
+    from teddypi.mind import models
+    from teddypi.voice import service
 
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test")
-    for key in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "TONYPI_MODEL_VOICE", "TONYPI_LOCAL_MODELS"):
+    for key in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "TEDDYPI_MODEL_VOICE", "TEDDYPI_LOCAL_MODELS"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(models, "binary", lambda name: None)
     monkeypatch.setattr(models, "health", models._Health())
     monkeypatch.setattr(service.Mind, "start", lambda self: None)
     monkeypatch.setattr(service.Audio, "_open_mic", lambda self: asyncio.sleep(0))
     monkeypatch.setattr(service.Audio, "_read_mic", lambda self: asyncio.sleep(0))
-    monkeypatch.setattr("tonypi.voice.audio.Speaker.open", staticmethod(
+    monkeypatch.setattr("teddypi.voice.audio.Speaker.open", staticmethod(
         lambda: subprocess.Popen([sys.executable, "-c", SOUND_CARD], stdin=subprocess.PIPE)))
-    monkeypatch.setattr("tonypi.voice.echo.Filter.KNOWS", 0)  # he has heard himself before
-    monkeypatch.setattr("tonypi.voice.talk.minute_s", lambda: 60)  # the clock does not change in the middle of a test
+    monkeypatch.setattr("teddypi.voice.echo.Filter.KNOWS", 0)  # he has heard himself before
+    monkeypatch.setattr("teddypi.voice.talk.minute_s", lambda: 60)  # the clock does not change in the middle of a test
 
     class House:
         def __init__(self) -> None:
-            self.tony, self.now = tony, tony.d.feed
+            self.teddy, self.now = teddy, teddy.d.feed
             self.level = 200  # what the microphone hears
             self.played: list[bytes] = []  # what went to the loudspeaker
 
@@ -471,7 +471,7 @@ def house(tony, monkeypatch):
             hub.live._account = Account(ROUTE, self.eleven.http)
             say = hub.audio.speaker.say
             hub.audio.speaker.say = lambda pcm, rate: (self.played.append(pcm), say(pcm, rate))
-            self.sock = str(tony.d.run_dir / "voice.sock")
+            self.sock = str(teddy.d.run_dir / "voice.sock")
             monkeypatch.setattr(service.Hub, "serve", lambda self_, path=self.sock, serve=service.Hub.serve: serve(self_, path))
             self.tasks = [asyncio.create_task(hub.main()), asyncio.create_task(self.microphone())]
             await soon(lambda: hub.senses and eleven.recorded(NUMBERS[-1]))  # everything is ready before anybody talks
@@ -517,7 +517,7 @@ def test_somebody_talks_to_him_asleep_and_he_does_it(house, caplog):
                 await e.speaks("There.")
             t0 = time.monotonic()
             await h.somebody_says("Teddy, wave.", wave)
-            await soon(h.tony.moves)
+            await soon(h.teddy.moves)
             assert time.monotonic() - t0 < 2
             assert h.eleven.heard_s >= 0.4  # also what was said before the conversation was up
             await soon(lambda: [e["text"] for e in memory().events(("heard", "said"))] == ["Teddy, wave.", "There."])
@@ -587,7 +587,7 @@ def test_he_moves_by_himself_and_only_words_open_a_conversation(house):
     """Not the noise of his motors."""
     async def run():
         async with house() as h:
-            await asyncio.to_thread(h.tony.c.act, "squat", wait=False)
+            await asyncio.to_thread(h.teddy.c.act, "squat", wait=False)
             h.level = 6000
             await soon(lambda: h.hub.body_now().busy and h.hub.reads_along())
             await asyncio.sleep(1.5)
@@ -633,7 +633,7 @@ def test_a_film_begins_when_the_desk_camera_is_open(house, monkeypatch):
 
 
 def test_he_takes_a_picture_and_can_forget_it(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: "Somebody with a red hat at a desk.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: "Somebody with a red hat at a desk.")
 
     async def run():
         async with house() as h:
@@ -686,7 +686,7 @@ async def camera():
 
 def test_through_his_camera_on_the_desk_he_sees_which_way_it_has_to_turn(house, monkeypatch):
     asked = []
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: asked.append(prompt) or
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: asked.append(prompt) or
                         "Your feet are cut off at the bottom: it has to look a little lower.")
 
     async def run():
@@ -727,8 +727,8 @@ def test_he_takes_a_video_of_whoever_asks_and_goes_on_talking(house, monkeypatch
         if len(looked) > 1:
             raise models.NoModel("no model for look")
         return "Somebody dances."
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", look)
-    monkeypatch.setattr("tonypi.voice.talk.VIDEO_S", (1, 2))
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", look)
+    monkeypatch.setattr("teddypi.voice.talk.VIDEO_S", (1, 2))
 
     async def run():
         async with house() as h:
@@ -777,7 +777,7 @@ def test_he_looks_around_and_goes_on_talking(house, monkeypatch):
         asked.append((prompt, images))
         return "The door is about 30 degrees to your left."
     monkeypatch.setattr(BodyClient, "look_around", around)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", look)
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", look)
 
     async def run():
         async with house() as h:
@@ -857,7 +857,7 @@ def test_he_turns_to_whoever_asks_and_by_degrees(house, monkeypatch):
         return {"turned_deg": deg, "why": None}
     monkeypatch.setattr(BodyClient, "face", to_human)
     monkeypatch.setattr(BodyClient, "turn", by_degrees)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: looked.append(prompt) or "Somebody waves.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: looked.append(prompt) or "Somebody waves.")
 
     async def run():
         async with house() as h:
@@ -909,7 +909,7 @@ def test_what_he_sees_he_is_told_with_how_far_he_got(house, monkeypatch):
         time.sleep(1)
         return {"turned_deg": 118.0, "why": "that is as far as my cable lets me turn"}
     monkeypatch.setattr(BodyClient, "turn", as_far_as_it_goes)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: "A bookshelf.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: "A bookshelf.")
 
     async def run():
         async with house() as h:
@@ -947,7 +947,7 @@ def test_he_looks_from_where_his_moves_take_him(house, monkeypatch):
         return "A bookshelf."
     monkeypatch.setattr(BodyClient, "turn", turn)
     monkeypatch.setattr(BodyClient, "look_around", around)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", ask_eyes)
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", ask_eyes)
 
     async def run():
         async with house() as h:
@@ -1009,7 +1009,7 @@ def test_what_he_asks_for_in_one_breath_comes_one_after_the_other(house, monkeyp
     monkeypatch.setattr(Talk, "_act", lambda *a: time.sleep(0.3) or act(*a))  # his body is asked first
     monkeypatch.setattr(BodyClient, "turn",
                         lambda body, deg: did.append(deg) or time.sleep(1.0) or {"turned_deg": deg, "why": None})
-    monkeypatch.setattr("tonypi.voice.talk.models.ask",
+    monkeypatch.setattr("teddypi.voice.talk.models.ask",
                         lambda *_, **__: did.append("looks") or time.sleep(0.5) or "A bookshelf.")
 
     async def run():
@@ -1033,7 +1033,7 @@ def test_what_he_asks_for_in_one_breath_comes_one_after_the_other(house, monkeyp
                 assert not (await nod)["result"]["ok"] and (await bow)["result"] == STOPPED
             await ask(h, "Nod, and then bow. No, stop.", stops)
             await soon(lambda: not h.hub.live.busy())
-            assert h.tony.d.latest is None or h.tony.d.latest.skill != "bow"
+            assert h.teddy.d.latest is None or h.teddy.d.latest.skill != "bow"
 
             async def is_held(e):
                 await e.speaks("I am turning.", 0.2)
@@ -1054,7 +1054,7 @@ def test_what_he_has_seen_and_said_he_does_not_do_again(house, neck, monkeypatch
         did.append("looks around")
         return {"jpeg": b"wide", "shows": "the room", "why": None}
     monkeypatch.setattr(BodyClient, "look_around", around)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append("looks at it") or "A bookshelf.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append("looks at it") or "A bookshelf.")
 
     async def run():
         async with house() as h:
@@ -1074,7 +1074,7 @@ def test_what_he_has_seen_and_said_he_does_not_do_again(house, neck, monkeypatch
             assert look["finished"] and bow["finished"] and again["finished"]
             assert bow["now"] == again["now"] == ("You have looked around. A bookshelf. That was just now, so look no further. "
                                                   "Tell them.")
-            assert did == ["looks around", "looks at it"] and h.tony.d.latest.skill == "bow"
+            assert did == ["looks around", "looks at it"] and h.teddy.d.latest.skill == "bow"
             assert len([m for m in h.eleven.got if "bow: done" in m.get("text", "")]) == 1
 
             async def closer(e):
@@ -1108,7 +1108,7 @@ def test_from_one_place_he_looks_only_once(house, neck, monkeypatch):
         looks.append("looks")
         time.sleep(slow[0])
         return {b"left": "A door.", b"right": "A window."}.get(pictures[0], "A bookshelf.")
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", seen)
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", seen)
     monkeypatch.setattr(Talk, "_from_the_side", lambda talk, side: time.sleep(0.3) or side.encode())
 
     async def run():
@@ -1246,7 +1246,7 @@ def test_told_what_he_sees_he_does_not_take_the_same_way_again(house, neck, monk
         return {"turned_deg": deg, "why": None}
     monkeypatch.setattr(BodyClient, "turn", turn)
     monkeypatch.setattr(BodyClient, "face", lambda body: did.append("faces") or {"found": True, "turned_deg": 40, "why": None})
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: "A door. Nobody is there.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: "A door. Nobody is there.")
 
     async def run():
         async with house() as h:
@@ -1265,7 +1265,7 @@ def test_told_what_he_sees_he_does_not_take_the_same_way_again(house, neck, monk
             assert again["finished"] and again["now"] == SEEN_NOW.format("You have looked. A door. Nobody is there.") + IF_SO
             assert did == ["turns -45"]
             await h.eleven.calls("act", move="turn_right", count=45, then=["wave"])  # that is new
-            await soon(lambda: h.tony.d.latest and h.tony.d.latest.skill == "wave", 5)
+            await soon(lambda: h.teddy.d.latest and h.teddy.d.latest.skill == "wave", 5)
             await soon(lambda: not h.hub.live.busy() and not h.hub.live.talk.row[1], 8)
             assert did == ["turns -45"]
 
@@ -1302,7 +1302,7 @@ def test_that_he_is_up_is_no_word_about_what_he_sees():
 
 
 def test_what_depends_on_a_look_waits_for_it(house, neck, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: time.sleep(0.8) or "A door. Nobody is there.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: time.sleep(0.8) or "A door. Nobody is there.")
 
     async def run():
         async with house() as h:
@@ -1335,8 +1335,8 @@ def test_what_depends_on_a_look_waits_for_it(house, neck, monkeypatch):
 
 def test_what_he_sees_they_hear_also_when_nobody_is_there(house, neck, monkeypatch):
     did = []
-    monkeypatch.setattr("tonypi.voice.talk.SILENT_S", 0.5)
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append("looks") or "A white door.")
+    monkeypatch.setattr("teddypi.voice.talk.SILENT_S", 0.5)
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append("looks") or "A white door.")
 
     async def run():
         async with house() as h:
@@ -1384,7 +1384,7 @@ def test_he_looks_even_when_he_has_forgotten_it(house, neck, monkeypatch):
     monkeypatch.setattr(BodyClient, "face", lambda body: time.sleep(0.3) or {"found": True, "why": None})
     monkeypatch.setattr(BodyClient, "look_around", around)
     monkeypatch.setattr(Talk, "_from_the_side", lambda talk, side: time.sleep(0.3) or side.encode())
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append(prompt) or "A bookshelf.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: did.append(prompt) or "A bookshelf.")
 
     async def run():
         async with house() as h:
@@ -1466,7 +1466,7 @@ def test_he_looks_even_when_he_has_forgotten_it(house, neck, monkeypatch):
                 await soon(lambda: len(told("You have looked. A bookshelf.")) == n, 8)
                 await through()
                 once_more = (await e.calls("act", move="bow"))["result"]
-                return once_more["finished"] and "job" not in once_more, h.tony.d.latest.id - job
+                return once_more["finished"] and "job" not in once_more, h.teddy.d.latest.id - job
             n = 3
             assert await ask(h, "Bow, and tell me what I am wearing.", bows_and_looks) == (True, 0)  # that is done
             n = 4
@@ -1479,7 +1479,7 @@ def test_he_looks_even_when_he_has_forgotten_it(house, neck, monkeypatch):
 def test_nobody_hears_what_he_only_thinks(house, monkeypatch):
     monkeypatch.setattr(BodyClient, "turn", lambda body, deg: time.sleep(1.5) or {"turned_deg": deg, "why": None})
     eyes = []
-    monkeypatch.setattr("tonypi.voice.talk.models.ask",
+    monkeypatch.setattr("teddypi.voice.talk.models.ask",
                         lambda *_, **__: eyes.append(1) or time.sleep(0.5) or "A bookshelf.")
 
     async def run():
@@ -1582,16 +1582,16 @@ def test_he_comes_when_he_is_called_and_goes_back(house, monkeypatch):
 
 def test_on_his_way_to_somebody_his_arms_and_his_head_are_still(house, monkeypatch):
     """Between two short walks he looks at the floor. A nod beside "Coming." had ended that."""
-    monkeypatch.setattr("tonypi.voice.hands.CHANCE", (1.0,))  # small gestures whenever he says something
+    monkeypatch.setattr("teddypi.voice.hands.CHANCE", (1.0,))  # small gestures whenever he says something
     played = []
-    monkeypatch.setattr("tonypi.voice.hands.Hands._play", lambda self, name: played.append(name) or 0.3)
+    monkeypatch.setattr("teddypi.voice.hands.Hands._play", lambda self, name: played.append(name) or 0.3)
     monkeypatch.setattr(BodyClient, "come", lambda self: time.sleep(2.5) or {
         "there": True, "walked_cm": 30.0, "person": None, "why": None})
 
     async def run():
         async with house() as h:
-            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
-            h.tony.d.touch.held = False
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
+            h.teddy.d.touch.held = False
 
             async def comes(e):
                 await e.calls("act", move="walk_to_human")
@@ -1616,7 +1616,7 @@ def test_after_a_move_that_went_wrong_he_does_the_next_one(house, monkeypatch):
 
     async def run():
         async with house() as h:
-            perform, did, late = h.tony.d.body.perform, [], [0.0]
+            perform, did, late = h.teddy.d.body.perform, [], [0.0]
 
             def too_hot(move, *a, **k):
                 if move == "bow":
@@ -1624,7 +1624,7 @@ def test_after_a_move_that_went_wrong_he_does_the_next_one(house, monkeypatch):
                     raise ValueError("my left knee is too hot")
                 did.append(move)
                 return perform(move, *a, **k)
-            monkeypatch.setattr(h.tony.d.body, "perform", too_hot)
+            monkeypatch.setattr(h.teddy.d.body, "perform", too_hot)
 
             async def news(text, move, *then, does=(), joke=""):
                 async def begins(e):
@@ -1732,7 +1732,7 @@ def test_he_looks_aside_and_turns_back(house, monkeypatch):
         return {"turned_deg": deg, "why": None}
     monkeypatch.setattr(BodyClient, "turn", turn)
     monkeypatch.setattr(BodyClient, "now", lambda body: (s := now(body)) and replace(s, heading=faces[0]))
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda prompt, *_, **__: looked.append(prompt) or "Somebody waves.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda prompt, *_, **__: looked.append(prompt) or "Somebody waves.")
 
     async def run():
         async with house() as h:
@@ -1810,9 +1810,9 @@ async def ask(h, text, then):
 
 
 @pytest.fixture
-def neck(tony, monkeypatch):
+def neck(teddy, monkeypatch):
     """His neck turns to the side as well, and gets wherever it is sent. Where it went."""
-    head, went = tony.d.head, []
+    head, went = teddy.d.head, []
 
     def aim(pan, tilt, ms=400, cancelled=lambda: False, stays=False):
         head.neck.moving = True
@@ -1914,7 +1914,7 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
             await soon(lambda: not h.hub.live.busy() and not h.hub.body_now().busy, 12)
             assert nodded == ["nod"] * 3
 
-            h.tony.d.head.neck.aim = lambda *_, **__: Look(why="I can't watch my neck now")
+            h.teddy.d.head.neck.aim = lambda *_, **__: Look(why="I can't watch my neck now")
             async def refused(e):
                 await e.calls("act", move="bow")
                 await soon(lambda: h.hub.body_now().move == "bow")
@@ -1931,7 +1931,7 @@ def test_to_look_aside_he_turns_his_head_alone(house, neck, monkeypatch):
     def look(prompt, images, **_):
         looked.append((prompt, cv2.imdecode(np.frombuffer(images[0], np.uint8), 1).shape[1]))
         return "A lamp."
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", look)
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", look)
     monkeypatch.setattr(BodyClient, "turn", lambda *_: pytest.fail("all of him turned"))
 
     async def run():
@@ -1956,7 +1956,7 @@ def test_asked_to_look_at_somebody_his_head_finds_them(house, neck, monkeypatch)
 
     def look(jpeg):
         return Percept([{"facing": facing, "x": x, "distance_m": 2.0, "gesture": "none"} for x, facing in there.pop(0)], "")
-    monkeypatch.setattr("tonypi.voice.talk.sight.look", look)
+    monkeypatch.setattr("teddypi.voice.talk.sight.look", look)
     monkeypatch.setattr(BodyClient, "turn", lambda *_: pytest.fail("all of him turned"))
 
     async def run():
@@ -2001,7 +2001,7 @@ def test_asked_to_look_at_somebody_his_head_finds_them(house, neck, monkeypatch)
 
 def test_he_knows_what_he_hangs_on(house, monkeypatch):
     up = {"wlan0": "5"}
-    monkeypatch.setattr("tonypi.voice.talk.ports", lambda: up)
+    monkeypatch.setattr("teddypi.voice.talk.ports", lambda: up)
 
     async def run():
         async with house() as h:
@@ -2025,7 +2025,7 @@ def test_what_he_is_at_he_does_not_begin_again(house):
                 await soon(lambda: not h.hub.live.talk.row[1])
                 assert (await e.calls("act", move="bow"))["result"]["job"] != first["job"]
             await h.somebody_says("Teddy, bow.", twice)
-            await soon(lambda: h.tony.d.latest and h.tony.d.latest.skill == "bow" and len(h.eleven.got) > 3, 8)
+            await soon(lambda: h.teddy.d.latest and h.teddy.d.latest.skill == "bow" and len(h.eleven.got) > 3, 8)
             again = (await h.eleven.calls("act", move="bow"))["result"]
             await h.somebody_says("And again.")
             await soon(lambda: memory().events(("heard",))[-1]["text"] == "And again.")
@@ -2036,7 +2036,7 @@ def test_what_he_is_at_he_does_not_begin_again(house):
 def test_who_asks_again_and_again_waits_until_it_is_over(house, monkeypatch):
     """A small model asked three times a second, up to 150 times, and said meanwhile that he could not sit down."""
     questions = []
-    monkeypatch.setattr("tonypi.voice.talk.models.ask",
+    monkeypatch.setattr("teddypi.voice.talk.models.ask",
                         lambda prompt, *_, **__: questions.append(prompt) or time.sleep(0.5) or "A bookshelf.")
 
     async def run():
@@ -2087,7 +2087,7 @@ def test_who_asks_again_and_again_waits_until_it_is_over(house, monkeypatch):
 
 
 def test_he_finds_out_how_far_his_head_goes(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.talk.NECK_REST_S", 0.3)
+    monkeypatch.setattr("teddypi.voice.talk.NECK_REST_S", 0.3)
 
     async def run():
         async with house() as h:
@@ -2112,7 +2112,7 @@ def test_he_finds_out_how_far_his_head_goes(house, monkeypatch):
             await ask(h, "Once more.", lambda e: tries(e, "I see too little to try how far my neck goes"))
             await told("You could not find out how far your head goes to the left: I see too little")
             assert sides == ["left"]
-            monkeypatch.setattr("tonypi.voice.talk.NECK_REST_S", 2)
+            monkeypatch.setattr("teddypi.voice.talk.NECK_REST_S", 2)
             h.eleven.got.clear()
             await ask(h, "Again.", tries)
             await ask(h, "Stop.", lambda e: e.calls("stop"))
@@ -2132,8 +2132,8 @@ def test_his_neck_is_free_when_his_human_says_so(house):
                 if not still:
                     locked.clear()
                 return ["tilt"]
-            asked, still, locked = [], "tilt is locked: it did not follow", h.tony.d.head.neck.locked
-            h.tony.d.head.neck.lock("tilt", "it did not follow")
+            asked, still, locked = [], "tilt is locked: it did not follow", h.teddy.d.head.neck.locked
+            h.teddy.d.head.neck.lock("tilt", "it did not follow")
 
             async def up(e):
                 h.hub.live.talk.body.free_neck = tried
@@ -2151,8 +2151,8 @@ def test_his_neck_is_free_when_his_human_says_so(house):
             assert asked == [1] and not got["ok"] and "still locked: tilt is locked" in got["why"]
             still = ""
             assert (await ask(h, "Now it is free.", free))["then"] == ["look_up"]
-            await soon(lambda: h.tony.d.head.goal["tilt"] > 0)
-            assert asked == [1, 1] and "tilt" not in h.tony.d.head.state()["locked"]
+            await soon(lambda: h.teddy.d.head.goal["tilt"] > 0)
+            assert asked == [1, 1] and "tilt" not in h.teddy.d.head.state()["locked"]
     asyncio.run(run())
 
 
@@ -2281,7 +2281,7 @@ def test_he_knows_what_time_it_is_an_hour_later(house, monkeypatch):
             assert "in 4 minutes, once" in changed["result"]["result"] and len(told()) == 2
             await ask(h, "When is that?", lambda e: e.speaks("Soon."))  # at once
             assert len(told()) == 3 and re.search(r"\[n3\] at .*: (4 minutes|3 minutes and 50 seconds)\.<", told()[2])
-            monkeypatch.setattr("tonypi.voice.talk.minute_s", lambda: 0)  # another minute has just begun
+            monkeypatch.setattr("teddypi.voice.talk.minute_s", lambda: 0)  # another minute has just begun
             await ask(h, "And now?", lambda e: e.speaks("Soon."))
             assert len(told()) == 4
     asyncio.run(run())
@@ -2303,7 +2303,7 @@ def test_what_goes_wrong_later_does_not_end_the_conversation(house):
 def test_he_turns_around_to_the_side_where_his_cable_is_longer():
     did, cable = [], {}
     talk = ElevenTalk(Brain(), ROUTE, Account(ROUTE))
-    talk.body = SimpleNamespace(tonyd=SimpleNamespace(state=lambda: {"tether": cable}))
+    talk.body = SimpleNamespace(teddyd=SimpleNamespace(state=lambda: {"tether": cable}))
     talk._turns = lambda doing, then, turn: did.append((doing, turn.args[0]))
     for on, turned, count in ((True, 40, 180), (True, -40, 180), (False, 40, 180), (True, 40, 90)):
         cable |= {"on": on, "turned_deg": turned}
@@ -2322,7 +2322,7 @@ def test_on_his_knees_his_arms_come_down_and_he_stays_there():
     did, state = [], SimpleNamespace(kneeling=True, sitting=False, lying=False, goals=())
     talk = ElevenTalk(Brain(), ROUTE, Account(ROUTE))
     done = SimpleNamespace(job=lambda job: {"state": "done"})
-    talk.body = SimpleNamespace(tonyd=done, now=lambda: state, moves=lambda: [{"name": "bow"}], call_tool=lambda tool, args: (
+    talk.body = SimpleNamespace(teddyd=done, now=lambda: state, moves=lambda: [{"name": "bow"}], call_tool=lambda tool, args: (
         did.append(args["move"]), {"ok": True, "job": len(did), "doing": args["move"], "takes_about_s": 1.3})[1])
     assert talk._act("arms_down", 0, ["bow", "arms_down"]) == {
         "ok": True, "job": 1, "doing": "letting both arms hang", "takes_about_s": 1.3, "finished": False,
@@ -2336,8 +2336,8 @@ def test_on_his_knees_his_arms_come_down_and_he_stays_there():
 
 def test_he_counts_what_his_body_has_done(monkeypatch):
     """Twelve squats are three goes for his body. Each number comes when one more is done, and not while anybody talks."""
-    monkeypatch.setattr("tonypi.voice.talk.WALK", SimpleNamespace(rock=1.0, period=0.1))
-    monkeypatch.setattr("tonypi.voice.talk.FEELS_S", 0.0)
+    monkeypatch.setattr("teddypi.voice.talk.WALK", SimpleNamespace(rock=1.0, period=0.1))
+    monkeypatch.setattr("teddypi.voice.talk.FEELS_S", 0.0)
 
     async def run():
         b, asked, words, talks = Brain(), [], [], [False]
@@ -2346,7 +2346,7 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
             kneeling=False, sitting=False, lying=False, goals=())
         talk.loop = asyncio.get_running_loop()
         talk.body = SimpleNamespace(
-            tonyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
+            teddyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
             moves=lambda: [{"name": n} for n in ("squat", "bow", "push_ups", "walk_forward")] + [
                 {"name": "crouch_3cm", "source": "self-made"}],
             call_tool=lambda tool, args: (asked.append((args["move"], args.get("count", 1))), {
@@ -2357,7 +2357,7 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
         talk.word = word
 
         async def body(topic, move="squat", **data):
-            ev = bus.Event(topic=topic, src="tonyd", t=0.0, mono=0.0, data={"job": len(asked), "move": move, **data})
+            ev = bus.Event(topic=topic, src="teddyd", t=0.0, mono=0.0, data={"job": len(asked), "move": move, **data})
             talk.body_says(ev)
             often = ""
             if topic == "moved":
@@ -2622,7 +2622,7 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
 
     async def run():
         async with house() as h:
-            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
             monkeypatch.setattr(h.hub.live, "think", thinks)
 
             def told(words):
@@ -2690,7 +2690,7 @@ def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
 
     async def run():
         async with house() as h:
-            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
             did, moving = [], bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
 
             def told(words):
@@ -2778,7 +2778,7 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             asked.append(name)
             return {"ok": False, "ask": "It broke there once. Really 50 degrees?"}
         changed.append((name, to, why))
-        return {"ok": True, "name": name, "was": 20, "is": 50, "unit": "degrees", "show": "shrug", "after": ["tonyd"]}
+        return {"ok": True, "name": name, "was": 20, "is": 50, "unit": "degrees", "show": "shrug", "after": ["teddyd"]}
     monkeypatch.setattr(talk, "settings", SimpleNamespace(
         find=lambda words: [row] if "neck" in words.lower() else [], change=change, spoken=settings.spoken,
         undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}))
@@ -2786,7 +2786,7 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
 
     async def run():
         async with house() as h:
-            monkeypatch.setattr(h.tony.d.touch, "feed", lambda *a: [])
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
 
             async def sets(words, **args):
                 return (await ask(h, words, lambda e: e.calls("settings", **args)))["result"]
@@ -2799,7 +2799,7 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             assert not got["ok"] and got["why"].endswith("Really 50 degrees?") and 'to "50"' in got["now"] and not changed
             got = await sets("Yes.", about="neck sideways", to="50")
             assert got["neck sideways"] == "50 degrees" and got["it_was"] == "20 degrees" and changed == [
-                ("neck sideways", "50", "Yes.")] and got["but_only_after_a_new_start_of"] == ["tonyd"]
+                ("neck sideways", "50", "Yes.")] and got["but_only_after_a_new_start_of"] == ["teddyd"]
             await soon(lambda: h.hub.body_now().move == "shrug", 5)  # and he shows it at once
             assert (await sets("Take that back.", undo=True))["neck sideways"] == "20 degrees"
             assert "you were made" in (await sets("What have you changed?"))["settings"]
@@ -2860,7 +2860,7 @@ def test_from_the_floor_he_gets_up_first_and_knows_it():
     """He said "Up." after two seconds and stood after fifteen (2026-12-23)."""
     state = SimpleNamespace(kneeling=False, sitting=True, lying=False, goals=())
     talk = ElevenTalk(Brain(), ROUTE, Account(ROUTE))
-    talk.body = SimpleNamespace(tonyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
+    talk.body = SimpleNamespace(teddyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
                                 call_tool=lambda tool, args: {
         "ok": True, "job": 7, "doing": args["move"], "takes_about_s": 1.3})
     for state.lying in (False, True):
@@ -2881,7 +2881,7 @@ def test_he_says_what_came_of_a_daydream(house, monkeypatch):
         if op == "dream" and about not in kinds:
             raise BodyError(f"he can dream about: {', '.join(kinds)}")
         return {"moves": {"moves": []}, "dreams": {"about": kinds}, "dream": {"asked": True}}[op]
-    monkeypatch.setattr("tonypi.core.client.LabClient.call", lab)
+    monkeypatch.setattr("teddypi.core.client.LabClient.call", lab)
 
     async def run():
         async with house() as h:
@@ -2954,22 +2954,22 @@ def test_a_pose_set_by_hand_is_kept_at_once_and_nothing_moves(house, monkeypatch
 
     async def run():
         async with house() as h:
-            bus.publish("felt.limb_moved", {"text": "Someone is moving my left leg."}, src="tonyd")
+            bus.publish("felt.limb_moved", {"text": "Someone is moving my left leg."}, src="teddyd")
             await soon(lambda: h.hub.engine.handled())
 
             async def save(e):
-                moved = h.tony.moves()
+                moved = h.teddy.moves()
                 assert (await e.calls("keep_stance"))["result"] == {
                     "ok": True, "tilt_deg": 2.7, "changed": {"joint": "left_knee", "deg": 38},
                     "you_stand": "like this from now on, after every move",
                     "now": "If they want no answer, end your turn without a word. Else one word. When they say it again, "
                            "save it again: their hands may have moved you by then."}
-                bus.publish("felt.limb_moved", {"text": "Someone is moving my right leg."}, src="tonyd")
+                bus.publish("felt.limb_moved", {"text": "Someone is moving my right leg."}, src="teddyd")
                 again = await soon(lambda: [m for m in h.eleven.got if "another pose" in m.get("text", "")])
                 assert len(again) == 1 and again[0]["type"] == "contextual_update"  # he knows it, and says nothing
                 assert (await e.calls("keep_stance", undo=True))["result"]["you_stand"].endswith("before")
                 hands = h.hub.live.talk.hands
-                assert not await hands._gesture("wave_left") and h.tony.moves() == moved  # no gesture undoes it
+                assert not await hands._gesture("wave_left") and h.teddy.moves() == moved  # no gesture undoes it
                 monkeypatch.setattr(BodyClient, "now", lambda self: SimpleNamespace(tilt=100))
                 assert (await e.calls("keep_stance"))["result"] == {"ok": False, "why": "I am not on my feet"}
                 done.set()
@@ -3007,7 +3007,7 @@ def test_he_talks_as_loud_as_he_is_told_to(house, capsys):
 
 def test_he_practises_and_tells_how_it_went(house, monkeypatch):
     dreamed = []
-    monkeypatch.setattr("tonypi.core.client.LabClient.call", lambda self, op, **a: {
+    monkeypatch.setattr("teddypi.core.client.LabClient.call", lambda self, op, **a: {
         "moves": {"moves": []}, "dreams": {"about": {"crouch": "crouch N cm down"}},
         "practise": {"moves": len(dreamed), "minutes": a.get("minutes")}}[op])
 
@@ -3105,14 +3105,14 @@ def said() -> list[str]:
 
 def test_he_takes_what_somebody_gives_him(house, neck, monkeypatch):
     """His hands do not open: he presses it between them, and with any other move it would fall."""
-    monkeypatch.setattr("tonypi.voice.talk.models.ask", lambda *_, **__: "A blue tin.")
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: "A blue tin.")
 
     async def run():
         async with house() as h:
             sees = asyncio.create_task(camera())
 
             def feels(what):
-                bus.publish("felt.hands", {"job": 1, "text": TOLD[what]}, src="tonyd")
+                bus.publish("felt.hands", {"job": 1, "text": TOLD[what]}, src="teddyd")
 
             def tilts():
                 return [tilt for _, tilt in neck]
@@ -3151,7 +3151,7 @@ def test_he_takes_what_somebody_gives_him(house, neck, monkeypatch):
             feels("taken")  # and what was so a moment ago nobody has to hear
             assert (await told(TOLD["taken"]))["type"] == "contextual_update"
             assert not any(TOLD["put down"] in m.get("text", "") for m in h.eleven.got) and not talk.holds
-            bus.publish("moved", {"job": job, "move": "take", "result": "done"}, src="tonyd")
+            bus.publish("moved", {"job": job, "move": "take", "result": "done"}, src="teddyd")
             await soon(lambda: h.hub.body_now().move == "bow")
             await soon(lambda: not talk.row[1], 20)
 
@@ -3168,7 +3168,7 @@ def test_he_takes_what_somebody_gives_him(house, neck, monkeypatch):
             assert (await told(TOLD["offered"], n))["text"] == f"<senses>{TOLD['offered']}{TELL_AND_SEE}</senses>"
             assert (await told("A blue tin.", n))["type"] == "user_message"
             await soon(lambda: HANDS_DEG in tilts()[:-1])
-            bus.publish("moved", {"job": talk.row[0], "move": "take", "result": "done"}, src="tonyd")
+            bus.publish("moved", {"job": talk.row[0], "move": "take", "result": "done"}, src="teddyd")
             for text in ("Hold my coffee, it is hot.", "Could you take this knife?"):
                 got = await ask(h, text, lambda e: e.calls("act", move="get_up", then=["take"]))
                 assert got["result"] == NOT_IN_HANDS and not talk.row[1], text
@@ -3235,7 +3235,7 @@ def test_a_noise_does_not_keep_a_single_word_from_him(house, monkeypatch, then):
 
 
 def test_told_to_sleep_he_wakes_for_nothing_but_his_name(house, monkeypatch):
-    from tonypi.voice import service
+    from teddypi.voice import service
 
     monkeypatch.setattr(service, "GOODNIGHT_S", 0.6)
     monkeypatch.setattr(service, "NAME_S", 0.8)
@@ -3273,7 +3273,7 @@ def test_told_to_sleep_he_wakes_for_nothing_but_his_name(house, monkeypatch):
 
 
 def test_what_he_dreamed_and_found_out_he_knows_at_the_next_talk(house, monkeypatch):
-    from tonypi.voice import service
+    from teddypi.voice import service
 
     monkeypatch.setattr(service.LabClient, "dreams", lambda self, since=None: {"lately": {"tried": 1200, "new": [
         {"name": "one_leg", "says": "stand on one leg", "holds_up": 0.97}]}})
@@ -3297,7 +3297,7 @@ def test_he_looks_up_at_whoever_talks_to_him(house):
                 return h.hub.body_now().head[1]
 
             async def looks_up():
-                await soon(lambda: tilt() > 8 and not h.tony.d.head.neck.moving, 6)  # without a camera he dares three steps
+                await soon(lambda: tilt() > 8 and not h.teddy.d.head.neck.moving, 6)  # without a camera he dares three steps
                 await asyncio.sleep(0.2)
             await h.somebody_says("Teddy, hello.")
             await looks_up()
@@ -3306,7 +3306,7 @@ def test_he_looks_up_at_whoever_talks_to_him(house):
 
             await h.somebody_says("Teddy, hello.")
             await looks_up()
-            h.tony.d.head.neck.angle["tilt"] = -30.0  # he was asked to look down
+            h.teddy.d.head.neck.angle["tilt"] = -30.0  # he was asked to look down
             await h.somebody_says("Teddy, what is there?")
             await h.hub.sleep_voice("a test")
             await soon(lambda: not h.hub.looks_up)
@@ -3339,11 +3339,11 @@ def test_what_is_wrong_with_him_waits_until_somebody_is_there(house):
 
 
 def test_a_sign_in_his_words_is_for_his_arms(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.hands.CHANCE", (0.0,))  # no small gestures
+    monkeypatch.setattr("teddypi.voice.hands.CHANCE", (0.0,))  # no small gestures
 
     async def run():
         async with house() as h:
-            body = h.tony.d
+            body = h.teddy.d
             monkeypatch.setattr(body.touch, "feed", lambda *a: [])
             body.touch.held = False
             t0 = []
@@ -3489,10 +3489,10 @@ def test_asked_to_go_on_at_once_he_knows_what_is_left_and_when_that_is_over(hous
 
 
 def test_he_is_told_all_that_was_left_of_his_story_and_nothing_of_an_older_one(monkeypatch):
-    monkeypatch.setattr("tonypi.voice.talk.REST_S", 0.1)
+    monkeypatch.setattr("teddypi.voice.talk.REST_S", 0.1)
     line, told, quiet = "The old lighthouse stood on a rock, far out in the grey sea.", [], True
     audio = SimpleNamespace(speaker=SimpleNamespace(cut=lambda: None), talking=False)
-    hub = SimpleNamespace(audio=audio, talks=lambda: not quiet, engine=SimpleNamespace(on_tony_spoke=lambda text: None),
+    hub = SimpleNamespace(audio=audio, talks=lambda: not quiet, engine=SimpleNamespace(on_teddy_spoke=lambda text: None),
                           last_stop_t=0.0)
 
     async def run():
@@ -3917,12 +3917,12 @@ def test_what_does_not_interrupt_him(house, words):
 
 
 def test_he_talks_with_his_hands_and_they_come_down_when_he_is_interrupted(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.hands.CHANCE", (1.0,))
+    monkeypatch.setattr("teddypi.voice.hands.CHANCE", (1.0,))
     monkeypatch.setattr(BodyClient, "asides", lambda self: ["talk_beat_left", "talk_beat_right"])  # the longest: 2.1 s
 
     async def run():
         async with house() as h:
-            body = h.tony.d
+            body = h.teddy.d
             monkeypatch.setattr(body.touch, "feed", lambda *a: [])  # joints that jump to their place feel like hands
             body.touch.held = False
             await tells_a_story(h)
@@ -3933,7 +3933,7 @@ def test_he_talks_with_his_hands_and_they_come_down_when_he_is_interrupted(house
             await h.somebody_says("Teddy, what time is it?", lambda e: e.speaks("Late."), 1.5)
             await soon(lambda: said()[1:] == ["Late."] and body.current is None)
             arms = {sid: Calibration().to_pulse(sid, deg) for sid, deg in standing().items() if sid in (8, 16)}
-            assert body.latest.skill == "stand" and {s: goal for s, goal, _ in h.tony.moves() if s in arms} == arms
+            assert body.latest.skill == "stand" and {s: goal for s, goal, _ in h.teddy.moves() if s in arms} == arms
             assert not any("stand" in m.get("text", "") for m in h.eleven.got)  # and nobody makes words about it
     asyncio.run(run())
 
@@ -3943,7 +3943,7 @@ def test_stop_and_wait_are_heard_while_he_talks(house, word):
     async def run():
         async with house() as h:
             await tells_a_story(h)
-            await asyncio.to_thread(h.tony.c.call, "act", move="wave", count=5)
+            await asyncio.to_thread(h.teddy.c.call, "act", move="wave", count=5)
             await soon(lambda: h.hub.body_now().busy)
             t0, said = time.monotonic(), asyncio.create_task(h.somebody_says(word, seconds=0.8))
             await soon(lambda: h.hub.body_now().latched and not h.hub.audio.speaker.queue)
@@ -3961,7 +3961,7 @@ def test_a_shout_pauses_him_while_he_talks(house):
     async def run():
         async with house() as h:
             await tells_a_story(h)
-            await asyncio.to_thread(h.tony.c.call, "act", move="wave", count=5)
+            await asyncio.to_thread(h.teddy.c.call, "act", move="wave", count=5)
             await soon(lambda: h.hub.body_now().busy)
             h.hub.engine.hearing.floor, h.level = 20.0, 9000
             await soon(lambda: not h.hub.body_now().busy, 1)
@@ -4016,7 +4016,7 @@ def test_a_quick_word_after_a_stop_is_told_to_him(house):
     async def run():
         async with house() as h:
             await tells_a_story(h)
-            await asyncio.to_thread(h.tony.c.call, "act", move="wave", count=5)
+            await asyncio.to_thread(h.teddy.c.call, "act", move="wave", count=5)
             await soon(lambda: h.hub.body_now().busy)
 
             async def obeys(e):
@@ -4052,7 +4052,7 @@ def test_words_for_somebody_else_are_doubted_while_they_are_said(house):
 
 
 def test_the_second_pair_of_ears_is_there_when_he_moves_without_a_conversation(house, monkeypatch):
-    from tonypi.voice import service
+    from teddypi.voice import service
 
     monkeypatch.setattr(service, "EARS_STAY_S", 0.5)
 
@@ -4060,7 +4060,7 @@ def test_the_second_pair_of_ears_is_there_when_he_moves_without_a_conversation(h
         async with house() as h:
             await asyncio.sleep(0.3)
             assert not h.eleven.ears  # nobody listens in while he sits still and nobody talks to him
-            await asyncio.to_thread(h.tony.c.call, "act", move="wave", count=5)
+            await asyncio.to_thread(h.teddy.c.call, "act", move="wave", count=5)
             await soon(lambda: h.eleven.ears)
             await h.eleven.ears[0].close(1011)  # they break off ...
             await soon(lambda: len(h.eleven.ears) == 2)  # ... and come back
@@ -4096,14 +4096,14 @@ def test_his_second_pair_of_ears_hangs_up_and_gets_no_goodbye(monkeypatch, neede
 def test_he_feels_a_hand_and_says_so(house):
     async def run():
         async with house() as h:
-            bus.publish("felt.lifted", {"text": "Someone picked me up or is shaking me."}, src="tonyd")
+            bus.publish("felt.lifted", {"text": "Someone picked me up or is shaking me."}, src="teddyd")
             felt = await soon(lambda: [m for m in h.eleven.got if "picked me up" in m.get("text", "")])
             assert felt[0]["type"] == "user_message" and h.hub.voice == "on"  # it woke him, and he may answer
     asyncio.run(run())
 
 
 def test_requests_and_words_through_the_socket(house):
-    from tonypi.voice.client import VoiceClient
+    from teddypi.voice.client import VoiceClient
 
     async def run():
         async with house() as h:
@@ -4122,8 +4122,8 @@ def test_requests_and_words_through_the_socket(house):
 
 
 def test_he_only_claims_to_have_said_what_he_said(house, monkeypatch):
-    from tonypi.voice import live
-    from tonypi.voice.client import VoiceClient
+    from teddypi.voice import live
+    from teddypi.voice.client import VoiceClient
 
     async def run():
         async with house() as h:
@@ -4136,7 +4136,7 @@ def test_he_only_claims_to_have_said_what_he_said(house, monkeypatch):
             await soon(lambda: h.eleven.read_out == ["Good morning.", "Breakfast."])
 
             with monkeypatch.context() as m, pytest.raises(RuntimeError, match="loudspeaker is gone"):
-                m.setattr("tonypi.voice.audio.Speaker.gone", True)
+                m.setattr("teddypi.voice.audio.Speaker.gone", True)
                 await asyncio.to_thread(c.say, "Unplugged.")
 
             h.eleven.down, hub.live._account._next = True, ("", NEVER)
@@ -4152,7 +4152,7 @@ def test_he_only_claims_to_have_said_what_he_said(house, monkeypatch):
 
 
 def test_a_reminder_that_nobody_seems_to_hear(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.service.HEARD_S", 0.4)
+    monkeypatch.setattr("teddypi.voice.service.HEARD_S", 0.4)
 
     async def run():
         async with house() as h:
@@ -4173,7 +4173,7 @@ def test_a_reminder_that_nobody_seems_to_hear(house, monkeypatch):
             assert await asked(0.2) and len(h.eleven.read_out) == 3
             assert await asked(0.2) and len(h.eleven.read_out) == 4 and not hub.calls  # and whoever is there hears it once
             for day, up, said in (range(24), False, 5), ((), False, 5), ((), True, 6):  # that one is said once, and at night
-                monkeypatch.setattr("tonypi.voice.service.DAY", day)  # only to somebody who is up
+                monkeypatch.setattr("teddypi.voice.service.DAY", day)  # only to somebody who is up
                 noticed[0] = up
                 assert await asked(0.2, "2 hours") and len(h.eleven.read_out) == said and not hub.calls
     asyncio.run(run())
@@ -4198,7 +4198,7 @@ def test_ten_more_minutes_said_to_an_alarm_mean_that_alarm(house):
 
 
 def test_he_wakes_somebody(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.service.WAKE_S", 0.2)
+    monkeypatch.setattr("teddypi.voice.service.WAKE_S", 0.2)
 
     async def run():
         async with house() as h:
@@ -4225,7 +4225,7 @@ def test_he_wakes_somebody(house, monkeypatch):
 
 
 def test_when_a_model_is_gone_the_next_one_thinks_in_the_same_voice(house, monkeypatch):
-    monkeypatch.setenv("TONYPI_MODEL_VOICE", "eleven:gone, eleven:gemini-helium:minimal")
+    monkeypatch.setenv("TEDDYPI_MODEL_VOICE", "eleven:gone, eleven:gemini-helium:minimal")
 
     async def run():
         async with house() as h:  # found out before anybody talks
@@ -4237,7 +4237,7 @@ def test_when_a_model_is_gone_the_next_one_thinks_in_the_same_voice(house, monke
 
 
 def test_a_conversation_goes_on_while_his_deep_half_cannot_start(house, monkeypatch):
-    monkeypatch.setattr("tonypi.voice.service.RETRY_S", 0.2)
+    monkeypatch.setattr("teddypi.voice.service.RETRY_S", 0.2)
 
     async def run():
         async with house() as h:

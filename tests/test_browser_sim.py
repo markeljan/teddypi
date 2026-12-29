@@ -12,12 +12,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tonypi.lab import feel
-from tonypi.lab import moves as lab_moves
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.joints import JOINTS
-from tonypi.lab.physics import SIDS
-from tonypi.motion import gait, recovery
+from teddypi.lab import feel
+from teddypi.lab import moves as lab_moves
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import JOINTS
+from teddypi.lab.physics import SIDS
+from teddypi.motion import gait, recovery
 
 PAGE = Path(__file__).parents[1] / "tools" / "browser_sim"
 ASKED = [{"forward": 50, "seconds": 3.0}, {"forward": -32, "seconds": 2.0}, {"side": 25, "seconds": 2.0}, {"seconds": 1.5},
@@ -39,12 +39,12 @@ BALANCES = """
 }"""
 TOLD = "({ counts, poses }) => poses.map((pose) => page.whole(pose, counts))"
 POSTURES = """
-({ names, limits, seen }) => seen.map(([up, joints]) => Object.create(page.Tony.prototype, {
+({ names, limits, seen }) => seen.map(([up, joints]) => Object.create(page.Teddy.prototype, {
   senses: { value: { up, gyro: [0, 0, 0] } }, joints: { value: names.map((n) => joints[n]) },
   facts: { value: { recovery: limits } }, body: { value: { joints: names } } }).posture)"""
 FALLS = """
 ({ times }) => {
-  const heard = [], he = Object.create(page.Tony.prototype, {
+  const heard = [], he = Object.create(page.Teddy.prototype, {
     onHisFeet: { value: true }, motors: { value() {} }, on: { value: (what) => heard.push(what) } });
   he.goTo(0.3, 0.5);
   for (let i = 0; i < times; i++) { he.fall(); he.up(); }
@@ -65,7 +65,7 @@ def _in_the_page(does: str, given: dict):
     """What a function of the page's code makes of `given`."""
     run = f"""(async () => {{ const page = await import(process.argv[1]), does = {does};
       console.log(JSON.stringify(does(JSON.parse(require("node:fs").readFileSync(0))))); }})()"""
-    ran = subprocess.run(["node", "--input-type=commonjs", "-e", run, str(PAGE / "tony.js")], input=json.dumps(given),
+    ran = subprocess.run(["node", "--input-type=commonjs", "-e", run, str(PAGE / "teddy.js")], input=json.dumps(given),
                          text=True, capture_output=True, timeout=60)
     assert ran.returncode == 0, ran.stderr[-600:]
     return json.loads(ran.stdout)

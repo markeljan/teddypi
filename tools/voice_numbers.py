@@ -17,9 +17,9 @@ import time
 from collections import Counter
 from collections.abc import Iterable
 
-from tonypi.mind.memory import memory
-from tonypi.voice.live import part_of
-from tonypi.voice.talk import TOOLS
+from teddypi.mind.memory import memory
+from teddypi.voice.live import part_of
+from teddypi.voice.talk import TOOLS
 
 LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),(\d{3}) [A-Z]+ [\w.]+: (.*)")
 HIS_S = 30.0  # what he hears of himself he has said since then
@@ -110,7 +110,7 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
 def main() -> None:
     since = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 86400))
     begin = time.mktime(time.strptime(since, "%Y-%m-%d %H:%M"))
-    log = subprocess.run(["journalctl", "-u", "tonypi-voice", "-o", "cat", "--no-pager", "--since", since],
+    log = subprocess.run(["journalctl", "-u", "teddypi-voice", "-o", "cat", "--no-pager", "--since", since],
                          capture_output=True, text=True, check=True).stdout.splitlines()
     said = [(e["t"], e["text"]) for e in memory().events(("said",), since=begin - HIS_S, n=100_000)]
     print(f"since {since}, {len(log)} lines of log", *numbers(log, said), sep="\n")

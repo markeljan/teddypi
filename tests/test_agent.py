@@ -1,8 +1,8 @@
 import pytest
 
-from tonypi.agent.brain import STOP_RE, Plan, postprocess
-from tonypi.agent.speech import command_from_words
-from tonypi.tonyd.client import Refused, TonydError
+from teddypi.agent.brain import STOP_RE, Plan, postprocess
+from teddypi.agent.speech import command_from_words
+from teddypi.teddyd.client import Refused, TeddydError
 
 
 def test_wake_phrase_removed():
@@ -79,9 +79,9 @@ def _body(lying, asleep=False):
 
     from conftest import FakeSenses
 
-    from tonypi.motion.library import Frame, Motion
-    from tonypi.tonyd.body import Body
-    from tonypi.tonyd.studio import Studio
+    from teddypi.motion.library import Frame, Motion
+    from teddypi.teddyd.body import Body
+    from teddypi.teddyd.studio import Studio
     b = Body.__new__(Body)
     b.senses, b.board, b.cancelled, b.abort_reason = FakeSenses(), _FakeBoard(), threading.Event(), None
     b._tripping, b._guard, b._everyday, b.asleep = threading.Lock(), None, False, asleep
@@ -105,19 +105,19 @@ def test_sleep_and_wake():
     assert body.run("sleep", 1, lambda s: None) and body.asleep
     assert body.motor.limp_count == 1 and body.board.calls == ["rgb"]
     assert body.run("wave", 1, lambda s: None) and not body.asleep
-    assert body.motor.played == ["wave"]  # tonyd doesn't get up by itself: falls and sleep are the brain's call
+    assert body.motor.played == ["wave"]  # teddyd doesn't get up by itself: falls and sleep are the brain's call
 
 
 def test_voice_agent_moves_the_everyday_way():
-    """With the moves of the library; tonyd gets him up first and after a fall. Only going to sleep is its own thing."""
+    """With the moves of the library; teddyd gets him up first and after a fall. Only going to sleep is its own thing."""
     import threading
     from types import SimpleNamespace
 
-    from tonypi.agent.body_link import BodyLink
+    from teddypi.agent.body_link import BodyLink
 
     asked, said = [], []
     link = BodyLink.__new__(BodyLink)
-    link.cancelled, link.tonyd = threading.Event(), SimpleNamespace(
+    link.cancelled, link.teddyd = threading.Event(), SimpleNamespace(
         act=lambda move, count: asked.append((move, count)) or {"state": "done"},  # a look says no more than that
         run=lambda skill: asked.append(skill) or {"state": "failed", "error": "hot", "said": ["My knee is too hot."]})
     assert link.run("wave", 2, said.append) and not link.run("sleep", 1, said.append)
@@ -125,18 +125,18 @@ def test_voice_agent_moves_the_everyday_way():
 
 
 @pytest.mark.parametrize("error, says", [(Refused("that is too far for my cables"), "That is too far for my cables"),
-                                         (TonydError("connection to tonyd lost"), "I can't reach my body right now.")])
+                                         (TeddydError("connection to teddyd lost"), "I can't reach my body right now.")])
 def test_voice_agent_says_why_he_does_not_move(error, says):
     import threading
     from types import SimpleNamespace
 
-    from tonypi.agent.body_link import BodyLink
+    from teddypi.agent.body_link import BodyLink
 
     def act(move, count):
         raise error
 
     link, said = BodyLink.__new__(BodyLink), []
-    link.cancelled, link.tonyd = threading.Event(), SimpleNamespace(act=act)
+    link.cancelled, link.teddyd = threading.Event(), SimpleNamespace(act=act)
     assert not link.run("walk_forward", 5, said.append) and said == [says]
 
 
@@ -169,7 +169,7 @@ def test_settling_is_standing_but_never_getting_up():
 def test_lfm_second_pass(monkeypatch):
     import io, json
     import numpy as np
-    from tonypi.agent import speech
+    from teddypi.agent import speech
 
     def fake_urlopen(reply):
         class R(io.BytesIO):
@@ -178,12 +178,12 @@ def test_lfm_second_pass(monkeypatch):
         return lambda req, timeout=0: R(json.dumps({"choices": [{"message": {"content": reply}}]}).encode())
 
     audio = np.zeros(16000, np.float32)
-    monkeypatch.setattr(speech.urllib.request, "urlopen", fake_urlopen("We ate. Hey Tony, show me some kung fu."))
+    monkeypatch.setattr(speech.urllib.request, "urlopen", fake_urlopen("We ate. Hey Teddy, show me some kung fu."))
     assert speech.lfm_transcribe(audio, "show me some confoo", True) == "show me some kung fu"
     monkeypatch.setattr(speech.urllib.request, "urlopen", fake_urlopen("Dance for us."))
     assert speech.lfm_transcribe(audio, "dense for us", False) == "Dance for us"   # second segment: no wake phrase
     assert speech.lfm_transcribe(audio, "dense for us", True) == "dense for us"    # wake phrase missing: fallback
-    monkeypatch.setattr(speech.urllib.request, "urlopen", fake_urlopen("Hey Tony, dance for us."))
+    monkeypatch.setattr(speech.urllib.request, "urlopen", fake_urlopen("Hey Teddy, dance for us."))
     assert speech.lfm_transcribe(audio, "dance for us", False) == "dance for us"   # wake phrase in the follow-up window
 
     def down(req, timeout=0):
@@ -204,7 +204,7 @@ def _sse(text):
 
 
 def test_plan_stream_hands_out_moves_early(monkeypatch):
-    from tonypi.agent import brain
+    from teddypi.agent import brain
     raw = '{"actions":[{"action":"kung_fu","count":1},{"action":"kung_fu","count":1},{"action":"bow","count":1}],"say":"Hi"}'
     monkeypatch.setattr(brain.urllib.request, "urlopen", _sse(raw))
     got = []
@@ -214,7 +214,7 @@ def test_plan_stream_hands_out_moves_early(monkeypatch):
 
 
 def test_plan_stream_vision_rule_overrides_looks(monkeypatch):
-    from tonypi.agent import brain
+    from teddypi.agent import brain
     monkeypatch.setattr(brain.urllib.request, "urlopen", _sse('{"actions":[{"action":"look_left","count":1}],"say":"x"}'))
     got = []
     p = brain.Brain().plan_stream("what do you see?", on_action=lambda n, c: got.append(n))
@@ -223,8 +223,8 @@ def test_plan_stream_vision_rule_overrides_looks(monkeypatch):
 
 def test_execute_runs_moves_one_at_a_time_in_order():
     import queue, threading, time
-    from tonypi.agent.brain import Plan
-    from tonypi.agent.daemon import Agent
+    from teddypi.agent.brain import Plan
+    from teddypi.agent.daemon import Agent
 
     log, running = [], []
 
@@ -253,7 +253,7 @@ def test_execute_runs_moves_one_at_a_time_in_order():
 
 def test_agent_ignores_commands_while_the_robot_lock_is_held(tmp_path, monkeypatch):
     import fcntl
-    from tonypi.agent import daemon
+    from teddypi.agent import daemon
 
     lock = tmp_path / "robot.lock"
     monkeypatch.setattr(daemon, "ROBOT_LOCK", str(lock))
@@ -265,9 +265,9 @@ def test_agent_ignores_commands_while_the_robot_lock_is_held(tmp_path, monkeypat
 
 
 def test_switch_names_map_to_live_or_local_only():
-    from tonypi.switch import parse_switch
+    from teddypi.switch import parse_switch
 
-    assert parse_switch("Tony, switch to local") == "local"
+    assert parse_switch("Teddy, switch to local") == "local"
     assert parse_switch("switch back to default") == "local"
     assert parse_switch("which to alive") == "live"  # ASR mangles both words
     assert parse_switch("switch to our own") == "live"  # retired harness names mean live now
@@ -278,8 +278,8 @@ def test_switch_names_map_to_live_or_local_only():
 
 def test_agent_switch_to_live_starts_the_voice_and_local_only_acks(monkeypatch):
     import itertools
-    from tonypi import switch
-    from tonypi.agent import daemon
+    from teddypi import switch
+    from teddypi.agent import daemon
 
     started, said = [], []
     monkeypatch.setattr(switch.subprocess, "Popen", lambda cmd: started.append(cmd))
@@ -289,5 +289,5 @@ def test_agent_switch_to_live_starts_the_voice_and_local_only_acks(monkeypatch):
     a.speaker = type("S", (), {"say": lambda self, s: said.append(s)})()
     a.submit("switch to local", "text")
     a.submit("switch to live", "text")
-    assert started == [["sudo", "systemctl", "start", "--no-block", "tonypi-voice.service"]]
+    assert started == [["sudo", "systemctl", "start", "--no-block", "teddypi-voice.service"]]
     assert said == ["I'm already the local agent.", "Switching to live mode."]

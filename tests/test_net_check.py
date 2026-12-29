@@ -1,11 +1,11 @@
-"""The keeper of his network port (provision/files/tonypi-net-check): when it touches the port, and how."""
+"""The keeper of his network port (provision/files/teddypi-net-check): when it touches the port, and how."""
 
 from itertools import count
 from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[1] / "provision/files/tonypi-net-check"
+SCRIPT = Path(__file__).parents[1] / "provision/files/teddypi-net-check"
 
 
 class Over(Exception):

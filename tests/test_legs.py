@@ -1,4 +1,4 @@
-"""His legs tell him how far he went (tonyd/legs.py)."""
+"""His legs tell him how far he went (teddyd/legs.py)."""
 
 import itertools
 import math
@@ -6,14 +6,14 @@ import math
 import numpy as np
 import pytest
 from conftest import needs_model, until
-from test_tonyd import simulated
+from test_teddyd import simulated
 
-from tonypi.core import bus
-from tonypi.core.feed import BodyFeed
-from tonypi.motion.gait import SOLE_BACK, SOLE_DOWN, SOLE_OUT, leg
-from tonypi.tonyd.client import TonydError
-from tonypi.tonyd.leash import At
-from tonypi.tonyd.legs import PARTS, SERVOS, Legs, ankle, upright
+from teddypi.core import bus
+from teddypi.core.feed import BodyFeed
+from teddypi.motion.gait import SOLE_BACK, SOLE_DOWN, SOLE_OUT, leg
+from teddypi.teddyd.client import TeddydError
+from teddypi.teddyd.leash import At
+from teddypi.teddyd.legs import PARTS, SERVOS, Legs, ankle, upright
 
 ROUND_S, EACH_S = 0.04, 0.0025  # so long he takes to read all his joints, one after the other
 JOINT = dict(zip((5, 4, 3, 2, 13, 12, 11, 10), itertools.product(("left", "right"), PARTS)))
@@ -34,9 +34,9 @@ def test_where_an_ankle_is_and_which_angles_put_it_there(side):
 
 @needs_model
 def test_his_ankles_are_where_the_simulator_has_them():
-    from tonypi.lab.joints import JOINTS
-    from tonypi.lab.physics import SIDS, Physics
-    from tonypi.lab.sim import model_path, torso_up
+    from teddypi.lab.joints import JOINTS
+    from teddypi.lab.physics import SIDS, Physics
+    from teddypi.lab.sim import model_path, torso_up
 
     p, rng = Physics(model_path(), 1), np.random.default_rng(3)
     d = p.mj.MjData(p.model)
@@ -157,6 +157,6 @@ def test_where_his_cables_end_he_stops_on_both_feet(move, most_cm):
         job = c.call("job", id=walk)["job"]
         assert job["state"] == "failed" and job["params"]["guard"] == "cables" and "cables" in job["error"], job
         assert 10 < job["went_cm"][0] < most_cm and job["max_tilt_deg"] < 20 and job["params"]["recoveries"] == 0, job
-        with pytest.raises(TonydError, match="too far"):
+        with pytest.raises(TeddydError, match="too far"):
             c.call("act", move="walk_forward")
         assert c.call("act", move="walk_backward", wait=True, timeout=20)["job"]["state"] == "done"  # home he may

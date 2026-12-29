@@ -15,14 +15,14 @@ cv2 = pytest.importorskip("cv2")
 
 from home_fakes import BLINK_SETTINGS, HomeKitCamera, Page, camera_service, film, service  # noqa: E402
 
-from tonypi.core.files import keep  # noqa: E402
-from tonypi.core.paths import user_dir  # noqa: E402
-from tonypi.home import desk, homebridge, judge, moves, scan, settings  # noqa: E402
-from tonypi.home import service as home_service  # noqa: E402
-from tonypi.home.film import best  # noqa: E402
-from tonypi.home.film import film as make_film  # noqa: E402
-from tonypi.home.homebridge import Homebridge, HomebridgeError  # noqa: E402
-from tonypi.mind.loop import describe  # noqa: E402
+from teddypi.core.files import keep  # noqa: E402
+from teddypi.core.paths import user_dir  # noqa: E402
+from teddypi.home import desk, homebridge, judge, moves, scan, settings  # noqa: E402
+from teddypi.home import service as home_service  # noqa: E402
+from teddypi.home.film import best  # noqa: E402
+from teddypi.home.film import film as make_film  # noqa: E402
+from teddypi.home.homebridge import Homebridge, HomebridgeError  # noqa: E402
+from teddypi.mind.loop import describe  # noqa: E402
 
 LAMP = service("Desk lamp", "Lightbulb", {"On": ("bool", 0), "Brightness": ("int", 40, {"minValue": 0,
                                                                                        "maxValue": 100})})
@@ -36,7 +36,7 @@ def page():
 
 @pytest.fixture
 def hb(page):
-    return Homebridge(page.url, "tony", "right")
+    return Homebridge(page.url, "teddy", "right")
 
 
 def test_devices_are_read_and_switched_within_their_limits(hb, page):
@@ -60,14 +60,14 @@ def test_a_lock_is_the_owners_to_open(hb):
 
 
 def test_a_refused_login_is_not_repeated(page):
-    hb = Homebridge(page.url, "tony", "wrong")
+    hb = Homebridge(page.url, "teddy", "wrong")
     for _ in range(3):
         with pytest.raises(HomebridgeError) as e:
             hb.devices()
         assert e.value.code == "setup"
     assert page.logins == 1  # more would lock the account
     page.token = "expired"
-    good = Homebridge(page.url, "tony", "right")
+    good = Homebridge(page.url, "teddy", "right")
     good.devices()
     page.token = "expired again"
     assert len(good.devices()) == 2 and page.logins == 3  # signed out meanwhile: signs in once more
@@ -121,13 +121,13 @@ def test_harmless_settings_are_not_secrets():
 
 @pytest.fixture
 def home(monkeypatch, tmp_path):
-    """tonypi-home with a desk camera in which Tony waves after 1 s and after 6 s, answering on its own port."""
+    """teddypi-home with a desk camera in which Teddy waves after 1 s and after 6 s, answering on its own port."""
     camera = HomeKitCamera(film(60, ((1.0, 2.5), (6.0, 7.5))))
     page = Page([camera_service("Desk", camera.port), json.loads(json.dumps(LAMP)), json.loads(json.dumps(LOCK))])
     monkeypatch.setattr(settings, "CONFIG", tmp_path / "home.json")
     monkeypatch.setattr(settings, "DATA", tmp_path / "data")
     settings.CONFIG.write_text(json.dumps({
-        "homebridge": {"url": page.url, "username": "tony", "password": "right"}, "auto_watch": True}))
+        "homebridge": {"url": page.url, "username": "teddy", "password": "right"}, "auto_watch": True}))
     monkeypatch.setattr(home_service, "_about", lambda move: "raises one arm")
     home = home_service.Home()
     server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (home_service.Handler,), {"home": home}))
@@ -146,7 +146,7 @@ def test_nobody_is_filmed_unless_somebody_wants_it(home):
     now = time.time()
     for topic, data in (("heard", {"text": "Teddy?"}), ("moving", {"move": "wave_left"}), ("state", {"mode": "active"}),
                         ("moved", {"move": "turn_left", "job": 1, "t_start": now, "t_end": now})):
-        home._on_event(SimpleNamespace(topic=topic, src="tonyd", data=data))
+        home._on_event(SimpleNamespace(topic=topic, src="teddyd", data=data))
     assert home.desk.status()["watching"] == [] and home.desk.session is None and not home._look_now.is_set()
 
 
@@ -178,7 +178,7 @@ def test_a_blink_camera_without_a_sign_in_says_so(home):
         desk.get("picture", wait=2)
     assert e.value.code == "no_picture"
     state = desk.get("status").json()["homebridge"]
-    assert not state["ok"] and "tonypi-home blink" in state["problem"] and state["cameras"][0]["name"] == "Desk"
+    assert not state["ok"] and "teddypi-home blink" in state["problem"] and state["cameras"][0]["name"] == "Desk"
 
 
 def test_a_finished_move_is_scored_with_its_pictures(home):
@@ -192,7 +192,7 @@ def test_a_finished_move_is_scored_with_its_pictures(home):
     with desk.watching("a test"):
         began = home.desk.session.offset
         assert not home.scorer.add({**move, "move": "look_left", "t_start": 1.0, "t_end": 2.0})
-        home._on_event(SimpleNamespace(topic="moved", src="tonyd", data={
+        home._on_event(SimpleNamespace(topic="moved", src="teddyd", data={
             **move, "t_start": began + 1.0, "t_end": began + 2.5}))  # this stand-in has no delay
         found = desk.verdict(7, 15, since=began)
     assert found["score"] == 90 and found["missed_s"] == 0
@@ -213,16 +213,16 @@ def test_a_finished_move_is_scored_with_its_pictures(home):
         assert [s.type for s in f.streams] == ["video"] and 5 < seconds < 8  # title, move, a little around
         assert abs(float(f.streams[0].duration * f.streams[0].time_base) - seconds) < 0.1
     assert home.scorer.known(home._away) == found["him"]  # the next move is cut out around him
-    home._on_event(SimpleNamespace(topic="fell", src="tonyd", data={}))
+    home._on_event(SimpleNamespace(topic="fell", src="teddyd", data={}))
     assert home.scorer.known(home._away) == found["him"]  # he lies near there
-    home._on_event(SimpleNamespace(topic="felt.lifted", src="tonyd", data={}))
+    home._on_event(SimpleNamespace(topic="felt.lifted", src="teddyd", data={}))
     home.scorer.saw([1, 2, 3, 4], 5.0)  # an answer that comes late, about a picture from before that
     assert home.scorer.known(home._away) == []  # after somebody carried him nobody knows where he is
     score, = (d for t, d in home.events if t == "eval.desk")
     assert score["job"] == 7
     assert describe("eval.desk", score).startswith("wave, seen from the desk: it worked, 90 of 100. ")  # his memory
     assert {"auto", "a test"} & {w["why"] for w in home.desk.status()["watching"]} == set()  # released again
-    assert any(w["who"] == "auto" for w in home.desk.status()["watching"])  # and Tony's moving keeps it open
+    assert any(w["who"] == "auto" for w in home.desk.status()["watching"])  # and Teddy's moving keeps it open
 
 
 def test_what_the_pictures_do_not_show_is_kept_but_has_no_score(home):
@@ -292,14 +292,14 @@ def test_a_move_that_fell_into_a_hole_is_not_judged_and_a_small_hole_is_told(hom
 
 
 def test_the_score_comes_from_the_minds_models(monkeypatch):
-    monkeypatch.setitem(sys.modules, "tonypi.mind.models", None)
+    monkeypatch.setitem(sys.modules, "teddypi.mind.models", None)
     with pytest.raises(judge.NoVerdict, match="no vision model"):
         judge.ask_model("prompt", [b"jpeg"], moves.VERDICT)
-    models = ModuleType("tonypi.mind.models")
+    models = ModuleType("teddypi.mind.models")
     models.NoModel = type("NoModel", (RuntimeError,), {})
     models.ask = lambda prompt, images, schema, job: {"asked": (prompt, images, schema is moves.VERDICT, job)}
-    monkeypatch.setitem(sys.modules, "tonypi.mind", ModuleType("tonypi.mind"))
-    monkeypatch.setitem(sys.modules, "tonypi.mind.models", models)
+    monkeypatch.setitem(sys.modules, "teddypi.mind", ModuleType("teddypi.mind"))
+    monkeypatch.setitem(sys.modules, "teddypi.mind.models", models)
     assert judge.ask_model("prompt", [b"jpeg"], moves.VERDICT) == {"asked": ("prompt", [b"jpeg"], True, "judge")}
     assert judge.ask_soon("prompt", [b"jpeg"], moves.VERDICT)["asked"][-1] == "ask"  # he waits for this one
     models.ask = lambda *a, **kw: (_ for _ in ()).throw(models.NoModel("every route is down"))
@@ -373,7 +373,7 @@ def test_a_look_shows_no_more_of_the_room_than_it_has_to(home):
         return look if sizes[-1] != (640, 360) else SEEN
 
     def went(cm):
-        home._on_event(SimpleNamespace(topic="moved", src="tonyd", data={
+        home._on_event(SimpleNamespace(topic="moved", src="teddyd", data={
             "move": "sway", "job": 1, "t_start": time.time(), "t_end": time.time(), "went_cm": [cm, 0.0]}))
         desk.where()
         return sizes[-2:]
@@ -419,7 +419,7 @@ def test_he_says_once_that_his_camera_does_not_show_him_any_more(home):
 
 def test_the_last_look_is_remembered_until_he_goes_somewhere(home):
     def happens(topic, **data):
-        home._on_event(SimpleNamespace(topic=topic, src="tonyd", data=data))
+        home._on_event(SimpleNamespace(topic=topic, src="teddyd", data=data))
 
     def moves_(name, **more):
         now = time.time()
@@ -496,7 +496,7 @@ def test_the_agents_tools(home):
 
     from mcp.server.mcpserver import MCPServer
 
-    from tonypi.home import tools
+    from teddypi.home import tools
 
     server = MCPServer("test")
     assert tools.register(server) == tools.NAMES == tuple(t.name for t in asyncio.run(server.list_tools()))
@@ -522,7 +522,7 @@ def test_the_agents_tools(home):
 
 def test_a_dead_service_says_so(monkeypatch):
     monkeypatch.setattr(desk, "EYE_URL", "http://127.0.0.1:9")
-    with pytest.raises(desk.HomeError, match="tonypi-home does not answer") as e:
+    with pytest.raises(desk.HomeError, match="teddypi-home does not answer") as e:
         desk.get("status")
     assert e.value.code == "down"
 
@@ -567,12 +567,12 @@ def test_the_album_shows_what_is_kept_and_nothing_else(monkeypatch, tmp_path):
     from starlette.applications import Starlette
     from starlette.routing import Mount
 
-    from tonypi.home.album import app
+    from teddypi.home.album import app
 
     monkeypatch.setattr(settings, "DATA", tmp_path)
-    monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
     page = TestClient(Starlette(routes=[Mount("/desk", app())]))
-    assert "Tony from the desk" in page.get("/desk").text and page.get("/desk/moves").json() == []
+    assert "Teddy from the desk" in page.get("/desk").text and page.get("/desk/moves").json() == []
     folder = tmp_path / "moves"
     folder.mkdir()
     for n, name in enumerate(("bow", "wave")):

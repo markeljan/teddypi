@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is Tony all right? One line for each part of him. Only looks, never moves; exit code 1 when something is wrong.
+"""Is Teddy all right? One line for each part of him. Only looks, never moves; exit code 1 when something is wrong.
 
     uv run python tools/health.py [--wait SECONDS]     # --wait: he has just been started, give him this long
 """
@@ -14,11 +14,11 @@ import subprocess
 import sys
 import time
 
-from tonypi.core import bus
-from tonypi.core.client import LabClient
-from tonypi.core.feed import BodyFeed, Eye
-from tonypi.core.paths import run_dir, user_dir
-from tonypi.tonyd.client import TonydClient
+from teddypi.core import bus
+from teddypi.core.client import LabClient
+from teddypi.core.feed import BodyFeed, Eye
+from teddypi.core.paths import run_dir, user_dir
+from teddypi.teddyd.client import TeddydClient
 
 SOLES_OFF_MM = 5
 DARK = 50  # the mean of a picture, 0 to 255. In the dark the camera keeps its eye open for longer and takes fewer of them
@@ -40,7 +40,7 @@ def per_second(newest) -> float:
 
 
 def body() -> str:
-    client = TonydClient()
+    client = TeddydClient()
     client.state()
     t = time.monotonic()
     s = client.state()
@@ -94,8 +94,8 @@ def tools() -> str:
     except ExceptionGroup as e:
         raise Wrong(str(e.exceptions[0])) from e
     if "move" not in found or "set_torque" in found:
-        raise Wrong("his everyday brain has " + ("the learning tools (joints, torque, calibration): TONYPI_MCP_PROFILE is set "
-                                                 "for tonypi-mcp" if "set_torque" in found else "no way to move"))
+        raise Wrong("his everyday brain has " + ("the learning tools (joints, torque, calibration): TEDDYPI_MCP_PROFILE is set "
+                                                 "for teddypi-mcp" if "set_torque" in found else "no way to move"))
     return f"{len(found)} for his everyday brain, at {TOOLS}"
 
 
@@ -111,7 +111,7 @@ def voice() -> str:
 
 def abilities() -> str:
     """What he has taught himself."""
-    from tonypi.abilities import ask
+    from teddypi.abilities import ask
 
     got = ask("list")
     if got["wrong"]:
@@ -123,7 +123,7 @@ def services() -> str:
     def ask(*args: str) -> str:
         return subprocess.run(["systemctl", *args], capture_output=True, text=True, check=True).stdout
 
-    names = [line.split()[0] for line in ask("list-unit-files", "tonypi-*.service", "homebridge.service",
+    names = [line.split()[0] for line in ask("list-unit-files", "teddypi-*.service", "homebridge.service",
                                              "--state=enabled", "--no-legend").splitlines()]
     units = [dict(line.split("=", 1) for line in block.splitlines())
              for block in ask("show", "-p", "Id,Type,ActiveState", *names).strip().split("\n\n")]

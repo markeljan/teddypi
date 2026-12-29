@@ -1,0 +1,194 @@
+"""The learning brain's workbench: recordings in servo counts, sequences of them, and the calibration. Everyday moves are
+something else (movebook.py) and nothing from here ever becomes one by its name.
+
+Three layers, all plain JSON so any brain (or a person) can read, diff and edit them:
+- motions: keyframes `{"frames": [{"ms": 400, "pos": {"1": 500, ...}}]}`. The owner's imported factory motions in
+  `~/.local/share/teddypi/factory-motions` and Hiwonder's official ones in `data/original` are the defaults/examples; a
+  user motion with the same name overrides one (delete it to get the default back).
+- skills: a named sequence of motions, `"*name"` repeats with `count` (e.g. walk = start, *step, end).
+- calibration: per-servo `trim` (counts added to every target, e.g. to straighten a leg) and soft `limits`
+  `[lo, hi]` that every target is clamped to. Below that sit the servos' own EEPROM offset and angle limits
+  (teddyd `servo_calibration` / `servo_calibrate`), only for fixing a bad calibration.
+
+The user layer lives outside the repo (`TEDDYPI_USER_DIR`, default ~/.local/share/teddypi) so every harness, worktree
+and session sees the same live robot. teddyd still guards whatever is played: stop, temperature, limits.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import threading
+from pathlib import Path
+
+from teddypi.core.files import keep, kept
+from teddypi.core.paths import user_dir
+from teddypi.motion.library import DATA_DIR, ORIGINAL_DIR, Frame, Motion
+
+USER_DIR = user_dir()
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+SERVO_IDS = range(1, 17)
+OPTIONAL_IDS = {17, 18}  # grippers on the Pro variant only; ignored here
+MIN_FRAME_MS, MAX_FRAME_MS, MAX_FRAMES = 20, 10_000, 400
+
+
+class StudioError(ValueError):
+    pass
+
+
+def _name(name: str, what: str) -> str:
+    if not isinstance(name, str) or not NAME_RE.match(name):
+        raise StudioError(f"bad {what} name {name!r}: lowercase letters, digits and _, starting with a letter")
+    return name
+
+
+def parse_frames(frames) -> list[Frame]:
+    """Validates keyframes from a brain: ms 20..10000 per frame, servo ids 1..16, positions 0..1000."""
+    if not isinstance(frames, list) or not 1 <= len(frames) <= MAX_FRAMES:
+        raise StudioError(f"frames must be a list of 1..{MAX_FRAMES} keyframes")
+    out = []
+    for i, f in enumerate(frames):
+        try:
+            ms = int(f["ms"])
+            pos = {int(k): int(v) for k, v in f["pos"].items()}
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise StudioError(f"frame {i}: needs {{'ms': int, 'pos': {{servo_id: position}}}} ({e})") from e
+        pos = {k: v for k, v in pos.items() if k not in OPTIONAL_IDS}  # factory files carry the absent grippers
+        if not MIN_FRAME_MS <= ms <= MAX_FRAME_MS:
+            raise StudioError(f"frame {i}: ms must be {MIN_FRAME_MS}..{MAX_FRAME_MS}")
+        bad = {k: v for k, v in pos.items() if k not in SERVO_IDS or not 0 <= v <= 1000}
+        if bad or not pos:
+            raise StudioError(f"frame {i}: servo ids 1..16 with positions 0..1000 (bad: {bad or 'empty'})")
+        out.append(Frame(ms, pos))
+    return out
+
+
+def frames_json(frames: list[Frame]) -> list[dict]:
+    return [{"ms": f.ms, "pos": {str(k): v for k, v in sorted(f.pos.items())}} for f in frames]
+
+
+class Studio:
+    def __init__(self, user_dir: Path = USER_DIR, defaults: tuple[Path, ...] = (DATA_DIR, ORIGINAL_DIR)) -> None:
+        self.user_dir, self.defaults = Path(user_dir), tuple(map(Path, defaults))
+        self.motions_dir = self.user_dir / "motions"
+        self._lock = threading.Lock()
+
+    # ---- motions ------------------------------------------------------------------------------------------------
+
+    def _motion(self, name: str) -> tuple[Path, dict]:
+        for d in (self.motions_dir, *self.defaults):
+            if raw := kept(p := d / f"{name}.json"):
+                return p, raw
+        raise StudioError(f"no motion {name!r} (docs/FACTORY_MOTIONS.md says how to import the owner's recordings)")
+
+    def _source(self, path: Path) -> str:
+        return "user" if path.parent == self.motions_dir else "default"
+
+    def _is_default(self, name: str) -> bool:
+        return any((d / f"{name}.json").exists() for d in self.defaults)
+
+    def load_motion(self, name: str) -> Motion:
+        _, raw = self._motion(name)
+        return Motion(name, [Frame(f["ms"], {int(k): v for k, v in f["pos"].items()}) for f in raw["frames"]])
+
+    def list_motions(self) -> list[dict]:
+        out = []
+        for name in sorted({p.stem for d in (self.motions_dir, *self.defaults) for p in d.glob("*.json") if kept(p)}):
+            p, raw = self._motion(name)
+            out.append({"name": name, "source": self._source(p), "frames": len(raw["frames"]),
+                        "ms": sum(f["ms"] for f in raw["frames"])})
+        return out
+
+    def get_motion(self, name: str) -> dict:
+        p, raw = self._motion(_name(name, "motion"))
+        return {"name": name, "source": self._source(p),
+                "description": raw.get("description", ""), "frames": raw["frames"]}
+
+    def save_motion(self, name: str, frames, description: str = "") -> dict:
+        _name(name, "motion")
+        parsed = parse_frames(frames)
+        data = {"name": name, "description": str(description)[:500], "frames": frames_json(parsed)}
+        keep(self.motions_dir / f"{name}.json", data)
+        return {"saved": name, "frames": len(parsed), "ms": sum(f.ms for f in parsed),
+                "overrides_default": self._is_default(name)}
+
+    def delete_motion(self, name: str) -> dict:
+        p = self.motions_dir / f"{_name(name, 'motion')}.json"
+        if not p.exists():
+            raise StudioError(f"no user motion {name!r} (defaults can't be deleted, only overridden)")
+        p.unlink()
+        return {"deleted": name, "default_restored": self._is_default(name)}
+
+    # ---- skills -------------------------------------------------------------------------------------------------
+
+    def skills(self) -> dict[str, dict]:
+        """name -> {motions, description}"""
+        return kept(self.user_dir / "skills.json", {})
+
+    def save_skill(self, name: str, motions: list[str], description: str = "") -> dict:
+        _name(name, "skill")
+        if not isinstance(motions, list) or not motions:
+            raise StudioError("motions: a list of motion names; '*name' repeats with count")
+        for m in motions:
+            self._motion(_name(str(m).lstrip("*"), "motion"))
+        with self._lock:
+            skills = self.skills()
+            skills[name] = {"motions": [str(m) for m in motions], "description": str(description)[:300]}
+            keep(self.user_dir / "skills.json", skills)
+        return {"saved": name}
+
+    def delete_skill(self, name: str) -> dict:
+        with self._lock:
+            skills = self.skills()
+            if skills.pop(name, None) is None:
+                raise StudioError(f"no user skill {name!r}")
+            keep(self.user_dir / "skills.json", skills)
+        return {"deleted": name}
+
+    # ---- calibration --------------------------------------------------------------------------------------------
+
+    def calibration(self) -> dict:
+        raw = kept(self.user_dir / "calibration.json", {})
+        return {"trim": {int(k): int(v) for k, v in raw.get("trim", {}).items()},
+                "limits": {int(k): [int(v[0]), int(v[1])] for k, v in raw.get("limits", {}).items()}}
+
+    @staticmethod
+    def digest(cal: dict) -> str:
+        """Names a calibration in a job's record: trials are only compared under the same one."""
+        rows = {k: {str(i): v for i, v in cal[k].items()} for k in ("trim", "limits")}
+        return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def set_calibration(self, trim: dict | None = None, limits: dict | None = None) -> dict:
+        """Merges into the stored calibration; a trim of 0 or limits of null removes that servo's entry."""
+        with self._lock:
+            cal = self.calibration()
+            for k, v in (trim or {}).items():
+                sid, v = int(k), int(v)
+                if sid not in SERVO_IDS or not -200 <= v <= 200:
+                    raise StudioError(f"trim: servo ids 1..16, -200..200 counts (got {k}: {v})")
+                cal["trim"].pop(sid, None) if v == 0 else cal["trim"].__setitem__(sid, v)
+            for k, v in (limits or {}).items():
+                sid = int(k)
+                if sid not in SERVO_IDS:
+                    raise StudioError(f"limits: servo ids 1..16 (got {k})")
+                if v is None:
+                    cal["limits"].pop(sid, None)
+                    continue
+                lo, hi = int(v[0]), int(v[1])
+                if not 0 <= lo < hi <= 1000:
+                    raise StudioError(f"limits for {sid}: need 0 <= lo < hi <= 1000")
+                cal["limits"][sid] = [lo, hi]
+            keep(self.user_dir / "calibration.json",
+                        {"trim": {str(k): v for k, v in sorted(cal["trim"].items())},
+                         "limits": {str(k): v for k, v in sorted(cal["limits"].items())}})
+        return cal
+
+    def to_servo(self, cal: dict, pos: dict[int, int]) -> dict[int, int]:
+        """Motion space -> servo targets: add the trim, clamp to the soft limits and 0..1000."""
+        out = {}
+        for sid, p in pos.items():
+            p += cal["trim"].get(sid, 0)
+            lo, hi = cal["limits"].get(sid, (0, 1000))
+            out[sid] = max(lo, min(hi, max(0, min(1000, p))))
+        return out

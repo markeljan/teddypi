@@ -5,14 +5,14 @@ import math
 import numpy as np
 import pytest
 
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.moves import compile_move
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.moves import compile_move
 
 
 def _physics():
     try:
-        from tonypi.lab.physics import Physics
-        from tonypi.lab.sim import model_path
+        from teddypi.lab.physics import Physics
+        from teddypi.lab.sim import model_path
 
         return Physics(model_path(), threads=2)
     except (ImportError, FileNotFoundError, ValueError):
@@ -30,14 +30,14 @@ TIP = {"name": "tip", "keyframes": [{"ms": 400, "pose": {"left_ankle_pitch": 35,
 
 
 def _program(move):
-    from tonypi.lab.physics import Program
+    from teddypi.lab.physics import Program
 
     return Program.of(compile_move(move, Calibration(), HOME)["frames_deg"], P.dt)
 
 
 def _by_hand(program, settle_s=0.5):
     """The same servo model written the slow, obvious way."""
-    from tonypi.lab.physics import SAME
+    from teddypi.lab.physics import SAME
 
     mj, m = P.mj, P.model
     d = mj.MjData(m)
@@ -60,7 +60,7 @@ def _by_hand(program, settle_s=0.5):
 
 
 def test_batch_matches_stepping_by_hand():
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.physics import Variant
 
     programs = [_program(SQUAT), _program(ARM), _program(SQUAT)]
     worlds, models = [Variant()] * 3, [P.model] * 3
@@ -75,7 +75,7 @@ def test_batch_matches_stepping_by_hand():
 
 
 def test_measures_see_a_fall_and_worlds_differ():
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.physics import Variant
 
     worlds = [Variant(), Variant(offsets=(0.0,) * 1 + (4.0,) + (0.0,) * 14), Variant(friction=0.5, mass=1.1, strength=0.8, slope=(2.0, -2.0))]
     models = [P.variant(w) for w in worlds]
@@ -93,7 +93,7 @@ def test_his_weight_further_in_front():
     """All of him together, not only the torso, and nothing else changes. He faces -y."""
     import mujoco as mj
 
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.physics import Variant
 
     middle = []
     for ahead in (0.0, 15.0):
@@ -107,10 +107,10 @@ def test_on_a_carpet_he_sinks_in_and_tips_further_when_his_weight_moves():
     """On his carpet the balance sensor turned three times as far as the joints when he straightened up (2026-12-22)."""
     import mujoco as mj
 
-    from tonypi.lab.joints import JOINTS
-    from tonypi.lab.physics import SIDS, Variant
-    from tonypi.motion import gait
-    from tonypi.motion.body_model import PAD
+    from teddypi.lab.joints import JOINTS
+    from teddypi.lab.physics import SIDS, Variant
+    from teddypi.motion import gait
+    from teddypi.motion.body_model import PAD
 
     def stands(soft, back):  # `back` degrees in both ankles and hips: his weight moves back, the soles stay flat
         world, pose, d = Variant(stiffness=2.7, soft=soft), gait.stand(), mj.MjData(P.model)
@@ -130,7 +130,7 @@ def test_on_a_carpet_he_sinks_in_and_tips_further_when_his_weight_moves():
 
 def test_a_carpet_holds_his_feet_and_he_swings_on_it():
     """After a big move on his carpet he swung on for a second, and while he stood he stayed where he was (2026-12-24)."""
-    from tonypi.lab.physics import Program, Variant
+    from teddypi.lab.physics import Program, Variant
 
     def stands(worlds, seconds, push=0.0):
         models = [P.variant(w) for w in worlds]
@@ -147,8 +147,8 @@ def test_a_carpet_holds_his_feet_and_he_swings_on_it():
 
 def test_his_brackets_give_way_and_no_sensor_of_a_joint_sees_it():
     """With his arms alone held out in front he leaned a degree further forward, while his legs read the same (2026-12-24)."""
-    from tonypi.lab.physics import SIDS, Program
-    from tonypi.lab.worlds import FIELDS, TYPICAL, variant
+    from teddypi.lab.physics import SIDS, Program
+    from teddypi.lab.worlds import FIELDS, TYPICAL, variant
 
     def leans(world):
         arms, model = np.zeros(16), P.variant(world)
@@ -170,10 +170,10 @@ def test_however_firm_his_brackets_are_the_simulation_holds():
     """A foot plate weighs next to nothing: from 1.8 times his own brackets on, the first step used to explode."""
     from dataclasses import replace
 
-    from tonypi.lab.moves import standing
-    from tonypi.lab.sim import controller, radians
-    from tonypi.lab.worlds import FIELDS, HIGH, TYPICAL
-    from tonypi.motion import gait
+    from teddypi.lab.moves import standing
+    from teddypi.lab.sim import controller, radians
+    from teddypi.lab.worlds import FIELDS, HIGH, TYPICAL
+    from teddypi.motion import gait
 
     most = HIGH[list(FIELDS).index("frame")]
     worlds = [replace(TYPICAL, frame=frame, soft=soft) for frame in (2.0, most) for soft in (0.05, 0.4)]
@@ -184,14 +184,14 @@ def test_however_firm_his_brackets_are_the_simulation_holds():
 
 
 def test_his_feet_twist_in_a_carpet_and_not_on_a_board():
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.physics import Variant
 
     board, short, deep = (P.variant(Variant(soft=soft)).jnt_stiffness[P.twists] for soft in (0, 0.4, 0.9))
     assert (board > 5 * short).all() and short == pytest.approx(deep * 0.9 / 0.4)
 
 
 def test_lying_starts_rest_on_the_floor():
-    from tonypi.lab.physics import Variant
+    from teddypi.lab.physics import Variant
 
     for up, face in (((0, 1, 0), "down"), ((0, -1, 0), "up"), ((1, 0, 0), "side")):  # torso frame: he faces -y
         s = P.settle(np.zeros(16), [Variant()], [P.model], up=up, seconds=0.6)[0]
@@ -203,8 +203,8 @@ def test_lying_starts_rest_on_the_floor():
 
 
 def test_falls_end_lying_and_the_imu_direction_tells_how():
-    from tonypi.lab.physics import Program
-    from tonypi.lab.worlds import sample
+    from teddypi.lab.physics import Program
+    from teddypi.lab.worlds import sample
 
     worlds = sample(24, seed=3)
     models = [P.variant(w) for w in worlds]
@@ -219,9 +219,9 @@ def test_falls_end_lying_and_the_imu_direction_tells_how():
 
 
 def test_whoever_steers_him_begins_with_what_his_sensor_felt_before():
-    from tonypi.lab.feel import LATE_S
-    from tonypi.lab.physics import Program, Variant
-    from tonypi.motion.balance import felt
+    from teddypi.lab.feel import LATE_S
+    from teddypi.lab.physics import Program, Variant
+    from teddypi.motion.balance import felt
 
     worlds = [Variant(stiffness=2.7)]
     models = [P.variant(w) for w in worlds]
@@ -249,9 +249,9 @@ def test_whoever_steers_him_begins_with_what_his_sensor_felt_before():
 
 def test_while_he_is_steered_he_feels_what_his_real_sensor_would_say():
     """The pitch gyro in steps, the up of gravity and not of the floor, a board that sits a little crooked."""
-    from tonypi.hal.proto import GYRO_STEP
-    from tonypi.lab.physics import Variant
-    from tonypi.motion.balance import felt
+    from teddypi.hal.proto import GYRO_STEP
+    from teddypi.lab.physics import Variant
+    from teddypi.motion.balance import felt
 
     worlds = [Variant(stiffness=2.7), Variant(stiffness=2.7, slope=(0.0, 3.0))]  # level, and downhill to his back
     models = [P.variant(w) for w in worlds]

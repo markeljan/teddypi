@@ -1,8 +1,8 @@
-# TonyPi
+# TeddyPi
 
-TonyPi is an experimental from-scratch software stack for a Hiwonder TonyPi humanoid on a Raspberry Pi 5. Who lives in it is **Teddy**, a small mechanical companion in the spirit of the bear from *A.I. Artificial Intelligence*: calm, loyal, slightly weary ([soul.md](soul.md)). He listens and looks all the time, without a wake word, remembers what he is told, tries out new moves in a simulation of himself while nobody needs him, and keeps the ones that work.
+TeddyPi is an experimental from-scratch software stack for a Hiwonder TonyPi humanoid on a Raspberry Pi 5. Who lives in it is **Teddy**, a small mechanical companion in the spirit of the bear from *A.I. Artificial Intelligence*: calm, loyal, slightly weary ([soul.md](soul.md)). He listens and looks all the time, without a wake word, remembers what he is told, tries out new moves in a simulation of himself while nobody needs him, and keeps the ones that work.
 
-`tonyd` owns the robot's body, sensors and camera; local reflexes and safety checks do not depend on a language model. On top of it a quick mind talks and moves (a live voice at ElevenLabs), a deep one works things out (Codex or Claude, on their subscriptions), and a memory keeps the days ([the mind](docs/MIND.md)). An optional [iPeripheral](https://github.com/markeljan/iPeripheral) iPhone app supplies additional sensing and a face.
+`teddyd` owns the robot's body, sensors and camera; local reflexes and safety checks do not depend on a language model. On top of it a quick mind talks and moves (a live voice at ElevenLabs), a deep one works things out (Codex or Claude, on their subscriptions), and a memory keeps the days ([the mind](docs/MIND.md)). An optional [iPeripheral](https://github.com/markeljan/iPeripheral) iPhone app supplies additional sensing and a face.
 
 ```mermaid
 flowchart LR
@@ -12,15 +12,15 @@ flowchart LR
   Engine["companion engine<br/>notices, wakes the voice, stops the body"] --> Quick
   Quick <--> Memory[("memory<br/>one SQLite file")]
   Deep <--> Memory
-  Quick --> Body["tonyd<br/>body, camera, reflexes"]
-  Deep --> MCP["tonypi-mcp<br/>127.0.0.1:8765/mcp"] --> Body
+  Quick --> Body["teddyd<br/>body, camera, reflexes"]
+  Deep --> MCP["teddypi-mcp<br/>127.0.0.1:8765/mcp"] --> Body
   Engine <--> Body
   Dreamer["dreamer and lab<br/>MuJoCo"] <--> Body
   Phone["iPhone / iPeripheral"] <--> Bridge["phone bridge"] <--> Body
   Local["offline fallback<br/>LFM3-Omni + Piper, off by default"] --> Body
 ```
 
-Everyday motion uses [a few named tools](docs/MOTION_LAYER.md). `tonyd` plays [a move](docs/MOVES.md) only while its file carries the proof that exactly this content held up in simulation. Joint control (`play_frames`, `set_pose`) is available only from a separate, loopback-only learning server that runs when you start it (`tonypi-mcp-learning.service`, `127.0.0.1:8768`). Hardware acceptance remains supervised.
+Everyday motion uses [a few named tools](docs/MOTION_LAYER.md). `teddyd` plays [a move](docs/MOVES.md) only while its file carries the proof that exactly this content held up in simulation. Joint control (`play_frames`, `set_pose`) is available only from a separate, loopback-only learning server that runs when you start it (`teddypi-mcp-learning.service`, `127.0.0.1:8768`). Hardware acceptance remains supervised.
 
 ## Hardware
 
@@ -30,16 +30,16 @@ Everyday motion uses [a few named tools](docs/MOTION_LAYER.md). `tonyd` plays [a
 
 ## Getting started
 
-This is a hardware-specific, evolving system, not a turnkey distribution. Read [acceptance and safety](docs/ACCEPTANCE.md) and inspect the provisioning scripts before running them. The scripts assume Raspberry Pi OS Lite 64-bit, a `pi` user and a checkout at `/home/pi/tonypi`; they install packages, services and models and modify system configuration. Adapt these assumptions to your machine.
+This is a hardware-specific, evolving system, not a turnkey distribution. Read [acceptance and safety](docs/ACCEPTANCE.md) and inspect the provisioning scripts before running them. The scripts assume Raspberry Pi OS Lite 64-bit, a `pi` user and a checkout at `/home/pi/teddypi`; they install packages, services and models and modify system configuration. Adapt these assumptions to your machine.
 
 ```sh
-git clone https://github.com/markeljan/tonypi.git ~/tonypi
-cd ~/tonypi
+git clone https://github.com/markeljan/teddypi.git ~/teddypi
+cd ~/teddypi
 # Review provision/provision.sh and provision/systemd/ first.
 sudo ./provision/provision.sh
 ```
 
-Provisioning installs the Python dependencies, the simulator's model, Claude Code and Codex, builds `llama.cpp`, and downloads the models of the offline fallback. Then tell him who pays for his thoughts, in `/home/pi/tonypi/.env` (from [.env.example](.env.example), `chmod 600`, never in Git):
+Provisioning installs the Python dependencies, the simulator's model, Claude Code and Codex, builds `llama.cpp`, and downloads the models of the offline fallback. Then tell him who pays for his thoughts, in `/home/pi/teddypi/.env` (from [.env.example](.env.example), `chmod 600`, never in Git):
 
 ```sh
 # his voice: an ElevenLabs workspace with a voice called Teddy
@@ -50,17 +50,17 @@ CLAUDE_CODE_OAUTH_TOKEN=
 GEMINI_API_KEY=
 ```
 
-ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accounts` or with `tony login codex` ([the brain](docs/BRAIN.md)). A Google AI plan comes the same way through Antigravity (`tony login antigravity`). A key that costs money by the word, like Google's, he uses only within the free monthly credit you tell him of: `tony credit gemini 10`. Everything is optional: each job has a list of models, the first one that works does it, and `tony models` shows which that is and what is missing. [Which model does what, and why](docs/MIND.md#which-model-does-which-job).
+ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accounts` or with `teddy login codex` ([the brain](docs/BRAIN.md)). A Google AI plan comes the same way through Antigravity (`teddy login antigravity`). A key that costs money by the word, like Google's, he uses only within the free monthly credit you tell him of: `teddy credit gemini 10`. Everything is optional: each job has a list of models, the first one that works does it, and `teddy models` shows which that is and what is missing. [Which model does what, and why](docs/MIND.md#which-model-does-which-job).
 
 A newer version later: tell him "update yourself", or run `tools/update.sh` on the robot. It checks every part of him at the end and says how to go back.
 
 ### RoboHarness Streamable HTTP MCP
 
-Tony's own brain connects to `tonypi-mcp.service` (`http://127.0.0.1:8765/mcp`), which offers the everyday tools only. External harnesses such as **RoboHarness** also need joint control and the simulator (`play_frames`, `simulate_motion`). Those are on a second server that never starts by itself:
+Teddy's own brain connects to `teddypi-mcp.service` (`http://127.0.0.1:8765/mcp`), which offers the everyday tools only. External harnesses such as **RoboHarness** also need joint control and the simulator (`play_frames`, `simulate_motion`). Those are on a second server that never starts by itself:
 
 ```sh
-sudo systemctl start tonypi-mcp-learning        # on the robot: http://127.0.0.1:8768/mcp
-ssh -L 8765:127.0.0.1:8768 pi@tonypi.local      # on a laptop: RoboHarness finds it at its default address
+sudo systemctl start teddypi-mcp-learning        # on the robot: http://127.0.0.1:8768/mcp
+ssh -L 8765:127.0.0.1:8768 pi@teddypi.local      # on a laptop: RoboHarness finds it at its default address
 ```
 
 Both listen on loopback only, and the learning server refuses any other address.
@@ -68,33 +68,33 @@ Both listen on loopback only, and the learning server refuses any other address.
 ### Motion Lab dashboard (sim-first self-made moves)
 
 ```sh
-uv sync --extra lab --extra simulation && uv run tonypi-sim install
-uv run tonypi-lab serve            # http://127.0.0.1:8770; on the Pi: tonypi-lab.service, for the home network
-uv run tonypi-lab link             # on the Pi: the address of the live page, with its key, and a code for your phone
+uv sync --extra lab --extra simulation && uv run teddypi-sim install
+uv run teddypi-lab serve            # http://127.0.0.1:8770; on the Pi: teddypi-lab.service, for the home network
+uv run teddypi-lab link             # on the Pi: the address of the live page, with its key, and a code for your phone
 ```
 
 `/live` shows what he imagines beside what he does, his cameras, and every move to try, on a phone or a computer.
 
 Calibrate every servo against MuJoCo, chat with Claude by text, image or voice, design moves in joint space,
-simulate them, run them on Tony only after the simulation gate passes, refine them numerically and save them.
-Tony's voice brain gets the same lab through MCP (`lab_try`, `lab_save`, `lab_run`). See
+simulate them, run them on Teddy only after the simulation gate passes, refine them numerically and save them.
+Teddy's voice brain gets the same lab through MCP (`lab_try`, `lab_save`, `lab_run`). See
 [docs/MOTION_LAB.md](docs/MOTION_LAB.md). MuJoCo's own viewer shows the bare body model, to pull at it and look inside:
 
 ```sh
-uv run mujoco-studio --gfx web --private ~/.local/share/tonypi/simulation/PAB47-TonyPi/model/scene.xml
+uv run mujoco-studio --gfx web --private ~/.local/share/teddypi/simulation/PAB47-TonyPi/model/scene.xml
 ```
 
 ### Moves
 
-Tony's own moves are in `data/moves`, Hiwonder's 116 official ones in `data/original` (MIT, Copyright (c) 2026 Hiwonder); [moves](docs/MOVES.md) says what works. The recordings on your own Hiwonder image or SD card can be imported as well, outside Git: [factory motions](docs/FACTORY_MOTIONS.md).
+Teddy's own moves are in `data/moves`, Hiwonder's 116 official ones in `data/original` (MIT, Copyright (c) 2026 Hiwonder); [moves](docs/MOVES.md) says what works. The recordings on your own Hiwonder image or SD card can be imported as well, outside Git: [factory motions](docs/FACTORY_MOTIONS.md).
 
 ## Safety
 
-Keep a person at the robot and a clear, padded area during testing. Use the stop controls, secure the robot against falls, watch battery and servo temperatures, and test unfamiliar motions in simulation before hardware. `tonyd` owns the hardware; avoid competing processes and never assume a model or simulation guarantees physical safety. See [body learning](docs/BODY_LEARNING.md), [simulation](docs/MOTION_LAB.md) and [acceptance](docs/ACCEPTANCE.md).
+Keep a person at the robot and a clear, padded area during testing. Use the stop controls, secure the robot against falls, watch battery and servo temperatures, and test unfamiliar motions in simulation before hardware. `teddyd` owns the hardware; avoid competing processes and never assume a model or simulation guarantees physical safety. See [body learning](docs/BODY_LEARNING.md), [simulation](docs/MOTION_LAB.md) and [acceptance](docs/ACCEPTANCE.md).
 
 ## Models and documentation
 
-[The mind](docs/MIND.md) says which cloud model does which job, how the memory works and what both were measured against. [Models and benchmarks](docs/MODELS.md) describes the local LFM3-Omni-2B offline fallback setup and alternatives. Before downloading, review and accept [each model's terms](THIRD_PARTY.md). LFM3-Omni-2B and LFM3-1.7B use Liquid's LFM Open License v1.0 with a US$10 million annual-revenue commercial-use threshold. Piper's runtime is GPL-3.0-or-later; the configured Lessac voice's card points to research-only dataset terms, so unrestricted/commercial weight rights remain unresolved. The two configured sherpa-onnx models identify Apache-2.0 terms separately from the Apache-2.0 runtime. No weights are distributed here. [Brain](docs/BRAIN.md), [Companion](docs/COMPANION.md) (how he notices without a wake word), [Cortex](docs/CORTEX.md) (experimental brain-region harness: Thousand-Brains columns, cerebellar forward models, basal ganglia, global workspace; `tonypi-cortex`), [GPT-Live](docs/GPT_LIVE.md), [body experiments](docs/BODY_EXPERIMENTS.md), and the [roadmap](docs/ROADMAP.md) describe implementation and outstanding work. Robot behavior, reliable walking, fall recovery and autonomy remain active areas of testing.
+[The mind](docs/MIND.md) says which cloud model does which job, how the memory works and what both were measured against. [Models and benchmarks](docs/MODELS.md) describes the local LFM3-Omni-2B offline fallback setup and alternatives. Before downloading, review and accept [each model's terms](THIRD_PARTY.md). LFM3-Omni-2B and LFM3-1.7B use Liquid's LFM Open License v1.0 with a US$10 million annual-revenue commercial-use threshold. Piper's runtime is GPL-3.0-or-later; the configured Lessac voice's card points to research-only dataset terms, so unrestricted/commercial weight rights remain unresolved. The two configured sherpa-onnx models identify Apache-2.0 terms separately from the Apache-2.0 runtime. No weights are distributed here. [Brain](docs/BRAIN.md), [Companion](docs/COMPANION.md) (how he notices without a wake word), [Cortex](docs/CORTEX.md) (experimental brain-region harness: Thousand-Brains columns, cerebellar forward models, basal ganglia, global workspace; `teddypi-cortex`), [GPT-Live](docs/GPT_LIVE.md), [body experiments](docs/BODY_EXPERIMENTS.md), and the [roadmap](docs/ROADMAP.md) describe implementation and outstanding work. Robot behavior, reliable walking, fall recovery and autonomy remain active areas of testing.
 
 The previous harness experiments remain on `deprecated/harness-own` (custom Claude SDK loop), `deprecated/harness-hermes` (Hermes Agent) and `deprecated/harness-pi` (pi agent). See the [archived bake-off](docs/archive/HARNESS_BAKEOFF.md).
 

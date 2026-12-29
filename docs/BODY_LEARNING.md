@@ -1,25 +1,25 @@
 # Body learning (2026-10-30)
 
-How Tony learns and improves movement. Replaces the procedure in `docs/BODY_EXPERIMENTS.md` (kept as history). Code:
-`src/tonypi/learn/` (runner, gait transforms, metrics, phone client). Skills: `body-learning`, `gait-tuning`,
+How Teddy learns and improves movement. Replaces the procedure in `docs/BODY_EXPERIMENTS.md` (kept as history). Code:
+`src/teddypi/learn/` (runner, gait transforms, metrics, phone client). Skills: `body-learning`, `gait-tuning`,
 `motion-authoring`, `phone-observer`.
 
 ## Mode gate
 This procedure runs only after the owner explicitly asks to learn/practice/calibrate, using the separate
-`TONYPI_MCP_PROFILE=learning` stdio server (see `MOTION_LAYER.md`). Ordinary demos and body goals use the ten
+`TEDDYPI_MCP_PROFILE=learning` stdio server (see `MOTION_LAYER.md`). Ordinary demos and body goals use the ten
 everyday library tools. If no action fits, explain the missing action; do not enable fine control or invoke it
 through shell/socket as a workaround. The tool table below describes the learning profile, not everyday tools. Sequences
 saved with `save_skill` run through `practice_skill`; `run_skill` plays checked moves only, in both profiles.
 
 ## Principles
-- **Measure, don't judge.** Every candidate is scored from numbers: tonyd's job record (max tilt, gyro yaw, end tilt,
+- **Measure, don't judge.** Every candidate is scored from numbers: teddyd's job record (max tilt, gyro yaw, end tilt,
   lying), fresh state, and the phone's tracked path. Never from photos or by asking someone.
 - **Code runs the trials, the model designs them.** One `trial` call runs a whole batch: preflight, settle, guarded
   move, recording, scoring, ledger. The model writes candidates and objectives and reads summaries.
-- **Falls are data.** Tony lives on the floor and is built to fall. A fall is logged, `get_up` runs (twice at most,
+- **Falls are data.** Teddy lives on the floor and is built to fall. A fall is logged, `get_up` runs (twice at most,
   then the batch stops), and the next trial starts. Guards (`guard_tilt_deg`: gaits 40, balance and new poses 30) end
   a bad trial early.
-- **Real limits:** stop and its latch, battery >= 10.9 V, hottest servo < 70 C (tonyd skips at 81, stops at 83), the
+- **Real limits:** stop and its latch, battery >= 10.9 V, hottest servo < 70 C (teddyd skips at 81, stops at 83), the
   robot lock (Claude Code or tests using the robot).
 - Today's lesson (2026-10-30): +-10-count joint jiggles, one LLM turn each, produced nothing. Sweeps of +-150 counts
   and batches of scored trials do.
@@ -31,7 +31,7 @@ Within owner-requested learning, before authoring or tuning:
    Do not silently turn a request to demonstrate a built-in action into a development project.
 2. Look through `list_skills()` (the checked moves first) and `list_motions()` (Hiwonder's recordings and your own).
    Inspect the nearest candidate with `get_motion`, and see what a recording does with `simulate_motion(motion=...)`.
-3. Review `library()`, `ledger(skill=...)`, relevant `get_job` records and `tony recall <task or motion>`.
+3. Review `library()`, `ledger(skill=...)`, relevant `get_job` records and `teddy recall <task or motion>`.
    Match exact variant, count, starting pose, surface/obstacle and objective; include failures and recent
    contradictory results. Rank comparable measured task success first (factory or custom), then suitable factory
    actions with limited evidence, then unmeasured modified/custom candidates. Do not treat a factory label as a reliability rating.
@@ -57,27 +57,27 @@ candidate**, not the identical factory action, falling 3/3 (jobs 154/157/160) at
 Keep those variants distinct; neither result erases the other. Rug crossing remains unverified.
 
 ## Tools
-| MCP (`tonypi`) | Shell (`uv run python tools/learn.py ...`) | What |
+| MCP (`teddypi`) | Shell (`uv run python tools/learn.py ...`) | What |
 |---|---|---|
 | `trial(skill \| frames \| base+gait, count, trials, objective, guard_tilt_deg, label)` | `trial --skill X ...` | measured repeats of one move |
 | `compare(base, candidate, trials, objective)` | `compare BASE CANDIDATE --trials N` | interleaved A/B with a verdict |
 | `body_sweep(joints, lying)` | `sweep [--joints ..] [--standing]` | joint map into body_model.json |
 | `ledger(skill, label, limit)` | `ledger` | trial records |
 | `library()` / `body_model()` | `library` / `body-model` | what was learned |
-| `get_job(id)` | | any finished tonyd job (also `~/.local/share/tonypi/jobs.jsonl`) |
+| `get_job(id)` | | any finished teddyd job (also `~/.local/share/teddypi/jobs.jsonl`) |
 | | `gait BASE --gait JSON` | print a candidate's frames, no robot |
 MCP calls return within ~200 s (rerun for more); the shell takes `--budget-s` for long batches in tasks and autonomy.
 
 ## One trial
-1. Preflight: tonyd idle, no latch, battery >= 10.9 V, hottest < 70 C; lying → `get_up` first (not with
+1. Preflight: teddyd idle, no latch, battery >= 10.9 V, hottest < 70 C; lying → `get_up` first (not with
    `start="as_is"` or a `setup`).
 2. Settle to a stand (or run the `setup` skill unmeasured, e.g. `lie_down` before a measured `get_up`); fresh state.
 3. Phone recording if the phone is in companion mode (label `exp-<id>`).
 4. The move with its guard; wait; 1.5 s tail; fresh state; stop recording. A move of the library runs the everyday way
-   (tonyd's own 40° guard; after a fall it gets him up and repeats the part, and the trial counts as a fall). Frames,
+   (teddyd's own 40° guard; after a fall it gets him up and repeats the part, and the trial counts as a fall). Frames,
    `base` candidates and a skill that a brain saved itself run raw, also when it has the name of a library move.
 5. Score (below); one ledger line: exp id, label, skill/candidate hash, params, metrics, score, job id, episode id.
-Before every move the runner checks the autonomy preempt mark (`tonypi.brain.preempt_file()`, written when the voice
+Before every move the runner checks the autonomy preempt mark (`teddypi.brain.preempt_file()`, written when the voice
 service ends a session): a batch started before it stops. A cancelled move (stop, or another brain moved) or a preempt
 ends the batch without the closing settle / get_up, so it never overrides the move that took the body.
 
@@ -107,12 +107,12 @@ is not a check. Keep hardware results separately.
 - A turn must keep >= 90 % of the default's yaw; a steadier move that does less is not a fix.
 - **When a candidate has won** (on the body, besides the simulator's check): `compare` says "promote": candidate mean
   better by > 1 pooled std over >= 5 trials with 0 falls. Keep it with `save_motion` (a sequence with `save_skill`), then
-  `tonypi-lab convert NAME` and `tonypi-lab check --write FILE` make it an everyday move. The everyday walks and turns are
+  `teddypi-lab convert NAME` and `teddypi-lab check --write FILE` make it an everyday move. The everyday walks and turns are
   steered from the balance sensor while they run (`motion/gait.py`): an open recording has to beat them first. Archive
   superseded user data instead of deleting it. Record the result in the goal notes, the journal, and a lesson if it
   transfers.
 
-## Curriculum (`~/.local/share/tonypi/brain/curriculum.json`)
+## Curriculum (`~/.local/share/teddypi/brain/curriculum.json`)
 0. Joint map (lying for legs, standing for arms): sign, range, speed, error for all 16 servos.
 1. Weight shift left/right: largest ankle/hip-roll shift held 3 s inside a 30 deg guard.
 2. Single-leg stand: 3 s per leg; knee lift judged on phone frames.
@@ -125,11 +125,11 @@ is not a check. Keep hardware results separately.
 A rung unlocks when its prerequisites are done; the autonomy scheduler makes the next unmet rung a self goal.
 
 ## The phone as observer (skill `phone-observer`)
-- Placement Tony asks for once: on a stand, plugged in, ~1.5 m away at hip height, whole body plus ~1 m of floor in
+- Placement Teddy asks for once: on a stand, plugged in, ~1.5 m away at hip height, whole body plus ~1 m of floor in
   front in view; side-on for walks and leg lifts, facing for turns and balance. Then he verifies with
   `phone_snapshot` + `phone_track` and asks nothing else.
 - Reliable: distance walked (`target_moved_m`, path; noise 1-2 cm, trust >= 10 cm), falls, the shape of a move.
-- Not reliable: Tony's heading (use gyro yaw), joint angles, foot clearance under ~1 cm (judged, stored as judged),
+- Not reliable: Teddy's heading (use gyro yaw), joint angles, foot clearance under ~1 cm (judged, stored as judged),
   displacement while the arms swing. `phone_pose`/`phone_motion` are the phone's own in companion mode.
 - No `phone_say` in companion mode: the phone mic hears it and it comes back as a command.
 

@@ -13,9 +13,9 @@ from __future__ import annotations
 import sys
 import time
 
-from tonypi.core import bus
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.lab.robot import RobotError, robot_lock
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.lab.robot import RobotError, robot_lock
 
 REST_S, LONGEST_S = 15, 60
 

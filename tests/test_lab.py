@@ -1,6 +1,6 @@
 """Motion Lab: calibration mapping, move compilation, the simulation gate, the body executor and the dashboard.
 
-MuJoCo tests run when the pinned PAB47 model is installed (tonypi-sim install) or TONYPI_LAB_MODEL points at it."""
+MuJoCo tests run when the pinned PAB47 model is installed (teddypi-sim install) or TEDDYPI_LAB_MODEL points at it."""
 
 import base64
 import json
@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 from conftest import needs_model, until
 
-from tonypi.core import bus
-from tonypi.lab import gate
-from tonypi.lab.calibration import (
+from teddypi.core import bus
+from teddypi.lab import gate
+from teddypi.lab.calibration import (
     DEFAULT_ZERO,
     Calibration,
     CalibrationError,
@@ -24,13 +24,13 @@ from tonypi.lab.calibration import (
     confirm_sign,
     nominal_zero,
 )
-from tonypi.lab.joints import JOINTS, mirror, resolve
-from tonypi.lab.library import Library
-from tonypi.lab.moves import MoveError, compile_move, mirror_move, read_file, standing, steering, validate
-from tonypi.lab.robot import RobotError, RobotLink
-from tonypi.lab.worlds import FIELDS
-from tonypi.motion.body_model import range_deg
-from tonypi.motion.library import REPO_DATA_DIR
+from teddypi.lab.joints import JOINTS, mirror, resolve
+from teddypi.lab.library import Library
+from teddypi.lab.moves import MoveError, compile_move, mirror_move, read_file, standing, steering, validate
+from teddypi.lab.robot import RobotError, RobotLink
+from teddypi.lab.worlds import FIELDS
+from teddypi.motion.body_model import range_deg
+from teddypi.motion.library import REPO_DATA_DIR
 
 HOME = {s: 0.0 for s in JOINTS}
 ARM_UP = {"name": "salute_low", "keyframes": [{"ms": 1500, "pose": {"left_shoulder_pitch": -150}, "hold_ms": 400}],
@@ -94,7 +94,7 @@ class FakeRobot:
 
     joints_held = joints_raw
 
-    def tonyd_calibration(self):
+    def teddyd_calibration(self):
         return {"trim": self.trim, "limits": {}}
 
     def torque(self, ids, on, hold_s=0):
@@ -122,7 +122,7 @@ class FakeRobot:
 
 def test_a_move_for_his_feet_is_refused_while_he_kneels():
     """His torso is upright on his knees, so the tilt alone does not tell."""
-    from tonypi.lab.gate import preflight
+    from teddypi.lab.gate import preflight
 
     move = {"name": "hand_up", "keyframes": [{"ms": 800, "pose": {"left_shoulder_pitch": -20}}]}
     compiled = compile_move(move, cal := Calibration(), here := dict.fromkeys(JOINTS, 0.0))
@@ -164,7 +164,7 @@ def test_zeros_that_no_robot_has_are_not_saved(tmp_path):
 
 
 def test_better_zeros_reach_him_with_an_update(tmp_path):
-    """2026-12-22: the nominal zeros were wrong, and Tony had them stored. Only what was measured on him may stay."""
+    """2026-12-22: the nominal zeros were wrong, and Teddy had them stored. Only what was measured on him may stay."""
     was = Calibration(path=tmp_path / "c.json")
     for sid, row in was.data["joints"].items():
         row["zero"] = DEFAULT_ZERO[int(sid)] + 60  # what the older version called nominal
@@ -190,8 +190,8 @@ def test_better_zeros_reach_him_with_an_update(tmp_path):
 @needs_model
 def test_zeros_that_another_program_measures_count_at_once(world, tmp_path):
     """It writes them while the lab and the dreamer run."""
-    from tonypi.lab.dream import Mind
-    from tonypi.lab.service import Lab
+    from teddypi.lab.dream import Mind
+    from teddypi.lab.service import Lab
 
     path = tmp_path / "calibration.json"
     lab, mind = Lab(world, root=tmp_path, live=False), Mind(world, Calibration.load(path), standing())
@@ -207,12 +207,12 @@ def test_zeros_that_another_program_measures_count_at_once(world, tmp_path):
 
 @needs_model
 def test_a_real_stand_shows_whether_the_zeros_are_right(world):
-    """Tony's own servo counts while he stood on his rug (2026-12-22), and the zeros captured on 2026-12-09."""
+    """Teddy's own servo counts while he stood on his rug (2026-12-22), and the zeros captured on 2026-12-09."""
     stood = {1: 495, 2: 387, 3: 498, 4: 588, 5: 495, 6: 570, 7: 801, 8: 723,
              9: 505, 10: 608, 11: 498, 12: 406, 13: 499, 14: 428, 15: 196, 16: 274}
     captured = {1: 489, 2: 435, 3: 345, 4: 479, 5: 511, 6: 514, 7: 861, 8: 673,
                 9: 518, 10: 473, 11: 750, 12: 544, 13: 493, 14: 473, 15: 151, 16: 327}
-    from tonypi.lab.sim import radians
+    from teddypi.lab.sim import radians
 
     cal = Calibration()
     assert world.physics.soles_off(radians(cal.pose_deg(stood))) < 0.003
@@ -337,7 +337,7 @@ def test_the_body_balances_from_the_same_frame_on_as_in_the_simulation(name, leg
     assert how["balance"] == legs and how["balance_from"] == steering(c)[0] < len(frames)
 
 
-def test_robotlink_subtracts_trim_and_refuses_tonyd_clamp():
+def test_robotlink_subtracts_trim_and_refuses_teddyd_clamp():
     class Client:
         def __init__(self):
             self.sent = None
@@ -362,7 +362,7 @@ def test_robotlink_subtracts_trim_and_refuses_tonyd_clamp():
 
 @pytest.fixture(scope="module")
 def world():
-    from tonypi.lab.sim import World
+    from teddypi.lab.sim import World
 
     return World()
 
@@ -400,7 +400,7 @@ def test_gate_passes_slow_arm_and_fails_fast_kick(world):
 
 @needs_model
 def test_what_he_makes_up_on_one_leg_is_tried_with_the_ankle_that_will_balance(tmp_path, world):
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     lab = Lab(world, None, Calibration(), root=tmp_path, live=False)
     lab.belief.rows[:, list(FIELDS).index("soft")] = 1.2  # mm: a deep carpet
@@ -414,7 +414,7 @@ def test_what_he_makes_up_on_one_leg_is_tried_with_the_ankle_that_will_balance(t
 @pytest.mark.parametrize("name", ["get_up_front", "get_up_back", "get_up_kneeling", "get_up_sitting"])
 def test_the_lab_shows_a_get_up_from_the_floor_to_his_feet(tmp_path, world, name):
     """The last two begin where the move that they name in "after" ends: on his knees, on his seat."""
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     out = Lab(world, None, Calibration(), root=tmp_path, live=False).simulate(name=name)
     assert out["passed"], out["verdict"]
@@ -424,7 +424,7 @@ def test_the_lab_shows_a_get_up_from_the_floor_to_his_feet(tmp_path, world, name
 
 @needs_model
 def test_frames_that_nobody_checked_fall_over_in_the_simulator_and_nowhere_else(tmp_path, world):
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     cal = Calibration()
     robot = FakeRobot({s: cal.to_pulse(s, 0.0) for s in JOINTS})
@@ -438,7 +438,7 @@ def test_frames_that_nobody_checked_fall_over_in_the_simulator_and_nowhere_else(
     assert over["fell"] and over["max_tilt_deg"] > 60 and over["contacts"] and over["frame_b64"] is None
     assert lab.simulate_frames(lift, start="on_back")["fell"]  # he lay there before and still does
     assert lab.simulate_frames(lean, start="home", friction=0.1)["displacement_m"] != over["displacement_m"]
-    robot.trim = {8: 20}  # tonyd adds it, so the simulator has to
+    robot.trim = {8: 20}  # teddyd adds it, so the simulator has to
     assert lab.in_degrees([[100, {"8": 500}]], HOME)[0]["pose"] == HOME | {8: cal.to_deg(8, 520)}
     for bad, why in ([], "1..400"), ([{"ms": 9999, "pos": {"1": 500}}] * 13, "longer than"), ([{"ms": 9}], "frame 0"):
         with pytest.raises(ValueError, match=why):
@@ -447,7 +447,7 @@ def test_frames_that_nobody_checked_fall_over_in_the_simulator_and_nowhere_else(
 
 
 def test_the_model_is_one_revision_and_a_changed_one_is_left_alone(tmp_path, monkeypatch):
-    from tonypi.lab import model
+    from teddypi.lab import model
 
     def git(*args):
         who = "-c", "user.name=t", "-c", "user.email=t"
@@ -459,7 +459,7 @@ def test_the_model_is_one_revision_and_a_changed_one_is_left_alone(tmp_path, mon
         (origin / "model/scene.xml").write_text(text)
         git("add", ".")
         git("commit", "-qm", text)
-    monkeypatch.setenv("TONYPI_SIM_DIR", str(tmp_path / "sim"))
+    monkeypatch.setenv("TEDDYPI_SIM_DIR", str(tmp_path / "sim"))
     monkeypatch.setattr(model, "URL", str(origin))
     monkeypatch.setattr(model, "REVISION", git("rev-parse", "HEAD~1"))
     for _ in range(2):
@@ -486,7 +486,7 @@ def test_self_collision_is_caught(world):
 
 @needs_model
 def test_lab_end_to_end_with_fake_body(tmp_path, world):
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     cal = Calibration(path=tmp_path / "calibration.json")
     robot = FakeRobot({s: cal.to_pulse(s, 0.0) for s in JOINTS})
@@ -510,7 +510,7 @@ def test_lab_end_to_end_with_fake_body(tmp_path, world):
 @needs_model
 def test_arms_that_sink_while_he_thinks_are_no_reason_to_refuse(tmp_path, world):
     """1.5 s after a move his motors let go. What was simulated from the pose before that is simulated again."""
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     robot = FakeRobot({s: Calibration().to_pulse(s, deg) for s, deg in standing().items()})
     lab, simulate = Lab(world, robot, Calibration(), root=tmp_path, live=False), Lab.simulate
@@ -537,7 +537,7 @@ def test_arms_that_sink_while_he_thinks_are_no_reason_to_refuse(tmp_path, world)
 @needs_model
 def test_he_gets_up_before_a_move_he_made_up(tmp_path, world):
     """As for his everyday moves. Whoever does not wait hears at once whether it will work."""
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     robot = FakeRobot({s: Calibration().to_pulse(s, deg) for s, deg in standing().items()})
     lab = Lab(world, robot, Calibration(), root=tmp_path, live=False)
@@ -566,9 +566,9 @@ def test_he_gets_up_before_a_move_he_made_up(tmp_path, world):
 
 @needs_model
 def test_he_bends_his_knees_before_a_move_he_made_up(tmp_path, world):
-    """Between two moves he stands as somebody has shown him (tonyd/stance.py), but his own moves are made for the stand. So
+    """Between two moves he stands as somebody has shown him (teddyd/stance.py), but his own moves are made for the stand. So
     he is asked to wait, ready, before one is tried from where he is."""
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     ready = {s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}
     robot, asked = FakeRobot(ready | {3: 330, 11: 625}, in_stance=True), []
@@ -590,7 +590,7 @@ def test_he_bends_his_knees_before_a_move_he_made_up(tmp_path, world):
 
 @needs_model
 def test_while_he_gets_ready_his_next_move_is_tried_already(tmp_path, world):
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     ready = {s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}
     robot, lifted, begun = FakeRobot(dict(ready)), [], []
@@ -617,7 +617,7 @@ def test_while_he_gets_ready_his_next_move_is_tried_already(tmp_path, world):
 @needs_model
 def test_he_takes_up_his_stand_when_a_move_does_not_work_from_where_he_is(tmp_path, world):
     """Somebody has set him down with straight knees. A move that names his legs gives them no time to bend from there."""
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     ready, straight = ({s: Calibration().to_pulse(s, deg) for s, deg in pose.items()}
                        for pose in (standing(), dict.fromkeys(JOINTS, 0.0)))
@@ -648,8 +648,8 @@ def test_he_takes_up_his_stand_when_a_move_does_not_work_from_where_he_is(tmp_pa
 
 @needs_model
 def test_refiner_improves_objective(tmp_path, world):
-    from tonypi.lab.learn import Refiner
-    from tonypi.lab.service import Lab
+    from teddypi.lab.learn import Refiner
+    from teddypi.lab.service import Lab
 
     lab = Lab(world, None, Calibration(), root=tmp_path, live=False)
     move = {"name": "reach_up", "keyframes": [{"ms": 1500, "pose": {"left_shoulder_pitch": -60}}]}
@@ -660,7 +660,7 @@ def test_refiner_improves_objective(tmp_path, world):
 @needs_model
 def test_start_pose_overlap_is_a_baseline_not_a_failure(world):
     """A measured pose under a rough calibration can start with the feet overlapping in the model (the dashboard's
-    pose button failed on 'l_ankle_pitch x r_ankle_pitch' at Tony's standing pose). Holding it, or moving an arm, passes
+    pose button failed on 'l_ankle_pitch x r_ankle_pitch' at Teddy's standing pose). Holding it, or moving an arm, passes
     with a warning; pressing the legs further together still fails."""
     cal = Calibration()
     start = {**HOME, 5: 4.0, 13: -4.0, 1: -4.0, 9: 4.0}  # hips rolled 4 deg inward: soles, ankles and knees overlap
@@ -681,7 +681,7 @@ def test_two_who_watch_do_not_crash_the_lab(world):
     """Two threads in the same MjData ended the process, and with it the gate of every brain."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from tonypi.lab.sim import LiveSim
+    from teddypi.lab.sim import LiveSim
 
     live = LiveSim(world, lambda: {"pose": HOME, "up": None, "place": (0.0, 0.0, 0.0), "head": None})
     live.viewers = 4
@@ -697,8 +697,8 @@ def test_two_who_watch_do_not_crash_the_lab(world):
 
 @needs_model
 def test_live_sim_and_mesh_payload(world, monkeypatch):
-    from tonypi.lab import sim
-    from tonypi.lab.sim import LiveSim
+    from teddypi.lab import sim
+    from teddypi.lab.sim import LiveSim
 
     monkeypatch.setattr(sim, "FRAME_S", 0)
     live = LiveSim(world)
@@ -753,8 +753,8 @@ class FakeClaude:
 
 @needs_model
 def test_agent_tool_loop_and_body_arming(tmp_path, world):
-    from tonypi.lab.agent import LabAgent
-    from tonypi.lab.service import Lab
+    from teddypi.lab.agent import LabAgent
+    from teddypi.lab.service import Lab
 
     cal = Calibration()
     robot = FakeRobot({s: cal.to_pulse(s, 0.0) for s in JOINTS})
@@ -788,8 +788,8 @@ def test_agent_tool_loop_and_body_arming(tmp_path, world):
 def test_agent_on_the_claude_plan(tmp_path, world, monkeypatch):
     """Claude Code runs the conversation and the tools run here; the API key is for when it can't begin at all."""
     sdk = pytest.importorskip("claude_agent_sdk")
-    from tonypi.lab import agent as module
-    from tonypi.lab.service import Lab
+    from teddypi.lab import agent as module
+    from teddypi.lab.service import Lab
 
     turns, seen = [], []
 
@@ -857,7 +857,7 @@ def test_dashboard_buttons_use_the_routes_methods():
     import re
     from pathlib import Path
 
-    import tonypi.lab.server as server
+    import teddypi.lab.server as server
 
     web = Path(server.__file__).parent / "web" / "app.js"
     src = Path(server.__file__).read_text()
@@ -873,9 +873,9 @@ def test_dashboard_buttons_use_the_routes_methods():
 def test_dashboard_api(tmp_path, world):
     from starlette.testclient import TestClient
 
-    from tonypi.lab.agent import LabAgent
-    from tonypi.lab.server import create_app
-    from tonypi.lab.service import Lab
+    from teddypi.lab.agent import LabAgent
+    from teddypi.lab.server import create_app
+    from teddypi.lab.service import Lab
 
     lab = Lab(world, None, Calibration(), root=tmp_path, live=True)
     try:
@@ -893,7 +893,7 @@ def test_dashboard_api(tmp_path, world):
         with c.websocket_connect("/ws") as ws:
             assert json.loads(ws.receive_text())["event"] in ("frame", "sim", "library")
         locked = TestClient(create_app(lab, agent, token="secret"))
-        assert locked.get("/api/status").status_code == 401 and "needs Tony's key" in locked.get("/live").text
+        assert locked.get("/api/status").status_code == 401 and "needs Teddy's key" in locked.get("/live").text
         assert locked.get("/api/joints?token=secret").status_code == 200
         assert "<svg" in locked.get("/api/phone.svg").text and locked.get("/desk/").status_code == 200
         assert TestClient(app).get("/desk/").status_code == 200 and TestClient(locked.app).get("/desk/").status_code == 401
@@ -903,7 +903,7 @@ def test_dashboard_api(tmp_path, world):
 
 @needs_model
 def test_a_warning_reaches_the_live_page(tmp_path, world):
-    from tonypi.lab.service import Lab
+    from teddypi.lab.service import Lab
 
     lab, told = Lab(world, None, Calibration(), root=tmp_path, live=False), []
     lab.listeners.append(told.append)
@@ -915,10 +915,10 @@ def test_a_warning_reaches_the_live_page(tmp_path, world):
 def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkeypatch):
     from starlette.testclient import TestClient
 
-    from tonypi.core.client import BodyClient
-    from tonypi.core.feed import EyeWriter
-    from tonypi.lab.server import create_app
-    from tonypi.lab.service import Lab
+    from teddypi.core.client import BodyClient
+    from teddypi.core.feed import EyeWriter
+    from teddypi.lab.server import create_app
+    from teddypi.lab.service import Lab
 
     robot, asked = FakeRobot({s: Calibration().to_pulse(s, 0.0) for s in JOINTS}), []
     robot.moves = lambda: [{"name": "wave_right", "ok": False, "why": "too warm", "description": "", "source": "basic moves"},
@@ -961,9 +961,9 @@ def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkey
 def test_everyday_mcp_lab_tools(tmp_path, world):
     from mcp.server.mcpserver.exceptions import ToolError
 
-    from tonypi import mcp_server as server
-    from tonypi.lab.server import open_door
-    from tonypi.lab.service import Lab
+    from teddypi import mcp_server as server
+    from teddypi.lab.server import open_door
+    from teddypi.lab.service import Lab
 
     cal = Calibration()
     robot = FakeRobot({s: cal.to_pulse(s, 0.0) for s in JOINTS})

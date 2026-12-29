@@ -1,4 +1,4 @@
-"""His own files, and a Tony who was switched off while he wrote them."""
+"""His own files, and a Teddy who was switched off while he wrote them."""
 
 import json
 import os
@@ -6,14 +6,14 @@ import stat
 
 from conftest import until
 
-from tonypi.core import files
-from tonypi.core.client import BodyClient
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.dream import moves_he_knows
-from tonypi.lab.library import Library
-from tonypi.lab.moves import standing
-from tonypi.lab.server import lab_token
-from tonypi.tonyd import server
+from teddypi.core import files
+from teddypi.core.client import BodyClient
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.dream import moves_he_knows
+from teddypi.lab.library import Library
+from teddypi.lab.moves import standing
+from teddypi.lab.server import lab_token
+from teddypi.teddyd import server
 
 
 def test_a_new_file_is_on_the_disk_before_it_has_its_name(tmp_path, monkeypatch):
@@ -47,9 +47,9 @@ def test_a_log_that_was_cut_off_loses_no_line_that_comes_after(tmp_path, monkeyp
         files.add(path, {"id": 3})
         assert [line for line in path.read_text().splitlines()][-2:] == ['{"id":2}', '{"id":3}']
     monkeypatch.setattr(server, "JOBS_LOG", path)
-    assert server.Tonyd._last_logged_id() == 3
+    assert server.Teddyd._last_logged_id() == 3
     path.write_bytes(b'{"id": 6}\n' + bytes(50) + b'{"id": 7}\n')  # as it was written before
-    assert server.Tonyd._last_logged_id() == 7
+    assert server.Teddyd._last_logged_id() == 7
 
 
 def test_he_starts_and_moves_although_everything_he_kept_is_damaged(tmp_path, request, monkeypatch):
@@ -60,16 +60,16 @@ def test_he_starts_and_moves_although_everything_he_kept_is_damaged(tmp_path, re
                  "lab/moves/crouch_2cm.json", "lab/reports/0a1b.json"):
         (user / name).parent.mkdir(parents=True, exist_ok=True)
         (user / name).write_text('{"half of')
-    tony = request.getfixturevalue("tony")
-    monkeypatch.setattr(tony.body, "check_eeprom", lambda max_age_s=0: None)
+    teddy = request.getfixturevalue("teddy")
+    monkeypatch.setattr(teddy.body, "check_eeprom", lambda max_age_s=0: None)
     pose = {sid: Calibration().to_pulse(sid, deg) for sid, deg in standing().items()}
-    tony.puppet.pos.update(pose)
-    until(lambda: tony.body.senses.positions() == pose)
+    teddy.puppet.pos.update(pose)
+    until(lambda: teddy.body.senses.positions() == pose)
     body = BodyClient()
-    assert body.act("stand", wait=True)["state"] == "done"  # the one that every Tony has, not his own damaged one
+    assert body.act("stand", wait=True)["state"] == "done"  # the one that every Teddy has, not his own damaged one
     rows = {m["name"]: m for m in body.moves()}
     assert rows["stand"]["ok"] and "mine" not in rows and "crouch_2cm" not in rows
-    assert tony.c.state()["tether"]["max_steps"] == 10 and "lift" not in {m["name"] for m in tony.c.call("motions")["motions"]}
+    assert teddy.c.state()["tether"]["max_steps"] == 10 and "lift" not in {m["name"] for m in teddy.c.call("motions")["motions"]}
     body.close()
 
     library = Library(user / "lab")

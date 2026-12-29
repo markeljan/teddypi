@@ -7,10 +7,10 @@ import time
 
 import pytest
 
-from tonypi.core.client import BodyError
-from tonypi.tonyd.movebook import SHIPPED
-from tonypi.voice import hands
-from tonypi.voice.hands import Hands
+from teddypi.core.client import BodyError
+from teddypi.teddyd.movebook import SHIPPED
+from teddypi.voice import hands
+from teddypi.voice.hands import Hands
 
 GESTURES = ["talk_open_both", "talk_weigh", "talk_offer_left"]  # right for anything
 WITH_WORDS = ["talk_small", "talk_over", "talk_again_left", "talk_again_right", "talk_me_right"]  # these mean something

@@ -15,7 +15,7 @@ python3 tools/import_factory_motions.py /path/to/your/ActionGroups
 
 The importer reads SQLite `.d6a` files (ActionGroup, Index/Time/Servo columns) and JSON files with frames. It never
 downloads anything, opens the robot's hardware, changes services or moves him. It writes to
-`~/.local/share/tonypi/factory-motions/`, outside Git. `TONYPI_FACTORY_MOTIONS_DIR` names another folder, for the importer
+`~/.local/share/teddypi/factory-motions/`, outside Git. `TEDDYPI_FACTORY_MOTIONS_DIR` names another folder, for the importer
 and for everything that reads the recordings; set it for all services alike. It refuses invalid frames and two different
 recordings of one name, and it never overwrites a file that differs: choose another `--dest` to compare two sources.
 
@@ -24,7 +24,7 @@ force-add them, or anything made from their frames.
 
 ## What they are good for
 
-They are material to learn from, not everyday moves: tonyd plays only checked move files
+They are material to learn from, not everyday moves: teddyd plays only checked move files
 ([how a move becomes an everyday one](MOTION_LAYER.md#how-a-move-becomes-an-everyday-one)). With the learning profile,
 `simulate_motion(motion="dance1")` shows what a recording does without the body, and `trial` measures it with a tilt guard.
 How Hiwonder's official moves do in simulation: [moves](MOVES.md#hiwonders-original-moves).

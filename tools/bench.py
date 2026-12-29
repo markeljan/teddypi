@@ -14,8 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tonypi.hal.board import Board  # noqa: E402
-from tonypi.hal.proto import BusCmd  # noqa: E402
+from teddypi.hal.board import Board  # noqa: E402
+from teddypi.hal.proto import BusCmd  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--seconds", type=float, default=3.0)

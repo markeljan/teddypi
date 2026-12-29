@@ -2,11 +2,11 @@
 """Read-only live body snapshot and commanded motion ranges; never moves the robot."""
 import json
 from datetime import datetime, timezone
-from tonypi.tonyd.client import TonydClient
+from teddypi.teddyd.client import TeddydClient
 
 
 def main():
-    client = TonydClient()
+    client = TeddydClient()
     try:
         state = client.state(fresh=True)
         joints = client.joints()

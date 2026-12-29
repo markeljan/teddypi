@@ -1,4 +1,4 @@
-"""Tony looks to the left and to the right and puts what he sees into one wide picture (motion/around.py).
+"""Teddy looks to the left and to the right and puts what he sees into one wide picture (motion/around.py).
 
     uv run python tools/look_around.py                  # his head alone, as far as his neck may turn: 10 s
     uv run python tools/look_around.py --body           # all of him, 40 degrees to the left, to the right, back: 26 s
@@ -6,8 +6,8 @@
     uv run python tools/look_around.py --body --watch   # first the desk camera has to see that there is room to turn
 
 He has to be cool and charged, and a stop ends it, as in tools/try_moves.py. The picture goes to his others: the page
-"Pictures and clips" of the dashboard, and his memory. It works on the simulated body too (tonyd --sim, same
-TONYPI_RUN_DIR), if something there gives his head a picture.
+"Pictures and clips" of the dashboard, and his memory. It works on the simulated body too (teddyd --sim, same
+TEDDYPI_RUN_DIR), if something there gives his head a picture.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from contextlib import nullcontext
 import cv2
 from try_moves import Over, may_go, ready
 
-from tonypi.core.client import BodyClient, BodyError
-from tonypi.home import desk
-from tonypi.lab.robot import RobotError, robot_lock
-from tonypi.mind.pictures import keep
-from tonypi.motion.around import SIDE_DEG, STOPS, look_around
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.home import desk
+from teddypi.lab.robot import RobotError, robot_lock
+from teddypi.mind.pictures import keep
+from teddypi.motion.around import SIDE_DEG, STOPS, look_around
 
 
 def room_to_turn() -> None:
@@ -48,7 +48,7 @@ def main() -> int:
     body = BodyClient()
     try:
         with robot_lock(), desk.watching("looking around", 600) if args.watch else nullcontext():
-            ready(body.tonyd)
+            ready(body.teddyd)
             stops = args.stops or (STOPS if args.body else ())
             got = look_around(body, stops, room_to_turn if args.watch else lambda: None)
     except (Over, BodyError, RobotError, desk.HomeError) as e:

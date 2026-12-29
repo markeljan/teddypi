@@ -1,4 +1,4 @@
-"""Coding agents for whole tasks (src/tonypi/mind/agents.py), with stand-ins for Codex and Claude Code that print what the
+"""Coding agents for whole tasks (src/teddypi/mind/agents.py), with stand-ins for Codex and Claude Code that print what the
 real ones do."""
 
 import json
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tonypi.mind import accounts, agents, models
+from teddypi.mind import accounts, agents, models
 
 CODEX = """
 say({"type": "thread.started", "thread_id": "t-1"})
@@ -93,8 +93,8 @@ def test_a_task_from_beginning_to_end(agent):
     a = ran["args"]
     assert a[0] == "exec" and {"--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox"} <= set(a)
     assert any(x.startswith('developer_instructions="You are quick.\\n\\nNobody can answer you') for x in a)
-    assert 'mcp_servers.tonypi.url="http://127.0.0.1:8765/mcp"' in a
-    assert 'mcp_servers.tonypi.disabled_tools=["say", "update_myself", "sign_in", "build"]' in a
+    assert 'mcp_servers.teddypi.url="http://127.0.0.1:8765/mcp"' in a
+    assert 'mcp_servers.teddypi.disabled_tools=["say", "update_myself", "sign_in", "build"]' in a
 
 
 def test_when_a_plan_is_used_up_the_next_agent_goes_on(agent):
@@ -109,8 +109,8 @@ def test_when_a_plan_is_used_up_the_next_agent_goes_on(agent):
     assert done.steps[-4:] == ["changed src/wave.py", "I look at what is there.", "$ git diff", "Edit src/wave.py"]
     a = agent.ran("claude")["args"]
     hidden = a[a.index("--disallowedTools") + 1].split(",")
-    assert {"mcp__tonypi__say", "mcp__phone__phone_say", "mcp__tonypi__move", "mcp__tonypi__lab_run"} <= set(hidden)
-    assert "mcp__tonypi__status" not in hidden and a[a.index("--permission-mode") + 1] == "bypassPermissions"
+    assert {"mcp__teddypi__say", "mcp__phone__phone_say", "mcp__teddypi__move", "mcp__teddypi__lab_run"} <= set(hidden)
+    assert "mcp__teddypi__status" not in hidden and a[a.index("--permission-mode") + 1] == "bypassPermissions"
     # Codex rests for the two hours now, for every job, and Claude has said how full its plan is
     assert models.pick("deep").via == "claude" and accounts.windows("claude")["five hours"]["used"] == 0.3
 

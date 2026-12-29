@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Body learning from the shell (the same verbs as the tonypi-mcp tools), for background workers and Claude.
+"""Body learning from the shell (the same verbs as the teddypi-mcp tools), for background workers and Claude.
 
   uv run python tools/learn.py trial --skill turn_left --count 2 --trials 5 --objective turn
   uv run python tools/learn.py trial --base go_forward --gait '{"time_scale": 0.9}' --count 3 --objective walk
@@ -9,8 +9,8 @@
   uv run python tools/learn.py ledger [--skill turn_left] [--limit 20] | body-model | library
   uv run python tools/learn.py gait go_forward --gait '{"mirror": true}'    # print candidate frames, no robot
 
-Moves the robot (trial, compare, sweep): takes /run/lock/tonypi-robot.lock itself and refuses if it is held
-(TONYPI_ROBOT_LOCK_HELD=1 when the caller already holds it). Prints JSON.
+Moves the robot (trial, compare, sweep): takes /run/lock/teddypi-robot.lock itself and refuses if it is held
+(TEDDYPI_ROBOT_LOCK_HELD=1 when the caller already holds it). Prints JSON.
 """
 
 from __future__ import annotations
@@ -70,15 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--gait", type=json.loads)
     a = ap.parse_args(argv)
 
-    from tonypi.learn.runner import Lab, LabError
-    from tonypi.tonyd.client import TonydError
+    from teddypi.learn.runner import Lab, LabError
+    from teddypi.teddyd.client import TeddydError
 
     try:
         if a.verb == "gait":
-            from tonypi.learn import gait
-            from tonypi.tonyd.client import TonydClient
+            from teddypi.learn import gait
+            from teddypi.teddyd.client import TeddydClient
 
-            out = gait.apply(TonydClient().call("motion_get", name=a.base), a.gait)
+            out = gait.apply(TeddydClient().call("motion_get", name=a.base), a.gait)
             out["hash"] = gait.digest(out)
         elif a.verb in ("ledger", "body-model", "library"):
             lab = Lab(use_phone=False)
@@ -96,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             out = Lab().compare(_json(a.base), _json(a.candidate), a.trials, a.objective, budget_s=a.budget_s)
         else:
             out = Lab().sweep(a.joints, lying=not a.standing, budget_s=a.budget_s)
-    except (LabError, TonydError, ValueError) as e:
+    except (LabError, TeddydError, ValueError) as e:
         print(json.dumps({"error": str(e)}))
         return 1
     print(json.dumps(out, indent=1))

@@ -6,7 +6,7 @@ description: 'Learn or improve any body skill by measured trials (trial, compare
 # Body learning
 
 Only use this procedure after the owner explicitly asks to learn/practice/calibrate, through the separate
-`TONYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
+`TEDDYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
 library tools. A missing motion or body goal alone does not enable fine control; say what is missing instead.
 Do not invoke hidden controls through shell/socket. New/changed candidates need calibrated-limit checks,
 simulation and the library verification gate before everyday promotion; a save or hardware completion alone
@@ -58,15 +58,15 @@ supported action needs a relevant guarded execution, not a tuning project.
 1. "promote": `save_motion(name, frames, description)` with the evidence in the description ("time_scale 1.3: 23.8
    deg/step vs 20.4, tilt 15.8 vs 18.0, n=5, 0 falls, exp ids ..."). Get the frames with
    `uv run python tools/learn.py gait <base> --gait '<json>'`. Everyday tools play it once the simulator has checked it:
-   `uv run tonypi-lab convert <name>`, then `uv run tonypi-lab check --write <that file>` (docs/MOTION_LAYER.md).
-2. `tony goal note <id> "<numbers>"`; done only when the goal's success criteria are met by measurements.
-3. `tony remember --kind lesson "<one general line>"` only for lessons that transfer ("slower frames cut turn tilt").
+   `uv run teddypi-lab convert <name>`, then `uv run teddypi-lab check --write <that file>` (docs/MOTION_LAYER.md).
+2. `teddy goal note <id> "<numbers>"`; done only when the goal's success criteria are met by measurements.
+3. `teddy remember --kind lesson "<one general line>"` only for lessons that transfer ("slower frames cut turn tilt").
 4. Update the matching skill text when a procedure changed. Commit skill edits (`live:` or `auto:`).
 
 ## Rules
 - Every move with a guard. Never ask anyone to watch, hold, clear or judge: the numbers judge.
 - Heading from the gyro (`yaw_deg`), distance from the phone, never from photos.
-- tonyd refuses while latched (owner said stop): stop the work, note it, do non-body work.
+- teddyd refuses while latched (owner said stop): stop the work, note it, do non-body work.
 - `trial` refuses while the robot lock is held (Claude Code or tests): do non-body work and come back.
 - A batch stops by itself when its move is cancelled or the session is preempted (the owner spoke), without a closing
   settle: `stopped` says so. Don't restart it in the same session.

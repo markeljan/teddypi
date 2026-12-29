@@ -1,4 +1,4 @@
-"""Teddy's memory (src/tonypi/mind/memory.py, when.py) on a temporary database: no robot, no model."""
+"""Teddy's memory (src/teddypi/mind/memory.py, when.py) on a temporary database: no robot, no model."""
 
 import sqlite3
 import threading
@@ -7,8 +7,8 @@ from datetime import datetime
 
 import pytest
 
-from tonypi.mind import when
-from tonypi.mind.memory import Memory, _forms, _stem, alike, clean, memory, related, remember_event, tell
+from teddypi.mind import when
+from teddypi.mind.memory import Memory, _forms, _stem, alike, clean, memory, related, remember_event, tell
 
 NOW = datetime(2026, 12, 22, 15, 30).timestamp()  # a Tuesday
 H, D = 3600, 86400
@@ -391,7 +391,7 @@ def test_a_new_memory_opened_by_two_at_once_loses_nothing(tmp_path):
 
 
 def test_the_shared_memory_follows_the_brain_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
     assert remember_event("heard", "hello") == 1
     assert memory().path.parent == tmp_path / "brain"
 

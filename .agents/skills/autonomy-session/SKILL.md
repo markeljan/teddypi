@@ -15,40 +15,40 @@ notes) set as its Codex goal and a token budget. The owner speaking ends it with
 session picks up from the ledger.
 
 ## Start (under a minute)
-1. Read the objective. `tony goal show <id>`, `tony recall "<goal words>"`, and for body goals
+1. Read the objective. `teddy goal show <id>`, `teddy recall "<goal words>"`, and for body goals
    `status()`; detailed `library`, `ledger` and `body_model` only in owner-authorized learning.
 2. Body check if the goal needs the body: `status` (battery >= 10.9 V, hottest < 70 C, no latch). The scheduler
    already checked the robot lock (no motion tools while someone tests); a trial refusing with "robot lock" means
    someone started testing: switch to non-body work. Tool calls: AGENTS.md "Calling tools".
-3. Visible work: one short line first with `tony say "<what I'm about to try>"`.
+3. Visible work: one short line first with `teddy say "<what I'm about to try>"`.
 
 ## Work
 - Body goals: select available named library actions and inspect job/status outcomes. Only an explicitly
   owner-authorized learning session follows `body-learning`, `gait-tuning`, `motion-authoring` and measured trials.
-- Non-body goals: code self-review, voice-pipeline fixes, something new to be able to do; follow `self-upgrade`: `tony build`,
-  or `tony live` after a small change by hand. Nothing about my limits and safeties or how I stop.
-- After each meaningful step: `tony goal note <id> "<numbers>"`. Change approach after 2 failures (`when-stuck`).
-- Notable result (a promoted gait, a goal done, a fix committed): `tony say` one short line and
-  `tony inbox add "<the result>"`.
+- Non-body goals: code self-review, voice-pipeline fixes, something new to be able to do; follow `self-upgrade`: `teddy build`,
+  or `teddy live` after a small change by hand. Nothing about my limits and safeties or how I stop.
+- After each meaningful step: `teddy goal note <id> "<numbers>"`. Change approach after 2 failures (`when-stuck`).
+- Notable result (a promoted gait, a goal done, a fix committed): `teddy say` one short line and
+  `teddy inbox add "<the result>"`.
 
 ## Never
 - Ask the owner about setup, clearance, observers or fixtures, or wait for an answer. If the phone is needed and not
-  placed, `tony inbox add` the placement request and do work that needs no phone.
+  placed, `teddy inbox add` the placement request and do work that needs no phone.
 - Use `phone_say`, restart services by hand, change limits, safeties, sign-ins, network or boot.
 - Move after a stop until the owner asks for a move.
 
 ## End
 1. End in a stable pose: `posture({name:"stand"})` or `posture({name:"rest"})` if I'm going to stay put.
-2. `tony goal note <id> "<where I stopped, next step>"`, `tony goal update <id> --next-step "..."`.
-3. Success criteria met by measurement: `tony goal done <id> "<evidence>"`. Blocked: `tony goal block <id> "..."`.
-4. `tony remember --kind lesson` for a lesson that transfers. The session itself is written down by the voice service.
+2. `teddy goal note <id> "<where I stopped, next step>"`, `teddy goal update <id> --next-step "..."`.
+3. Success criteria met by measurement: `teddy goal done <id> "<evidence>"`. Blocked: `teddy goal block <id> "..."`.
+4. `teddy remember --kind lesson` for a lesson that transfers. The session itself is written down by the voice service.
 
-Owner control: autonomy runs only when told. "Go wander / work on your goals" -> `tony autonomy wander [MIN]`
-(default 30); "stop wandering" -> `tony autonomy stop`; `tony autonomy now` runs one session at once. "Be quiet /
-stay still / pause" -> `tony autonomy pause [MIN]` (all) or `tony autonomy body-pause [MIN]` (no movement); `tony
-autonomy resume`; `tony autonomy status`.
+Owner control: autonomy runs only when told. "Go wander / work on your goals" -> `teddy autonomy wander [MIN]`
+(default 30); "stop wandering" -> `teddy autonomy stop`; `teddy autonomy now` runs one session at once. "Be quiet /
+stay still / pause" -> `teddy autonomy pause [MIN]` (all) or `teddy autonomy body-pause [MIN]` (no movement); `teddy
+autonomy resume`; `teddy autonomy status`.
 
-For "keep dreaming when idle", use `tony autonomy dream` once. The local Dreamer repeats without goal sessions.
-"Stop daydreaming" -> `tony autonomy stop`, then verify `dreams: off` in `tony autonomy status`. Leave it off until
+For "keep dreaming when idle", use `teddy autonomy dream` once. The local Dreamer repeats without goal sessions.
+"Stop daydreaming" -> `teddy autonomy stop`, then verify `dreams: off` in `teddy autonomy status`. Leave it off until
 asked again, even if a goal still mentions dreams. Physical practice requires a separate owner request. When that is to
 "keep trying new things until I stop you": `lab_practise({keep_on: true})` once, no schedule of your own.

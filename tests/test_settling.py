@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from test_lab import needs_model
 
-from tonypi.lab.settling import compare, rocking
-from tonypi.motion.library import REPO_DATA_DIR
+from teddypi.lab.settling import compare, rocking
+from teddypi.motion.library import REPO_DATA_DIR
 
 
 def test_rocking_ignores_the_seated_start_and_includes_the_rebound():
@@ -28,7 +28,7 @@ def test_rocking_ignores_the_seated_start_and_includes_the_rebound():
 
 @needs_model
 def test_same_carpet_starts_give_the_same_score():
-    from tonypi.lab.sim import World
+    from teddypi.lab.sim import World
 
     moves = REPO_DATA_DIR / "moves"
     result = compare(World(), [moves, moves], "kneel", soft=0.9, n=4)

@@ -1,4 +1,4 @@
-"""Camera history tests use generated images and a fake tonyd, never the robot."""
+"""Camera history tests use generated images and a fake teddyd, never the robot."""
 
 import asyncio
 import json
@@ -9,8 +9,8 @@ import cv2
 import numpy as np
 import pytest
 
-from tonypi import video_context
-from tonypi.video_context import FrameHistory
+from teddypi import video_context
+from teddypi.video_context import FrameHistory
 
 
 @pytest.fixture
@@ -149,7 +149,7 @@ def test_background_recovers_and_stops(tmp_path):
 def test_mcp_tool_returns_one_image_and_lifecycle(history, monkeypatch):
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.server.mcpserver.utilities.types import Image
-    from tonypi import mcp_server
+    from teddypi import mcp_server
 
     h, _ = fill(history, 24)
     monkeypatch.setattr(mcp_server, "frame_history", h)

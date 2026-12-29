@@ -9,11 +9,11 @@ The phone never moves me. Companion = on a stand watching me (my main way to mea
 (its camera, LiDAR and ARKit pose are mine).
 
 ## Placement (speak this once, then verify yourself; ask nothing else)
-When the phone isn't placed and a trial needs it, say with `tony say` (or [FINAL] in a conversation):
+When the phone isn't placed and a trial needs it, say with `teddy say` (or [FINAL] in a conversation):
 "Please put my phone on a stand, plugged in, about one and a half metres away at my hip height. My whole body and about
 a metre of floor in front of me should be in view. Side-on for walking and leg lifts, facing me for turns and balance.
 Say 'phone ready' when it's still. I'll check the view myself."
-If nobody is around, do trials that need no phone (turns, balance, sweeps) and put the request in `tony inbox add`.
+If nobody is around, do trials that need no phone (turns, balance, sweeps) and put the request in `teddy inbox add`.
 
 ## Set up and check
 1. `phone_status` (connected, battery, thermal). `phone_mode("companion")`.
@@ -32,7 +32,7 @@ If nobody is around, do trials that need no phone (turns, balance, sweeps) and p
 - `phone_pose` and `phone_motion` are the phone's own in companion mode, not mine.
 
 ## Rules
-- No `phone_say` in companion mode (disabled: its speech comes back as a command). Speak with `tony say`.
-- Requests heard by the phone mic come labelled; only Tony's own mic clears a stop latch.
+- No `phone_say` in companion mode (disabled: its speech comes back as a command). Speak with `teddy say`.
+- Requests heard by the phone mic come labelled; only Teddy's own mic clears a stop latch.
 - Mounted mode extras: `phone_ground_check` before walking (edges, drops), `phone_obstacles`, `phone_find` /
   `phone_locate` for bearings to targets, `phone_pose` for distance walked.

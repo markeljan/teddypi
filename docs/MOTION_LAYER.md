@@ -1,6 +1,6 @@
 # Motion library and MCP profiles
 
-Everyday requests select named library actions; the model does not generate joint angles. tonyd alone owns
+Everyday requests select named library actions; the model does not generate joint angles. teddyd alone owns
 servos/camera and reflexes. The HTTP MCP service defaults to the everyday profile:
 
 | Tool | Arguments / purpose |
@@ -9,7 +9,7 @@ servos/camera and reflexes. The HTTP MCP service defaults to the everyday profil
 | `turn` | `to`: left, right, somebody; `degrees=90` (10..360), counted by his gyro and right to about 9; somebody: he looks ahead, left and right for people and turns to who looks at him (up to 40 s) |
 | `go` | `to`: somebody ("come here": he walks up to 70 cm, looking again after each short walk) or my_place (where his cables were laid out). On his cables only as far as they reach, and to somebody only as far as the floor in front of him is free: he looks down and sees for himself (docs/MOVES.md). Up to two minutes |
 | `posture` | `name`: stand (as somebody has shown him, or else with bent knees: docs/CORE.md, "How he stands around"), squat, rest (a low squat that stays up with the motors off), kneel (both hands free, legs off), sit_down (needs his hands), lie_down; `wait=true` |
-| `get_up` | `wait=true`; tonyd chooses the get-up from how he lies |
+| `get_up` | `wait=true`; teddyd chooses the get-up from how he lies |
 | `gesture` | a `name` from `status`, `wait=true` |
 | `look` | `pan_deg=0` (-20..20, the rest is for the body), `tilt_deg=0` (-40..25); goes in small checked steps, returns at once |
 | `look_around` | `keep=false`; his head turns left, right and back (about 10 s; all of him while his neck may not turn, 33 s), and the room comes as one wide picture with a scale in degrees (docs/MOVES.md). `keep=true` puts it among his pictures |
@@ -29,7 +29,7 @@ Without MCP, any brain has the same through `core.client.BodyClient` (docs/CORE.
 cables, nobody there.
 
 Unknown names and invalid counts/arguments fail. A requested distance needs measured calibration; step count is not
-distance. A turn by degrees goes by the gyro. If no available action fits, Tony says so and waits for an owner request to learn,
+distance. A turn by degrees goes by the gyro. If no available action fits, Teddy says so and waits for an owner request to learn,
 practice or calibrate. He does not route around missing tools with shell/socket calls or an alternate hardware API.
 A body task or autonomy goal by itself does not enable fine control.
 
@@ -38,36 +38,36 @@ A body task or autonomy goal by itself does not enable fine control.
 After the owner asks to learn/practice/calibrate, use a separate stdio MCP process:
 
 ```sh
-cd /home/pi/tonypi
-TONYPI_MCP_PROFILE=learning uv run tonypi-mcp --transport stdio
+cd /home/pi/teddypi
+TEDDYPI_MCP_PROFILE=learning uv run teddypi-mcp --transport stdio
 ```
 
-For a client that needs HTTP (RoboHarness): `sudo systemctl start tonypi-mcp-learning`, then `http://127.0.0.1:8768/mcp`
+For a client that needs HTTP (RoboHarness): `sudo systemctl start teddypi-mcp-learning`, then `http://127.0.0.1:8768/mcp`
 on the robot itself or through an SSH tunnel.
 
 Do not add either to the everyday Codex configuration. End the learning session by closing its client/process (or
-`sudo systemctl stop tonypi-mcp-learning`); the everyday HTTP service (:8765) remains separate.
+`sudo systemctl stop teddypi-mcp-learning`); the everyday HTTP service (:8765) remains separate.
 `run_skill` is the same in both profiles: checked moves only. Learning adds `practice_skill` for the sequences of
 recordings that `save_skill` keeps, with a tilt guard of your choice, and `simulate_motion`, which plays any keyframes in
 servo counts, or a recording by name, in the lab's simulator without judging them. It also has joint/frame/torque
-authoring, calibration, trials, comparison, body sweeps and detailed inspection. It does not bypass tonyd or clear a stop
+authoring, calibration, trials, comparison, body sweeps and detailed inspection. It does not bypass teddyd or clear a stop
 latch. EEPROM calibration and safety-code changes still require their specific owner authorization.
 
 ## How a move becomes an everyday one
 
-There is one library. tonyd plays a move file (Motion Lab format, docs/MOTION_LAB.md) from `~/.local/share/tonypi/moves/`,
+There is one library. teddyd plays a move file (Motion Lab format, docs/MOTION_LAB.md) from `~/.local/share/teddypi/moves/`,
 or else from `data/moves/`. It has to carry `verified` for exactly its content, and nothing else is played in its place. The
 simulator alone gives that proof:
 
 ```sh
-uv run tonypi-lab convert my_step --travels                                # a recording in servo counts, as such a file
-uv run tonypi-lab check --write ~/.local/share/tonypi/moves/my_step.json   # 64 worlds, written when 90 % of them hold
+uv run teddypi-lab convert my_step --travels                                # a recording in servo counts, as such a file
+uv run teddypi-lab check --write ~/.local/share/teddypi/moves/my_step.json   # 64 worlds, written when 90 % of them hold
 ```
 
 What he makes up himself is kept by the lab (`lab_save` after a passed gate, a dream after 90 % of 64 likely worlds) and is
 simulated again from his measured pose before every run. Those that he made out of a move he had, and any that somebody has
 chosen as his usual one, he learns by heart: `lab/by_heart.py` puts them through the same check of 64 worlds on idle time,
-writes `verified` into the lab's own file, and tonyd plays them from there like the others. Recordings in servo counts, Hiwonder's and those of
+writes `verified` into the lab's own file, and teddyd plays them from there like the others. Recordings in servo counts, Hiwonder's and those of
 `save_motion`, are material to learn from: `simulate_motion`, `trial`, `compare` and `practice_skill` use them, everyday
 tools never do. `convert` writes the same keyframes in degrees, from the stand and back into it (`--travels` for a walk or a
 turn); most recordings then need slower steps before they hold up on his carpet. A sequence that `save_skill` keeps under
@@ -78,7 +78,7 @@ simulation, completed on the body, or measured success. A stable simulated run d
 an obstacle crossing or reliability on the real robot. An improved move also has to win the repeated comparison in
 `BODY_LEARNING.md`. Never delete the owner's own motions as cleanup, and never overwrite one silently.
 
-Fall detection → get-up → resume is a tonyd responsibility (docs/CORE.md, "Reflexes"). It must preserve stop/cancel,
+Fall detection → get-up → resume is a teddyd responsibility (docs/CORE.md, "Reflexes"). It must preserve stop/cancel,
 battery, thermal, preconditions and job bounds. If recovery cannot run, report failure and remain stopped; an LLM must
 not improvise joint-level recovery.
 

@@ -11,8 +11,8 @@ pytest.importorskip("cv2")
 
 from home_fakes import film, fragments  # noqa: E402
 
-from tonypi.home import media, moves, tlv  # noqa: E402
-from tonypi.home.rtp import (H264Assembler, Reorder, RtpPacket, SoundAssembler, Srtp, Ticks, Timeline,  # noqa: E402
+from teddypi.home import media, moves, tlv  # noqa: E402
+from teddypi.home.rtp import (H264Assembler, Reorder, RtpPacket, SoundAssembler, Srtp, Ticks, Timeline,  # noqa: E402
                              parse_rtp)
 
 
@@ -22,8 +22,8 @@ def packet(seq, payload=b"\x41x", ts=0, marker=True, at=0.0):
 
 def test_tlv_joins_long_values_and_keeps_repeated_items_apart():
     long = bytes(range(256)) * 3
-    data = tlv.encode(1, long, 2, "tony", 3, 5)
-    assert tlv.decode(data) == {1: long, 2: b"tony", 3: b"\5"}
+    data = tlv.encode(1, long, 2, "teddy", 3, 5)
+    assert tlv.decode(data) == {1: long, 2: b"teddy", 3: b"\5"}
     assert [v for k, v in tlv.decode_list(tlv.encode(3, 1, 0, b"", 3, 2)) if k == 3] == [b"\1", b"\2"]
     with pytest.raises(ValueError):
         tlv.decode_list(b"\1\5ab")
@@ -114,7 +114,7 @@ def test_the_film_does_not_stand_still_where_the_camera_sent_nothing(tmp_path):
 
     import av
 
-    from tonypi.home.film import _clip
+    from teddypi.home.film import _clip
 
     with av.open(str(tmp_path / "clip.mp4"), "w") as out:
         video = out.add_stream("libx264", rate=10, width=320, height=180, pix_fmt="yuv420p")

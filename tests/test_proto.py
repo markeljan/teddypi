@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tonypi.hal import proto  # noqa: E402
+from teddypi.hal import proto  # noqa: E402
 
 
 def test_crc8_check_values():

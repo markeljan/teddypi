@@ -1,11 +1,11 @@
-"""Share the one ChatGPT (Codex) login made in Hermes with Tony's Codex homes (GPT-Live voice + live brain).
+"""Share the one ChatGPT (Codex) login made in Hermes with Teddy's Codex homes (GPT-Live voice + live brain).
 
-Hermes (profile `tonypi`) is installed only for this: it is the only owner and the only refresher. The Codex homes get
+Hermes (profile `teddypi`) is installed only for this: it is the only owner and the only refresher. The Codex homes get
 the current access token (valid ~10 days) but NOT the refresh token, so they can't rotate it and log Hermes out. Re-run (the
-tonypi-chatgpt-share timer does it hourly) to pick up a token Hermes has refreshed. Hermes only refreshes while it
-runs, so with under REFRESH_BEFORE_H left this asks it to (`tonypi auth refresh openai-codex`), and also with `--refused`:
+teddypi-chatgpt-share timer does it hourly) to pick up a token Hermes has refreshed. Hermes only refreshes while it
+runs, so with under REFRESH_BEFORE_H left this asks it to (`teddypi auth refresh openai-codex`), and also with `--refused`:
 ChatGPT may end a login long before its time (2026-12-24: after two days of ten), and his voice service notices it
-(`LiveBrain.watch_login`). If every token has expired anyway, sign in again with `tony login codex` or on the page about his
+(`LiveBrain.watch_login`). If every token has expired anyway, sign in again with `teddy login codex` or on the page about his
 accounts (mind/signin.py): a link and a code. That sign-in is Codex's own, it renews it, and this program does nothing more.
 """
 
@@ -21,8 +21,8 @@ import sys
 import time
 from pathlib import Path
 
-HERMES = Path("/home/pi/.hermes/profiles/tonypi/auth.json")
-CODEX_HOMES = [Path("/home/pi/.config/tonypi/codex-voice"), Path("/home/pi/.config/tonypi/codex-live")]  # voice, brain
+HERMES = Path("/home/pi/.hermes/profiles/teddypi/auth.json")
+CODEX_HOMES = [Path("/home/pi/.config/teddypi/codex-voice"), Path("/home/pi/.config/teddypi/codex-live")]  # voice, brain
 NO_REFRESH = "shared-from-hermes-no-refresh"  # deliberately invalid: only Hermes may refresh
 REFRESH_BEFORE_H = 48
 
@@ -50,7 +50,7 @@ def shared() -> list[str]:
 
 
 def renews_itself(home: Path) -> bool:
-    """Codex has a sign-in of its own there (`tony login codex`, mind/signin.py), and nobody else may touch that one."""
+    """Codex has a sign-in of its own there (`teddy login codex`, mind/signin.py), and nobody else may touch that one."""
     file = home / "auth.json"
     return file.exists() and json.loads(file.read_text())["tokens"].get("refresh_token") not in (NO_REFRESH, "", None)
 
@@ -63,7 +63,7 @@ def main(refused: bool = False) -> int:
     cred = hermes_token()
     if cred and (refused and cred["access_token"] in shared()
                  or (claims(cred["access_token"])["exp"] - time.time()) / 3600 < REFRESH_BEFORE_H):
-        r = subprocess.run(["/home/pi/.local/bin/tonypi", "auth", "refresh", "openai-codex"],
+        r = subprocess.run(["/home/pi/.local/bin/teddypi", "auth", "refresh", "openai-codex"],
                            capture_output=True, text=True, timeout=120)
         said = re.sub(r"eyJ[\w.-]+", "<token>", r.stdout + r.stderr).strip()
         print(f"asked Hermes to refresh (exit {r.returncode}): {said[-300:]}")

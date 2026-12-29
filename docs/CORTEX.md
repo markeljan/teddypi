@@ -1,8 +1,8 @@
-# Cortex: a brain-region harness for Tony (2026-12-09)
+# Cortex: a brain-region harness for Teddy (2026-12-09)
 
-`src/tonypi/cortex/` is an experimental harness that splits Tony's control into brain-region modules sharing a
+`src/teddypi/cortex/` is an experimental harness that splits Teddy's control into brain-region modules sharing a
 global workspace, instead of one monolithic LLM loop. It complements the live mode (docs/BRAIN.md): it can be
-driven from a request, it runs against the real robot only through tonyd's everyday `execute` op, and it runs
+driven from a request, it runs against the real robot only through teddyd's everyday `execute` op, and it runs
 deterministically in a pure-Python simulator so that configurations can be compared as hypotheses.
 
 It is a research harness. Nothing in it is wired into the voice service or autonomy, and it changes no existing
@@ -15,17 +15,17 @@ behaviour.
              │  broadcast to all regions · stream of consciousness log (stream.jsonl)                              │
              └──▲───────────▲────────────────▲─────────────────▲──────────────────▲─────────────────▲──────────────┘
                 │percepts   │drives/affect   │objects          │prediction errors │dopamine RPE     │goals/thoughts
- tonyd state ─► brainstem ─► hypothalamus    columns (TBT) ◄── hippocampus (pose, map, episodes, replay)
+ teddyd state ─► brainstem ─► hypothalamus    columns (TBT) ◄── hippocampus (pose, map, episodes, replay)
                             (vetoes, gains)   ▲ camera features          ▲                 │
                                               │                          │                 ▼
                                     body.observe()               cerebellum (forward models) ◄─ job outcome
                                                                          │                 ▲
- request ─► prefrontal (System 1 rules · System 2 LLM on impasse) ─► proposals ─► basal ganglia ─► motor ─► tonyd
+ request ─► prefrontal (System 1 rules · System 2 LLM on impasse) ─► proposals ─► basal ganglia ─► motor ─► teddyd
 ```
 
 | Region | File | What it does | Brain idea |
 |---|---|---|---|
-| Brainstem | `brainstem.py` | tonyd state → interoception; posts only changes (fell, latched, camera) | Sensory relay |
+| Brainstem | `brainstem.py` | teddyd state → interoception; posts only changes (fell, latched, camera) | Sensory relay |
 | Hypothalamus | `brainstem.py` | Drives (energy, heat, stability, curiosity), affect (valence, arousal), vetoes, attention gains | Homeostasis |
 | Cortical columns | `columns.py` | Each column covers a sector of the view and holds whole-object models as features at locations. Sensed features vote for (object, origin) hypotheses. Columns vote laterally. An object needs more than half its distinct features. Unexplained recurring features become new objects. | Thousand Brains (Hawkins; Monty) |
 | Cerebellum | `cerebellum.py` | Per library skill forward model (yaw/step, tilt, fall risk, duration, stride), delta-rule learning from prediction error, turn/step planning with the learned models. Seeded from `jobs.jsonl`. | Forward models, climbing-fibre error |
@@ -39,27 +39,27 @@ One `Brain.step()` is one cognitive cycle: sense → perceive → feel → atten
 
 ## Safety contract (CLAUDE.md hard rules)
 
-- The only motion path is `TonydBody.execute`, which calls tonyd's `execute` op, the same path as the MCP everyday tools. That keeps the curated catalog, count limit 1..5, temperature and battery refusals, the stop latch and idle torque. Skills outside the everyday set are refused before tonyd is called.
-- The body is observe-only by default. `--allow-motion` also takes the shared robot lock (`/run/lock/tonypi-robot.lock`) and refuses to start if another process holds it.
+- The only motion path is `TeddydBody.execute`, which calls teddyd's `execute` op, the same path as the MCP everyday tools. That keeps the curated catalog, count limit 1..5, temperature and battery refusals, the stop latch and idle torque. Skills outside the everyday set are refused before teddyd is called.
+- The body is observe-only by default. `--allow-motion` also takes the shared robot lock (`/run/lock/teddypi-robot.lock`) and refuses to start if another process holds it.
 - The cortex never sets or clears a stop latch. A latch vetoes every motion family, the head included.
 - No joint angles are produced. The cerebellum learns which library skill to use and how many steps, not how to move joints.
-- Falls: the brainstem proposes the library `get_up` (as an everyday brain would). Pass `--no-auto-get-up` to leave recovery to tonyd and the owner. A latch always wins.
+- Falls: the brainstem proposes the library `get_up` (as an everyday brain would). Pass `--no-auto-get-up` to leave recovery to teddyd and the owner. A latch always wins.
 - System 2 (LLM) outputs goals in the small vocabulary only. Malformed goals are dropped.
 
 ## Running
 
 ```sh
-uv run tonypi-cortex presets                                   # the configurations (hypotheses)
-uv run tonypi-cortex sim --scenario cluttered --stream         # watch one run's stream of consciousness
-uv run tonypi-cortex experiment --seeds 30 --out runs/cortex   # presets × scenarios × seeds → results.{jsonl,md}
+uv run teddypi-cortex presets                                   # the configurations (hypotheses)
+uv run teddypi-cortex sim --scenario cluttered --stream         # watch one run's stream of consciousness
+uv run teddypi-cortex experiment --seeds 30 --out runs/cortex   # presets × scenarios × seeds → results.{jsonl,md}
 # on the robot (stop the voice brain from moving him first; the shared lock is checked):
-uv run tonypi-cortex run "find the red ball"                       # observe-only
-uv run tonypi-cortex run "go to the red ball" --allow-motion       # moves with everyday skills
+uv run teddypi-cortex run "find the red ball"                       # observe-only
+uv run teddypi-cortex run "go to the red ball" --allow-motion       # moves with everyday skills
 # System 2 needs Anthropic credentials on the Pi (`ant auth login` or ANTHROPIC_API_KEY); without them it stays silent
 # and System 1 carries on. Calls happen only on impasses, so no token budget is set.
 ```
 
-On the robot, logs go to `~/.local/share/tonypi/cortex/` (`stream.jsonl`, `episodes.jsonl`, `cerebellum.json`).
+On the robot, logs go to `~/.local/share/teddypi/cortex/` (`stream.jsonl`, `episodes.jsonl`, `cerebellum.json`).
 Perception runs on Claude Opus 5.6 over wifi (owner's direction: flagship cloud models, nothing local). Each look
 sends the head-camera snapshot and gets back labelled objects with their image column and an estimated distance.
 Bearing comes from the column and the lens (91° from edge to edge). A look is reused for 4 s unless the head or body moved, so a cycle
@@ -89,7 +89,7 @@ Scenarios (`experiment.py`):
 
 ### First results (simulation, 30 seeds, 2026-12-09)
 
-Reached = ended within 0.45 m of the target by ground truth. Full table: `tonypi-cortex experiment --seeds 30`.
+Reached = ended within 0.45 m of the target by ground truth. Full table: `teddypi-cortex experiment --seeds 30`.
 
 | Scenario | reflexive | balanced | thousand_brains | no_voting | rebus | chatty |
 |---|---|---|---|---|---|---|
@@ -113,6 +113,6 @@ real robot.
 
 - The simulator is kinematic: there is no MuJoCo body and falls are random draws. The Motion Lab's MuJoCo world (`lab/sim.py`) could back a `SimBody` later.
 - Cloud vision gives labels and guessed distances, not object parts, so on the robot each object is a single-feature model. The phone's LiDAR (`phone_depth_at`) could replace the guessed distances.
-- Displacement is never measured by tonyd. The cerebellum learns stride only from visual odometry, which is noisy at range.
+- Displacement is never measured by teddyd. The cerebellum learns stride only from visual odometry, which is noisy at range.
 - Not yet on hardware: first run observe-only, then `--allow-motion` with the owner present (docs/ACCEPTANCE.md).
 - Swarm-of-agents ideas (an LLM per column, H3 criticality) belong in the separate swarm work. The interfaces here (`Content`, `Proposal`, `Deliberator`) are where they would plug in.

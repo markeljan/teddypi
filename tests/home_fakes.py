@@ -17,9 +17,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
-from tonypi.home import tlv
-from tonypi.home.owner import BLINK
-from tonypi.home.rtp import AccessUnit
+from teddypi.home import tlv
+from teddypi.home.owner import BLINK
+from teddypi.home.rtp import AccessUnit
 
 FPS = 10
 

@@ -4,10 +4,10 @@ import random
 
 import pytest
 
-from tonypi.lab.calibration import Calibration
-from tonypi.lab.joints import JOINTS
-from tonypi.lab.moves import SMOOTH_STEP_MS, MoveError, compile_move, mirror_move, move_digest, standing, validate
-from tonypi.motion import flow
+from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import JOINTS
+from teddypi.lab.moves import SMOOTH_STEP_MS, MoveError, compile_move, mirror_move, move_digest, standing, validate
+from teddypi.motion import flow
 
 PITCH, ELBOW, KNEE = 16, 14, 11  # of the right arm and the right leg
 NOD = {"name": "nod", "flow": True, "keyframes": [

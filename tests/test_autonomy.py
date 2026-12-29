@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from tonypi.brain import store
-from tonypi.mind.memory import memory
-from tonypi.voice import autonomy as A
+from teddypi.brain import store
+from teddypi.mind.memory import memory
+from teddypi.voice import autonomy as A
 
 
 def journal():
@@ -18,8 +18,8 @@ def journal():
 
 @pytest.fixture(autouse=True)
 def brain(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
-    monkeypatch.setenv("TONYPI_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_LIVE_DIR", str(tmp_path / "live"))
     return tmp_path / "brain"
 
 
@@ -62,7 +62,7 @@ class Host:
     async def rate_limits(self):
         return self.rl
 
-    def tonyd_state(self):
+    def teddyd_state(self):
         return self.state
 
 
@@ -132,7 +132,7 @@ def test_now_runs_one_session_and_stop_ends_it():
 
 
 def test_idle_dreams_replace_wander_and_survive_a_new_day(monkeypatch, capsys):
-    from tonypi.brain import cli
+    from teddypi.brain import cli
 
     h, c, a = make()
     until = c.t + 600
@@ -154,7 +154,7 @@ def test_idle_dreams_replace_wander_and_survive_a_new_day(monkeypatch, capsys):
 
 
 def test_cli_wander_and_stop(capsys):
-    from tonypi.brain import cli
+    from teddypi.brain import cli
     assert cli.main(["autonomy", "wander", "90"]) == 0
     st = store.autonomy_state()
     assert st["run_now"] and 89 * 60 < st["wander_until"] - time.time() <= 90 * 60
@@ -178,7 +178,7 @@ def test_start_session_contract_and_bookkeeping():
     gid, objective, body_ok, budget = h.started[0]
     assert gid == "g1" and body_ok and budget == A.SESSION_TOKENS
     assert "Learn my body" in objective and "Done when:" in objective and "Next step:" in objective
-    assert "swept the left ankle" in objective and "tony goal" in objective
+    assert "swept the left ankle" in objective and "teddy goal" in objective
     assert len(objective) <= A.OBJECTIVE_MAX
     g = store.get_goal("g1")
     assert g["attempts"] == 1 and g["last_worked"]
@@ -199,7 +199,7 @@ def test_start_session_contract_and_bookkeeping():
 def test_body_gates_pick_non_body_goal():
     h, c, a = make()
     for state, why in ((dict(GOOD, battery_mv=10900), "battery"), (dict(GOOD, hottest=[6, "x", 70]), "servo 70"),
-                       (dict(GOOD, stop_latched=True), "stop latched"), (None, "tonyd unreachable"),
+                       (dict(GOOD, stop_latched=True), "stop latched"), (None, "teddyd unreachable"),
                        (dict(GOOD, battery_mv=None), "battery unknown")):
         ok, reason = A.body_check(state, {}, c.t)
         assert not ok and why in reason
@@ -363,7 +363,7 @@ def test_status():
 
 
 def test_rate_limit_pacing_spreads_autonomy_over_the_window():
-    from tonypi.voice.autonomy import rate_limited
+    from teddypi.voice.autonomy import rate_limited
 
     week = 10080
     start = 1_000_000.0

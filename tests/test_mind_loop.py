@@ -9,19 +9,19 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from tonypi.brain import store
-from tonypi.core import bus
-from tonypi.mind import legacy, pictures, soul, tools, when
-from tonypi.mind.loop import Mind, describe
-from tonypi.mind.memory import memory
-from tonypi.mind.models import NoModel
+from teddypi.brain import store
+from teddypi.core import bus
+from teddypi.mind import legacy, pictures, soul, tools, when
+from teddypi.mind.loop import Mind, describe
+from teddypi.mind.memory import memory
+from teddypi.mind.models import NoModel
 
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("TONYPI_BRAIN_DIR", str(tmp_path / "brain"))
-    monkeypatch.setenv("TONYPI_LIVE_DIR", str(tmp_path / "live"))
-    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("TEDDYPI_LIVE_DIR", str(tmp_path / "live"))
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
     (tmp_path / "live").mkdir()
     (tmp_path / "brain" / "journal").mkdir(parents=True)
     monkeypatch.setattr(tools, "READ_S", 0)  # each call here has read the answer to the one before
@@ -54,8 +54,8 @@ def test_what_the_bus_reports_is_remembered():
     mind = Mind(lambda text: True, asker=None)
     mind.start()
     wait(lambda: list((bus.run_dir() / "bus").glob("*")))
-    bus.publish("felt.lifted", {"text": "Somebody picked me up."}, src="tonyd")
-    bus.publish("moved", {"move": "wave", "result": "failed", "error": "too hot", "job": 7}, src="tonyd")
+    bus.publish("felt.lifted", {"text": "Somebody picked me up."}, src="teddyd")
+    bus.publish("moved", {"move": "wave", "result": "failed", "error": "too hot", "job": 7}, src="teddyd")
     bus.publish("home.nothing", {"device": "lamp"}, src="home")
     wait(lambda: len(memory().events()) == 2)
     mind.close()
@@ -534,7 +534,7 @@ def test_soul_comes_first(tmp_path, monkeypatch):
     p = soul.prompt("voice", "## Now\nIt is late.", "")
     assert p.startswith("# Soul") and "# Speaking aloud" in p and p.endswith("It is late.")
     (tmp_path / "me.md").write_text("You are a lamp.")
-    monkeypatch.setenv("TONYPI_SOUL", str(tmp_path / "me.md"))
+    monkeypatch.setenv("TEDDYPI_SOUL", str(tmp_path / "me.md"))
     assert soul.prompt("voice").startswith("You are a lamp.")
 
 
@@ -550,7 +550,7 @@ def _old_files(home):
     (home / "brain/journal/2026-11-02.md").write_text(
         "# Journal\n\n- 10:15 [fall] fell on the rug\n- 10:16 [talk] twice\n- 10:20 [note] Zoë sat on me\n")
     (home / "brain/MEMORY.md").write_text(
-        "# Memory\n\n## Who I am\n- I am Tony\n\n## Owner\n- Ada. Hates filler.\n- Ask him only for irreversible actions\n\n"
+        "# Memory\n\n## Who I am\n- I am Teddy\n\n## Owner\n- Ada. Hates filler.\n- Ask him only for irreversible actions\n\n"
         "## Home\n- Not mapped yet (goal g5).\n- The kitchen is left of the desk.\n\n## Recent\n- 11-03 09:00 Zoë bites cables\n")
 
 

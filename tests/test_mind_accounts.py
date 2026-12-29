@@ -1,4 +1,4 @@
-"""What is left of the plans and credits (src/tonypi/mind/accounts.py), and what the choice of a model makes of it."""
+"""What is left of the plans and credits (src/teddypi/mind/accounts.py), and what the choice of a model makes of it."""
 
 import json
 import stat
@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tonypi.mind import accounts, models
-from tonypi.mind.models import Route
+from teddypi.mind import accounts, models
+from teddypi.mind.models import Route
 
 HOUR = 3600
 MISSING = models.missing
@@ -94,7 +94,7 @@ def test_the_plan_with_the_most_to_spare_gets_the_work_that_nobody_waits_for(mon
     assert vias("code") == ["claude", "codex", "antigravity"]
     assert vias("deep")[0] == "codex" and vias("ask")[0] == "claude"  # somebody waits: the best first, as long as there is any
     assert vias("sleep") == ["claude", "codex", "gemini", "anthropic"]  # a key comes after every plan
-    monkeypatch.setenv("TONYPI_MODEL_CODE", "codex:gpt-6.2-sol:high, claude:claude-opus-5-6")
+    monkeypatch.setenv("TEDDYPI_MODEL_CODE", "codex:gpt-6.2-sol:high, claude:claude-opus-5-6")
     assert vias("code") == ["codex", "claude"]  # what the owner has chosen stays
 
 
@@ -160,7 +160,7 @@ def test_the_answers_through_a_key_are_counted(monkeypatch):
     got = SimpleNamespace(text="A cat.", usage_metadata=SimpleNamespace(
         prompt_token_count=1000, candidates_token_count=100, thoughts_token_count=None))
     monkeypatch.setattr(genai, "Client", lambda **_: SimpleNamespace(models=SimpleNamespace(generate_content=lambda **_: got)))
-    monkeypatch.setenv("TONYPI_MODEL_LOOK", "gemini:gemini-helium:low")
+    monkeypatch.setenv("TEDDYPI_MODEL_LOOK", "gemini:gemini-helium:low")
     accounts.allow("gemini", 10)
     assert models.ask("What is there?", job="look") == "A cat."
     assert accounts.left("gemini") == pytest.approx(10 - 0.00225)

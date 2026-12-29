@@ -4,8 +4,8 @@ import csv
 
 import pytest
 
-from tonypi.tonyd import pulse as pulse_module
-from tonypi.tonyd.pulse import HEAD, KEEP_BYTES, LOOSE, SAMPLES, STUCK, Now, Pulse, computer, cut_off, ports, trend
+from teddypi.teddyd import pulse as pulse_module
+from teddypi.teddyd.pulse import HEAD, KEEP_BYTES, LOOSE, SAMPLES, STUCK, Now, Pulse, computer, cut_off, ports, trend
 
 
 def minutes(pulse, volts, *, rests=True, plugged_in=True, start=0.0):

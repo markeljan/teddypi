@@ -6,7 +6,7 @@ description: 'Make an existing gait or move better (steadier, faster, straighter
 # Gait tuning
 
 Only use this procedure after the owner explicitly asks to learn/practice/calibrate, through the separate
-`TONYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
+`TEDDYPI_MCP_PROFILE=learning` stdio server (`docs/MOTION_LAYER.md`). Everyday requests use the ten high-level
 library tools. A missing motion or body goal alone does not enable fine control; say what is missing instead.
 Do not invoke hidden controls through shell/socket. New/changed candidates need calibrated-limit checks,
 simulation and the library verification gate before everyday promotion; a save or hardware completion alone
@@ -44,10 +44,10 @@ At most ~20-30 counts per servo per round.
 ## Save
 - Winner: `save_motion("<skill>_v<N>", frames, "<params>: <numbers> vs <baseline>, n, falls, exp ids")`; with
   `save_skill("<skill>_v<N>", ["*<skill>_v<N>"], "...")` `practice_skill` repeats it `count` times. It becomes an everyday
-  move only when the simulator says so: `uv run tonypi-lab convert <skill>_v<N> --travels`, then
-  `uv run tonypi-lab check --write <that file>` (docs/MOTION_LAYER.md).
+  move only when the simulator says so: `uv run teddypi-lab convert <skill>_v<N> --travels`, then
+  `uv run teddypi-lab check --write <that file>` (docs/MOTION_LAYER.md).
 - Losers stay in the ledger; don't save them as motions.
-- `tony goal note`, `tony journal --kind learn`, and one lesson line if it generalises.
+- `teddy goal note`, `teddy journal --kind learn`, and one lesson line if it generalises.
 
 ## Calibration
 Standing crooked (idle upright tilt > 5 deg): `calibration(trim={"<servo>": +-5..10})`, `run_skill("stand")`,

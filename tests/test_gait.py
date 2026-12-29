@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tonypi.motion import body_model, gait, grip
-from tonypi.tonyd.legs import PARTS, ankle
+from teddypi.motion import body_model, gait, grip
+from teddypi.teddyd.legs import PARTS, ankle
 
 FILES = {p: json.loads(p.read_text()) for p in sorted((Path(__file__).parents[1] / "data" / "moves").glob("*.json"))}
 STANDING = [p for p, m in FILES.items() if "keyframes" in m and not m.get("limits", {}).get("objective")]
@@ -20,7 +20,7 @@ def _path():
     try:
         import mujoco  # noqa: F401
 
-        from tonypi.lab.sim import model_path
+        from teddypi.lab.sim import model_path
 
         return model_path() if model_path().is_file() else None
     except (ImportError, FileNotFoundError):
@@ -32,7 +32,7 @@ needs_model = pytest.mark.skipif(PATH is None, reason="MuJoCo or the PAB47 model
 
 
 class Body:
-    """Tony on a carpet like his, as the lab simulates him (lab/worlds.py: typical in every way), with a perfect balance
+    """Teddy on a carpet like his, as the lab simulates him (lab/worlds.py: typical in every way), with a perfect balance
     sensor. LX servos: every command is a straight line from where the joint is to the target."""
 
     model = None
@@ -42,7 +42,7 @@ class Body:
 
         self.mj = mj
         if Body.model is None:
-            from tonypi.lab import physics, worlds
+            from teddypi.lab import physics, worlds
 
             Body.model = physics.Physics(PATH, 1).variant(worlds.variant([typical for typical, _ in worlds.FIELDS.values()]))
         m, self.d = Body.model, mj.MjData(Body.model)
@@ -75,7 +75,7 @@ class Body:
         return math.degrees(math.acos(min(1.0, self.d.xmat[self.torso, 8])))
 
     def state(self):
-        """What tonyd knows: up and gyro in IMU axes (x down, y right, z backward), and the heading."""
+        """What teddyd knows: up and gyro in IMU axes (x down, y right, z backward), and the heading."""
         up = self.d.xmat[self.torso].reshape(3, 3)[2]  # torso axes: x left, y back, z up
         spin = np.degrees(self.d.qvel[3:6])
         return {"up": (-up[2], -up[0], up[1]), "gyro": (-spin[2], -spin[0], spin[1]), "heading": self.where()[2]}
@@ -445,7 +445,7 @@ def test_every_walk_has_its_file():
 @pytest.mark.parametrize("name", ["get_up_front", "get_up_back"])
 def test_he_can_get_up_with_his_arms_anywhere(name):
     """He may fall while he waves: the first step then waits until every joint can be there."""
-    from tonypi.lab import calibration, moves
+    from teddypi.lab import calibration, moves
 
     move, cal = next(m for p, m in FILES.items() if p.stem == name), calibration.Calibration()
     up = gait.stand() | {"left_shoulder_pitch": -158, "right_shoulder_pitch": -158,
@@ -465,7 +465,7 @@ def moved(keyframe, move):
 
 @pytest.mark.parametrize("path", STANDING, ids=lambda p: p.stem)
 def test_shipped_moves_are_safe(path):
-    from tonypi.lab import calibration, moves
+    from teddypi.lab import calibration, moves
 
     move = FILES[path]
     start = dict(zip(range(1, 17), (gait.stand()[n] for n in NAMES)))

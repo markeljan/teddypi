@@ -2,7 +2,7 @@
  "gait": "brace",
  "description": "Stand firm so that nobody pushes him over easily: one foot ahead, feet apart, knees bent, 5 seconds per count, then back into the stand.",
  "verified": {
-  "digest": "807db8480abd7acf375a",
+  "digest": "89c006f4bc110b15b2ad",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 20.3,

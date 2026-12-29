@@ -6,12 +6,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tonypi.core import bus
-from tonypi.core.client import BodyError
-from tonypi.motion import around
-from tonypi.motion.around import View, pixels
-from tonypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, NEAR_M, RIGHT, SPARE_CM, UP_DEG, come, go_back
-from tonypi.motion.way import Free
+from teddypi.core import bus
+from teddypi.core.client import BodyError
+from teddypi.motion import around
+from teddypi.motion.around import View, pixels
+from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, NEAR_M, RIGHT, SPARE_CM, UP_DEG, come, go_back
+from teddypi.motion.way import Free
 
 pytest.importorskip("cv2")
 BLANK = np.zeros((480, 640, 3), np.uint8)
@@ -23,7 +23,7 @@ class Body:
 
     def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9):
         self.x, self.y, self.turned, self.cable_m, self.steps, self.did, self.jobs = x, y, turned, cable_m, steps, [], 6
-        self.tonyd, self.head = self, 0.0
+        self.teddyd, self.head = self, 0.0
 
     def now(self):
         return SimpleNamespace(heading=300.0 + self.turned, up=(-1.0, 0.0, 0.0), tilt=1.0, head=(0.0, self.head), job=0)

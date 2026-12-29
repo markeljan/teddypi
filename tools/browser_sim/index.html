@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tony's simulator</title>
-<meta name="claude:search" content="A physics playground with a small humanoid robot called Tony, a TonyPi, running in MuJoCo in the browser. Push him, pull him by a hand, throw balls, tap the rug and he walks there, change the floor, his strength and gravity, or play any of his moves and Hiwonder's 116 original ones. He falls, gets up by himself, and can try a move in eight worlds at once. A 3D robot simulator, a ragdoll toy and a digital twin.">
+<title>Teddy's simulator</title>
+<meta name="claude:search" content="A physics playground with a small humanoid robot called Tony, a TeddyPi, running in MuJoCo in the browser. Push him, pull him by a hand, throw balls, tap the rug and he walks there, change the floor, his strength and gravity, or play any of his moves and Hiwonder's 116 original ones. He falls, gets up by himself, and can try a move in eight worlds at once. A 3D robot simulator, a ragdoll toy and a digital twin.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="page.css">
 </head>
 <body>
 <main>
-  <canvas id="scene" tabindex="0" aria-label="Tony in his simulator. Arrow keys walk and turn him."></canvas>
+  <canvas id="scene" tabindex="0" aria-label="Teddy in his simulator. Arrow keys walk and turn him."></canvas>
   <header aria-live="polite">
-    <h1 id="says">Tony wakes up</h1>
+    <h1 id="says">Teddy wakes up</h1>
     <p id="more">His body, his servos and his moves are on their way.</p>
     <progress id="loading" max="1" value="0" aria-label="Loading"></progress>
   </header>
@@ -38,11 +38,11 @@
   <div id="moves"></div>
 </aside>
 <dialog id="facts" aria-labelledby="facts-title">
-  <h2 id="facts-title">Tony, imagined</h2>
-  <p>This is Tony's own simulator: his body in MuJoCo on a carpet like his, his servos as they were measured on him, the coarse sense of balance he has to make do with, the reflexes that let him fall softly and get up, and all his moves. It runs in your browser and needs neither the robot nor a connection to him. Nothing you do here moves the real one.</p>
+  <h2 id="facts-title">Teddy, imagined</h2>
+  <p>This is Teddy's own simulator: his body in MuJoCo on a carpet like his, his servos as they were measured on him, the coarse sense of balance he has to make do with, the reflexes that let him fall softly and get up, and all his moves. It runs in your browser and needs neither the robot nor a connection to him. Nothing you do here moves the real one.</p>
   <p id="version"></p>
   <p>Body: the TonyPi model by PAB47. The 116 original moves: Hiwonder. Physics: MuJoCo. Drawing: three.js. <a href="LICENSES.txt">Their licences</a>.</p>
-  <form method="dialog"><button>Back to Tony</button></form>
+  <form method="dialog"><button>Back to Teddy</button></form>
 </dialog>
 <script type="module" src="page.js"></script>
 </body>
