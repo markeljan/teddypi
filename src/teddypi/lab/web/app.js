@@ -63,8 +63,8 @@ function logEvent(e) {
 
 function handleEvent(e) {
   logEvent(e);
-  if (e.event === "chat") addMsg(e.role, e.text);
-  if (e.event === "built") addMsg("note", `${e.says} ${e.why || ""}`.trim());
+  if (e.event === "chat" && !(e.role === "user" && sent.delete(e.text))) addMsg(e.role, e.text);
+  if (e.event === "built") addMsg("news", `${e.says} ${e.why || ""}`.trim());
   if (e.event === "tool") addMsg("tool", `→ ${e.name} ${JSON.stringify(e.input).slice(0, 300)}`);
   if (e.event === "tool_result") addMsg(e.ok ? "tool" : "error", `← ${e.name} ${e.ok ? (e.preview || "").slice(0, 300) : e.error}`);
   if (e.event === "chat_done") { $("send").disabled = false; refreshMoves(); }
@@ -97,9 +97,10 @@ $("camToggle").onclick = () => { const on = $("camwrap").classList.toggle("on");
 
 // ---------------------------------------------------------------------------------------------------- chat
 let pending = [];
+const sent = new Set();  // written here, so it stands here already when its event comes round
 function addMsg(role, text, images = []) {
   const div = document.createElement("div"); div.className = `msg ${role}`;
-  div.textContent = (role === "user" ? "You: " : role === "assistant" ? "Teddy: " : "") + (text || "");
+  div.textContent = ({ user: "You: ", assistant: "Teddy: ", news: "Teddy: " }[role] || "") + (text || "");
   images.forEach((src) => { const im = document.createElement("img"); im.src = src; div.appendChild(im); });
   $("chatlog").appendChild(div); $("chatlog").scrollTop = 1e9;
   if (role === "assistant" && text) {
@@ -111,6 +112,7 @@ async function send(textOverride) {
   const text = (textOverride ?? $("chatInput").value).trim();
   if (!text && !pending.length) return;
   addMsg("user", text, pending.map((p) => `data:${p.media_type};base64,${p.data}`));
+  sent.add(text);
   $("chatInput").value = ""; $("send").disabled = true;
   const images = pending; pending = []; $("attachments").innerHTML = "";
   try { await api("/api/chat", { text, images }); } catch (e) { addMsg("error", e.message); $("send").disabled = false; }
