@@ -28,6 +28,7 @@ import json
 import socket
 import sys
 import threading
+import time
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -82,6 +83,14 @@ def stopped() -> bool:
     return (now := _call.get()) is not None and now.stop.is_set()
 
 
+def wait(seconds: float) -> bool:
+    """Wait so long. False, and at once: somebody has said stop."""
+    if (now := _call.get()) is None:
+        time.sleep(seconds)
+        return True
+    return not now.stop.wait(seconds)
+
+
 def folder() -> Path:
     """Where this ability keeps what it has to know tomorrow. `core.files.keep` and `kept` write and read it safely."""
     return _own(sys._getframe(1))
@@ -110,7 +119,8 @@ def say(text: str) -> bool:
 
 
 def play(sound, rate: int = 24000) -> float:
-    """Play it on his speaker, beside whatever he says: samples from -1 to 1, or a WAV file. How many seconds it lasts."""
+    """Begin to play it on his speaker, beside whatever he says: samples from -1 to 1, or a WAV file. How many seconds it lasts.
+    It takes the place of the one before, and "stop" ends it. AbilityError: too long while he would not hear a "stop" beside it."""
     from teddypi.voice.client import VoiceClient
 
     if not isinstance(sound, (str, Path)):
@@ -121,7 +131,10 @@ def play(sound, rate: int = 24000) -> float:
         with wave.open(str(sound), "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
             w.writeframes(pcm.tobytes())
-    return VoiceClient().call("play", wav=str(sound))["seconds"]
+    try:
+        return VoiceClient().call("play", wav=str(sound))["seconds"]
+    except (RuntimeError, OSError) as e:
+        raise AbilityError(str(e)) from e
 
 
 # ---- to use them ----------------------------------------------------------------------------------------------------

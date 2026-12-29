@@ -87,15 +87,10 @@ def test_what_goes_wrong_is_told_and_harms_nothing_else(his):
 
 def test_something_long_goes_on_until_it_is_done_or_somebody_says_stop(his):
     his.write("waiting", '''
-        import time
-
         @ability
         def wait_for(seconds: float) -> str:
             """Wait."""
-            end = time.monotonic() + seconds
-            while time.monotonic() < end and not stopped():
-                time.sleep(0.01)
-            return "stopped" if stopped() else "done"
+            return "done" if wait(seconds) and not stopped() else "stopped"
     ''')
     with bus.subscribe("did") as told:
         assert abilities.do("wait_for", seconds=0.3, wait_s=0.05)["still"]

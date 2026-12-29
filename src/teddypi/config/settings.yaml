@@ -3,7 +3,8 @@
 #   says    one plain sentence of at most 100 characters: his voice reads all that fit before its first word
 #   at      the constants behind it, "module:NAME" and the way into it. With a "-" it has the other sign there
 #   times   the code has so many times what is said: 10.9 V are 10900 mV there
-#   usual   from here to there he changes it without a question; or the one value that needs none
+#   usual   from here to there he changes it without a question; or the one value that needs none. Up to the end of `most` on
+#           the side where nothing can happen, or he warns of what is not so
 #   most    no further than that: what the servos, the battery or sense allow
 #   risk    what can happen beyond `usual`, as he would say it. He asks once, and only somebody's answer counts
 #   none    what "no limit" means
@@ -15,7 +16,7 @@
 # ---- his neck
 
 neck sideways:
-  says: How far the head turns to each side. Further than that the whole body turns.
+  says: How far the head may turn to each side before the whole body has to. It can be set to more.
   at: ["motion.neck:RANGE.pan.1", "-motion.neck:RANGE.pan.0"]
   unit: degrees
   usual: [0, 40]
@@ -59,7 +60,7 @@ neck speed:
   says: How long the head takes for each degree that it turns. Less is quicker.
   at: "motion.neck:MS_PER_DEG"
   unit: milliseconds
-  usual: [8, 40]
+  usual: [8, 200]
   most: [3, 200]
   risk: If my head goes that quickly it hits hard whatever is in its way, also the end of my neck.
   show: look_left
@@ -69,7 +70,7 @@ look aside:
   says: How long the head stays turned when somebody asked for that look.
   at: "motion.neck:ASKED_HOLD_S"
   unit: seconds
-  usual: [3, 120]
+  usual: [1, 120]
   most: [1, 3600]
   risk: My neck servo has to hold on all that time, and it gets warm.
   show: look_left
@@ -81,7 +82,7 @@ heat limit:
   says: With a joint this hot or hotter he makes no more moves until it has cooled down.
   at: ["teddyd.body:EVERYDAY_HOT_C", "lab.gate:MAX_TEMP_C"]
   unit: degrees Celsius
-  usual: [45, 75]
+  usual: [35, 75]
   most: [35, 84]
   none: 84
   risk: At 85 degrees my servos switch themselves off and I drop, and heat wears them out.
@@ -94,7 +95,7 @@ heat stop:
   usual: [60, 83]
   most: [40, 85]
   none: 85
-  risk: At 85 degrees my servos switch themselves off in the middle of a move.
+  risk: Too hot, and my servos switch themselves off in the middle of a move. Too low, and I let go in every one.
   also: temperature hot servo joint safety
 
 battery limit:
@@ -102,7 +103,7 @@ battery limit:
   at: ["teddyd.body:EVERYDAY_MV", "lab.gate:MIN_BATTERY_MV", "learn.runner:MIN_BATTERY_MV"]
   unit: volts
   times: 1000
-  usual: [10.8, 12.0]
+  usual: [10.8, 12.6]
   most: [9.6, 12.6]
   none: 9.6
   risk: Down there my battery can take damage for good, and my joints get weak.
@@ -123,14 +124,14 @@ fall angle:
   usual: [25, 45]
   most: [10, 90]
   none: 90
-  risk: If I notice a fall later than that, I hit the floor with my motors on.
+  risk: Too far, and I hit the floor with my motors on. Too little, and I let go in moves that only lean.
   also: tilt lean guard safety limit fall reflex
 
 motors off:
   says: So long after his last move his motors let go.
   at: "teddyd.server:IDLE_RELAX_S"
   unit: seconds
-  usual: [0.5, 60]
+  usual: [0.2, 60]
   most: [0.2, 3600]
   risk: Holding myself up for that long makes my joints hot.
   also: relax torque hold idle limp rest stiff
@@ -180,7 +181,7 @@ distance to people:
   at: "motion.going:NEAR_M"
   unit: centimetres
   times: 0.01
-  usual: [40, 250]
+  usual: [40, 500]
   most: [15, 500]
   risk: That close I could step on somebody's feet.
   also: near closer personal space come here approach when called
@@ -200,7 +201,7 @@ conversation end:
   says: After so long without a word a conversation is over.
   at: "voice.service:TALK_IDLE_S"
   unit: seconds
-  usual: [30, 900]
+  usual: [10, 900]
   most: [10, 14400]
   risk: Each minute that I listen like that costs about four cents of the ElevenLabs credit.
   also: listen quiet idle talk session timeout awake

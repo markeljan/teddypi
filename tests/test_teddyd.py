@@ -215,9 +215,8 @@ def answers(c: TeddydClient) -> bool:
 @contextlib.contextmanager
 def simulated(*args: str, **env: str):
     """The daemon as a program of its own, like on the robot: its process and a client."""
-    here = {k: v for k, v in os.environ.items() if k != "TEDDYPI_USER_DIR"}  # his workshop sets it for all that it runs
     p = subprocess.Popen([sys.executable, "-m", "teddypi.teddyd.server", "--sim", *args], text=True, stderr=subprocess.PIPE,
-                         env={**here, **env})
+                         env={**os.environ, **env})
     try:
         with contextlib.closing(TeddydClient()) as c:
             until(lambda: answers(c), 20)

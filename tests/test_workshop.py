@@ -369,6 +369,18 @@ def test_he_clears_away_what_nobody_goes_on_with(teddy):
     assert teddy.git("branch", "--format=%(refname:short)").splitlines() == ["main", "own/123", "teddy/failed"]
 
 
+@pytest.mark.parametrize("wish, called, name", [
+    ("Be a metronome: click at the beats per minute that I name, for thirty seconds if I say nothing", "Be a metronome", "metronome"),
+    ("Okay Teddy. Please learn to tell the time!", "Please learn to tell the time", "tell-time"),
+    ("Beep every 2.5 seconds", "Beep every 2.5 seconds", "beep-2-5-seconds"), ("Hey! Do it", "Hey! Do it", "something"),
+    ("map the rooms around you and remember where everything is that somebody could ask for",
+     "map the rooms around you and remember where everything is", "map-rooms-around-remember")])
+def test_what_he_calls_a_wish(tmp_path, monkeypatch, wish, called, name):
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path))
+    assert shop.called({"wish": wish}) == f'"{called}"' and shop._name(wish) == name
+    assert shop.called({"wish": wish, "title": "my metronome"}) == "my metronome"
+
+
 def test_which_one_they_mean(teddy, monkeypatch):
     monkeypatch.setattr(builder, "KEEP_S", 9)
     go = threading.Event()

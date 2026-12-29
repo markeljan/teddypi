@@ -29,6 +29,7 @@ def _private_places(tmp_path, monkeypatch):
 
     run = Path(tempfile.mkdtemp(prefix="teddy"))  # short: a Unix socket path has room for 107 characters
     monkeypatch.setenv("TEDDYPI_RUN_DIR", str(run))
+    monkeypatch.delenv("TEDDYPI_USER_DIR", raising=False)  # his workshop sets it. In a run dir of its own each test has its own
     monkeypatch.delenv("TEDDYPI_PAN", raising=False)
     monkeypatch.setattr(server, "JOBS_LOG", tmp_path / "jobs.jsonl")
     monkeypatch.setattr(server, "TRACE_DIR", tmp_path / "traces")

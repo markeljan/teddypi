@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -44,7 +45,8 @@ WAITS_DAYS = 8  # so long a wish waits for a coding agent: a week's limit is ove
 MENDS = 2  # so often a day he puts one and the same thing right without being asked
 EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
     its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
-    want was we what when where which while who will with would you your yourself add build able learn always time""".split())
+    want was we what when where which while who will with would you your yourself add build able learn always
+    hello hey hi ok okay teddy tony well yes""".split())
 
 
 def folder() -> Path:
@@ -338,8 +340,17 @@ def show(name: str = "") -> str:
 
 
 def called(b: dict) -> str:
-    """What he calls it."""
-    return b.get("title") or f"\"{b['wish'][:60]}\""
+    """What he calls it. Until it has a title, by the first words of the wish."""
+    return b.get("title") or f"\"{textwrap.shorten(_clause(b['wish']), 60, placeholder='')}\""
+
+
+def _clause(wish: str) -> str:
+    """Its first clause that says something: "Be a metronome: click at ..." is "Be a metronome"."""
+    return next((c.strip() for c in re.split(r"[.:;!?]+(?=\s|$)|\n", wish) if _words(c)), wish)
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in EMPTY]
 
 
 def sentence(text: str) -> str:
@@ -347,8 +358,7 @@ def sentence(text: str) -> str:
 
 
 def _name(what: str) -> str:
-    words = [w for w in re.findall(r"[a-z0-9]+", what.lower()) if w not in EMPTY][:4] or ["something"]
-    name = base = "-".join(words)[:32].strip("-")
+    name = base = "-".join(_words(_clause(what))[:4] or ["something"])[:32].strip("-")
     n = 1
     while file(name).exists():
         n += 1

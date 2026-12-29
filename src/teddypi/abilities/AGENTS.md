@@ -6,12 +6,12 @@ one can be a folder with an `__init__.py`. They run in a process of their own, s
 ```python
 """Whistling when somebody comes in."""
 import numpy as np
-from teddypi.abilities import AbilityError, ability, every, folder, on, page, play, say, stopped
+from teddypi.abilities import AbilityError, ability, every, folder, on, page, play, say, stopped, wait
 
 @ability
 def whistle(tune: str = "happy") -> str:
     """Whistle a short tune aloud. tune: happy or sad."""      # all that his mind knows of it: what it does, when, which words
-    play(_tune(tune), rate=24000)                              # samples from -1 to 1 or a WAV; returns seconds, plays beside talk
+    play(_tune(tune), rate=24000)                              # samples from -1 to 1 or a WAV
     return f"That was the {tune} one."                         # what his mind gets to know: words, numbers, a small dict
 
 @on("seen")                                                    # each event of that topic (docs/CORE.md has them all)
@@ -25,8 +25,11 @@ def look(): ...
 
 - Arguments are plain types with defaults, so that a voice can fill them in: `str`, `int`, `float`, `bool`, `Literal[...]`.
 - What does not work is an `AbilityError` with a sentence he can say. Everything else that breaks is told too, and harms nobody.
-- Something that takes long asks `stopped()` in its loop: somebody has said stop. After 20 s he answers that he is still at it,
-  and tells how it went when it is over.
+- Something that takes long waits with `wait(seconds)`, which is False as soon as somebody says stop, or asks `stopped()` in its
+  loop. He talks and moves meanwhile, and what it returns he tells when it is over.
+- `play` only begins a sound and returns how many seconds it lasts: `wait(play(sound))` is until it is over. He goes on talking and
+  hearing beside it, the next one takes its place, "stop" ends it. So what has to be steady (a metronome, rain) is one sound of
+  the whole length, up to some minutes. More than 3 s he refuses while he would not hear a "stop" (`AbilityError`).
 - `folder()` is where it keeps what it has to know tomorrow (`teddypi.core.files.keep(path, data)` and `kept(path, default)`).
   What it learns about people and their home goes there and never into the repository.
 - `say(text)` only from a watcher: what an ability returns is said by his mind anyway.
