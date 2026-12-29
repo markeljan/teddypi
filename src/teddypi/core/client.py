@@ -106,7 +106,7 @@ class LabClient:
         return self.call("vary", timeout=90, name=name, usually=usually, **how)
 
     def dream(self, about: str | None = None, seconds: float = 60, idea: dict | None = None) -> dict:
-        """Think about one kind of move now (crouch, turn_left, left_foot_up ...), or about an idea."""
+        """Think about one kind of move now (crouch, left_foot_up, walk ...: `dreams()["about"]`), or about an idea."""
         return self.call("dream", timeout=10, about=about, seconds=seconds, idea=idea)
 
     def dreams(self, since: float | None = None) -> dict:
@@ -117,7 +117,7 @@ class LabClient:
     def practise(self, minutes: float | None = None, keep_on: bool = False) -> dict:
         """Do on the body what he has only dreamed so far, the gentle things first (lab/practice.py), in the background and
         for 5 minutes, or until somebody asks for something else. keep_on: every ten minutes what he has dreamed since,
-        until he is told to stop or the time is up. `practised` events say how it went."""
+        until he is told to stop or the time is up. `practised` events say how it went, `learned` which steps are better."""
         return self.call("practise", timeout=30, minutes=minutes, keep_on=keep_on)
 
 

@@ -6,6 +6,8 @@ and looks at what they do. EFFECTS says what counts: how low he crouched, how hi
 leg, in small steps. For every step he remembers the cleanest move that gets there, and builds the next ones on it
 (MAP-Elites: many small discoveries feed each other).
 
+Between two rounds he looks for better steps, too: for his walks and his turns (steps.py).
+
 What he finds has to hold up in worlds he may really be in (worlds.Belief), and before it is saved in the lab's library
 in 64 of them. It is saved under a name that says what it does, `crouch_4cm`, `turn_left_20deg`, and runs on the body
 only through the lab's gate, like every self-made move. Better ones replace it until it has worked on the real body. When
@@ -53,6 +55,7 @@ from .library import Library
 from .moves import MoveError, compile_move, read_file, standing, validate
 from .physics import SIDS, Trace
 from .reach import ARM, LEG, ROW, Reach, mirrored
+from .steps import KINDS, Steps
 from .worlds import Belief, sample
 
 log = logging.getLogger(__name__)
@@ -568,6 +571,7 @@ class Dreamer:
         self.library, self.path = Library(root), root / "dreams.json"
         self.belief, self.taken, self.counts_on = Belief(root / "worlds.json", centre=world.physics.centre_mm), None, None
         self.mind = Mind(world, Calibration.load(root / "calibration.json"), standing(), self.belief, seed)
+        self.steps = Steps(world, self.mind.cal, self.belief, root)
         try:
             self.mind.recall(own := json.loads(self.path.read_text()))
             self.taken, self.counts_on = own.get("taken"), own.get("counts_on")
@@ -654,9 +658,9 @@ class Dreamer:
         while not self._asked.empty():
             want = self._asked.get()
             about = want.get("about")
-            self.about, self.mind.wish, self.found = about if about in EFFECTS else None, None, []
+            self.about, self.mind.wish, self.found = about if about in (*EFFECTS, *KINDS) else None, None, []
             seconds = min(600.0, float(want.get("seconds") or 60))
-            if self.about and EFFECTS[self.about].composed:
+            if self.about in EFFECTS and EFFECTS[self.about].composed:
                 seconds = max(seconds, MAKES_UP_S)
             self.until = time.monotonic() + seconds
             if want.get("idea"):
@@ -704,10 +708,11 @@ class Dreamer:
     def run(self, seconds: float | None = None) -> None:
         """Dream until `close`, or for this long whatever his body does."""
         begin, pause = time.monotonic(), 0.0
+        self.until = begin + (seconds or 0.0)
         due = self.mind.rounds + self.HARVEST
         while self.running and (seconds is None or time.monotonic() - begin < seconds):
             self._listen()
-            asked = seconds is not None or time.monotonic() < self.until
+            asked = seconds is not None or time.monotonic() < self.until or self.about in KINDS
             began = time.monotonic()
             repeat = False
             try:
@@ -716,16 +721,22 @@ class Dreamer:
                 else:
                     if self.wanted:  # explicit one-off requests work even with idle dreaming switched off
                         self.harvest(ripe=0, wish=True)
-                        self._say("over", again=True, found=self.found)
-                        self.about, self.mind.wish, self.wanted = None, None, False
+                        self._through()
                     repeat = self._idle_mode() == "until-stop"
                     self.mind.checkpoint = self._checkpoint
                     if repeat:
                         self.about = next_effect(self.mind.rounds)
                 self._say("thinking")
+                if self.about in KINDS:  # when his time is up he ends what he has begun
+                    if new := self.steps.think(self.about, self.until):
+                        self.found.append(new["name"])
+                    if self.steps.over:
+                        self._through()
+                    continue
                 better = self.mind.round(self.about, another=asked)
                 if not asked:
                     self._checkpoint()
+                    self.steps.think()
                 elif better and EFFECTS[better[0][0]].composed and self._check([(k, self.mind.elites[k]) for k in better]):
                     self.until = 0.0  # he has what somebody waits for
                 if time.monotonic() - self._shown > SCENE_S:
@@ -745,6 +756,11 @@ class Dreamer:
             self.harvest(most=len(self.mind.elites), ripe=0)
         else:
             self._write()
+
+    def _through(self) -> None:
+        """Whoever has asked for it hears what has come of it."""
+        self._say("over", again=True, found=self.found)
+        self.about, self.mind.wish, self.wanted, self.until = None, None, False, 0.0
 
     def _sleep(self, seconds: float) -> None:
         if seconds and self.running:

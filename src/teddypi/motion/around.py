@@ -38,8 +38,7 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import Eye
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
-from teddypi.motion import neck
-from teddypi.motion.library import REPO_DATA_DIR
+from teddypi.motion import neck, usual
 
 GLANCE_DEG, SHORT_DEG = 60.0, 4.0  # to look around his head turns so far to each side, and never quite to where it has to end
 LOOK_S, THERE_DEG, SHARE = 15.0, 3.0, 0.2  # so long a look may take, and so close it has arrived, or within this share of it:
@@ -117,7 +116,7 @@ def _learn(wrong: int) -> None:
         bus.publish("warn", {"kind": "turns", "text": text})
 
 
-def _falls(job: dict) -> int:
+def falls(job: dict) -> int:
     """So often he fell in it without a push: his body tries a move once more when he has got up."""
     how = job.get("params") or {}
     lies = job["state"] != "done" and how.get("guard") == "tilt"
@@ -179,8 +178,8 @@ class Turning:
         job = self.body.act(move, count, wait=True, hold_s=hold_s)
         self._job, self._since = job["id"], time.monotonic()
         if job["state"] != "done":
-            if self.quick and (falls := _falls(job)):
-                _learn(falls)
+            if self.quick and (fell := falls(job)):
+                _learn(fell)
             raise Ended(job.get("error") or f"{move} was {job['state']}")
         self._bent = self._since + hold_s
         return job
@@ -210,7 +209,7 @@ class Turning:
                 continue
             went = (self.heading - was) / took * (1 if off > 0 else -1)
             if self.quick:
-                _learn(wrong := _falls(job) or int(went <= SLIPS_DEG))
+                _learn(wrong := falls(job) or int(went <= SLIPS_DEG))
                 if wrong:
                     self._go(False)
                     continue
@@ -378,8 +377,8 @@ def _now(body: BodyClient):
 
 
 def measured(move: str) -> float:
-    """How far one count of a walk (metres) or a turn (degrees) takes him in the simulator."""
-    went = json.loads((REPO_DATA_DIR / "moves" / f"{move}.json").read_text())["verified"]["travel"]
+    """How far one count of a walk (metres) or a turn (degrees) takes him in the simulator, as he does it now."""
+    went = json.loads(usual.file(usual.of(move)).read_text())["verified"]["travel"]
     far = abs(went["turn_deg"]) if move.startswith(("turn", "quick")) else math.hypot(went["forward_m"], went["left_m"])
     return far / went["steps"]
 

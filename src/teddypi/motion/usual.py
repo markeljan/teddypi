@@ -7,8 +7,10 @@ next "wave" is that one, for whoever asks (`BodyClient.act`). Nothing has to be 
     usual.of("wave")                     the move that he does now
 
 `wave` and `dance` are only words: their files in data/moves say which move he was made with. The place of any other
-gesture can be taken too ("from now on bow like this"), also by one that he made up himself (lab/vary.py). His walks,
-postures and get-ups stay what they are, because his body counts on them. teddyd plays exactly the move that it is told.
+gesture can be taken too ("from now on bow like this"), also by one that he made up himself (lab/vary.py), and that of a
+walk or a turn by better steps of the same kind that he has found himself (lab/steps.py), as long as their check holds:
+after an update of how he walks he takes his old ones until he has tried his own again. His postures and get-ups stay what
+they are, because his body counts on them. teddyd plays exactly the move that it is told.
 """
 
 from __future__ import annotations
@@ -37,6 +39,32 @@ def _folders() -> tuple[Path, ...]:
     return MOVES, user_dir() / "moves", user_dir() / "lab" / "moves"
 
 
+def file(move: str) -> Path | None:
+    """Where this move is, as his body program looks for it (teddyd/movebook.py): his own ones first."""
+    everyday, his, lab = _folders()
+    return next((path for folder in (his, everyday, lab) if (path := folder / f"{move}.json").exists()), None)
+
+
+def _code() -> tuple[Path, ...]:
+    """What decides how he walks, beside the numbers in the file."""
+    from teddypi.motion import balance, body_model, gait
+
+    return tuple(Path(m.__file__) for m in (gait, balance, body_model))
+
+
+def holds(path: Path) -> bool:
+    """For steps: nobody has changed how he walks since they were checked."""
+    return _holds(path, stamp(path, *_code()))
+
+
+@functools.lru_cache(maxsize=64)
+def _holds(path: Path, _stamp: tuple) -> bool:
+    from teddypi.lab.moves import file_digest, read_file
+
+    row = read_file(path)
+    return "gait" not in row or (row.get("verified") or {}).get("digest") == file_digest(path)
+
+
 @functools.lru_cache(maxsize=8)
 def _read(path: Path, _stamp: tuple) -> dict[str, str]:
     return kept(path, {})
@@ -45,8 +73,7 @@ def _read(path: Path, _stamp: tuple) -> dict[str, str]:
 def chosen() -> dict[str, str]:
     """Only what somebody has changed: {"wave": "wave_both"}. Without a move that is gone by now: he always has a wave."""
     path = _path()
-    return {name: move for name, move in _read(path, stamp(path)).items()
-            if any((folder / f"{move}.json").exists() for folder in _folders())}
+    return {name: move for name, move in _read(path, stamp(path)).items() if (own := file(move)) and holds(own)}
 
 
 def of(name: str) -> str:
@@ -77,6 +104,21 @@ def _gestures(folders: tuple[Path, ...], _stamp: tuple) -> dict[str, dict]:
     return found
 
 
+def walks() -> dict[str, dict]:
+    """His walks and turns, and what he has found himself to take their place: {name: {"says", "tags", "gait"}}."""
+    folders = _folders()[:2]
+    return _walks(folders, stamp(*folders, *_code()))
+
+
+@functools.lru_cache(maxsize=2)
+def _walks(folders: tuple[Path, ...], _stamp: tuple) -> dict[str, dict]:
+    from teddypi.lab.moves import read_file
+
+    rows = {path.stem: (path, read_file(path)) for folder in folders for path in sorted(folder.glob("*.json"))}
+    return {name: {"says": row.get("description", ""), "tags": [], "gait": row["gait"]}
+            for name, (path, row) in rows.items() if "gait" in row and holds(path)}
+
+
 def made_with(name: str) -> str:
     """The move that this name has stood for from the beginning."""
     if name not in WORDS:
@@ -99,20 +141,22 @@ def stands_for(name: str) -> str:
 
 def _row(name: str, known: dict[str, dict]) -> dict:
     default, value = made_with(name), stands_for(name)
-    kin = [n for n, m in known.items() if n in (default, value) or name in m["tags"] or re.fullmatch(rf"{name}_\d+", n)]
+    kin = [n for n, m in known.items() if n in (default, value) or name in m["tags"] or re.fullmatch(rf"{name}_\d+", n)
+           or "gait" in m and m["gait"] == known.get(name, {}).get("gait")]
     return {"name": name, "value": value, "default": default, "options": {n: known[n]["says"] for n in kin},
             "says": WORDS.get(name) or f"what you do when somebody says \"{name.replace('_', ' ')}\""}
 
 
 def all() -> list[dict]:
     """The words, and whatever else somebody has changed."""
-    known = gestures()
-    return [_row(name, known) for name in dict.fromkeys((*WORDS, *chosen()))]
+    known, gaits = gestures() | walks(), [w["gait"] for w in walks().values()]
+    several = [name for name in walks() if gaits.count(name) > 1]
+    return [_row(name, known) for name in dict.fromkeys((*WORDS, *chosen(), *several))]
 
 
 def change(name: str, move: str | None = None) -> dict:
     """From now on he does `move` when he is asked for `name`. ValueError says why not, in his words."""
-    name, known = _spelled(name), gestures()
+    name, known = _spelled(name), gestures() | walks()
     name = next((word for word, usual in chosen().items() if usual == name), name)  # "wave_2" is his wave already
     if name not in (*WORDS, *known):
         raise ValueError(f"I have no gesture called {name.replace('_', ' ')}")
@@ -122,6 +166,8 @@ def change(name: str, move: str | None = None) -> dict:
         move = stands_for(move)  # another one may have taken its place, too
     if move not in known:
         raise ValueError(f"I have no gesture called {move.replace('_', ' ')}")
+    if known[move].get("gait") != known.get(name, {}).get("gait"):
+        raise ValueError(f"{move} is something else than {name}, so it cannot take its place".replace("_", " "))
     was = stands_for(name)
     keep(_path(), {n: m for n, m in chosen().items() if n != name} | ({} if move == default else {name: move}))
     bus.publish("usual", {"name": name, "move": move, "was": was})

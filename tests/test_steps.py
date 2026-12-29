@@ -1,0 +1,318 @@
+"""He finds better steps by himself: in his head (lab/steps.py), and then on the carpet (lab/contest.py)."""
+
+import json
+import math
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from conftest import needs_model
+
+from teddypi.core import bus
+from teddypi.core.client import BodyError
+from teddypi.core.files import keep, kept
+from teddypi.core.paths import user_dir
+from teddypi.lab import contest, steps
+from teddypi.lab.contest import Contest
+from teddypi.lab.moves import file_digest, read_file
+from teddypi.lab.steps import FALL, KINDS, MOVES, Search, Steps, compared
+from teddypi.motion import gait, going, usual
+from teddypi.motion.around import measured
+
+HIS = lambda name: user_dir() / "moves" / f"{name}.json"  # noqa: E731
+
+
+def test_every_number_he_may_change_is_one_of_his_steps():
+    for about, kind in KINDS.items():
+        for move in kind.moves:
+            row = read_file(MOVES / f"{move}.json")
+            search = Search(kind, {k: getattr(steps._numbers_of(row), k) for k in kind.numbers})
+            assert gait.made({"gait": row["gait"], "numbers": search.numbers()}).walking, about
+            now = steps._numbers_of(row)
+            assert all(low <= getattr(now, k) <= high for k, (low, high) in kind.numbers.items()), about
+
+
+def test_a_search_finds_its_way_and_goes_on_where_it_was():
+    kind = KINDS["walk"]
+    goal = np.linspace(0.2, 0.8, len(kind.numbers))
+    search = Search(kind, {k: (low + high) / 2 for k, (low, high) in kind.numbers.items()})
+    far = [np.linalg.norm(search.mean - goal)]
+    for _ in range(80):
+        rows = search.rows()
+        search.learn(rows, ((rows - goal) ** 2).sum(1))
+        far.append(np.linalg.norm(search.mean - goal))
+    assert far[-1] < far[0] / 5
+    again = Search(kind, search.numbers())
+    assert again.recall(json.loads(json.dumps(search.to_json())))
+    assert np.allclose(again.rows(), search.rows(), atol=1e-3) and again.rounds == 80
+    other = Search(kind, search.numbers(), ever=80)
+    assert not np.allclose(other.rows() - other.mean, Search(kind, search.numbers()).rows() - other.mean)  # other dice
+    assert not Search(KINDS["quick_turn"], vars(gait.TWISTS)).recall(search.to_json())  # that was about other numbers
+
+
+def ways(cost, falls=0, pace=1.0, n=100):
+    """n worlds with that cost, give or take a little."""
+    out = np.stack([cost + 0.05 * np.sin(np.arange(n)), np.full(n, pace)])
+    out[0, :falls] = FALL
+    return out
+
+
+def test_better_is_clearly_better_and_no_more_falls():
+    assert compared(ways(-1), ways(-1.4, pace=1.4)) | {"gain": 0.4} == {
+        "better": True, "gain": 0.4, "falls": [0, 0], "of": 100, "pace": 1.4, "quicker": 40}
+    assert not compared(ways(-1), ways(-1.02))["better"]
+    assert not compared(ways(-1, falls=2), ways(-1.4, falls=3))["better"]
+    assert compared(ways(-1, falls=30), ways(-1, falls=5))["better"]  # as quick, and he stays on his feet
+    assert not compared(ways(-1, falls=30), ways(-0.7, falls=5))["better"]
+
+
+# ---- what becomes of it -------------------------------------------------------------------------------------------------
+
+
+def checked(rows):
+    """Stands in for the check of 64 worlds: everything passes, and a count goes as far as its stride."""
+    for name, row in rows.items():
+        everyday = read_file(MOVES / f"{name.partition('_')[2]}.json")["verified"]
+        longer = row["numbers"].get("stride", 1.0)
+        travel = {k: v if k == "steps" else v * longer for k, v in everyday["travel"].items()}
+        keep(HIS(name), row)
+        keep(HIS(name), row | {"verified": everyday | {"digest": file_digest(HIS(name)), "travel": travel}})
+    yield None
+    return True
+
+
+@pytest.fixture
+def dreams(tmp_path, monkeypatch):
+    """He walks in his head without a simulator there: the longer his steps, the better, until 1.5 times as long."""
+    def costs(self, move, numbers, some, seed, count=3):
+        self.tried += len(some)
+        longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0)
+        return ways(abs(longer - 1.5) - 1.5, pace=longer, n=len(some))
+
+    monkeypatch.setattr(Steps, "_costs", costs)
+    monkeypatch.setattr(Steps, "_checked", staticmethod(checked))
+    return Steps(None, None, None, tmp_path)
+
+
+def through(it: Steps, about=None, until=math.inf):
+    """All of it. Returns what he has found."""
+    for _ in range(5000):
+        found = it.think(about, until)
+        if it.over:
+            return found
+    raise AssertionError("he never comes to an end")
+
+
+def test_what_he_finds_becomes_a_move_that_waits_for_the_carpet(dreams, tmp_path):
+    with bus.subscribe("dreamed", "skill_saved") as told:
+        found = through(dreams, "walk")
+        assert found["name"] == "new_walk_forward" and steps.waiting() == ["walk"]
+        ev = told.get(2)
+        assert ev.topic == "dreamed" and ev.data["effect"] == "walk" and "percent quicker" in ev.data["text"]
+        assert told.get(2).topic == "skill_saved"
+    row = read_file(HIS("new_walk_forward"))
+    assert row["gait"] == "walk_forward" and 1.3 < row["numbers"]["stride"] < 1.7 and usual.holds(HIS("new_walk_forward"))
+    assert usual.of("walk_forward") == "walk_forward"  # his body has not tried it
+    assert dreams._due() != "walk" and "search" not in kept(tmp_path / "steps.json")["walk"]
+    assert through(dreams, "walk") is None  # nothing is better than that
+
+
+def test_the_one_that_is_due_and_after_a_restart_he_goes_on(dreams, tmp_path):
+    for _ in range(40):
+        dreams.think()
+    assert dreams.about == "walk" and kept(tmp_path / "steps.json")["walk"]["search"]["rounds"] == 2
+    again = Steps(None, None, None, tmp_path)
+    again.think()
+    assert again.about == "walk"
+    again.think("quick_turn")  # somebody asks for something else
+    assert again.about == "quick_turn" and not again.over
+    assert through(again, until=time.monotonic()) is None  # and has no time: he had not even begun
+
+
+def test_somebody_waits_and_he_looks_what_has_come_of_it(dreams, tmp_path):
+    for _ in range(14 * 12):
+        dreams.think("walk")
+    assert through(dreams, "walk", until=time.monotonic())["name"] == "new_walk_forward"
+
+
+def test_a_pair_is_found_and_taken_together(dreams):
+    for move in KINDS["side_step"].moves:
+        assert steps.best(move) == MOVES / f"{move}.json"
+    assert through(dreams, "side_step")["name"] == "new_step_left" and steps.waiting() == ["side_step"]
+    assert read_file(HIS("new_step_right"))["numbers"] == read_file(HIS("new_step_left"))["numbers"]
+    steps.take("side_step")
+    assert (usual.of("step_left"), usual.of("step_right")) == ("my_step_left", "my_step_right") and not steps.waiting()
+
+
+def test_after_an_update_his_own_steps_have_to_pass_again(dreams, monkeypatch):
+    through(dreams, "walk"), steps.take("walk")
+    before = measured("walk_forward")
+    assert usual.of("walk_forward") == "my_walk_forward" and before == pytest.approx(0.145 / 3 * 1.5, abs=0.01)
+    row = read_file(HIS("my_walk_forward"))
+    keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"digest": "of an older gait.py"}})
+    assert usual.of("walk_forward") == "walk_forward" and measured("walk_forward") == pytest.approx(0.145 / 3, abs=0.001)
+    assert dreams._due() == "walk"  # that comes first
+    dreams.think(), dreams.think()
+    assert usual.of("walk_forward") == "my_walk_forward" and measured("walk_forward") == before  # all by itself
+
+    def fails(rows):
+        yield None
+        return False
+
+    keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"simulator": "an older one"}})
+    monkeypatch.setattr(Steps, "_checked", staticmethod(fails))
+    with bus.subscribe("learned") as told:
+        dreams._work = None
+        dreams.think(), dreams.think()
+        assert "does not hold up any more" in told.get(2).data["text"]
+    assert usual.of("walk_forward") == "walk_forward" and not HIS("my_walk_forward").exists()
+
+
+def test_who_takes_the_new_steps_without_waiting_keeps_them(dreams):
+    through(dreams, "walk")
+    ways = next(r["options"] for r in usual.all() if r["name"] == "walk_forward")
+    assert set(ways) == {"walk_forward", "new_walk_forward"}
+    usual.change("walk_forward", "new walk forward")
+    assert not steps.waiting()
+    dreams.think("walk")  # he looks for better ones again, and writes them under that name
+    assert usual.of("walk_forward") == "my_walk_forward" and not HIS("new_walk_forward").exists()
+    usual.change("walk_forward")
+    assert usual.of("walk_forward") == "walk_forward" and HIS("my_walk_forward").exists()
+
+
+# ---- on the carpet ------------------------------------------------------------------------------------------------------
+
+
+class Body:
+    """Walks as far as the test says, and sees where that has taken him. goes: move -> cm or degrees of one leg; strays:
+    move -> so many cm to the left meanwhile."""
+
+    def __init__(self, goes: dict[str, float], throws: tuple[str, ...] = (), sees: bool = True,
+                 strays: dict[str, float] = {}) -> None:
+        self.goes, self.throws, self.sees, self.strays, self.did, self.jobs = goes, throws, sees, strays, [], 100
+        self.at, self.teddyd, self.guard = [0.0, 0.0, 0.0], self, None  # cm ahead, cm left, degrees left
+
+    def now(self):
+        return SimpleNamespace(head=(0.0, 0.0))
+
+    def close(self):
+        pass
+
+    def state(self):
+        return {"tether": {"looking": False}}
+
+    def go_back(self):
+        self._told("back", [0.0, 0.0, 0.0])
+        return {"there": True, "why": None}
+
+    def _told(self, move, at):
+        self.jobs, self.at = self.jobs + 1, at
+        bus.publish("moved", {"job": self.jobs, "move": move})
+        if self.sees:
+            bus.publish("placed", {"job": self.jobs, "ahead_cm": at[0], "left_cm": at[1], "turned_deg": at[2]})
+
+    def call(self, op, move, count, **more):
+        assert op == "act"
+        far, turns = self.goes.get(move, 0.0), "quick" in move
+        a, was = math.radians(self.at[2]), self.at
+        self._told(move, [was[0], was[1], was[2] + far] if turns else
+                   [was[0] + far * math.cos(a), was[1] + far * math.sin(a) + self.strays.get(move, 0.0), was[2]])
+        self.did.append((move, count))
+        fell = move in self.throws
+        params = {"recoveries": int(fell)} | ({"guard": self.guard} if self.guard else {})
+        return {"job": {"id": self.jobs, "state": "failed" if self.guard else "done", "seconds": 6.0, "max_tilt_deg": 9.0,
+                        "went_cm": [0.0 if turns else far + 1.0, 0.0], "yaw_deg": far if turns else 0.5, "params": params,
+                        "error": "my cable is too short" if self.guard else None}}
+
+
+def settled(about: str, body: Body) -> tuple[Contest, dict]:
+    match = Contest(about, body)
+    with bus.subscribe("learned") as told:
+        while match.won is None:
+            match.leg()
+        return match, told.get(2).data
+
+
+def test_the_better_steps_on_the_carpet_are_his_from_then_on(dreams):
+    through(dreams, "walk")
+    match, told = settled("walk", body := Body({"walk_forward": 12.0, "new_walk_forward": 18.0}))
+    assert match.won and [m for m, _ in body.did] == [
+        "new_walk_forward" if new else "walk_forward" for new in contest.ORDER] and {n for _, n in body.did} == {3}
+    assert told["better"] and told["by"] == "seen"
+    assert "3.0 centimetres a second, and 2.0 the way" in told["text"] and "From now on" in told["text"]
+    assert usual.of("walk_forward") == "my_walk_forward" and not steps.waiting()
+    assert not kept(user_dir() / "lab" / "contests.json")
+
+
+def test_what_is_only_better_in_his_head_is_forgotten(dreams):
+    through(dreams, "walk")
+    match, told = settled("walk", Body({"walk_forward": 12.0, "new_walk_forward": 11.0}, sees=False))
+    assert not match.won and told["by"] == "felt" and "I keep the old one" in told["text"]  # his legs have counted
+    assert usual.of("walk_forward") == "walk_forward" and not HIS("new_walk_forward").exists()
+
+
+def test_who_throws_him_twice_has_lost(dreams):
+    through(dreams, "walk")
+    match, told = settled("walk", Body({"walk_forward": 12.0, "new_walk_forward": 20.0}, throws=("new_walk_forward",)))
+    assert not match.won and len(told["legs"]) == 4 and "threw me 2 times, the old one 0" in told["text"]
+
+
+def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
+    list(checked({f"new_quick_{side}": {"gait": f"quick_{side}", "numbers": {"lift": 20}} for side in ("left", "right")}))
+    goes = {"quick_left": 80.0, "quick_right": -80.0, "new_quick_left": 88.0, "new_quick_right": -88.0}
+    match = Contest("quick_turn", body := Body(goes))
+    for _ in range(3):
+        match.leg()
+    assert body.did == [("new_quick_left", 6), ("quick_right", 6), ("quick_left", 6)]
+    body.guard = "cables"
+    with pytest.raises(BodyError, match="cable"):
+        match.leg()
+    again = Body(goes)
+    again._told("stand", [0.0, 0.0, 0.0])
+    match, told = settled("quick_turn", again)
+    assert match.won and len(again.did) == 5  # he went on with the fourth
+    assert "15 degrees a second, and 13 the way" in told["text"]
+
+
+def test_he_says_why_the_slower_steps_are_the_better_ones(dreams):
+    through(dreams, "walk")
+    match, told = settled("walk", Body({"walk_forward": 12.0, "new_walk_forward": 11.9}, strays={"walk_forward": 6.0}))
+    assert match.won and "The new one is straighter. From now on" in told["text"]
+
+
+def test_where_the_carpet_says_he_is():
+    assert contest._way((10.0, 5.0, 90.0), (10.0, 20.0, 95.0)) == [15.0, 0.0, 5.0]
+    body = Body({})
+    assert going.standing_at(body) is None
+    body._told("walk_forward", [3.0, -1.0, 4.0])
+    assert going.standing_at(body) == (3.0, -1.0, 4.0)
+    bus.publish("moved", {"job": 999, "move": "wave"})
+    assert going.standing_at(body) is None  # that was before
+
+
+@needs_model
+def test_in_his_head_his_everyday_steps_are_the_measure(tmp_path):
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.sim import World
+    from teddypi.lab.worlds import Belief
+
+    world = World(threads=2)
+    it = Steps(world, Calibration(), Belief(centre=world.physics.centre_mm), tmp_path)
+    for move in ("walk_forward", "quick_left"):
+        cost, pace = it._costs(move, None, [[7, i] for i in range(8)], 7)
+        stands = cost < FALL
+        assert stands.sum() >= 6 and 0.7 < pace[stands].mean() < 1.3 and -1.4 < cost[stands].mean() < -0.3
+
+
+@needs_model
+def test_what_is_his_passes_the_same_check_as_everything_else():
+    name, numbers = "new_step_in_place", {"lift": 15.0}
+    row = {"gait": "step_in_place", "numbers": numbers, "description": "step on the spot", "author": "dream"}
+    work = Steps._checked({name: row})
+    with pytest.raises(StopIteration) as end:
+        while True:
+            next(work)
+    row = read_file(HIS(name))
+    assert end.value.value is True and usual.holds(HIS(name))
+    assert row["verified"]["passed"] >= 58 and row["author"] == "dream"

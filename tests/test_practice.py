@@ -9,6 +9,7 @@ import pytest
 
 from teddypi.brain import live_dir, store
 from teddypi.core import bus
+from teddypi.core.client import BodyError
 from teddypi.core.files import keep
 from teddypi.lab import practice
 from teddypi.lab.gate import Moved
@@ -93,6 +94,45 @@ def test_gentle_things_first_and_only_beyond_what_his_body_has_done(lab):
     assert all(r["worked"] and not r["gone"] for r in rows) and rows[0]["says"] == "Do crouch_4cm"
     assert (over["worked"], over["tried"], over["why"]) == (4, 4, "I have tried them all") and lab.waited == 3
     assert plan(lab.library) == []  # nothing is left beyond the farthest that worked
+
+
+@pytest.fixture
+def legs(monkeypatch):
+    """Better steps to walk and to turn wait for the carpet. What he walked, and what to do after a leg: `legs.then`."""
+    class Contest:
+        def __init__(self, about: str) -> None:
+            self.about, self.won, self.job = about, None, None
+
+        def leg(self) -> int:
+            if self.about == "turn":
+                raise BodyError("my cables are too short for that")
+            walked.append(self.about)
+            walked.then()
+            self.won = True if len(walked) == 3 else None
+            return int(len(walked) == 2)
+
+        def close(self) -> None:
+            walked.closed.append(self.about)
+
+    walked = type("Legs", (list,), {"closed": [], "then": lambda self: None})()
+    monkeypatch.setattr(practice, "waiting", lambda: ["walk", "turn"])
+    monkeypatch.setattr(practice, "Contest", Contest)
+    return walked
+
+
+def test_better_steps_come_first(lab, legs):
+    lab.dreamt("crouch_2cm")
+    rows, over = lab.practise()
+    assert legs == ["walk"] * 3 and legs.closed == ["walk", "turn"]  # where he can't turn he goes on with the next
+    assert lab.did == ["crouch_2cm"] == [r["name"] for r in rows]
+    assert (over["tried"], over["worked"]) == (2, 2)
+
+
+def test_who_wants_his_body_gets_it_between_two_legs(lab, legs):
+    lab.dreamt("crouch_2cm")
+    legs.then = lambda: lab.now.update(stop_latched=True)
+    _, over = lab.practise()
+    assert legs == ["walk"] == legs.closed and not lab.did and over["tried"] == 0
 
 
 def test_what_tips_him_over_twice_is_no_move_of_his(lab):

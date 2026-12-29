@@ -291,8 +291,8 @@ def lab_run(name: str) -> dict:
 @_tool()
 def lab_dream(about: str | None = None, seconds: Annotated[int, Field(ge=5, le=600)] = 60) -> dict:
     """Motion Lab: think of new moves yourself. The simulator varies what you know, thousands of times, and what does
-    something new and holds up becomes a move of yours. about: one of the kinds in the answer's list (crouch, turn_left,
-    left_foot_up ...), or nothing to only see what you dreamed so far. Goes on in the background."""
+    something new and holds up becomes a move of yours. about: one of the kinds in the answer's list (crouch, left_foot_up;
+    walk, quick_turn: better steps ...), or nothing to only see what you dreamed so far. Goes on in the background."""
     with _robot():
         got = lab.dreams()
         return got | (lab.dream(about, seconds) if about else {})
@@ -302,7 +302,8 @@ def lab_dream(about: str | None = None, seconds: Annotated[int, Field(ge=5, le=6
 def lab_practise(minutes: Annotated[int, Field(ge=1, le=480)] | None = None, keep_on: bool = False) -> dict:
     """Motion Lab: do with your body what you have only dreamed so far, the gentle things first. What works is yours for
     good, what tips you over twice you give up, and every try teaches you what your body and this floor are like, so your
-    next dreams fit them better. Returns what you will try and goes on in the background for 5 minutes (30 at most), with
+    next dreams fit them better. If you have found better steps, you walk with them and with your usual ones by turns, and
+    keep the better. Returns what you will try and goes on in the background for 5 minutes (30 at most), with
     rests when you get warm; lab_moves counts the body trials. Anything else you do with your body ends it.
     keep_on: only when the owner asks you to go on until told to stop. Then you also try what you dream meanwhile, about
     every ten minutes and when nobody needs you, until a stop, or ten in the evening, or 8 hours."""

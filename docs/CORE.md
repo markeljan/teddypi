@@ -138,9 +138,10 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `foreseen` | the twin | He will probably fall in a moment: `job`, `move`, `p_fall`, `in_s`, `turn_deg`, `tilt_deg` |
 | `compared` | the twin | A second after a job, or when the next one begins: `job`, `move`, `expected` and `real` (`turn_deg`, `tilt_deg`, fall), `surprise` (above 3: none of his worlds explains it), `late_ms` |
 | `learned` | the twin | His moves showed that he, or his floor, is not as he thought: `what` (`ahead`, `stiffness`, `friction`, `soft`, `lean`), `text` (a sentence), `believes`, `give_or_take`, `before`, `unit` |
+| `learned` | practice, the dreamer | Which steps are the better ones on his carpet: `what` (`walk`, `quick_turn` ...: `lab/steps.py`), `text` (a sentence), `better` (the new ones), `by` (`seen`: the carpet told, or `felt`: his legs), `legs` (every walk). Or that his own steps do not hold up any more: only `what` and `text` |
 | `dreaming` | the dreamer | `state` (thinking, or why not), `about`, `tried`, `knows`. When he is through with what somebody asked him to think about, `state` is over and `found` has the names of what came of it, new or better, maybe none |
 | `usual` | `motion/usual.py` | Somebody has chosen what he does when he is asked for a name from now on: `name`, `move`, `was` |
-| `dreamed`, `skill_saved` | the dreamer, the lab (`skill_saved`) | A new move: `name`, `says`, `effect`, `value`, `unit`, `holds_up`; `name`, `description`, `source` |
+| `dreamed`, `skill_saved` | the dreamer, the lab (`skill_saved`) | A new move: `name`, `says`, `effect`, `value`, `unit`, `holds_up`, for better steps also `text` (a sentence), and `effect` is their kind (`walk` ...); `name`, `description`, `source` |
 | `dream.ask`, `dream.scene` | lab, dreamer | A wish for the dreamer; something of a dream to look at |
 | `dream.control` | teddy autonomy | Wake the dreamer to reread the saved schedule |
 | `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
@@ -304,13 +305,13 @@ No brain is needed for these and none can switch them off:
 - **Dreamer** (`lab/dream.py`, `teddypi-dream.service`): varies the moves he knows, keeps the best one for every step of
   32 effects (crouch 1 cm, 2 cm ..., reach, balance on one leg, kick, bob up and down 2 times, 3 times ...), and builds
   the next ones on those. From all of them together he makes up dances (`lab/dance.py`). Where a foot leaves the floor he
-  also tries out which ankle should keep his balance meanwhile (`motion/balance.py`). What passes the gate in 90 % of 64
+  also tries out which ankle should keep his balance meanwhile (`motion/balance.py`). In between he looks for better steps
+  to walk and to turn (`lab/steps.py`; docs/MOTION_LAB.md, "Better steps"). What passes the gate in 90 % of 64
   likely worlds becomes a move of the library (`crouch_5cm`, `lean_forward_30deg`). It waits while he moves, below 11.1 V,
   while his charger does not charge him, and above 75 C, rests more and more from 58 C on, and thinks less and less when
   nothing new turns up. With `teddy autonomy dream` it
-  skips that last delay and thinks about one effect after the other, except the six that take him somewhere: those only
-  on request, because after 680 rounds they got him 2 cm and 20 degrees far, and his steered walks do it better. All
-  battery and thermal checks still apply. It only saves simulated moves. On a separate request for physical practice,
+  skips that last delay and thinks about one effect after the other, except the six that take him somewhere: after 680
+  rounds they got him 2 cm and 20 degrees far, and his steered walks do it better. All battery and thermal checks still apply. It only saves simulated moves. On a separate request for physical practice,
   check the body pause, lock, stop latch, battery and servo heat before starting the lab's guarded practice. It
   excludes travel moves and simulates each move again from the measured pose. The library records hardware results
   separately.

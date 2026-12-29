@@ -287,7 +287,8 @@ still knows how the move will end.
 - **A walk can have numbers of its own:** `{"gait": "turn_left", "numbers": {"lift": 28, "period": 1.2}}` is a move file
   like any other, with every number of `Gait` in `motion/gait.py`. So he can try his own way to step, `teddypi-lab
   check` it and keep it, without a new line of code. `"stride": 1.4` makes his steps so much longer, in the
-  same time.
+  same time. He looks for better numbers by himself while he dreams, and tries them on his carpet when he practises
+  (docs/MOTION_LAB.md, "Better steps").
 - He begins with the right foot, but a turn to the left on the spot with the left one, so that both turns are mirror
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
@@ -526,8 +527,9 @@ of 682.
 
 `wave` and `dance` are only words, their files name the move: `wave_right`, `dance_little`. Somebody who likes another one
 better says so ("use the big one from now on"), and the very next "wave" is that one, whoever asks: `motion/usual.py`,
-`usual.json` in the user dir. No restart, no update, no code. Any other gesture can give up its place too; walks, postures
-and get-ups can't, because his body counts on them.
+`usual.json` in the user dir. No restart, no update, no code. Any other gesture can give up its place too, and a walk or a
+turn to steps of the same kind that he has found himself (docs/MOTION_LAB.md, "Better steps"). Postures and get-ups can't,
+because his body counts on them.
 
 ```python
 usual.all()                          # "wave", "dance" and whatever has been changed: value, default, options

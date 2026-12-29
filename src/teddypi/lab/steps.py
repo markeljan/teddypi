@@ -1,0 +1,417 @@
+"""He finds better steps by himself.
+
+How he walks and turns is a row of numbers (motion/gait.py): how long a step takes, how far a foot comes up, how far his
+weight goes over. While he dreams (dream.py) he tries others in his head, a few seconds at a time and one kind of step
+after the other: fourteen rows around the best that he knows, each in eight of the worlds he may really be in
+(worlds.Belief), and three of these have thrown him before. The better half of the rows says where he looks next (a
+separable CMA-ES, Ros and Hansen 2008).
+
+What has come of that meets his usual steps in worlds that neither has seen. When it gets him on more quickly, or more
+surely, and throws him no more often, it goes through the check of every everyday move (check.py) and is a move of his
+own, `new_walk_forward`. So far it is only dreamed: when he is asked to practise he walks with both on his carpet, by
+turns (practice.py, contest.py). If it is the better one there too, it is `my_walk_forward` and how he walks from then
+on (motion/usual.py).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Generator
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from teddypi.core import bus
+from teddypi.core.files import keep, kept
+from teddypi.core.paths import user_dir
+from teddypi.motion import gait, usual
+from teddypi.motion.library import REPO_DATA_DIR
+
+from .check import STEPS, walked
+from .gate import FALL_DEG
+from .moves import file_digest, read_file
+from .physics import SIDS, Trace
+
+log = logging.getLogger(__name__)
+MOVES = REPO_DATA_DIR / "moves"
+NEW, MINE = "new", "my"  # new_walk_forward is only dreamed so far, my_walk_forward has won on his carpet
+ROWS, WORLDS, HARD = 14, 8, 3  # rows of numbers in a round, worlds for each of them, and how many of these are hard
+FALL = 12.0  # what a fall costs, in walks as he does them now
+FIRST, ROUNDS = 0.08, 24  # how far he looks to begin with, as a share of what a number may be; rounds until he judges
+MEETS, COUNTS, MEET_SEED = 64, (3, 1, 5), 1_000_000  # worlds in which two rows meet, with each of these counts; which
+BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more than chance would explain
+WAIT_S = 0.5  # between two looks whether the check is over
+OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
+ORDER = [i for pair in zip(range(WORLDS // 2), range(WORLDS // 2, WORLDS)) for i in pair]  # of these two kinds by turns
+
+# What the numbers may be. A walk is calm, a step a second as he counts them aloud, and the quick one is quick.
+WALKS = {"period": (0.9, 1.4), "height": (168, 204), "out": (46, 60), "ahead": (-2, 20), "lean": (-4, 6),
+         "lean_speed": (0, 9), "sway": (10, 42), "sway_lead": (-0.05, 0.09), "rock": (0.5, 1.5), "dwell": (1, 2),
+         "lift": (10, 36), "swing": (0.24, 0.46), "push": (0, 7), "hip_out": (0, 7), "ankle_out": (-4, 4),
+         "arms": (4, 22), "roll_p": (0, 0.3), "roll_d": (0, 0.06), "pitch_p": (-0.1, 0.1), "pitch_d": (0, 0.05),
+         "ankle_share": (0, 6), "level_rate": (0.15, 0.8), "level_at": (0, 2), "side_level": (0, 5)}
+TWISTS = {"height": (165, 205), "out": (50, 66), "ahead": (0, 20), "lean": (-4, 6), "most": (12, 26), "grip": (0.5, 1),
+          "first_s": (0.15, 0.5), "twist_s": (0.2, 0.5), "last_s": (0.15, 0.5), "rise_at": (0, 0.6),
+          "rise_s": (0.4, 1.3), "calm": (2, 14), "choose": (0, 10), "shift_s": (0.05, 0.4), "swing_s": (0.2, 0.6),
+          "back_s": (0, 0.4), "over_at": (0, 0.2), "over_s": (0.12, 0.5), "home_at": (-0.3, 0.2), "home_s": (0.15, 0.6),
+          "sway": (0.3, 1), "follow": (0, 1.3), "lift": (10, 36), "push": (0, 7), "hip_out": (0, 9),
+          "ankle_out": (-4, 4), "edge": (-5, 20), "arms": (-30, 30), "roll_p": (0, 0.3), "roll_d": (0, 0.06),
+          "pitch_p": (-0.1, 0.1), "pitch_d": (0, 0.05), "ankle_share": (0, 6), "level_rate": (0.15, 0.8),
+          "level_at": (0, 2), "side_level": (0, 5)}
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One kind of step: the moves that have the same numbers, and what these may be."""
+
+    moves: tuple[str, ...]
+    numbers: dict[str, tuple[float, float]]
+    says: str
+
+
+KINDS = {
+    "walk": Kind(("walk_forward",), WALKS | {"stride": (0.8, 2), "starts": (1, 6), "stops": (1, 5), "slip": (0.6, 1)},
+                 "walk ahead"),
+    "quick_turn": Kind(("quick_left", "quick_right"), TWISTS, "turn quickly"),
+    "walk_back": Kind(("walk_backward",), WALKS | {"stride": (0.8, 2), "back_slip": (0.5, 1)}, "walk backward"),
+    "walk_fast": Kind(("walk_fast",), WALKS | {
+        "period": (0.45, 0.9), "stride": (0.6, 1.6), "max_forward": (80, 220), "slip": (0.6, 1), "starts": (1, 6),
+        "stops": (1, 5), "rises": (0.5, 3), "step_p": (0, 1), "step_d": (0, 0.15)}, "walk fast"),
+    "side_step": Kind(("step_left", "step_right"), WALKS | {"stride": (0.8, 2.5), "side_slip": (0.35, 0.9),
+                                                            "side_wide": (0, 18)}, "step sideways"),
+    "turn": Kind(("turn_left", "turn_right"), WALKS | {
+        "max_turn": (6, 20), "turn_slip": (0.2, 0.7), "turn_by": (0.3, 1), "turn_wide": (0, 14), "creep": (0, 4)},
+        "turn step by step"),
+}
+
+
+class Search:
+    """Where he looks for better numbers of one kind of step: around `mean`, each number from 0, the least it may be, to
+    1, and so `wide` to every side."""
+
+    def __init__(self, kind: Kind, begin: dict[str, float], ever: int = 0) -> None:
+        """ever: rounds in earlier searches, so that this one has other dice and other worlds."""
+        self.kind, self.ever = kind, ever
+        self.low, self.high = np.array(list(kind.numbers.values()), float).T
+        self.mean = np.clip((np.array([begin[k] for k in kind.numbers]) - self.low) / (self.high - self.low), 0, 1)
+        self.var, self.sigma, self.rounds = np.ones(len(self.mean)), FIRST, 0
+        self.path, self.drift = np.zeros(len(self.mean)), np.zeros(len(self.mean))
+
+    @property
+    def seed(self) -> int:
+        return self.ever + self.rounds
+
+    def numbers(self, x: np.ndarray | None = None) -> dict[str, float]:
+        """A row of them, as a move file has it. None: the best he knows."""
+        at = self.low + (self.high - self.low) * (self.mean if x is None else x)
+        return {k: float(f"{v:.4g}") for k, v in zip(self.kind.numbers, at)}
+
+    def rows(self) -> np.ndarray:
+        """What he tries in this round. The same ones when he is asked again, also after a restart."""
+        dice = np.random.default_rng(self.seed).standard_normal((ROWS, len(self.mean)))
+        return np.clip(self.mean + self.sigma * np.sqrt(self.var) * dice, 0, 1)
+
+    def learn(self, rows: np.ndarray, costs: np.ndarray) -> None:
+        n, half = len(self.mean), ROWS // 2
+        w = math.log(half + 0.5) - np.log(np.arange(1, half + 1))
+        w /= w.sum()
+        few = 1 / (w ** 2).sum()
+        far = (rows[np.argsort(costs)[:half]] - self.mean) / self.sigma
+        step = w @ far
+        self.mean = self.mean + self.sigma * step
+        keeps, holds = (few + 2) / (n + few + 5), 4 / (n + 4)
+        self.path += -keeps * self.path + math.sqrt(keeps * (2 - keeps) * few) * step / np.sqrt(self.var)
+        self.drift += -holds * self.drift + math.sqrt(holds * (2 - holds) * few) * step
+        one = 2 / ((n + 1.3) ** 2 + few) * (n + 2) / 3
+        all_ = min(1 - one, 2 * (few - 2 + 1 / few) / ((n + 2) ** 2 + few) * (n + 2) / 3)
+        self.var = (1 - one - all_) * self.var + one * self.drift ** 2 + all_ * (w @ far ** 2)
+        by_chance = math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n))
+        self.sigma = min(0.3, self.sigma * math.exp(keeps / (1 + keeps) * (np.linalg.norm(self.path) / by_chance - 1)))
+        self.rounds += 1
+
+    def to_json(self) -> dict:
+        return {"numbers": list(self.kind.numbers), "rounds": self.rounds, "sigma": self.sigma,
+                **{k: getattr(self, k).round(5).tolist() for k in ("mean", "var", "path", "drift")}}
+
+    def recall(self, row: dict) -> bool:
+        """Go on where he was, if it was about these numbers."""
+        if row.get("numbers") == list(self.kind.numbers):
+            self.rounds, self.sigma = row["rounds"], row["sigma"]
+            self.mean, self.var, self.path, self.drift = (np.array(row[k]) for k in ("mean", "var", "path", "drift"))
+        return self.rounds > 0
+
+
+def cleared(trace: Trace) -> np.ndarray:
+    """How far his feet really come up, in mm: the lowest edge of the sole, in the lower quarter of all steps [run]. A
+    step is where one knee is told to bend more than the other. On his carpet a foot that hardly comes up scrapes, and
+    then he turns on it (2026-12-28)."""
+    p, late = trace.p, round(0.1 / trace.p.dt)
+    hx, hy, _ = p.sole_half
+    up = lambda what: trace[what][..., 2]  # noqa: E731
+    low = np.stack([up(f"{s}_pos") - hx * np.abs(up(f"{s}_x")) - hy * np.abs(up(f"{s}_y")) for s in "lr"], -1)
+    low = 1000 * (low - np.minimum.accumulate(low[:, :1], 1))
+    hip, knee = ([SIDS.index(left), SIDS.index(left + 8)] for left in (4, 3))
+    out = np.zeros(len(low))
+    for i, q in enumerate(trace.programs):
+        thigh, shank = np.abs(q.goals[:, hip]), np.abs(q.goals[:, knee]) - np.abs(q.goals[:, hip])
+        long = gait.THIGH * np.cos(thigh) + gait.SHANK * np.cos(shank)
+        lifts = long[:, ::-1] - long  # mm each foot is told to be above the other one
+        in_air = lifts > 0.6 * max(1.0, lifts.max())
+        peaks = []
+        for foot in (0, 1):
+            edges = np.flatnonzero(np.diff(np.r_[0, in_air[:, foot].astype(int), 0]))
+            peaks += [low[i, q.ends[a] - 1:q.ends[b - 1] + late, foot].max() for a, b in zip(edges[::2], edges[1::2])]
+        out[i] = np.percentile(peaks, 25) if peaks else 0.0
+    return out
+
+
+def measured(went: np.ndarray, seconds: np.ndarray, tilt: np.ndarray, usual: dict,
+             asked: float | None) -> dict[str, np.ndarray]:
+    """What walks cost, by what his body can measure too: where each has taken him (mm ahead, mm to the left, degrees to
+    the left), how long it took and how far he leaned. `slow` is -1 for one that is as quick as his everyday steps are in
+    the check (`verified` in their file); what else is wrong with it comes on top. asked: degrees, a turn."""
+    travel = usual["travel"]
+    usually = np.array([1000 * travel["forward_m"], 1000 * travel["left_m"], travel["turn_deg"]])
+    main = 2 if asked else int(np.argmax(np.abs(usually[:2])))
+    way = went[:, main] * np.sign(usually[main])
+    if asked:
+        way = np.minimum(way, abs(asked))
+    aside = np.abs(went[:, 1 - main]) if main < 2 else np.hypot(went[:, 0], went[:, 1])
+    return {"slow": -np.nan_to_num(way / seconds / (abs(usually[main]) / usual["seconds"])),
+            "leans": 0.03 * over(tilt, 14), "turned": 0.02 * over(np.abs(went[:, 2] - (asked or 0.0)), 6),
+            "aside": 0.004 * over(aside, 20)}
+
+
+def judge(trace: Trace, rows: list[dict], verdicts: list[dict], usual: dict,
+          asked: float | None) -> tuple[np.ndarray, np.ndarray]:
+    """The sum of that for walks in his head, with what only the simulator knows: how far his feet come up, how much he
+    rocks, and whether his servos can do it. A fall costs FALL. And how quick he was."""
+    went = np.array([[1000 * r["forward_m"], 1000 * r["left_m"], r["yaw_deg"]] for r in rows], float)
+    tilt = np.array([r["max_tilt_deg"] for r in rows])
+    parts = measured(went, np.array([q.ends[-1] for q in trace.programs]) * trace.p.dt, tilt, usual, asked)
+    ahead, steady = np.degrees(np.arctan2(trace.up[..., 2], -trace.up[..., 0])), round(0.5 / trace.p.dt)
+    rocks = np.array([ahead[i, steady:q.ends[-1]].std() for i, q in enumerate(trace.programs)])
+    cost = (sum(parts.values()) + 0.08 * over(8.0, cleared(trace)) + 0.08 * over(rocks, 2.5)
+            + 4 * over(np.array([r["torque_saturation_s"] for r in rows]), 0.14)
+            + 0.5 * np.array([not v["passed"] for v in verdicts]))
+    return np.where((tilt > FALL_DEG) | ~trace.finite, FALL, np.nan_to_num(cost, nan=FALL)), -parts["slow"]
+
+
+def over(x: np.ndarray, most: float) -> np.ndarray:
+    return np.maximum(0.0, x - most)
+
+
+def total(costs: np.ndarray) -> float:
+    """Of all worlds, and the worst quarter of them counts more."""
+    return float(costs.mean() + 0.3 * np.sort(costs)[-max(1, len(costs) // 4):].mean())
+
+
+class Steps:
+    """All of that, a little at a time (`think`), for whoever has computing time to spare. What he knows lasts in a
+    file, so he goes on where he was after somebody has switched him off."""
+
+    def __init__(self, world, cal, belief, root: Path) -> None:
+        self.world, self.cal, self.belief, self.path = world, cal, belief, root / "steps.json"
+        self.about: str | None = None  # the kind of step he thinks about
+        self.until = math.inf
+        self.tried = 0  # walks in his head since he woke up
+        self._work: Generator[None, None, dict | None] | None = None
+
+    def think(self, about: str | None = None, until: float = math.inf) -> dict | None:
+        """A second or two of it, about this kind of step or the one that is due. Returns what he has found when that
+        has just become a move of his (`_tell`). None: he is not that far yet. until (time.monotonic): then he looks what
+        has come of it."""
+        self.until = until
+        if self._work is None or about not in (None, self.about):
+            self.about = about or self._due()
+            self._work = self._better(self.about)
+        try:
+            return next(self._work)
+        except StopIteration as end:
+            self._work = None
+            return end.value
+
+    @property
+    def over(self) -> bool:
+        """He is through with it for now, whatever has come of it."""
+        return self._work is None
+
+    def _due(self) -> str:
+        """The one that he has begun, or else the one he has not thought about for longest. What an update has made
+        doubtful comes first."""
+        known = kept(self.path, {})
+        return min(KINDS, key=lambda k: (not self._doubtful(k), known.get(k, {}).get("done", 0.0)))
+
+    @staticmethod
+    def _doubtful(about: str) -> dict[str, dict[str, dict]]:
+        """What he has found himself and has not passed the check as he walks now, in the simulator of today, as
+        {MINE: its files}."""
+        today, out = read_file(MOVES / "stand.json")["verified"]["simulator"], {}
+        for who in (MINE, NEW):
+            paths = [p for move in KINDS[about].moves if (p := user_dir() / "moves" / f"{who}_{move}.json").exists()]
+            if paths and not (len(paths) == len(KINDS[about].moves) and all(
+                    usual.holds(p) and read_file(p)["verified"].get("simulator") == today for p in paths)):
+                out[who] = {p.stem: read_file(p) for p in paths}
+        return out
+
+    def _better(self, about: str) -> Generator[None, None, dict | None]:
+        kind = KINDS[about]
+        for who, files in self._doubtful(about).items():
+            if len(files) < len(kind.moves) or not (yield from self._checked(files)):
+                drop(about, who)
+                if who == MINE:
+                    text = f"My own way to {kind.says} does not hold up any more. I do it again the way I was made with."
+                    bus.publish("learned", {"what": about, "text": text})
+        if usual.of(kind.moves[0]) == f"{NEW}_{kind.moves[0]}":  # somebody did not want to wait for his body to try it
+            take(about)
+        known, row = kept(self.path, {}).get(about, {}), read_file(best(kind.moves[0]))
+        search = Search(kind, {k: getattr(_numbers_of(row), k) for k in kind.numbers}, known.get("ever", 0))
+        if "search" in known and known.get("from") == row.get("numbers", {}):
+            search.recall(known["search"])
+        hard = known.get("hard", [])  # [seed, which one]: worlds that have thrown him with some rows, not with all
+        while search.rounds < ROUNDS and time.monotonic() < self.until:
+            seed, rows, costs = search.seed, search.rows(), []
+            some = [[seed, i] for i in ORDER[:WORLDS - len(hard[:HARD])]] + hard[:HARD]
+            for x in rows:
+                costs.append(self._costs(kind.moves[seed % len(kind.moves)], search.numbers(x), some, seed)[0])
+                yield None
+            fell = (np.array(costs) >= FALL).sum(0)
+            search.learn(rows, np.array([total(c) for c in costs]))
+            hard = hard[HARD:] + [w for w, n in zip(some, fell) if 1 < n < ROWS - 1]
+            known |= {"from": row.get("numbers", {}), "search": search.to_json(), "hard": hard}
+            self._keep(about, known)
+        found = None
+        if search.rounds and (how := (yield from self._meet(kind, search.numbers()))):
+            made = {"numbers": search.numbers(), "author": "dream", "found": how,
+                    "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
+            files = {f"{NEW}_{move}": {"gait": read_file(best(move))["gait"]} | made for move in kind.moves}
+            if (yield from self._checked(files)):
+                found = self._tell(about, how)
+        if found or search.rounds >= ROUNDS:
+            self._keep(about, {"done": time.time(), "ever": search.seed})
+        return found
+
+    def _keep(self, about: str, row: dict) -> None:
+        keep(self.path, kept(self.path, {}) | {about: row})
+
+    def _costs(self, move: str, numbers: dict[str, float] | None, some: list, seed: int,
+               count: int = STEPS) -> tuple[np.ndarray, np.ndarray]:
+        """What this move costs with these numbers in some worlds, [seed, which one], and its pace. None: as he does it
+        best so far."""
+        row = read_file(best(move))
+        if numbers is not None:
+            row = {"gait": row["gait"], "numbers": numbers}
+        count *= 2 if row["gait"].startswith("quick") else 1
+        walk = gait.made(row, count)
+        drawn = {k: self.belief.worlds(WORLDS, k, OPEN) for k in {k for k, _ in some}}
+        self.tried += len(some)
+        return judge(*walked(self.world, row, self.cal, [drawn[k][i] for k, i in some], seed, count),
+                     read_file(MOVES / f"{move}.json")["verified"], walk.heading if walk.seconds is None else None)
+
+    def _meet(self, kind: Kind, numbers: dict[str, float]) -> Generator[None, None, dict | None]:
+        """The best he has and what he has found now, in worlds that neither has seen: with a few steps, with one and
+        with many. Returns how they did when the new one is better, or None."""
+        was, now = [], []
+        for k in range(MEETS // WORLDS):
+            some = [[MEET_SEED + k, i] for i in range(WORLDS)]
+            for count in COUNTS:
+                for move in kind.moves:
+                    was.append(self._costs(move, None, some, MEET_SEED + k, count))
+                    yield None
+                    now.append(self._costs(move, numbers, some, MEET_SEED + k, count))
+                    yield None
+            how = compared(*(np.concatenate(x, 1) for x in (was, now)))
+            if k + 1 == MEETS // WORLDS // 4 and how["gain"] < BETTER:
+                break  # so he need not walk on
+        log.info("%s: %s", kind.says, how)
+        return how if how["better"] else None
+
+    @staticmethod
+    def _checked(rows: dict[str, dict]) -> Generator[None, None, bool]:
+        """The check of an everyday move (check.py) for these files, in a process of its own that gets only the time
+        nobody else wants. Returns whether all of them hold; then they are among his moves."""
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / f"{name}.json" for name in rows]
+            for path, row in zip(paths, rows.values()):
+                keep(path, {k: v for k, v in row.items() if k != "verified"})
+            asks = [sys.executable, "-m", "teddypi.lab.cli", "check", "--write", "--idle", *map(str, paths)]
+            check = subprocess.Popen(asks, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                while check.poll() is None:
+                    time.sleep(WAIT_S)
+                    yield None
+            finally:
+                check.kill()
+                check.wait()
+            done = [read_file(path) for path in paths]
+        if holds := all("verified" in row for row in done):
+            for path, row in zip(paths, done):
+                keep(user_dir() / "moves" / path.name, row)
+        return holds
+
+    @staticmethod
+    def _tell(about: str, how: dict) -> dict:
+        kind, (was, now) = KINDS[about], how["falls"]
+        name, says = f"{NEW}_{kind.moves[0]}", f"a better way to {kind.says}"
+        why = (f"{how['quicker']} percent quicker, and in my head it throws me no more often" if how["quicker"] > 2 else
+               f"in my head it throws me {now} times in {how['of']} instead of {was}")
+        text = f"Worked out {says} in a daydream: {why}. My body has not tried it yet ({name})"
+        bus.publish("dreamed", {"name": name, "effect": about, "value": how["quicker"], "unit": "%", "says": says,
+                                "holds_up": f"{how['of'] - now} of {how['of']}", "text": text})
+        bus.publish("skill_saved", {"name": name, "description": says, "source": "dream"})
+        return {"name": name, "says": says}
+
+
+def compared(was: np.ndarray, now: np.ndarray) -> dict:
+    """Costs and pace [2, world] of two ways in the same worlds. The new one is better when it is so clearly where
+    neither falls, and falls no more often; or when it falls clearly less often and is no worse."""
+    fell, stood = [int((x[0] >= FALL).sum()) for x in (was, now)], (was[0] < FALL) & (now[0] < FALL)
+    gains = (was[0] - now[0])[stood]
+    gain, sure = float(gains.mean()), SURE * float(gains.std()) / math.sqrt(len(gains))
+    steadier = fell[0] - fell[1] > SURE * math.sqrt(sum(fell))
+    better = gain > max(BETTER, sure) and fell[1] <= fell[0] or gain > -BETTER and steadier
+    pace = [float(x[1][stood].mean()) for x in (was, now)]
+    return {"better": bool(better), "gain": round(gain, 3), "falls": fell, "of": len(stood),
+            "pace": round(pace[1], 2), "quicker": round(100 * (pace[1] / pace[0] - 1))}
+
+
+def best(move: str) -> Path:
+    """What the next one has to beat: what he has found and not yet tried on the carpet, or else what he does now."""
+    new = usual.file(f"{NEW}_{move}")
+    return new if new and usual.holds(new) else usual.file(usual.of(move))
+
+
+def waiting() -> list[str]:
+    """The kinds of steps for which he has found something that his body has not tried."""
+    def waits(move: str) -> bool:
+        new = usual.file(f"{NEW}_{move}")
+        return bool(new) and usual.holds(new) and usual.of(move) != new.stem
+
+    return [about for about, kind in KINDS.items() if all(map(waits, kind.moves))]
+
+
+def take(about: str) -> None:
+    """What was new is his own way from now on, and what he does when he is asked for that."""
+    for move in KINDS[about].moves:
+        new = usual.file(f"{NEW}_{move}")
+        keep(new.with_name(f"{MINE}_{move}.json"), read_file(new))
+        usual.change(move, f"{MINE}_{move}")
+        new.unlink()
+
+
+def drop(about: str, who: str = NEW) -> None:
+    """He gives up what he has found."""
+    for move in KINDS[about].moves:
+        (user_dir() / "moves" / f"{who}_{move}.json").unlink(missing_ok=True)
+
+
+def _numbers_of(row: dict) -> gait.Gait | gait.Twists:
+    """All numbers that the steps of a move file have."""
+    walk = gait.made(row)
+    return walk.twists if isinstance(walk, gait.Pivot) else walk.spinning if walk.seconds is None else walk.walking

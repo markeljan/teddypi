@@ -35,7 +35,7 @@ from teddypi.core.feed import Eye
 from teddypi.core.files import keep
 from teddypi.home.album import app as album
 from teddypi.mind.accounts_page import app as accounts
-from teddypi.motion.gait import MOVES as WALKS
+from teddypi.motion import usual
 from teddypi.workshop.page import app as made
 
 from . import lab_sock, practice
@@ -187,7 +187,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def api_simulate(request):
         b = await body(request)
-        if b.get("name") in WALKS:
+        if b.get("name") in usual.walks():
             return await call(lab.walk, b["name"], max(1, min(2 * QUARTER, int(b.get("count", STEPS)))))
         return await call(lab.simulate, b.get("move"), b.get("name"), start=b.get("start", "auto"),
                           render=bool(b.get("render")))

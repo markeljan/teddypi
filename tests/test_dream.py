@@ -139,6 +139,53 @@ def test_one_request_does_not_reenable_idle_dreams(idle, monkeypatch):
     assert seen == ["crouch", "nod", (0, True)] and d.mind.wish is None and d.state == "idle dreams stopped"
 
 
+class Thinks:
+    """Better steps (lab/steps.py), found in the third piece."""
+
+    def __init__(self) -> None:
+        self.about, self.over = [], False
+
+    def think(self, about=None, until=None):
+        self.about.append(about)
+        self.over = len(self.about) == 3
+        return {"name": "new_walk_forward"} if self.over else None
+
+
+def test_better_steps_have_a_share_in_his_dreams(idle, monkeypatch):
+    d, voice = idle
+    d.steps = Thinks()
+
+    def simulate(about, another):
+        d.mind.rounds += 1
+        voice["companion"]["speaking"] = d.mind.rounds == 2  # somebody needs him now
+        return []
+
+    def wait(seconds):
+        voice["companion"]["speaking"] = False
+        d.running = d.mind.rounds < 4
+
+    monkeypatch.setattr(d.mind, "round", simulate)
+    monkeypatch.setattr(d, "_sleep", wait)
+    d.run()
+    assert d.mind.rounds == 4 and d.steps.about == [None] * 3  # not after the second round
+
+
+def test_asked_for_better_steps_he_thinks_until_he_is_through(idle, monkeypatch):
+    d, _ = idle
+    store.set_autonomy(dream_mode="off")
+    d.steps = Thinks()
+    d._asked.put({"about": "walk", "seconds": 60})
+    monkeypatch.setattr(d.mind, "round", lambda *a, **kw: pytest.fail("nobody has asked for that"))
+    monkeypatch.setattr(d, "harvest", lambda **kw: pytest.fail("nor for that"))
+    monkeypatch.setattr(d, "_sleep", lambda seconds: setattr(d, "running", not seconds))
+    with bus.subscribe("dreaming") as heard:
+        d.run()
+        said = [heard.get(1).data for _ in range(2)]
+    assert d.steps.about == ["walk"] * 3 and d.state == "idle dreams stopped" and d.about is None
+    assert [(e["state"], e["about"]) for e in said] == [("thinking", "walk"), ("over", "walk")]
+    assert said[1]["found"] == ["new_walk_forward"]
+
+
 def test_a_stop_for_his_body_does_not_end_the_dreams(idle):
     """Nothing moves while he dreams, and "stop!" on the way across the carpet has nothing to do with it. They end when
     somebody says so in words."""

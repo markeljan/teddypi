@@ -206,12 +206,29 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   went through 64 fresh worlds twice more before every Teddy got them.
   The dance is also the score of its tune (`motion/tunes.py`): his left hand plays a music box, his right hand a flute, and
   the higher the hand, the higher the note.
-- **Practising** (`practice.py`): when somebody asks, his body does what he has only dreamed, the gentle things first and
-  last what tipped him over before. A move has worked when he still stands a second after it; what tips him over twice, or
-  does not hold up any more in the worlds he has come to know, he gives up. Every try teaches the twin, so the next dreams
-  fit his body and his floor better. Ask with `lab_practise`, "Practise" on Teddy live or `teddypi-lab practise`. The round
-  ends after 5 minutes, at a stop, when somebody picks him up or asks for something else, on a low battery and after three
-  falls; from 62 °C on he rests in between.
+- **Better steps** (`steps.py`): how he walks or turns is a row of some 30 numbers (`motion/gait.py`). A fifth of the time
+  he dreams he tries others, one kind of step after the other (`KINDS`: walk, quick_turn, walk_back, walk_fast, side_step,
+  turn), or the one he was asked for (`lab_dream`, the Dreams tab, `teddypi-lab dream --about walk`). In a round 14 rows
+  walk three counts each, in eight worlds: some of those he believes in, some he would guess, and up to three that have
+  thrown him with some of the rows before. A walk costs less the quicker it is, and more when he leans, sways off his way,
+  hardly lifts his feet or drives a servo to its limit; a fall costs twelve times what a good walk is worth. After 24
+  rounds the best numbers meet the ones he has now in 64 new worlds, with one count, three and five. If they are at least
+  5 % better there and he falls no more often, and the check of all everyday moves lets them pass, they are a move of his,
+  `new_walk_forward` (`dreamed` says so). Tried on 2026-12-29 with what he had learned of his body from 115 real moves:
+  after five minutes of a computer with four cores he walked two thirds quicker, in 256 more worlds with 2 falls instead
+  of 1. When a fall cost only five he bought his speed with falls (8 in 128 instead of 2).
+  His body has the last word (`contest.py`): when he practises he walks the new way and the old way, by turns, four times
+  each and always from his place, and quarter turns to the left and to the right. What came of it the carpet tells that he
+  sees (`placed`), or his legs and his gyro where he does not recognize it. The better one stays, as `my_walk_forward`, and
+  whoever asks him to walk gets it (`motion/usual.py`); `learned` has it in a sentence. When it throws him twice the old one
+  has won. "Walk like before" is `usual.change("walk_forward")`. After an update of how he walks he takes the steps he was
+  made with, until his own have passed the check again, which is the first thing he dreams of then.
+- **Practising** (`practice.py`): when somebody asks, his body does what he has only dreamed: better steps first, then the
+  gentle things, and last what tipped him over before. A move has worked when he still stands a second after it; what tips
+  him over twice, or does not hold up any more in the worlds he has come to know, he gives up. Every try teaches the twin, so
+  the next dreams fit his body and his floor better. Ask with `lab_practise`, "Practise" on Teddy live or `teddypi-lab
+  practise`. The round ends after 5 minutes, at a stop, when somebody picks him up or asks for something else, on a low
+  battery and after three falls; from 62 °C on he rests in between.
   "Keep trying new things until I stop you" is `keep_on` ("Keep practising" on Teddy live, `--keep-on`): every ten minutes
   he goes on with what he has dreamed since, when nobody has needed him for a minute and his ears work, so that a stop
   reaches him. That ends at a stop, when he is sent to sleep, after six falls or when getting up again has taken him 30 cm

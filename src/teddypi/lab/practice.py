@@ -8,6 +8,9 @@ gate, the preflight. The twin beside it learns from it what his body is like, an
 move up when it has tipped him over twice, or when it does not hold up any more in the worlds he has come to know; the next
 dreams start from what he has learned.
 
+Before all of that comes a better way to walk or to turn, when he has found one (steps.py): it meets his usual one on the
+carpet (contest.py), four times each.
+
 A round ends when the time is up, at a stop, when somebody picks him up or asks him for something else, when his battery
 is low and after three falls. When he gets warm he rests in between.
 
@@ -30,11 +33,14 @@ from contextlib import closing
 
 from teddypi.brain import live_dir, store
 from teddypi.core import bus, overlay
+from teddypi.core.client import BodyError
 from teddypi.core.files import kept
 
+from .contest import Contest
 from .dream import EFFECTS, voice_busy, what_for
 from .gate import UPRIGHT_DEG, Moved
 from .library import Library
+from .steps import KINDS, waiting
 
 log = logging.getLogger(__name__)
 MINUTES, MOST_MINUTES = 5.0, 30.0
@@ -52,8 +58,8 @@ overlay.when_changed("lab.practice:MINUTES", lambda: None)  # each round reads i
 
 
 def plan(library: Library) -> list[tuple[str, str]]:
-    """(move, kind) in the order to try them: the middle ones of all kinds, then the farthest. Dreams that take him
-    somewhere stay out: his steered walks do that better, and nobody reckons where a dream carries him."""
+    """(move, kind) in the order to try them: better steps, then the middle ones of all kinds, then the farthest. Dreams that
+    take him somewhere stay out: his steered walks do that better, and nobody reckons where a dream carries him."""
     kinds: dict[str, list] = {}
     for row in [library.get(r["name"]) for r in library.own()]:
         move = row["move"]
@@ -68,7 +74,7 @@ def plan(library: Library) -> list[tuple[str, str]]:
         for farthest, (_, _, move) in enumerate([left[(len(left) - 1) // 2], left[-1]][:len(left)] if left else []):
             later = EFFECTS[kind].lifts or EFFECTS[kind].composed or bool(move.get("balance"))
             order.append((tips, farthest, later, move["limits"]["max_tilt_deg"], kind, move["name"]))
-    return [(name, kind) for *_, kind, name in sorted(order)]
+    return [(about, about) for about in waiting()] + [(name, kind) for *_, kind, name in sorted(order)]
 
 
 def _till_late() -> float:
@@ -134,9 +140,10 @@ class Practice(threading.Thread):
             for n, (name, kind) in enumerate(self.todo, 1):
                 if not went.get(kind, True):
                     continue  # the one in the middle did not work, so the farthest will not
-                if against := self.against() or self._rest():
+                if against := self.against() or self._rest() or name in KINDS and self._meets(name):
                     return against
-                went[kind] = self._try(name, n)
+                if name not in KINDS:
+                    went[kind] = self._try(name, n)
         except (RuntimeError, OSError, ValueError) as e:  # teddyd, the lab or the preflight says no
             return str(e)
         return "I have tried them all"
@@ -223,6 +230,29 @@ class Practice(threading.Thread):
                 return "I cannot get up"
         return None
 
+    def _meets(self, about: str) -> str | None:
+        """His new steps against his usual ones. Returns what ended the round meanwhile."""
+        with closing(Contest(about)) as contest, closing(bus.subscribe("compared")) as twin:
+            while contest.won is None:
+                if against := self.against() or self._rest():
+                    return against
+                try:
+                    fell = contest.leg()
+                except BodyError as e:  # not here and now
+                    log.info("%s: %s", about, e)
+                    return None
+                self.falls, self.fell = self.falls + fell, self.fell + fell
+                self._learned(twin, contest.job)
+        self.tried, self.worked = self.tried + 1, self.worked + contest.won
+        return None
+
+    @staticmethod
+    def _learned(twin, job: int | None) -> None:
+        """The twin has learned from that move, or takes too long."""
+        end = time.monotonic() + LEARNS_S
+        while (left := end - time.monotonic()) > 0 and (ev := twin.get(left)) and ev.data.get("job") != job:
+            pass
+
     def _try(self, name: str, n: int) -> bool | None:
         """One move, and whether he can do it. None: something else ended it, which says nothing about the move."""
         with closing(bus.subscribe("compared")) as twin:
@@ -240,9 +270,7 @@ class Practice(threading.Thread):
                     return None
                 if got["body"]["ok"] and n < len(self.todo):
                     self.lab.robot.stay()  # the next one begins with bent knees too
-                job, end = got["body"]["job"]["id"], time.monotonic() + LEARNS_S
-                while (left := end - time.monotonic()) > 0 and (ev := twin.get(left)) and ev.data.get("job") != job:
-                    pass
+                self._learned(twin, got["body"]["job"]["id"])
         worked, row = got["executed"] and got["body"]["ok"], self.lab.library.get(name)
         gone = not worked and (not got["executed"] or row["trials"]["failed"] >= TIPS_OVER)
         if gone:

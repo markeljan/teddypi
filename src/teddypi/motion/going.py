@@ -20,6 +20,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 
+from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion.around import NEAR_DEG, THERE_DEG, Ended, Turning, _jpeg, bearing, find, measured
 from teddypi.motion.way import BLIND_CM, Free
@@ -38,6 +39,7 @@ CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little 
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
 AGAIN_CM = 30  # with so little left of the floor he has seen he looks again, unless he knows what is there
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
+SOON = 5  # times 50 ms, until everybody has heard what that has shown
 AHEAD, BACK, LEFT, RIGHT = "walk_forward", "walk_backward", "step_left", "step_right"
 TURN = "turn_left"  # what `may_go` is asked before a turn, to either side
 
@@ -200,6 +202,19 @@ def _where(body: BodyClient) -> dict:
     while (at := body.teddyd.state()["tether"]).get("looking") and time.monotonic() < until:
         time.sleep(0.05)
     return at
+
+
+def standing_at(body: BodyClient) -> tuple[float, float, float] | None:
+    """Where he stands by the carpet that he sees, once he has looked at it after his last move: cm ahead of his place, cm to
+    the left of it, and degrees to the left. None: he does not recognize it."""
+    _where(body)
+    last = bus.recent("moved", n=1)
+    for _ in range(SOON):
+        seen = bus.recent("placed", n=1)
+        if last and seen and seen[0].data["job"] == last[0].data["job"]:
+            return tuple(seen[0].data[k] for k in ("ahead_cm", "left_cm", "turned_deg"))
+        time.sleep(0.05)
+    return None
 
 
 def _walk(turning: Turning, move: str, cm: float, free: Free | None = None) -> float:

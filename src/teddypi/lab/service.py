@@ -30,12 +30,13 @@ from .by_heart import ByHeart
 from .calibration import LAB_DIR, Calibration
 from .check import QUARTER, STEPS, walked
 from .joints import JOINTS, resolve, table
-from .library import BASIC, Library
+from .library import Library
 from .moves import MoveError, compile_move, full_pose, mirror_move, read_file, standing, validate
 from .physics import LYING
 from .practice import Practice
 from .robot import NoRobot, RobotError
 from .sim import LiveSim, radians, torso_up
+from .steps import KINDS, MINE
 from .vary import Changes, ways_to
 from .worlds import TYPICAL, Belief
 
@@ -232,7 +233,8 @@ class Lab:
     def walk(self, name: str, count: int = STEPS) -> dict:
         """A walk or a turn, steered by his balance step by step as on the robot, in a dozen worlds as likely as the real
         one. The dashboard shows the first of those that went the way most of them did."""
-        trace, rows, verdicts = walked(self.world, {"gait": name}, self.cal, self.belief.worlds(OTHER_WORLDS, seed=1), count=count)
+        row = read_file(usual.file(name))
+        trace, rows, verdicts = walked(self.world, row, self.cal, self.belief.worlds(OTHER_WORLDS, seed=1), count=count)
         n = sum(v["passed"] for v in verdicts)
         passed = n >= HOLDS_UP * OTHER_WORLDS
         k = next(i for i, v in enumerate(verdicts) if v["passed"] == passed)
@@ -295,10 +297,8 @@ class Lab:
 
     def dream(self, about: str | None = None, seconds: float = 60, idea: dict | None = None) -> dict:
         """Ask the dreamer (a process of its own) to think about one kind of move, or about an idea, right now."""
-        from .dream import EFFECTS
-
-        if about is not None and about not in EFFECTS:
-            raise LabError(f"he can dream about: {', '.join(EFFECTS)}")
+        if about is not None and about not in (kinds := self._dreams_about()):
+            raise LabError(f"he can dream about: {', '.join(kinds)}")
         if idea is not None:
             validate(idea)
         answer = bus.subscribe("dreaming")
@@ -310,18 +310,24 @@ class Lab:
             answer.close()
         return {"asked": True, "about": about, "seconds": seconds, "then": "new moves appear in the library"}
 
+    @staticmethod
+    def _dreams_about() -> dict[str, str]:
+        """What somebody can ask him to dream about. To get anywhere he needs his steered steps, no keyframes."""
+        from .dream import EFFECTS
+
+        return {name: e.says.format("N") for name, e in EFFECTS.items() if not e.travels} | {
+            name: f"a better, quicker way to {k.says}" for name, k in KINDS.items()}
+
     def dreams(self, since: float | None = None) -> dict:
         """What he does in his head, what came of it, what he can be asked to dream about, and how well his
         expectations of real moves have matched lately. since (epoch seconds): also how much he has tried since then and
         what is new, as far back as he has been switched on."""
-        from .dream import EFFECTS
-
         last = bus.recent("dreaming", n=1)
         rows = [r for r in self.library.own() if r["author"] == "dream"]
         out = {"now": last[0].data | {"age_s": round(last[0].age())} if last and last[0].age() < 30 else None,
                "moves": [{"name": r["name"], "description": r["description"], "trials": r["trials"], "updated": r["updated"]}
                          for r in sorted(rows, key=lambda r: r["updated"], reverse=True)],
-               "about": {name: e.says.format("N") for name, e in EFFECTS.items()},
+               "about": self._dreams_about(),
                "expected": [ev.data | {"age_s": round(ev.age())} for ev in bus.recent("compared", n=12)]}
         if since is not None:
             age = time.time() - since
@@ -479,9 +485,10 @@ class Lab:
         rows = {r["name"]: {"name": r["name"], "description": r["description"], "tags": r["tags"], "count": 1,
                             "own": r["author"] != "basic", "done": r["trials"]["ok"] > 0, "why": None}
                 for r in self.library.list()}
-        rows |= {name: {"name": name, "description": read_file(BASIC / f"{name}.json")["description"], "tags": ["walk"],
-                        "count": QUARTER if name.startswith("quick") else STEPS, "own": False, "done": False, "why": None}
-                 for name in WALKS}
+        rows |= {name: {"name": name, "description": w["says"], "tags": ["walk"],
+                        "count": QUARTER if w["gait"].startswith("quick") else STEPS, "own": name not in WALKS,
+                        "done": name.startswith(f"{MINE}_"), "why": None}
+                 for name, w in usual.walks().items()}
         if self.robot.available:
             for m in self.robot.moves():
                 if m["name"] in rows:
