@@ -224,14 +224,17 @@ someone talks. What comes in while Teddy talks himself is ignored here.
 - **Dishabituation:** speech judged *yes* resets the background.
 - **When it is his turn** the agent at ElevenLabs decides, 0.5 to 0.7 s after a sentence and after most single words.
   After "Stop." and some others it waits up to 7 s for the rest of the sentence. So when the second pair of ears has a
-  finished word or two, and 0.6 s later nothing more, the agent gets 7 s of quiet at once and has the word 1.1 s after
-  its end (`Talk.no_more`). A single word said into his own sentence it gets once that is over, and the quiet after it.
-  Only "Wait." still takes it 5 s, whatever it gets. A stop never waits for the agent.
-  A whole sentence that is a question he answers after 0.6 to 0.9 s. After a statement or a request the answer is there as
-  early, and the agent holds it back, with some voices for up to 2.2 s. So when nobody has gone on 0.9 s after the last word,
-  it gets a second and a half of quiet. With two voices that sound like people (2026-12-24, 28 lines each) 4 of 26 answers
-  then came later than after 1.2 s instead of 9, the last one after 1.5 s instead of 2.5, and he cut into 6 of 20 pauses, as
-  before. Quiet after 0.7 s gained little more, and he cut into 9 of 20. While people talk to each other he leaves it.
+  finished word or two, and 0.6 s later nothing more, the agent gets 7 s of quiet at once and has the word 1.1 s after its
+  end (`Talk.no_more`). A single word said into his own sentence it gets once that is over, and the quiet after it. Only
+  "Wait." still takes it 5 s, whatever it gets. A stop never waits for the agent. A whole sentence that is a question he
+  answers after 0.6 to 0.9 s. After a statement or a request the answer is there as early, and the agent holds it back,
+  with some voices for up to 2.2 s. So when nobody has gone on 0.9 s after the last word, it gets a second and a half of
+  quiet. With two voices that sound like people (2026-12-24, 28 lines each) 4 of 26 answers then came later than after 1.2
+  s instead of 9, the last one after 1.5 s instead of 2.5, and he cut into 6 of 20 pauses, as before. Quiet after 0.7 s
+  gained little more, and he cut into 9 of 20. While people talk to each other he leaves it. The first answer of a talk
+  comes 0.2 s later than those after it (0.89 and 0.69 s): only then does his model read all that he is told about
+  himself. Something to read and be silent about, sent as soon as the line is open, takes that away (0.68 s), but then one
+  of ten first sentences got no answer at all, so he does without it (2026-12-29).
 - **A soft voice**, as from across the room, the agent at ElevenLabs hardly takes at all: for it counts how loud a voice
   is, and not how far it stands out from the quiet of the room. He was asked for three things in ten minutes and did
   nothing, although his second pair of ears had read each of them (2026-12-28). Tried with his real ears and two voices

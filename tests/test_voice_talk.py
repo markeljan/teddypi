@@ -3334,6 +3334,11 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
                 t.did(bus.Event("did", {"ability": "watch", "s": 1, "ok": True, "says": watch}, mono=time.monotonic() + 1))
                 await soon(lambda words=words: len(told("nothing has happened yet")) > (words > 0))
             assert [m["type"] for m in told("nothing has happened yet")] == ["user_message", "contextual_update"]
+            t.at_work["watch"] = time.monotonic()  # but from here he does not see the bowl, and that he has not said
+            watch["but"] = "I can't see the bowl from here"
+            t.did(bus.Event("did", {"ability": "watch", "s": 1, "ok": True, "says": watch}, mono=time.monotonic() + 1))
+            only = (await soon(lambda: told("Tell them only this")))[0]
+            assert only["type"] == "user_message" and watch["but"] in only["text"] and "watching_for" not in only["text"]
             t.did(bus.Event("did", {"ability": "watch", "ok": False, "why": "I see nothing any more."}, mono=time.monotonic()))
             assert (await soon(lambda: told("can't go on, so tell them: I see nothing")))[0]["type"] == "user_message"
             t.row = 97, "hum", ["bow"]

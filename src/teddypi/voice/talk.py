@@ -236,6 +236,8 @@ SHORTLY_S = 0.5  # "Bark, and then take a bow": he asked for the bow first, 1 of
 CAME_OF_IT = "You are through with `{}`, and this has come of it: {}"
 # "Watching the door." And when he had turned to it: "Someone has come in.", 4 of 12 times, and nobody had (2026-12-29)
 GOES_ALONG = "`{}` goes on by itself from now on, and nothing has happened yet: {}"
+# ... but where he looks now he does not see what he watches for them already: he has not said that yet
+GOES_BUT = "`{}` goes on by itself from now on, and nothing has happened yet. Tell them only this, and all of it: {}"
 GAVE_UP = "`{}`, which you have taught yourself, can't go on, so tell them: {}"
 NOT_TAUGHT = "you have not taught yourself that. What there is: {}. If it is something new, `build` it"
 SAYS_IT = "Tell them what has come of it."
@@ -1922,9 +1924,10 @@ class Talk:
         if mine and not ok:
             self.went_wrong(f"{name.replace('_', ' ')} did not work: {ev.data.get('why')}", wrong or name, left)
         elif ok and says:
-            only_begun = isinstance(ev.data["says"], dict) and ev.data["says"].get("goes_on")
-            text = (GOES_ALONG if only_begun else CAME_OF_IT).format(name, says)
-            told = mine and not (says.startswith(HAS_ENDED) or only_begun and self.n_said)
+            only_begun = isinstance(got := ev.data["says"], dict) and got.get("goes_on")
+            but = only_begun and self.n_said and got.get("but")  # all the rest he has told them himself
+            text = GOES_BUT.format(name, but) if but else (GOES_ALONG if only_begun else CAME_OF_IT).format(name, says)
+            told = mine and not (says.startswith(HAS_ENDED) or only_begun and self.n_said and not but)
             self.later(self.news(text) if told else self.tell(f"<senses>{text}</senses>", answer=False))
         elif not (ok or mine or "s" in ev.data):  # it is no call that has failed: he can't watch for it any longer
             self.later(self.news(GAVE_UP.format(name, ev.data.get("why"))))

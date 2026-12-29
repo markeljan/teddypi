@@ -375,9 +375,10 @@ address is what goes on the page, and Google wants the whole of it again after s
   back to me", from the ball, the way to his own place (`UP_TO_ME`). "Tell me when somebody comes in" he wanted to have
   built, and for a red ball he looked all around, 12 s, where `find_thing` takes 4: now the code sends him to what he has
   already (`HAS_THAT`). And when he had turned to the door to watch it, he said that somebody had come in, 4 of 12 times.
-  An ability that has only begun says so (`goes_on`), and then he does not speak of it a second time: 0 of 20. In the end
-  he did 32 of 32 wishes to watch for something and 18 of 18 to find it, point at it or go there, each with the ability
-  made for it, and the first word came after 0.6 s.
+  An ability that has only begun says so (`goes_on`), and then he does not speak of it a second time: 0 of 20. Only what
+  is under `but` he adds then, that he can't see the door from there for example: 5 of 5. In the end he did 32 of 32
+  wishes to watch for something and 18 of 18 to find it, point at it or go there, each with the ability made for it, and
+  the first word came after 0.6 s.
 - **Any sound.** "What does a lion sound like?" was a whistle, or a wish for the workshop and there in some minutes. Now
   ElevenLabs makes whatever it is, `sound` in `abilities/sounds.py`: there after 0.6 to 1.8 s, for 10 to 220 credits, and
   kept for the next time. Rain, or the sea while somebody reads, goes on for ten minutes or until "stop". He understood 21
