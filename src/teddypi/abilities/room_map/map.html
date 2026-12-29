@@ -43,13 +43,13 @@ function draw(){
     if(!t){const a=rad(him[2]),p=(f,l)=>v.at(him[0]+f*Math.cos(a)-l*Math.sin(a),him[1]+f*Math.sin(a)+l*Math.cos(a))
       if(map.moved)continue
       g.fillStyle=css("--him");path([p(.22,0),p(-.1,.11),p(-.1,-.11)]);g.fill();names.push(["me",...v.at(him[0],him[1],.37),1]);continue}
-    const a=rad(t.faces),half=t.wide/2,deep=["wall","door","window"].includes(t.kind)?.04:Math.min(.5,Math.max(.05,t.wide*.6))
+    const a=rad(t.faces),half=t.wide/2,deep=["wall","door","window"].includes(t.kind)||t.on=="the wall"?.04:Math.min(.5,Math.max(.05,t.wide*.6))
     const ring=[[0,half],[0,-half],[deep,-half],[deep,half]].map(([f,l])=>[t.x+f*Math.cos(a)-l*Math.sin(a),t.y+f*Math.sin(a)+l*Math.cos(a)])
     const low=ring.map(q=>v.at(...q,t.low)),high=ring.map(q=>v.at(...q,t.high))
     g.strokeStyle=g.fillStyle=css("--"+t.kind);g.lineWidth=i==on?3:1.2;g.setLineDash(t.measured?[]:[4,3])
     const faces=[low,...[0,1,2,3].map(j=>[low[j],low[(j+1)%4],high[(j+1)%4],high[j]]),high]
     for(const f of faces){path(f);g.globalAlpha=i==on?.35:t.kind=="wall"?.05:.13;g.fill();g.globalAlpha=1;g.stroke()}
-    g.setLineDash([]);names.push([t.name.replace(/^the /i,""),...v.at(t.x,t.y,t.high),i==on])}
+    g.setLineDash([]);if(t.kind!="wall"||i==on)names.push([t.name.replace(/^the /i,""),...v.at(t.x,t.y,t.high),i==on])}
   g.textAlign="center";g.lineWidth=4;g.lineJoin="round";g.strokeStyle=css("--bg");g.fillStyle=css("--ink");const taken=[]
   for(const[s,x,y,bold]of names.sort((a,b)=>b[3]-a[3])){ // the one that was tapped first; what would cover another is in the list
     g.font=(bold?"600 14px":"12px")+" system-ui";const w=g.measureText(s).width/2+3
