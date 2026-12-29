@@ -262,8 +262,9 @@ def test_a_sign_in_of_his_own_goes_before_the_one_in_his_settings(tools, monkeyp
 
 
 def test_a_quick_look_at_the_web(tools, monkeypatch):
+    monkeypatch.setenv("TEDDYPI_MODEL_SEARCH", "codex:gpt-6-luna:low")
     assert models.search("Who won last night?") == "Yes." and 'web_search="live"' in tools("codex")["args"]
-    monkeypatch.setenv("TEDDYPI_MODEL_SEARCH", "claude:claude-sonnet-5-6:low")
+    monkeypatch.delenv("TEDDYPI_MODEL_SEARCH")
     assert models.search("Who won last night?") == "No."
     a = tools("claude")["args"]
     assert a[a.index("--allowedTools") + 1] == "WebSearch,WebFetch" and "--mcp-config" not in a  # his own would take time

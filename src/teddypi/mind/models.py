@@ -98,8 +98,9 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
             "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
-    # what does the web say? He waits for it with his answer (`search`). Haiku is a second quicker and finds less
-    "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, antigravity:gemini-helium:low, gemini:gemini-helium:low",
+    # what does the web say? He waits for it with his answer (`search`), on every plan 7 to 8 s on the robot, and sonnet has never
+    # been wrong. Google's key would have it in 3 s, for money (docs/MODEL_TEST.md)
+    "search": "claude:claude-sonnet-5-6:low, antigravity:gemini-helium:low, codex:gpt-6-luna:low, gemini:gemini-helium:low",
     # where exactly is it? Google's model for robots needs no thinking for that: it finds a thing in one second, the others that
     # are as good take two or more. For nothing else is it as good as they are (docs/MODEL_TEST.md)
     "point": "gemini:gemini-robotics-er-2-preview:minimal, gemini:gemini-helium:low, claude:claude-sonnet-5-6:low, "
