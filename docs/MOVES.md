@@ -345,8 +345,9 @@ At full speed he gets on by 10 cm a second, and by 6.5 in worlds like his real w
   leg servos were at the end of their strength 43 % of the time (34 now), in 10 of 64 worlds for more than a quarter of a
   second in a row, and the check refused it.
 
-**Turning twice as quickly** (`quick_left`, `quick_right`, since 29 December, not yet on the real carpet). Twelve seconds
-for a quarter turn are too slow. So several ways were tried in the simulator:
+**Turning twice as quickly** (`quick_left`, `quick_right`, since 29 December; the same afternoon it worked on his real
+carpet: "What the real body has shown"). Twelve seconds for a quarter turn are too slow. So several ways were tried in the
+simulator:
 
 - **Two feet on the floor turn him only while both carry the same weight.** Then one slides ahead, the other back, and
   he turns between them. As soon as one carries more than two thirds of him, the light one slides along and he stays
@@ -368,9 +369,8 @@ for a quarter turn are too slow. So several ways were tried in the simulator:
   comes within 5 degrees of what he was told, and he falls in 3 of 100. That is no more than with the slow turn: in the
   same 1152 worlds he fell 38 times with this one and 42 times with that.
 - **So he turns when nobody says how**, since 29 December, 6 am: whoever asks him to turn, to look at them or to come has
-  called for `BodyClient.turn`, and that takes the big twists. His real carpet has not shown yet that they work on it. So he
-  watches them himself (`motion/around.py`): when they throw him or get him nowhere, he does the rest of that turn step by
-  step, and after the second time in a row every turn for an hour (`quick_turns.json` in the user dir). Then he tries
+  called for `BodyClient.turn`, and that takes the big twists. He watches them himself (`motion/around.py`): when they
+  throw him or get him nowhere, he does the rest of that turn step by step, and after the second time in a row every turn for an hour (`quick_turns.json` in the user dir). Then he tries
   again. "Slowly" is always step by step, and the setting "quick turns" switches the twists off.
 - **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
   them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
@@ -977,6 +977,25 @@ as the simulator had said, give or take 3 degrees, only deep to the front he wen
 balancing he rocks no more than without on the 24th. The desk camera liked `wave_right` best. `clap` it did not recognize:
 his real hands stay apart where the simulated ones meet, also in `thank_you`, `peekaboo` and `pose_heart`. Then all 16 servos
 stopped answering at once, a few seconds after `high_five` was over.
+
+**29 December, 2:41 am**, asked for by somebody beside him: `turn_left` with its new numbers, three times four counts. The
+first was cut short by the next request after 27 degrees, the others took him 63 and 59 of 60, 10 to 11 s each. He leaned 10
+degrees at most and stayed within 4 cm.
+
+**The same day, 1:56 to 2:11 pm**, for whoever was with him: five counts of `walk_forward` in one go (29 cm by the carpet, 9
+degrees to the right), five push-ups and up again with the first try, five seconds on each leg, `dance`, `kick_right`, one
+count of `turn_right` with the new numbers (13 of 14 degrees) and `pick_up` twice. No fall.
+
+**The same day, 2:51 to 2:57 pm, the quick turns**, six of them, alone. No fall. His gyro and the carpet agreed within 3 degrees:
+
+| | turned (degrees) | his twin had said | seconds | leaned at most |
+|---|---|---|---|---|
+| `quick_right`, `quick_left`, one count | -14, 21 | -21, 17 | 2.3 | 5 |
+| three counts | -50, 46 | -46, 45 | 4.5, 3.4 | 8 |
+| `BodyClient.turn(-90)`, `turn(90)` | -84, 92 | -75, 92 | 5.6, 4.5 | 8 |
+
+Only where he goes meanwhile his legs do not know: both feet slide in a twist. The two quarter turns took him 14 cm to his
+right, and his reckoning was off by 13 cm until he recognized the carpet (in the simulator by 2).
 
 **How far he turned without meaning to**, by his gyro, in the recordings of that day: 34 gestures of the arms alone left
 him within 0.13 degrees of where he had faced, `crouch`, `squat`, `twist`, `bow`, `dance` and most poses within 1.4,
