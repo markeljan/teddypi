@@ -306,6 +306,16 @@ def test_a_quick_turn_goes_in_one_piece(deg, move):
     assert [name for name, _ in body.did] == [move] and around.MOST < body.did[0][1] <= around.MOST_QUICK
 
 
+def test_he_always_turns_quickly_once_somebody_has_told_him_so(monkeypatch):
+    def ways(**how):
+        turn_by(body := Body(16.0), 90, **how)
+        return {move for move, _ in body.did}
+
+    assert ways() == ways(quick=False) == {"turn_left"}
+    monkeypatch.setattr(around, "QUICKLY", True)
+    assert ways() == {"quick_left"} and ways(quick=False) == {"turn_left"}  # "slowly" still means slowly
+
+
 def test_he_says_why_he_did_not_turn_all_the_way():
     assert turn_by(Body(refuse=("turn_left",)), 60) == (0, "the cable is too short")
     turned, why = turn_by(Body(stop_at=2), 90)
@@ -349,6 +359,11 @@ def test_with_a_neck_that_goes_so_far_he_finds_them_before_he_turns(views, where
     assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_DEG
     assert len({way for way, _ in body.did}) <= 1  # straight to them, and nowhere else
     assert [pan for pan, _ in body.looks] == [None, *(0, 60, -60)[:looks], *[0.0] * (looks > 1)]
+
+
+def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):
+    got = face(body := Body(16.0), Room(body, l70={"facing": True}), quick=True)
+    assert got.found and got.why is None and {move for move, _ in body.did} == {"quick_left"}
 
 
 def test_nobody_is_there_and_no_foot_has_moved(views):

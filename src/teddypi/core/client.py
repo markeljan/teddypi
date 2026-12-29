@@ -269,9 +269,10 @@ class BodyClient:
                 "shows": f"the room from {left:.0f} degrees to the left to {right:.0f} to the right"}
 
     # He goes on until he is there or something ends it: a stop, another request, a fall, his cables. "why" says what kept
-    # him from it, or None (motion/around.py, motion/going.py).
+    # him from it, or None (motion/around.py, motion/going.py). quick: he turns in big twists, in half the time; None: as he
+    # always does (motion.around.QUICKLY).
 
-    def turn(self, deg: float, quick: bool = False) -> dict:
+    def turn(self, deg: float, quick: bool | None = None) -> dict:
         """On the spot, so many degrees by his gyro, + = left, right to about 9: some 9 s for 45, 4 with `quick`.
         {"turned_deg", "why"}."""
         from teddypi.motion.around import turn_by
@@ -279,26 +280,26 @@ class BodyClient:
         turned, why = turn_by(self, deg, quick=quick)
         return {"turned_deg": turned, "why": why}
 
-    def face(self, x: float | None = None) -> dict:
+    def face(self, x: float | None = None, quick: bool | None = None) -> dict:
         """To somebody, best to one who looks at him. Nobody ahead: he looks to the left and to the right, up to 40 s.
         x: where in his picture they were a moment ago, from 0, left, to 1. {"found", "person", "turned_deg", "why"}."""
         from teddypi.motion.around import face
 
-        return _plain(face(self, _who, x))
+        return _plain(face(self, _who, x, quick=quick))
 
-    def come(self, x: float | None = None) -> dict:
+    def come(self, x: float | None = None, quick: bool | None = None) -> dict:
         """Up to them, and he stops 70 cm in front of them: up to two minutes. While his cables hold him, he first looks at
         the floor before his feet and walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
         from teddypi.motion.going import TURN, come
 
-        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self._ahead))
+        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self._ahead, quick))
 
-    def go_back(self) -> dict:
+    def go_back(self, quick: bool | None = None) -> dict:
         """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it.
         Answers like `come`."""
         from teddypi.motion.going import go_back
 
-        return _plain(go_back(self))
+        return _plain(go_back(self, quick=quick))
 
     def _ahead(self, turning):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked."""

@@ -43,6 +43,7 @@ SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts in one turn and in a quick one
+QUICKLY = False  # whether he turns in big twists, in half the time, when nobody says how
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
@@ -89,13 +90,17 @@ class Ended(Exception):
     """Somebody stopped him, sent him elsewhere, or he fell: nothing more of this."""
 
 
+def _as_always() -> bool:  # not read in `__init__`, or the setting would seem to need a new start of his programs
+    return QUICKLY
+
+
 class Turning:
     """Turns by his gyro, and looks. Degrees count from where he faced at the beginning, + = left. may_turn is asked
-    before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), in half the time,
-    but his real carpet has not seen them yet."""
+    before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), in half the time;
+    None: as he always does (QUICKLY)."""
 
-    def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool = False) -> None:
-        self.body, self.may_turn = body, may_turn
+    def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> None:
+        self.body, self.may_turn, quick = body, may_turn, _as_always() if quick is None else quick
         self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
         self.per_count = {way: measured(move) for way, move in self.moves.items()}
         self.most = MOST_QUICK if quick else MOST
@@ -261,9 +266,9 @@ def _by_head(turning: Turning, out: Around) -> Around:
 
 
 def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda: None,
-            quick: bool = False) -> tuple[float, str | None]:
+            quick: bool | None = None) -> tuple[float, str | None]:
     """Turn by so many degrees, + = left, as closely as his steps allow (NEAR_DEG). How far he turned, and why not all
-    of it, or None."""
+    of it, or None. quick: see `Turning`."""
     turning, why = Turning(body, may_turn, quick), None
     try:
         turning.to(deg)
@@ -273,12 +278,12 @@ def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda:
 
 
 def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = None,
-         may_turn: Callable[[], None] = lambda: None) -> Faced:
+         may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> Faced:
     """Turn to somebody, best to one who looks at him. look(jpeg) says who is in the picture: `.people`, each with "x"
     from 0, left, to 1, right, and perhaps "facing" and "distance_m". Nobody ahead: he looks to the left and to the
     right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
-    ahead again. x: where in his picture he saw them a moment ago."""
-    return find(Turning(body, may_turn), look, x)
+    ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
+    return find(Turning(body, may_turn, quick), look, x)
 
 
 def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None) -> Faced:

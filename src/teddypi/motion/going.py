@@ -47,11 +47,12 @@ class Went:
 
 
 def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = None,
-         may_turn: Callable[[], None] = lambda: None, ahead: Callable[[Turning], Free] = lambda turning: Free()) -> Went:
+         may_turn: Callable[[], None] = lambda: None, ahead: Callable[[Turning], Free] = lambda turning: Free(),
+         quick: bool | None = None) -> Went:
     """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x and may_turn: see
     `around.face`. ahead says how far the floor in front of him is free and where their feet are (`way.ahead`), before he
-    walks and again after every turn."""
-    turning = Turning(body, may_turn)
+    walks and again after every turn. quick: how he turns, see `around.Turning`; he walks as always."""
+    turning = Turning(body, may_turn, quick)
     faced = find(turning, look, x)
     out, free = Went(person=faced.person, why=faced.why or (None if faced.found else "I don't see anybody")), None
     turned = False
@@ -103,11 +104,11 @@ def _guess(person: dict, out: Went) -> float:
     return person.get("distance_m") or UNKNOWN_M - out.walked_cm / 100
 
 
-def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None) -> Went:
+def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None) -> Went:
     """Back to where his cables were laid out or somebody set him down, looking the way he did there. He knows that from
     the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
-    made, so about."""
-    out, turning = Went(), Turning(body, lambda: may_go(TURN))
+    made, so about. quick: how he turns, as in `come`."""
+    out, turning = Went(), Turning(body, lambda: may_go(TURN), quick)
     up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
 
     def walk(move: str, cm: float) -> None:

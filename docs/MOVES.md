@@ -27,7 +27,7 @@ shown and what it still has to confirm.
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
-| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees, with `quick=True` in big twists |
+| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees. With `quick=True`, or once his setting "quick turns" is on, in big twists |
 | Come, and go back | `motion/going.py` `come`, `go_back` | Turns to somebody, walks up and stops in front of them; or walks back to his place |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
@@ -269,7 +269,8 @@ still knows how the move will end.
   he rocks and leans like he did on that carpet the lowest corner of the foot came up by only 2 to 4 mm: it scraped over
   the pile and took him back with it. Now the two steps take 1.1 s, he sways half as far again to each side, and the
   foot comes up by 10 mm there and by 18 in the usual worlds. In the worlds like his he now turns 43 of 45 degrees, and
-  5 before. The real turns with it are still to come.
+  5 before. On his real carpet, in the night to 29 December, he turned to the left three times in a row, 60 degrees each:
+  63 and 59 it was, and 27 the one that something new had cut short. No fall, and 10 s each.
 - **While he does not get on, his feet slide further**, up to two times as far as at first (`FURTHER`). A carpet that
   grips well needs that, and on a slippery one it would throw him: how far his feet slide decides how often he falls.
 - **While he walks he holds his direction**, but he does not answer every twist: the mean heading of a whole step cycle
@@ -343,8 +344,8 @@ for a quarter turn are too slow. So several ways were tried in the simulator:
 - The numbers (`Twists`) come from a search over 36 of them at once, some 50,000 simulated turns, in three kinds of
   worlds: the usual ones, those his own lab believes in after 115 real moves, and those that fit six of his real walks.
   In 1536 fresh ones of all three kinds a quarter turn takes him 5.6 to 6.7 s and 45 degrees 3.4 to 4.5 s, on average he
-  comes within 5 degrees of what he was told, and he falls in 3 of 100. In the usual ones it is 4 of 100, twice as many as
-  with the slow turn.
+  comes within 5 degrees of what he was told, and he falls in 3 of 100. That is no more than with the slow turn: in the
+  same 1152 worlds he fell 38 times with this one and 42 times with that.
 - **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
   them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
 

@@ -141,6 +141,12 @@ getting up:
   at: "teddyd.server:SELF_RIGHT"
   also: fall alone recover stand up self right automatically
 
+quick turns:
+  says: Whether he turns in big twists, in half the time, when nobody says how.
+  at: "motion.around:QUICKLY"
+  show: turn_left
+  also: turn turning quickly fast faster speed slow spin twist rotate always
+
 own stand:
   says: Whether he stands around as somebody has shown him with their hands. Off, as all his moves begin.
   show: stand

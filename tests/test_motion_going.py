@@ -41,7 +41,7 @@ class Body:
                            "turned_deg": round(self.turned)}, "head": head}
 
     def act(self, move, count, wait, hold_s):
-        turned = self.turned + {"turn_left": 12, "turn_right": -12}.get(move, 0) * count
+        turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
         ahead, left = (d * count * self.steps for d in WAY.get(move, (0, 0)))
         a = math.radians(turned)
         x, y = self.x + ahead * math.cos(a) - left * math.sin(a), self.y + ahead * math.sin(a) + left * math.cos(a)
@@ -240,6 +240,13 @@ def test_he_finds_his_way_back(ahead, left, turned):
     got = go_back(body)
     assert got.there and got.why is None and abs(body.turned) < 12
     assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+
+
+def test_he_comes_and_goes_with_quick_turns_when_somebody_is_in_a_hurry():
+    there, back = Body(), Body(0.4, 0.1, 100)
+    assert come(there, Somebody(there, 0.6, -1.2), quick=True).there and go_back(back, quick=True).there
+    turns = [move for move, _ in there.did + back.did if move not in WAY]
+    assert turns and not {"turn_left", "turn_right"} & set(turns)
 
 
 def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for_the_way():

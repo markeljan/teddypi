@@ -51,7 +51,8 @@ def test_every_setting_is_there_and_can_be_told(s):
     ("IDLE_RELAX_S", "motors off"), ("low battery", "battery limit"), ("get up by yourself after a fall", "getting up"),
     ("heat protection", "heat limit"), ("how far can you walk from your cable", "cable steps"),
     ("how close do you come to me", "distance to people"), ("safety limits", "heat limit"),
-    ("default stand", "own stand"), ("how you stand when idle", "own stand"), ("your custom stance", "own stand")])
+    ("default stand", "own stand"), ("how you stand when idle", "own stand"), ("your custom stance", "own stand"),
+    ("always turn that fast", "quick turns"), ("how fast do you turn", "quick turns"), ("quick turns", "quick turns")])
 def test_he_finds_what_people_mean(words, name):
     assert name in [r["name"] for r in settings.find(words)][:3]
 
