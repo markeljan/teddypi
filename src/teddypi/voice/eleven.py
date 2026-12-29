@@ -34,9 +34,9 @@ from teddypi.core.files import keep, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK
-from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Speaker
+from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.hands import SIGNS, about_signs
-from teddypi.voice.talk import LONG, TOOLS, Talk
+from teddypi.voice.talk import LONG, TOOLS, Talk, part_of
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -76,6 +76,7 @@ FOR: ContextVar[Sequence[Line]] = ContextVar("for", default=())  # the words for
 LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "think", "settings", "build",
            "ability"}
 AFTER_ALL_S = 1.0  # so long after his turn began it is certain that he keeps silent
+TWICE_S = 12  # so long after he got something in writing the agent may still find out that it has heard it as well
 EVENTS = ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "agent_response",
           "agent_response_correction", "client_tool_call", "client_error"]
 
@@ -283,7 +284,7 @@ class ElevenTalk(Talk):
         super().__init__(brain, route)
         self.account = account
         self.ws = None
-        self.rate = OUT_RATE
+        self.rate, self.closer = OUT_RATE, Closer()
         self.last = -1  # the number of the newest answer that he has begun to say
         self.dead = -1  # what was made before this event was talked over
         self.unsaid = -1  # ... and this one is no answer: he wanted to stay silent
@@ -297,9 +298,10 @@ class ElevenTalk(Talk):
         self.hush_t = NEVER  # he was interrupted, and the agent does not know it yet ...
         self.fresh = math.inf  # ... but from this number on it answers what he has been told since then
         self.turn_t = NEVER  # when the agent last took somebody's words as finished
+        self.wrote, self.wrote_t = "", NEVER  # what somebody said, and he got in writing
         self.whom = Whom(self)
         self.held: list[tuple[str, dict]] = []  # what he would say and do, until it is known whether he was meant
-        self.came = False  # ... was there anything, since he has these words?
+        self.came = False  # has he begun to answer the words that he has?
         self.copied: str | None = None  # the words that he had only a copy of such a line for
 
     async def _open(self, prompt: str) -> None:
@@ -322,11 +324,12 @@ class ElevenTalk(Talk):
         await self.ws.send(json.dumps(event))
 
     async def _send_audio(self, pcm: bytes) -> None:
-        await self._send(user_audio_chunk=base64.b64encode(pcm).decode())
+        await self._send(user_audio_chunk=base64.b64encode(self.closer(pcm)).decode())
 
     async def _tell(self, text: str, answer: bool, about: str = "") -> None:
         if answer:  # when it had nothing more to say, it tells of no interruption
             self.fresh = self.last + 1
+            self.wrote, self.wrote_t = text, time.monotonic()
             if text != self.whom.turn_text:
                 self.whom.leave()
         await self._send(type="user_message" if answer else "contextual_update", text=text,
@@ -353,7 +356,7 @@ class ElevenTalk(Talk):
     def hush(self) -> None:
         self.hush_t, self.fresh = time.monotonic(), math.inf
 
-    def no_more(self, since: float, words: str) -> None:
+    def no_more(self, since: float, words: str) -> bool:
         """After "Stop." and some other single words the agent can wait up to 7 s for the rest of the sentence, by the clock
         of the sound that it gets. So it gets all of the quiet at once, and answers 1.1 s after the word (2026-12-23).
         After "Wait." it takes 5 s even so. After a whole sentence it has the answer ready and holds it back, up to 2.2 s: a
@@ -363,9 +366,13 @@ class ElevenTalk(Talk):
         async def quiet() -> None:
             for _ in range(round((QUIET_S if alone else HELD_S) * 2)):
                 await self._send_audio(bytes(MIC_RATE))  # half a second
-        if self.turn_t < since - 1 and (alone or not self.whom.others):
+        if tell := self.turn_t < since - 1 and (alone or not self.whom.others):
             log.info("nothing more after %r: quiet for the agent", words)
             self.go(quiet())
+        return tell
+
+    def not_taken(self) -> list[str] | None:
+        return self.whom.missed()
 
     async def _read(self) -> None:
         async for raw in self.ws:
@@ -384,7 +391,8 @@ class ElevenTalk(Talk):
         elif kind == "ping":
             await self._send(type="pong", event_id=ev["event_id"])
         elif kind == "user_transcript":
-            self.heard(ev["user_transcript"])
+            if not self._has_it(ev["user_transcript"]):
+                self.heard(ev["user_transcript"])
         elif kind == "agent_response_correction":
             if self.saying:  # else he has noted himself how far he got
                 self.cut_off(EMOJI.sub("", ev["corrected_agent_response"]))
@@ -394,6 +402,11 @@ class ElevenTalk(Talk):
             self.cut_off()
         elif kind == "client_error":
             log.warning("ElevenLabs: %s", json.dumps(m)[:500])
+
+    def _has_it(self, text: str) -> bool:
+        """The agent has heard after all what he had to be told in writing, and nobody has said another word. That is no new
+        wish: he does not do it twice."""
+        return not self.whom.lines and time.monotonic() - self.wrote_t < TWICE_S and part_of(text, self.wrote)
 
     def _makes(self, kind: str, ev: dict) -> None:
         """What he says and does. Nobody hears it when he was not meant, and as long as that is not known it waits. "Stop" is
@@ -410,7 +423,7 @@ class ElevenTalk(Talk):
         if kind == "agent_response" and (over or number <= self.broken[0]):
             self._is_left(text.split(), self.broken[1] if number == self.broken[0] else 0)
             return
-        self.came = True
+        self.came = self.came or self.whom.mine is not False
         if self.whom.mine is None and ev.get("tool_name") != "stop":
             self.held.append((kind, ev))
         elif kind == "client_tool_call":
@@ -559,7 +572,7 @@ class ElevenTalk(Talk):
     async def _meant(self, turn: Sequence[Line]) -> bool:
         """For what can wait until it is known."""
         t0 = time.monotonic()
-        while turn and self.whom.judge and meant(turn) is None and time.monotonic() - t0 < LATE_S:
+        while turn and self.whom.tells and meant(turn) is None and time.monotonic() - t0 < LATE_S:
             await asyncio.sleep(0.05)
         return meant(turn) is not False
 
@@ -601,6 +614,7 @@ class ElevenTalk(Talk):
             log.info("he waited %.2f s to know that he was meant", time.monotonic() - self.whom.turn_t)
         for kind, ev in held:
             self._makes(kind, ev)
+        self.came = self.came and mine  # else nobody has heard it, and it may turn out that he was meant after all
 
     def after_all(self) -> None:
         """He was told that he was not meant, or is used to it, but he was. If he keeps silent, he gets the words once more."""
@@ -628,13 +642,12 @@ async def read_along(audio: Audio, words: Callable[[str, bool], None], needed: C
     audio.open_listeners.append(mic.put_nowait)
     how = urlencode({"model_id": EARS, "audio_format": f"pcm_{MIC_RATE}", "language_code": "en",
                      "commit_strategy": "vad", "vad_silence_threshold_secs": 0.3})
-
-    over = False
+    over, closer = False, Closer()
 
     async def listen() -> None:
         nonlocal over
         while needed():
-            pcm = b"".join([await mic.get() for _ in range(3)])
+            pcm = closer(b"".join([await mic.get() for _ in range(3)]))
             await ws.send(json.dumps({"message_type": "input_audio_chunk", "commit": False, "sample_rate": MIC_RATE,
                                       "audio_base_64": base64.b64encode(pcm).decode()}))
         over = True

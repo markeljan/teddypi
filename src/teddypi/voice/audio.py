@@ -21,6 +21,7 @@ import collections
 import fcntl
 import itertools
 import logging
+import math
 import os
 import re
 import struct
@@ -70,6 +71,10 @@ HOLD_MAX_CHUNKS = 1500  # 30 s
 # In a replay, silences over 0.2 s are skipped. A chunk is silent below max(QUIET_RMS, QUIET_FACTOR x the noise floor of
 # the held audio (its 20th percentile)): the mic runs at full gain and its floor is far above digital silence.
 QUIET_RMS, QUIET_FACTOR = 100.0, 1.6
+# Of a soft voice, as from across the room, the agent at ElevenLabs takes hardly a sentence, although its recogniser reads every
+# word: 2 of 24 that were 5 dB over the noise of his room (2026-12-29). So for his ears a soft voice is made as loud as one
+# nearby, and then it was 27 of 28: up to CLOSER times, until it is at NEAR, and what was louder counts for about a second.
+NEAR, CLOSER, NEAR_S = 1500, 4.0, 1.0
 
 
 def rms(chunk: bytes) -> float:
@@ -84,6 +89,21 @@ def mix(a: bytes, b: bytes) -> bytes:
 
 def louder(chunk: bytes, times: float) -> bytes:
     return (np.frombuffer(chunk, np.int16) * times).clip(-32768, 32767).astype(np.int16).tobytes()
+
+
+class Closer:
+    """Brings a soft voice closer, piece by piece as they come from the microphone."""
+
+    def __init__(self) -> None:
+        self.level, self.times = 0.0, CLOSER
+
+    def __call__(self, pcm: bytes) -> bytes:
+        x, before = np.frombuffer(pcm, np.int16), self.times
+        self.level = max(rms(pcm), self.level * math.exp(-len(x) / MIC_RATE / NEAR_S))
+        self.times = min(CLOSER, max(1.0, NEAR / max(1.0, self.level)))
+        if before == self.times == 1:
+            return pcm
+        return (x * np.linspace(before, self.times, len(x))).clip(-32768, 32767).astype(np.int16).tobytes()
 
 
 def at(percent: float, x: np.ndarray) -> np.ndarray:

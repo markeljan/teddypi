@@ -344,6 +344,13 @@ def test_yes_or_no_in_a_moment_and_from_who_has_to_write_it(tools, monkeypatch):
     assert asked["questions"]["where"]["criteria"] == questions["where"] and asked["input"][0]["text"] == "His camera."
     assert (asked["input"][1]["type"], asked["input"][1]["mime_type"]) == ("image", "image/png")
     assert accounts.left("gemini") == pytest.approx(0.9)  # a million tokens read, and nothing written
+    models.ready("decide")
+    quick = models.pick("decide")
+    models.health.failed(quick, "no network")
+    with pytest.raises(models.NoModel):
+        models.decide("His camera.", questions, by=quick)  # whoever wants the quick one wants no other
+    models.ready("decide")
+    assert not models._Next.waiting  # nobody would ever ask the `claude` for that
 
     monkeypatch.delenv("GEMINI_API_KEY")
     seen = []

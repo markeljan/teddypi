@@ -194,6 +194,8 @@ class Brain:
     def lately_said(self) -> list[str]:
         return []
 
+    noises: dict = {}
+
     def busy(self) -> bool:
         return False
 

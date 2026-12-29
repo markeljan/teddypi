@@ -1,16 +1,20 @@
 """Who was that said to? A second opinion, formed while people are still talking.
 
 He hears the whole room: his human on the phone, guests, a television. With the cues of the companion engine
-(companion/attention.py) and the model that talks he answered 40 of 100 sentences that were said to somebody else. A stronger
-model, asked nothing but this, told 86 of 92 such sentences apart, none of which it had ever seen, and took none of the 46
-that were for him away from him (2026-12-24, docs/MIND.md).
+(companion/attention.py) and the model that talks he answered 40 of 100 sentences that were said to somebody else.
 
-It takes 0.6 s, and he answers sooner. So it is asked from the fifth word on, and once more when the sentence is over. Whoever
-talks with him never waits for it: when it says no a moment too late, he falls silent. Only after something that was said to
-somebody else does his answer wait, for 1.2 s at most.
+So two others are asked nothing but this. A model of Google's writes nothing, it only says how likely, and that is there after
+0.13 s, before he could begin to answer. It was sure about 151 of 190 sentences that were for somebody else, and took none of
+137 away from him that were for him. Where it is in doubt Claude is asked, one line in seven. Claude takes 0.6 s, and is started
+some seconds after the conversation, so that it is there when somebody else begins to talk (docs/MIND.md).
 
-"Stop" is never its business, and whoever calls him by his name needs nobody's opinion. Without it (nobody is signed in, the
-plan is used up, it is slow) he goes by the engine's cues alone.
+They are asked from the fifth word on, and once more when the sentence is over. Whoever talks with him hardly ever waits for
+them, for 10 of 137 lines: only when the quick one takes a line for somebody else's without being certain, or after something
+that was said to somebody else, and then for 1.2 s at most. When a no comes a moment too late, he falls silent, and when a yes
+does, he answers after all.
+
+"Stop" is never their business, and whoever calls him by his name needs nobody's opinion. With only one of them that one is
+asked, and without any (no key or no credit, nobody is signed in, the plan is used up, it is slow) he goes by the engine's cues.
 """
 
 from __future__ import annotations
@@ -33,14 +37,23 @@ log = logging.getLogger("teddypi.voice.whom")
 
 OTHERS = 20  # of 100: what is less likely than this to be for him was said to somebody else
 SURE = 50  # when he waits and the beginning of the sentence is as likely as this, he need not wait for the rest
+# The quick one is less certain than that. "How do you spell Neptune?", said to him between a father and a child, got 7 of
+# 100, which was among the lowest of 137, and four of five lines that were for others got less than 5 (2026-12-29)
+NO = 5
+WHOSE = {"teddy": "The last line is said to Teddy.",
+         "others": "The last line is said to somebody else, into a phone, or on television. Or it is about Teddy."}
+LINES = "This is what he heard, line by line, and what he said and did himself:"
+QUICK_S = 1.0  # later than this its answer is of no use
 FIRST_WORDS, MORE_WORDS = 5, 4  # a sentence is judged from so many words on, and again when so many have come on top
 WAIT_S = 1.2  # so long his answer waits at most
-LATE_S = 2.5  # so long after he had the words a verdict still silences him
+LATE_S = 2.5  # so long after he had the words a no still silences him, and a yes still gets its answer
 SLOW_S, START_S = 5, 15  # without an answer for so long, or so long after its start, there is no second opinion any more
 AGAIN_S = 60  # ... until it is tried again
+SETTLED_S = 3  # so long after a conversation has begun Claude is started: before that his computer has enough to do
 READ_S = 1  # so long after he had the words the second pair of ears may still be reading them
 MANY = 150  # questions: each costs a little more than the last, so then a fresh one takes over
-RECENT = 12  # ... and is told so many lines of what was said before
+RECENT = 13  # ... and is told so many lines of what was said last. The quick one is told them each time
+MISSED_S = 12  # what was said longer ago he is not told any more, when it has not reached him
 WAITING = 3  # sentences: when people talk faster than anybody can judge, the oldest is left out
 # "Uh." and "Oh." got an answer of a whole sentence each time (2026-12-28). "Uh-huh", "mm" and "huh?" say something
 A_SOUND = re.compile(r"^\W*(?:u+h+|u+m+|e+r+m*|a+h+|o+h+|h+m+)[\s.,!…-]*$", re.I)
@@ -57,8 +70,10 @@ class Line:
     judged: int = 0  # ... and with how many there is an answer
     told: bool | None = None  # before he had it he was told that it is not for him (False), or then that it is
     so_far: int = 100  # how likely its beginning is for him, 0 to 100 ...
-    score: int | None = None  # ... and the whole
+    guess: int = 100  # what the quick one takes the whole for, where it is not certain ...
+    score: int | None = None  # ... and how likely that is, as far as anybody can tell
     turns: bool = False  # to him, right after one for somebody else, and that is certain
+    read_t: float = NEVER  # when its last word was read
 
     @property
     def words(self) -> int:
@@ -83,10 +98,11 @@ class Whom:
 
     def __init__(self, talk) -> None:
         self.talk = talk
-        self.judge: models.Open | None = None
-        self.tried_t = NEVER
+        self.quick: models.Route | None = None
+        self.judge: models.Open | None = None  # whom to ask where the quick one is in doubt, or when there is none
+        self.tried_t = self.judge_t = NEVER  # when both, or the judge, were last to be had or not
         self.record: collections.deque[str] = collections.deque(maxlen=RECENT)
-        self.new: list[str] = []  # what the judge has not been told yet
+        self.new = self.record.copy()  # what of it the judge has not been told yet
         self.lines: list[Line] = []  # since he last had something to answer
         self.waiting: list[Line] = []  # to be asked about as soon as the judge has time
         self.asking = False
@@ -96,18 +112,34 @@ class Whom:
         self.turn: list[Line] = []  # what he answers now
         self.turn_text, self.turn_t = "", NEVER
 
+    @property
+    def tells(self) -> bool:
+        """Is there anybody who can tell?"""
+        return bool(self.quick or self.judge)
+
     async def open(self) -> None:
-        """Nobody waits for this, and without a judge everything goes on as if there were no such thing."""
-        r, self.tried_t = models.pick("whom"), time.monotonic()
-        if r is None or r.via != "claude":
+        """Nobody waits for this, and without anybody to ask everything goes on as if there were no such thing."""
+        self.tried_t = time.monotonic()
+        if not models.routes("whom"):
             return
-        judge = models.Open(r, soul.role("whom"))
+        r = models.pick("decide")
+        if not self.record:
+            self.record.extend(self.talk.brain.lately_said())
+            self.others = time.monotonic() - self.talk.hub.engine.others_t < TALK_S
+        self.quick = r if r and r.model.startswith(models.DECIDES) else None
+        if await self._quickly() is not None and not self.others:  # and the line to it is open now, before anybody needs it
+            await asyncio.sleep(SETTLED_S)
+        await self._call_the_judge()
+
+    async def _call_the_judge(self) -> None:
+        r, now = models.pick("whom"), time.monotonic()
+        if self.judge or r is None or r.via != "claude" or now - self.judge_t < AGAIN_S:
+            return
+        self.judge_t, judge = now, models.Open(r, soul.role("whom"))
         try:
-            if not self.record:
-                self.record.extend(self.talk.brain.lately_said())
-                self.others = time.monotonic() - self.talk.hub.engine.others_t < TALK_S
             await judge.start()
-            self.judge, self.new = judge, list(self.record)
+            self.judge, self.new = judge, self.record.copy()
+            log.info("Claude is there for what is in doubt")
         except Exception as e:
             models.health.failed(r, str(e))
             log.warning("nobody tells whom people talk to: %s", e)
@@ -116,6 +148,10 @@ class Whom:
                 judge.close()
 
     def close(self) -> None:
+        self.quick = None
+        self._send_the_judge_home()
+
+    def _send_the_judge_home(self) -> None:
         judge, self.judge = self.judge, None
         if judge:
             judge.close()
@@ -130,16 +166,28 @@ class Whom:
 
     def reads(self, text: str, paused: bool) -> None:
         """What somebody has said so far. `paused`: more comes as a new text."""
-        if not self.judge or not re.search(r"\w", text) or (
+        if not re.search(r"\w", text) or (
                 time.monotonic() - self.turn_t < READ_S and part_of(text, self.turn_text)):  # he has had these words
             return
         if not self.lines or self.lines[-1].whole:
             self.lines = [*self.lines[-9:], Line()]
         line = self.lines[-1]
         line.text = f"{line.before} {text}".strip()
+        line.read_t = time.monotonic()
         if paused:
             line.before, line.whole = line.text, bool(FINISHED.search(text))
-        self._look_at(line)
+        if self.tells:
+            self._look_at(line)
+
+    def missed(self) -> list[str] | None:
+        """What was said to him and has not reached him. That his agent has not heard it makes it a little less likely that it
+        was for him, so here he has to be sure. None: it is not known yet."""
+        lines = [line for line in self.lines if line.whole and time.monotonic() - line.read_t < MISSED_S
+                 and not A_SOUND.match(line.text)]
+        if self.tells and any(line.score is None for line in lines):
+            return None
+        return [line.text for line in lines if (self.talk.hub.engine.seems_for_him(line.text) if line.score is None
+                                                else line.score >= SURE)]
 
     def doubted(self) -> None:
         """The cues of the engine have just made him doubt what is being said."""
@@ -155,12 +203,12 @@ class Whom:
             self.mine, self.turn = False, []
             return
         words, read = text.split(), sum(line.words for line in lines if line.whole)
-        if self.judge and read < 0.7 * len(words):  # he knows sooner than the second pair of ears that it is over
+        if self.tells and read < 0.7 * len(words):  # he knows sooner than the second pair of ears that it is over
             if not lines or lines[-1].whole:
                 lines.append(Line())
             lines[-1].text, lines[-1].whole = " ".join(words[read:]), True
             self._look_at(lines[-1])
-        if not self.judge and self.turn_t - self.tried_t > AGAIN_S:
+        if not self.quick and self.turn_t - self.tried_t > AGAIN_S:
             self.talk.go(self.open())
         if self.mine is None:
             self._decide()
@@ -200,19 +248,21 @@ class Whom:
 
     async def _ask(self) -> None:
         try:
-            while self.judge and self.waiting:
+            while self.tells and self.waiting:
                 line = self.waiting.pop(0)
-                text, whole, line.asked = line.text, line.whole, line.words
-                question, self.new = "\n".join([*self.new, f"Heard: {text}" + ("" if whole else " ...")]), []
+                whole, line.asked, t0 = line.whole, line.words, time.monotonic()
+                heard = f"Heard: {line.text}" + ("" if whole else " ...")
                 if whole:
-                    self.record.append(f"Heard: {text}")
-                t0 = time.monotonic()
-                answer = re.search(r"\d+", await self.judge.ask(question, SLOW_S if self.judge.asked else START_S))
-                took, n = time.monotonic() - t0, int(answer[0]) if answer else 100
-                models.health.ok(self.judge.route, took)
-                line.so_far, line.judged = n, line.asked
+                    self.note(heard)
+                n = await self._likely(line, heard, whole)
                 over = whole or line.whole and line.asked == line.words
-                log.info("for him: %d of 100%s, known after %.2f s", n, "" if over else " so far", took)
+                if n is None:  # what comes next will tell more
+                    line.asked = 0
+                    if over:
+                        self.waiting.insert(0, line)
+                    continue
+                line.so_far, line.judged = n, line.asked
+                log.info("for him: %d of 100%s, known after %.2f s", n, "" if over else " so far", time.monotonic() - t0)
                 if line.score is not None or not over and sure(line.text):
                     continue  # he was called by his name meanwhile
                 if over:
@@ -224,8 +274,9 @@ class Whom:
                 elif self.mine is None and n >= SURE:
                     self._be(True)
                 if self.judge and self.judge.asked >= MANY and not self.waiting:
-                    self.close()
-                    await self.open()
+                    self._send_the_judge_home()
+                    self.judge_t = NEVER
+                    await self._call_the_judge()
         except Exception as e:
             why = str(e) or type(e).__name__
             log.warning("nobody tells whom people talk to any more: %s", why)
@@ -237,6 +288,47 @@ class Whom:
                 self._be(True)
         finally:
             self.asking = False
+
+    async def _likely(self, line: Line, heard: str, whole: bool) -> int | None:
+        """How likely is it for him, 0 to 100? None: it is still being said, and the quick one is in doubt."""
+        n = await self._quickly(*([] if whole else [heard]))
+        if n is None:
+            await self._call_the_judge()
+            if not self.judge:
+                raise models.NoModel("neither of the two is there")
+        else:
+            if n < NO or n >= SURE:
+                return n
+            if not self.judge:
+                self.talk.go(self._call_the_judge())  # for the next time
+            if not whole:
+                return None
+            if not self.judge:
+                return max(n, OTHERS)
+            line.guess = n
+            if line in self.turn and self.mine and not self.talk.came and meant(self.turn) is None and self._has_to_wait():
+                self.mine = None
+                self.talk.go(self._wait(self.turn))
+        question = "\n".join([*(x for x in self.new if x is not heard), heard])
+        self.new.clear()
+        t0 = time.monotonic()
+        answer = re.search(r"\d+", await self.judge.ask(question, SLOW_S if self.judge.asked else START_S))
+        models.health.ok(self.judge.route, time.monotonic() - t0)
+        return int(answer[0]) if answer else 100
+
+    async def _quickly(self, *more: str) -> int | None:
+        """What the quick one thinks of the last line of the record, or of one `more`. None: it is not there."""
+        if not self.quick:
+            return None
+        rules = soul.role("whom").rpartition("\n")[0]  # its last line says what an answer has to look like
+        about = "\n".join([rules, "", LINES, "", *self.record, *more])
+        try:
+            got = await asyncio.to_thread(models.decide, about, {"whose": WHOSE}, timeout=QUICK_S, by=self.quick)
+            return round(100 * got["whose"]["teddy"])
+        except Exception as e:
+            log.info("the quick one is gone: %s", e)
+            self.quick = None
+            return None
 
     def _known(self, line: Line, n: int) -> None:
         line.turns = self.others and line.judged > 0 and n >= SURE
@@ -254,24 +346,28 @@ class Whom:
     def _decide(self) -> None:
         """One sentence that is for him makes it his turn, whatever else was said. Told a doubt, or used to it that people talk
         to each other, he may keep silent all the same (3 of 57 times, 2026-12-24)."""
-        mine, in_doubt = meant(self.turn), any(line.told is not None for line in self.turn)
+        mine, late = meant(self.turn), self.mine is False
         if mine:
             self._be(True)
-            if in_doubt or any(line.turns for line in self.turn):
+            if self.mine and (late or any(line.told is not None or line.turns for line in self.turn)):
                 self.talk.after_all()
         elif mine is False:
             self._be(False)
-        elif not (self.judge and (self.others or in_doubt)) or any(
-                line.judged and line.so_far >= SURE for line in self.turn):
+        elif not self._has_to_wait():
             self._be(True)  # as far as anybody can tell
 
+    def _has_to_wait(self) -> bool:
+        """Until it is known whether he was meant: after something for somebody else, or when this looks like it."""
+        looks_like_it = self.others or any(line.told is not None or line.guess < OTHERS for line in self.turn)
+        return self.tells and looks_like_it and not any(line.judged and line.so_far >= SURE for line in self.turn)
+
     def _be(self, mine: bool) -> None:
-        if self.mine is None or self.mine and not mine and time.monotonic() - self.turn_t < LATE_S:
+        if self.mine is None or self.mine is not mine and time.monotonic() - self.turn_t < LATE_S:
             self.mine = mine
             self.talk.whose(mine)
 
     async def _wait(self, turn: list[Line]) -> None:
-        await asyncio.sleep(WAIT_S)
+        await asyncio.sleep(self.turn_t + WAIT_S - time.monotonic())
         if self.turn is turn and self.mine is None:
             log.info("nobody has told in time whom that was for")
             self._be(all(line.so_far >= OTHERS for line in turn))

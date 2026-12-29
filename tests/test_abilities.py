@@ -1,5 +1,6 @@
 """What he teaches himself: a file in the folder is something he can do the moment it is saved."""
 
+import io
 import json
 import subprocess
 import sys
@@ -8,12 +9,16 @@ import threading
 import time
 import wave
 
+import av
+import httpx2
+import numpy as np
 import pytest
 
 from teddypi import abilities
 from teddypi.abilities.__main__ import Host
 from teddypi.core import bus
 from teddypi.voice.client import VoiceClient
+from teddypi.voice.talk import HAS_ENDED
 
 
 @pytest.fixture
@@ -176,14 +181,84 @@ def test_a_sound_says_whose_it_is_and_ends_with_what_has_made_it(his, tmp_path, 
             while wait(play([0.1] * 24000 * 5)):
                 pass
             return "the sun is out"
+
+        @ability
+        def bell() -> str:
+            """Ring."""
+            play([0.1] * 2400, over=True)
+            return "ding"
+
+        @ability
+        def sea() -> str:
+            """Waves."""
+            play([0.1] * 24000)
+            return "calm"
     ''')
     with bus.subscribe("did") as told:
         assert abilities.do("rain", wait_s=0.5)["still"] and played == [("play", "rain", 5.0)]
         assert not [*(tmp_path / "run").glob("sound-*")]  # ten minutes of it are 29 MB
+        assert abilities.do("bell")["says"] == "ding" and not told.get(0.3)  # the rain goes on behind it
+        assert abilities.do("sea")["says"] == "calm" and told.get(3).data["says"] == "the sun is out"  # and now it does not
+        assert abilities.do("rain", wait_s=0.5)["still"]
         (his.folder / "raining.py").unlink()  # "take that back"
         his.load()
         assert told.get(3).data["says"] == "the sun is out"
-    soon(lambda: played[1:] == [("play", "", 0.01)])
+    soon(lambda: played[4:] == [("play", "", 0.01)])
+
+
+def in_stereo(x: np.ndarray, rate: int) -> bytes:
+    """As an MP3."""
+    with av.open(mp3 := io.BytesIO(), "w", format="mp3") as f:
+        to = f.add_stream("mp3", rate=rate, layout="stereo")
+        for i in range(0, len(x), to.codec_context.frame_size or 1152):
+            piece = av.AudioFrame.from_ndarray(np.stack([x[i:i + 1152]] * 2).astype(np.float32), "fltp", "stereo")
+            piece.sample_rate = rate
+            f.mux(to.encode(piece))
+        f.mux(to.encode(None))
+    return mp3.getvalue()
+
+
+def test_any_sound_there_is_made_once_and_as_long_as_they_want(tmp_path, monkeypatch):
+    from teddypi.abilities import sounds
+
+    asked, played, status, rate = [], [], 200, 44100
+    hiss = np.random.default_rng(1).normal(0, 0.1, rate * 22).clip(-0.3, 0.3)
+
+    def post(url, json, params, **how):
+        asked.append(json)
+        x = hiss[:round(rate * (json["duration_seconds"] or 2))].copy()
+        if "mouse" in json["text"]:
+            x[:rate // 4] = x[-rate * 3 // 4:] = 0
+        return httpx2.Response(status, content=in_stereo(x, rate) if params["output_format"] == "mp3_44100_128" else b"")
+
+    def loud(x):
+        return np.sqrt((x[:len(x) // 6000 * 6000].reshape(-1, 6000) ** 2).mean(1))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path))
+    monkeypatch.setattr(sounds.httpx2, "post", post)
+    monkeypatch.setattr(sounds, "play", lambda x, rate, over: played.append(x) or len(x) / rate)
+    monkeypatch.setattr(sounds, "wait", lambda s: True)
+    assert sounds.sound("a lion  roaring") == "That was the sound: a lion roaring."
+    assert asked[0]["text"] == "a lion roaring" and asked[0]["duration_seconds"] is None
+    assert len(played[0]) == pytest.approx(48000, abs=1200)  # half as quick, and an octave lower, a rooster is a cow
+    assert loud(played[0]).max() == pytest.approx(sounds.LOUD, 0.05)
+    sounds.sound("A lion roaring")
+    assert len(asked) == 1 and len(played) == 2  # he has that one now
+
+    sounds.sound("steady rain", 600)
+    assert asked[1]["duration_seconds"] == sounds.PIECE_S and len(played[2]) == 600 * 24000
+    assert loud(played[2])[8:-8].min() > 0.7 * sounds.LOUD  # there is no gap between the pieces
+    sounds.sound("a mouse")
+    assert len(played[3]) == pytest.approx(24000, abs=7000)  # nobody has to wait for the silence before and after it
+
+    monkeypatch.setattr(sounds, "KEPT", 1)
+    monkeypatch.setattr(sounds, "wait", lambda s: False)
+    assert sounds.sound("a door bell") == f"{HAS_ENDED}: a door bell."
+    assert [f.name for f in tmp_path.glob("abilities/sounds/*")] == ["a-door-bell-0.mp3"]
+    status = 401
+    with pytest.raises(abilities.AbilityError, match="permission"):
+        sounds.sound("thunder")
+    with pytest.raises(abilities.AbilityError, match="which sound"):
+        sounds.sound(" ")
 
 
 def test_he_needs_to_say_what_it_is_for():

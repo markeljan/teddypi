@@ -44,7 +44,7 @@ from teddypi.mind.memory import memory, remember_event, working_memory
 from teddypi.voice import eleven
 from teddypi.voice.audio import NEVER
 from teddypi.voice.codex import VOICE, Codex
-from teddypi.voice.talk import NUMBERS, OFFER, Talk, clock, part_of
+from teddypi.voice.talk import NOT_IN_A_DREAM, NUMBERS, OFFER, Talk, clock, part_of
 from teddypi.workshop.builder import by_hand
 
 log = logging.getLogger("teddypi.voice.live")
@@ -707,7 +707,7 @@ class LiveBrain(Codex):
         if text := describe(ev.topic, ev.data) + often:
             if wrong or ev.data.get("job") in self.talk.jobs and ev.data.get("result") == "failed":
                 return self.talk.went_wrong(text, wrong, left)
-            text += OFFER * (news and ev.topic == "dreamed")
+            text += OFFER * (news and ev.topic == "dreamed") + NOT_IN_A_DREAM * (news and ev.topic == "dreaming")
             text += "." * (text[-1] not in ".!?…")
             asyncio.create_task(self.tell_voice(f"<senses>{text}</senses>", answer=news))
 

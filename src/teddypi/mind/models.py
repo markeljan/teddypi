@@ -124,6 +124,7 @@ PUBLIC = ("hard", "code", "small", "search")  # his code and questions for the w
 GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
 AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
+DECIDES = "gemini-decision"  # Google's models that write nothing and only say how likely
 SHARP = "medium"  # how closely `decide` looks at a picture: low (266 tokens), medium (540), high (1064), ultra_high
 HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
 
@@ -299,7 +300,7 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
 
 
 def decide(about: str, questions: dict[str, str | dict[str, str]], images: Iterable[bytes] = (), job: str = "decide",
-           timeout: float = 10) -> dict[str, float | dict[str, float]]:
+           timeout: float = 10, by: Route | None = None) -> dict[str, float | dict[str, float]]:
     """How likely is it? Several questions at once about the same text and pictures, answered without a word:
 
         decide("Somebody says: What time is it?", {"for_him": "Is that said to the robot?",
@@ -307,16 +308,16 @@ def decide(about: str, questions: dict[str, str | dict[str, str]], images: Itera
         # -> {"for_him": 0.96, "mood": {"calm": 0.9, "cross": 0.1}}
 
     A question in words gets the probability of yes, 0 to 1; a dict of options (what each of them means) one for each, which
-    together are 1. Blocks and raises like `ask`."""
+    together are 1. Blocks and raises like `ask`. by: only this route is asked."""
     images = list(images)
-    return _first(job, timeout, lambda r, left: (_decision if r.model.startswith("gemini-decision") else _guess)(
-        r, about, questions, images, left))
+    return _first(job, timeout, lambda r, left: (_decision if r.model.startswith(DECIDES) else _guess)(
+        r, about, questions, images, left), [by] if by else None)
 
 
-def _first(job: str, timeout: float, one: Callable[[Route, float], object]):
+def _first(job: str, timeout: float, one: Callable[[Route, float], object], routes: Iterable[Route] | None = None):
     """What the first route says that can: `one(route, seconds left)`."""
     why, deadline = [], time.monotonic() + timeout
-    for r in order(job):
+    for r in routes or order(job):
         problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it does not answer single questions")
         left = deadline - time.monotonic()
         if problem or left < min(2, timeout / 2):
@@ -480,8 +481,10 @@ class _Next:
 
 def ready(job: str = "look") -> None:
     """Have the `claude` for the next question of this kind running, if one is to answer it: on the robot it takes longer to
-    start than to answer. Costs nothing but the memory."""
-    if not (r := pick(job)) or r.via != "claude":
+    start than to answer. Costs nothing but the memory. Google's library takes a second to load there, so that is done, too."""
+    if (r := pick(job)) and r.via == "gemini":
+        _google(os.environ["GEMINI_API_KEY"])
+    if not r or r.via != "claude" or job not in AT_ONCE:
         return
     with _Next.lock:
         if c := _Next.waiting.get(r):

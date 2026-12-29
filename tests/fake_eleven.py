@@ -9,7 +9,11 @@ import httpx2
 import numpy as np
 from websockets.asyncio.server import serve
 
-LOUD = 1000
+LOUD = 1000  # RMS. A quiet room is four times as loud for his ears as for his microphone: 800
+
+
+def rms(x: np.ndarray) -> float:
+    return float((x.astype(np.float32) ** 2).mean() ** 0.5)
 
 
 def pcm(seconds: float, rate: int = 24_000, level: int = 3000) -> bytes:
@@ -29,6 +33,7 @@ class FakeEleven:
         self.refuses = "nothing"  # a method: "PATCH"
         self.got: list[dict] = []  # events from the robot, audio left out
         self.prompt = ""
+        self.hears_from = LOUD  # softer than that it takes nothing, and the second pair of ears does
         self.heard_s = 0.0  # loud audio
         self.patience_s = 0.19  # so much quiet and it is his turn, by the clock of the sound
         self.answers: list = []  # one coroutine function per utterance: async def answer(fake)
@@ -110,7 +115,7 @@ class FakeEleven:
                     asyncio.create_task(self.answers.pop(0)(self))
                 continue
             x = np.frombuffer(base64.b64decode(m["user_audio_chunk"]), np.int16)
-            if np.abs(x).max() > LOUD:
+            if rms(x) > self.hears_from:
                 self.heard_s, quiet, speaking = self.heard_s + len(x) / 16_000, 0.0, True
             elif speaking and (quiet := quiet + len(x) / 16_000) >= self.patience_s:
                 speaking = False
@@ -129,7 +134,7 @@ class FakeEleven:
             m = json.loads(raw)
             assert m["message_type"] == "input_audio_chunk" and m["sample_rate"] == 16_000 and not m["commit"]
             x = np.frombuffer(base64.b64decode(m["audio_base_64"]), np.int16)
-            if np.abs(x).max() > LOUD:
+            if rms(x) > LOUD:
                 loud, quiet = loud + len(x) / 16_000, 0.0
                 words = self.saying.split()[:int((loud - 0.15) / 0.3)] if loud > 0.15 else []
                 asyncio.create_task(tell(message_type="partial_transcript", text=" ".join(words)))

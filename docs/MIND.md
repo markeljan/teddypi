@@ -175,7 +175,7 @@ one answers. `teddy models` shows what works now and what is missing. `TEDDYPI_M
 | `small` | `claude-sonnet-5-6` medium | `gemini-helium` medium with Antigravity, `claude-opus-5-6`, `gemini-helium` with Pi, `gpt-6.2-sol` | the same for one small thing, for which somebody stands there and waits. His workshop tells them apart (docs/SELF.md). Three such wishes took 38 s each on the robot, with sol 111 s, and both got them right |
 | `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | one question, one answer |
 | `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | did the move look right? Nobody waits, being right matters |
-| `whom` | `claude-opus-5-6` low, held open (`models.Open`) | he goes by the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
+| `whom` | `gemini-decision-2` (`models.decide`), and where that is in doubt `claude-opus-5-6` low, held open (`models.Open`) | one of the two alone, then the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
 | `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6.2-sol`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On the robot 1.1 s, `claude-haiku-5-5` 1.2 s, `gemini-helium` 2.2 s, `gpt-6-luna` 5.1 s, and all were right about what was there. Before he walks up to somebody it also says how far the floor is free, and there the best eyes count, not the quickest: in 24 drawn rooms (`tools/way_eval.py`, 2026-12-28) `claude-sonnet-5-6` was off by 1 cm at most in nine of ten and overlooked nothing, `gemini-helium` by up to 20 cm, and it missed a cable once. `gpt-6-luna` said "free" in 6 rooms of 20 where it was not, so it no longer stands in |
 | `search` | `claude-sonnet-5-6` low with the web | `gemini-helium` with Antigravity, `gpt-6-luna` low, `gemini-helium` with the key | a quick question for the web. On the robot, the same six questions each: Antigravity 6.8 s, `claude-haiku-5-5` 7.3 s, `claude-sonnet-5-6` 7.7 s, `gpt-6-luna` 8.4 s and one date wrong. In an older test `claude-haiku-5-5` never found a basketball score, Antigravity 3 times of 4, `claude-sonnet-5-6` always. `gemini-helium` with the key takes 3.1 s |
 | `point` | `gemini-robotics-er-2-preview` without thinking | `gemini-helium`, `claude-sonnet-5-6`, `gpt-6.2-sol` | where exactly is it? Made for robots, and right as often as the big ones in half their time: 1 s. For everything else that he sees it is not the best. He finds things with it, points at them and walks up to them (`abilities/things.py`) |
@@ -272,9 +272,10 @@ address is what goes on the page, and Google wants the whole of it again after s
   is all one part for his body, by the clock. While anybody talks it leaves the number out. And it counts only when
   somebody has asked for that in words (`COUNTING`): squats beside a story he wanted to count as well, 4 of 5 times, and
   when the story was over "Four." came out of nowhere. His body does a move five times at most at one go, so twelve are
-  three goes (`in_goes`), and he hears of twelve. Whoever talks to him meanwhile has him reminded of which one he is at
-  and how many are to come. A walk that he is to count waits until they have heard him: "I'm still learning to walk, so I
-  may wobble" lasted as long as his first three steps, and he counted none of them.
+  three goes (`in_goes`), and he hears of twelve. Up to ten push-ups are one piece for it: those he counts by the clock,
+  too, and "do push-ups" are three. Whoever talks to him meanwhile has him reminded of which one he is at and how many are
+  to come. A walk that he is to count waits until they have heard him: "I'm still learning to walk, so I may wobble"
+  lasted as long as his first three steps, and he counted none of them.
 - **Not yet.** "Take three steps, and tell me when you are there": he said so with the first step, 4 of 4 times, and then
   nothing more. So whatever they want to hear later goes into the row of moves as well, in words (`then: ["walk_forward
   2", "tell them that you are there", "bow"]`), and he is told when its turn has come (`REST_OF_IT`): 30 of 30 times he
@@ -328,23 +329,38 @@ address is what goes on the page, and Google wants the whole of it again after s
   (`ASK_THEM`): without that he only turned his head to the side, 1 of 2 times. The names with their units stand in the
   tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`). A
   sentence that breaks off sets nothing and builds nothing: from the first sound of a number he had made a number
-  (`BROKEN_OFF`). `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is there
-  (event `built`) he says so and shows it, after what he is doing and after his words, and asks first where the workshop
-  wants a yes. When it has to wait, because a plan is used up or a sign-in is over, he says that and why, and offers to
-  begin the sign-in. While nobody talks to him he says it to whoever is still near, and tells it again at the next talk
-  (`Hub.about_himself`). When he has only said no to something they wish for, the code tells him once to build it, if a
-  program could do it (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of 24
-  wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker after
-  a fall" he only looked up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now the
-  answer to such a look names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`): built 4
-  of 4 times. "Map this room and remember it" begins a map and not only a look around, 3 of 3 times. What he has built he
-  takes out again and puts back in, by its name, and `build` also runs any other branch of his ("run the branch with the
-  new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are, he names
-  the newest and what is new in them (`workshop.branches`).
+  (`BROKEN_OFF`). Every value stays until somebody changes it, so "keep it like that" needs nothing (`KEEP_IT`). "Make
+  that your default" writes it into his code as well, within seconds (`AS_DEFAULT`), and so does "make it permanent"
+  (`LASTS`): that had sent him to his workshop, and when he was only told that it stays anyway, he said that it was in his
+  code now, 9 of 9 times. `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is
+  there (event `built`) he says so and shows it, after what he is doing and after his words, and asks first where the
+  workshop wants a yes. When it has to wait, because a plan is used up or a sign-in is over, he says that and why, and
+  offers to begin the sign-in. While nobody talks to him he says it to whoever is still near, and tells it again at the
+  next talk (`Hub.about_himself`). When he has only said no to something they wish for, the code tells him once to build
+  it, if a program could do it (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of
+  24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker
+  after a fall" he only looked up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now
+  the answer to such a look names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`):
+  built 4 of 4 times. "Map this room and remember it" begins a map and not only a look around, 3 of 3 times. What he has
+  built he takes out again and puts back in, by its name, and `build` also runs any other branch of his ("run the branch
+  with the new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are,
+  he names the newest and what is new in them (`workshop.branches`).
 - **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
   his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
   `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,
   and nothing comes after it. He did 12 of 12 such wishes at once (2026-12-28, his voice without his body).
+- **Any sound.** "What does a lion sound like?" was a whistle, or a wish for the workshop and there in some minutes. Now
+  ElevenLabs makes whatever it is, `sound` in `abilities/sounds.py`: there after 0.6 to 1.8 s, for 10 to 220 credits, and
+  kept for the next time. Rain, or the sea while somebody reads, goes on for ten minutes or until "stop". He understood 21
+  of 21 such wishes, also "roar like a lion and put your arms up" and "wake me at seven with birds singing" (2026-12-29,
+  his voice without his body), and then 30 of 30. So that such a row takes no second question to his model, a step of it
+  may say what the sound is of: "sound of a lion" (`talk.values`), and that goes for whatever he has taught himself. The
+  rain does not hold up what comes after it, a door bell is heard over it, and the sea takes its place. "Quiet now" was
+  once in four one second of the sea over the sea, which went on: that ends it now, and when he says that it is quiet and
+  it is not, he is told so (`PLAYS_ON`). Asked for as bare samples the sounds came in stereo and played at half speed:
+  another model heard a cow in his rooster. As MP3 they say so themselves, and it heard a rooster, a cat, a dog, a fire
+  and a door bell, 10 of 10 each. Eight of his gestures that mime something noisy have a sound of their own
+  (`sounds.GESTURES`), made once and played along.
 - **How he works.** Asked how or why he does something, `settings` answers from docs/HOW_I_WORK.md (`mind/myself.py`), in
   10 to 70 ms and with the settings that belong to it. The questions that it knows stand in the tool: 16 of 16 answers
   were right, the first sound after 0.55 s.
@@ -379,7 +395,9 @@ address is what goes on the page, and Google wants the whole of it again after s
   he had said that his three steps went fine.
 - **"Let me look."** Asked about the weather he said "A moment. I am looking at tomorrow", and nobody was looking, 2 of 27
   times (2026-12-25). When his answer ends with such a promise, he has used no tool and nothing else is under way, he is
-  told so half a second later and does it (`Talk._leaves_it`).
+  told so half a second later and does it (`Talk._leaves_it`). It is the same when he only announces a move that they have
+  asked for, "Looking straight. Now the turn." (`ANNOUNCED`), or says "I will try more" after a daydream that has found
+  nothing (2026-12-28). A daydream only changes what he can do already, so then he is told to build it (`NOT_IN_A_DREAM`).
 - **Stories to their end.** Whatever he could not say because somebody talked over him is "..." in the conversation's
   history. The model takes that for a way to talk: once two stories had been cut off it left 2 of 3 later ones without an
   end, whatever its instructions said (2026-12-25). So the robot tells it to go on when a story stops like that and nobody
@@ -499,6 +517,35 @@ does not wait, and an answer to somebody else's line is cut off when it has just
 | Lines for him that he answered | | 109 of 114 |
 | First sound after the last word, in a talk with him, median | 0.88 s | 0.71 s |
 | ... after a line for somebody else | 0.76 s | 1.2 s |
+
+Since 2026-12-29 Google's `gemini-decision-2` is asked first. It writes nothing: after the same rules and the last lines
+it says how likely it is that the last one was said to Teddy. 28 made-up scenes, on the robot itself:
+
+| `gemini-decision-2` | Below 5 | In doubt | 50 and more |
+| --- | --- | --- | --- |
+| 190 lines for others | **151** | 36 | 3 |
+| 137 lines for him | **0**, the lowest got 6 | 17 | 120 |
+
+And in whole talks at the speed of speech, without his voice. He has the words 0.3 s after the last one, and begins to
+answer 0.35 s later:
+
+| | Claude alone, 85 lines | The quick one first, all 327 |
+| --- | --- | --- |
+| Lines for others that he kept out of | 44 of 48 | 177 of 190 |
+| ... and knew it before their last word | 12 | 135 |
+| ... but had begun to answer already | | 4 |
+| Lines for him that he kept out of | 0 of 37 | 1 of 137 |
+| ... for which he had to wait | 13 | 10 |
+| Questions to Claude | 128 | 49 |
+
+With his real voice, in ten of the scenes, he answered 38 of 39 lines for him, the first sound after 0.72 s in the median.
+Of 83 lines for others he talked into 10, three of them only with the end of what he was doing for his human, and he did
+nothing of what they had asked each other for.
+
+Before he waited for Claude where the quick one takes a line for somebody else's without being certain, he had begun to
+answer 28 of the 177. One answer of the quick one takes 0.13 s, nine of ten less than 0.2, and all 606 cost five cents.
+The three that it takes for his whatever the rules say: "Good boy! Who's a good boy?", "That must have been the parcel."
+and "Thank you, that's what I said." Asked in seven ways at once, it is not right any more often.
 
 "Stop." in the first table is the model's, the net behind the engine. The engine does not wait for it: in simulation it
 stops the body within 0.8 s of the first sound, while the sentence still goes on. How early the second pair of ears

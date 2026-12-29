@@ -1,4 +1,4 @@
-"""Whom was that said to (src/teddypi/voice/whom.py)? With a stand-in for the `claude` that is held open."""
+"""Whom was that said to (src/teddypi/voice/whom.py)? With stand-ins for Google's quick one and the `claude` held open."""
 import asyncio
 import re
 import time
@@ -13,13 +13,14 @@ from teddypi.mind.models import Route
 from teddypi.voice import eleven, whom
 from teddypi.voice.audio import NEVER
 
-OPUS = Route("claude", "claude-opus-5-6", "low")
+OPUS, QUICK = Route("claude", "claude-opus-5-6", "low"), Route("gemini", "gemini-decision-2")
 
 
 @pytest.fixture
 def judge(monkeypatch):
-    """`says`: how likely a line is for him that has these words in it; any other line is."""
-    j = SimpleNamespace(says={}, takes_s=0.02, asked=[], made=[], fails="")
+    """`says`: how likely a line is for him that has these words in it; any other line is. `guess`: the same from the quick one,
+    who is there only when a test has put something in there."""
+    j = SimpleNamespace(says={}, takes_s=0.02, asked=[], made=[], fails="", guess={}, guessed=[], stuck="")
 
     class Open:
         def __init__(self, route, system) -> None:
@@ -43,11 +44,24 @@ def judge(monkeypatch):
         def close(self) -> None:
             self.closed = True
 
+    def decide(about, questions, timeout, by):
+        assert by == QUICK and timeout <= 1 and "Answer with one number" not in about
+        j.guessed.append(about)
+        if j.stuck:
+            models.health.failed(by, j.stuck)
+            raise models.NoModel(j.stuck)
+        n = next((n for words, n in j.guess.items() if words in about.splitlines()[-1]), 97)
+        return {name: {"teddy": n / 100, "others": 1 - n / 100} for name in questions}
+
     pick = models.pick
+    monkeypatch.delenv("TEDDYPI_MODEL_WHOM", raising=False)
     monkeypatch.setattr(models, "Open", Open)
+    monkeypatch.setattr(models, "decide", decide)
     monkeypatch.setattr(models, "health", models._Health())
-    monkeypatch.setattr(models, "pick", lambda job: (
-        None if models.health.resting(OPUS) else OPUS) if job == "whom" else pick(job))
+    monkeypatch.setattr(whom, "SETTLED_S", 0)
+    there = {"whom": lambda: OPUS, "decide": lambda: QUICK if j.guess else None}
+    monkeypatch.setattr(models, "pick", lambda job: pick(job) if job not in there else (
+        r if (r := there[job]()) and not models.health.resting(r) else None))
     return j
 
 
@@ -56,9 +70,9 @@ class Listener:
 
     def __init__(self) -> None:
         self.log: list = []  # "doubt", "trust", and whether he was meant
-        self.cut_t = NEVER
+        self.cut_t, self.came = NEVER, False
         self.brain = SimpleNamespace(lately_said=lambda: ["Teddy: Good morning."])
-        self.hub = SimpleNamespace(engine=SimpleNamespace(others_t=NEVER))
+        self.hub = SimpleNamespace(engine=SimpleNamespace(others_t=NEVER, seems_for_him=lambda text: "Teddy" in text))
         self.tasks: list[asyncio.Task] = []
 
     def go(self, work) -> None:
@@ -288,7 +302,8 @@ def test_when_nobody_can_tell_he_goes_by_the_cues_alone(judge, monkeypatch):
         w.heard("Is it going to rain today or not?")
         assert w.mine and len(judge.asked) == 1 and len(judge.made) == 1
         accounts.answered("claude")  # the plan has started again
-        w.tried_t, judge.fails = NEVER, ""
+        w.tried_t = w.judge_t = NEVER
+        judge.fails = ""
         w.heard("What about tomorrow?")
         assert w.mine
         await soon(lambda: w.judge)
@@ -317,6 +332,217 @@ def test_after_many_questions_a_fresh_one_takes_over_and_knows_what_was_said(jud
         assert judge.asked[3] == ("Teddy: Good morning.\nHeard: This is one.\nHeard: This is two.\nHeard: This is three.\n"
                                   "Heard: This is four.")
     listening(judge, scene)
+
+
+# ---- the quick one, and Claude where it is in doubt ---------------------------------------------------------------------
+
+def last(judge) -> str:
+    return judge.guessed[-1].splitlines()[-1]
+
+
+def test_in_a_talk_with_him_alone_nobody_else_is_asked(judge):
+    judge.guess["elephant"] = 60
+
+    async def scene(w, t):
+        assert last(judge) == "Teddy: Good morning."  # so the line to it is open
+        w.reads("How much does an elephant", False)
+        await soon(lambda: w.lines[0].judged == 5)
+        assert last(judge) == "Heard: How much does an elephant ..."
+        w.reads("How much does an elephant weigh?", True)
+        w.heard("How much does an elephant weigh?")
+        await soon(lambda: w.turn[0].score == 60)
+        w.note("Teddy: Five tons.")
+        w.heard("And a mouse?")
+        await soon(lambda: w.turn[0].score == 97)
+        assert judge.guessed[-1].endswith("\n\nTeddy: Good morning.\nHeard: How much does an elephant weigh?\n"
+                                          "Teddy: Five tons.\nHeard: And a mouse?")
+        assert w.mine and t.log == [True, True] and len(judge.made) == 1 and not judge.asked  # Claude would be there
+    listening(judge, scene)
+
+
+def test_where_the_quick_one_is_sure_he_knows_it_at_once_and_only_its_doubts_go_to_claude(judge):
+    judge.guess.update({"parcel": 1, "for dinner": 9, "for lunch": 20})
+    judge.says.update({"for dinner": 5, "for lunch": 70})
+
+    async def scene(w, t):
+        w.reads("Did you put the parcel", False)
+        await soon(lambda: t.log == ["doubt"])
+        w.heard("Did you put the parcel on the table?")
+        await soon(lambda: w.mine is False)
+        assert w.others and not judge.asked
+        await soon(lambda: w.judge)  # there are others in the room, so Claude is on its way
+        w.reads("What would you cook for dinner", False)
+        await soon(lambda: "for dinner ..." in last(judge) and not w.asking)
+        w.reads("What would you cook for dinner tonight", False)  # with every word the doubt can end
+        await soon(lambda: "tonight ..." in last(judge) and not w.asking)
+        assert t.log == ["doubt", False] and not judge.asked and not w.lines[0].judged
+        w.reads("What would you cook for dinner tonight?", True)
+        w.heard("What would you cook for dinner tonight?")
+        assert w.mine is None  # he waits
+        await soon(lambda: w.mine is False)
+        assert judge.asked == ["Teddy: Good morning.\nHeard: Did you put the parcel on the table?\n"
+                               "Heard: What would you cook for dinner tonight?"]
+        w.note("Teddy: Porridge.")
+        w.heard("And what would you cook for lunch?")
+        await soon(lambda: w.mine)
+        assert judge.asked[1] == "Teddy: Porridge.\nHeard: And what would you cook for lunch?" and len(judge.made) == 1
+        assert t.log[-2:] == [True, "after all"]
+    listening(judge, scene)
+
+
+def test_what_looks_like_somebody_elses_waits_for_claude(judge):
+    judge.guess.update({"kettle": 9, "shoes": 9, "lamp": 30})
+    judge.says.update({"kettle": 5, "shoes": 80, "lamp": 40})
+    judge.takes_s = 0.2
+
+    async def scene(w, t):
+        for words, mine in (("Is the kettle on?", False), ("Where are my shoes?", True)):
+            t.log.clear()
+            w.others = False
+            w.heard(words)
+            assert w.mine  # nobody has judged it yet, and in a talk with him that is no reason to wait
+            await soon(lambda: w.mine is None)
+            await soon(lambda: w.turn[0].score is not None)
+            assert t.log == [True, mine]
+        w.others = False
+        w.heard("How bright is that lamp?")  # that can be for him or not, and he does not wait
+        await soon(lambda: w.turn[0].guess == 30)
+        assert w.mine
+        await soon(lambda: w.turn[0].score == 40)
+        w.heard("Is the kettle on?")
+        t.came = True  # he has begun
+        await soon(lambda: w.turn[0].guess == 9)
+        assert w.mine
+        await soon(lambda: w.mine is False)
+    listening(judge, scene)
+
+
+def test_a_yes_that_comes_late_counts_as_well(judge, monkeypatch):
+    monkeypatch.setattr(whom, "WAIT_S", 0.1)
+    judge.guess.update({"what he's ...": 2, "the car ...": 2, "?": 8})
+    judge.takes_s, judge.says["?"] = 0.3, 66
+
+    async def scene(w, t):
+        w.reads("Can you see what he's", False)
+        await soon(lambda: t.log == ["doubt"])
+        w.heard("Can you see what he's doing?")
+        await soon(lambda: w.mine is False)  # nobody has told in time, and its beginning was not for him
+        await soon(lambda: w.mine)
+        assert t.log == ["doubt", False, True, "after all"]
+        w.reads("Did she take the car", False)
+        await soon(lambda: t.log[-1] == "doubt")
+        w.heard("Did she take the car again?")
+        await soon(lambda: w.mine is False)
+        w.turn_t -= whom.LATE_S
+        await soon(lambda: w.turn[0].score == 66)
+        assert w.mine is False and t.log[-1] is False  # that was too long ago
+    listening(judge, scene)
+
+
+def test_a_doubt_alone_does_not_silence_him(judge):
+    judge.guess.update({"cook": 9, "parcel": 2})
+    models.health.failed(OPUS, "You've hit your limit")
+
+    async def scene(w, t):
+        for words, n in (("What would you cook?", whom.OTHERS), ("Where is my parcel?", 2)):
+            w.others = True
+            w.heard(words)
+            assert w.mine is None
+            await soon(lambda: w.mine is not None)
+            assert w.mine is (n > 2) and w.turn[0].score == n
+        assert not judge.made
+    listening(judge, scene)
+
+
+def test_when_the_quick_one_is_gone_claude_does_it_alone_until_it_is_back(judge):
+    judge.guess["parcel"], judge.says["parcel"] = 1, 3
+
+    async def scene(w, t):
+        judge.stuck = "timed out"
+        w.others = True
+        w.heard("Where is my parcel?")
+        await soon(lambda: w.mine is False)
+        assert not w.quick and judge.asked == ["Teddy: Good morning.\nHeard: Where is my parcel?"]
+        w.reads("Did you put the parcel", False)
+        await soon(lambda: t.log[-1] == "doubt")
+        assert judge.asked[1:] == ["Heard: Did you put the parcel ..."] and len(judge.guessed) == 2
+        judge.stuck, w.tried_t = "", NEVER
+        models.health.ok(QUICK, 0.1)
+        w.heard("Did you put the parcel on the table?")
+        await soon(lambda: w.quick and w.turn[0].score is not None and not w.asking)
+        w.reads("What a day.", True)
+        await soon(lambda: last(judge) == "Heard: What a day.")
+        assert len(judge.made) == 1
+    listening(judge, scene)
+
+
+def test_when_both_are_gone_he_goes_by_the_cues_alone(judge):
+    judge.guess["parcel"], judge.fails = 1, "to start"
+
+    async def scene(w, t):
+        judge.stuck = "timed out"
+        w.others = True
+        w.heard("Where is my parcel?")
+        await soon(lambda: w.mine)
+        assert not w.tells and judge.made[0].closed
+    listening(judge, scene)
+
+
+def test_the_owner_can_do_without_a_second_opinion(judge, monkeypatch):
+    judge.guess["parcel"] = 1
+    monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")
+    monkeypatch.setattr(models, "pick", lambda job: next(iter(models.routes(job)), None))
+
+    async def scene(w, t):
+        w.heard("Where is my parcel?")
+        assert w.mine and not w.tells and not judge.guessed and not judge.made
+    listening(judge, scene)
+
+
+def test_what_has_not_reached_him_he_is_told_when_it_was_for_him(judge):
+    judge.guess.update({"parcel": 1, "drum": 97, "table": 30})
+    judge.says["table"] = 40  # Claude's answer: perhaps, and he would answer that if he had heard it
+
+    async def scene(w, t):
+        for text in ("Did they bring the parcel?", "It is on the table.", "Uh.", "Play the drum."):
+            w.reads(text, True)
+        w.reads("And then", True)  # that is not over
+        assert w.missed() is None  # nobody knows yet
+        await soon(lambda: w.missed() == ["Play the drum."])
+        w.lines[3].read_t -= whom.MISSED_S
+        assert w.missed() == []
+        w.reads("dance.", True)
+        await soon(lambda: w.missed() == ["And then dance."])
+        w.heard("And then dance.")
+        assert w.missed() == []
+        w.reads("And then dance.", True)  # the second pair of ears is slow
+        assert w.missed() == []
+    listening(judge, scene)
+
+
+def test_without_a_second_opinion_the_cues_tell_what_he_has_missed(judge, monkeypatch):
+    monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")
+    monkeypatch.setattr(models, "pick", lambda job: next(iter(models.routes(job)), None))
+
+    async def scene(w, t):
+        w.reads("The news at nine.", True)
+        w.reads("Teddy, turn round.", True)
+        assert not w.tells and w.missed() == ["Teddy, turn round."] and not t.log
+    listening(judge, scene)
+
+
+def test_after_talk_of_others_claude_is_there_from_the_start(judge):
+    judge.guess["parcel"] = 1
+
+    async def run():
+        t = Listener()
+        t.hub.engine.others_t = time.monotonic() - 5
+        w = whom.Whom(t)
+        await w.open()
+        assert w.others and w.judge and w.quick
+        w.close()
+        assert judge.made[0].closed and not w.tells
+    asyncio.run(run())
 
 
 # ---- the whole service ------------------------------------------------------------------------------------------------
@@ -469,4 +695,22 @@ def test_words_for_him_that_he_was_told_to_ignore_reach_him_after_all(house, jud
             h.eleven.answers.append(lambda e: e.speaks("I did."))
             await soon(lambda: said() == ["Hello.", "I did."])
             assert told(h, eleven.ONCE_MORE) == 1 and h.eleven.got[-1] == {"type": "user_message", "text": words}
+    asyncio.run(run())
+
+
+def test_an_answer_that_nobody_heard_is_none_when_he_was_meant_after_all(house, judge, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(whom, "WAIT_S", 0.3)
+    judge.guess.update({" ...": 2, "ball?": 8})
+    judge.takes_s, judge.says["ball?"] = 1.0, 70
+    words = "Did you see the big red ball?"
+
+    async def run():
+        async with house() as h:
+            async def keeps_out(e):
+                h.eleven.answers.append(lambda e: e.speaks("I did."))
+                await e.speaks("Ask your friend.")
+            await hello(h)
+            await h.somebody_says(words, keeps_out, 2.5)
+            await soon(lambda: said() == ["Hello.", "I did."])
+            assert told(h, eleven.DOUBT) == told(h, eleven.UNHEARD) == told(h, eleven.ONCE_MORE) == 1
     asyncio.run(run())

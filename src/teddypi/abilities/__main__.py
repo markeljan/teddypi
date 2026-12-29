@@ -82,7 +82,7 @@ class Host:
         for call in list(self.calls):
             if call.file == name:
                 call.stop.set()
-        file, end = abilities._sound
+        file, end, _ = abilities._sound
         if file == name and time.monotonic() < end:
             threading.Thread(target=self._hush, daemon=True).start()
 

@@ -79,17 +79,23 @@ the note goes to L, which answers `[COMMENTARY]` only, so nothing is spoken; GPT
 earlier attempt made it delegate nothing (2026-10-29).
 
 **A second opinion** (`voice/whom.py`, only for his own voice at ElevenLabs). 40 of 100 is too many, and whoever talks has to
-be quick rather than clever. So a stronger model, Claude on his owner's plan, is asked nothing but how likely the last line
-was for him, from 0 to 100. It gets what he hears and what he says and does (the prompt: `mind/roles/whom.md`; what was
-measured: docs/MIND.md). Below 20 the line was for somebody else.
+be quick rather than clever. So two others are asked nothing but how likely the last line was for him, from 0 to 100. They
+get what he hears and what he says and does (the prompt: `mind/roles/whom.md`; what was measured: docs/MIND.md).
 
-- It takes 0.6 s, and he answers sooner. So it is asked from the fifth word on, again with every four more, and when the
-  sentence is over, unless no word has come on top. When it says no while people are still talking, he is told so and stays
-  silent by himself.
-- Whoever talks with him never waits for it. When the no comes a moment too late (within 2.5 s), he falls silent. Only after
-  a line that was for somebody else, or when he has been told a doubt, what he says and does waits for the verdict, 1.2 s at
-  most. When the beginning of the line is clearly for him, 50 or more, that is enough. After 1.2 s the verdict on the
-  beginning has to do, whatever it is, and without one he may answer.
+- First a model of Google's that writes nothing and only says how likely. That is there after 0.13 s. Below 5 the line was
+  for somebody else, from 50 on it was for him: so five of six lines are settled.
+- Where it is in doubt, a beginning is shown to it again with the next word, and a whole line goes to Claude on his
+  owner's plan. Claude takes 0.6 s, and below 20 the line was for somebody else. It is started (160 MB) three seconds
+  after a conversation has begun, or at once when people have just been talking to each other.
+- They are asked from the fifth word on, again with every four more, and when the sentence is over, unless no word has
+  come on top. When the answer is no while people are still talking, he is told so and stays silent by himself.
+- Whoever talks with him hardly ever waits for them, for 10 of 137 lines. What he says and does waits for the verdict
+  after a line that was for somebody else, when he has been told a doubt, or when the quick one takes this line for
+  somebody else's without being certain (below 20) and he has not begun yet. It waits for 1.2 s at most. When the
+  beginning of the line is clearly for him, 50 or more, that is enough. After 1.2 s the verdict on the beginning has to
+  do, whatever it is, and without one he may answer.
+- A verdict that comes later than that counts for 2.5 s: after a no he falls silent, after a yes he gets the words once
+  more and answers them.
 - What he would have said to somebody else's line nobody hears, his tools answer that nobody told him to, the memory keeps the
   line as `to_me: false`, and the engine knows that people talk to each other: it does not greet into that. A move that he had
   begun before the verdict goes on, and he just knows how it ended. What would last waits for it: to remember, to forget, to
@@ -102,8 +108,9 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   not said a word yet. Only whoever makes it over his words hears the rest of what he was saying.
 - His name and the stop words need no opinion, the tool `stop` is never held back, and neither the latch nor what stops his
   body knows of any of this.
-- When nobody can tell (Claude is not signed in, the plan is used up, no answer for 5 s) the cues above decide alone.
-  `TEDDYPI_MODEL_WHOM=none` turns it off.
+- When only one of the two can be had, that one is asked. When none can (no key or credit, nobody signed in, the plan
+  used up, no answer for 5 s) the cues above decide alone, and it is tried again after a minute.
+  `TEDDYPI_MODEL_WHOM=none` turns both off.
 
 ## Stop and the latch (safety code, never a model)
 
@@ -166,6 +173,11 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   `Hub.play_music`). The music box (`voice/songs.py`) has seven old songs that belong to nobody, from Brahms' lullaby to
   Jingle Bells, computed note by note like the tunes, and each can be asked for by name (`play_lullaby`). It is there
   because he does not sing: asked to, he said so in his own dry way and left it at that.
+- **Gestures that make a noise** have a sound of their own, which he plays along in the same way: his drums, the air
+  guitar, the gorilla, the wings, kung fu, the archer, the car and swimming (`GESTURES` in `abilities/sounds.py`).
+  ElevenLabs makes each of them once, in the background after the service has started. Until then, and without the key for
+  it, he drums in silence. The quicker or bigger one that he has made out of such a gesture (`drums_2`) sounds the same.
+  When the rain plays already, it goes on behind his drums.
 - **What he plays for itself**, a song, or clicks and rain that he has taught himself to make (`abilities.play`), lasts as
   long as it was made for (`Hub._plays`). Nobody has to talk with him for it, so it can begin at ten every evening: the
   second pair of ears comes when something longer than 3 s begins and stays until it is over. A conversation stays open as
@@ -174,7 +186,9 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   and goes on in time when it is back. Without a conversation one begins with what somebody says beside it, told to him in
   words, and he knows what it is that he plays. "Stop" ends it at once, whoever it was said to, as it ends a move: after
   half a minute without a word the engine takes a lone "Stop." for doubtful, and he went on. It does not latch unless it
-  was clearly for him.
+  was clearly for him. Something short, a door bell, is heard over the rain, which goes on. Something that goes on itself,
+  the sea, takes the place of the rain. And what he was to do after something that long he does beside it: "make it rain,
+  and then lie down" (`Talk.in_the_background`).
 - **Idle:** a stop judged *yes* stops teddyd and latches. A doubtful one goes to the voice like any words, with the note.
 - **Startle:** a shout (≥ 48 dB over the floor, held ≥ 140 ms; servo clicks don't qualify) pauses a moving body. It
   does not latch, and he is told that a sound startled him, not that somebody told him to stop. It counts while he talks
@@ -218,6 +232,16 @@ someone talks. What comes in while Teddy talks himself is ignored here.
   it gets a second and a half of quiet. With two voices that sound like people (2026-12-24, 28 lines each) 4 of 26 answers
   then came later than after 1.2 s instead of 9, the last one after 1.5 s instead of 2.5, and he cut into 6 of 20 pauses, as
   before. Quiet after 0.7 s gained little more, and he cut into 9 of 20. While people talk to each other he leaves it.
+- **A soft voice**, as from across the room, the agent at ElevenLabs hardly takes at all: for it counts how loud a voice
+  is, and not how far it stands out from the quiet of the room. He was asked for three things in ten minutes and did
+  nothing, although his second pair of ears had read each of them (2026-12-28). Tried with his real ears and two voices
+  that sound like people: 5 dB above the noise of his room the agent took 2 of 24 sentences, the same four times louder 12
+  of 14. So what is soft goes to both pairs of ears up to four times louder, and what is near stays as it is
+  (`audio.Closer`): 27 of 28 at 5 dB, 10 of 14 at 3 dB, all of them at 9, 15 and 24 dB, and as soon as before. The noise
+  of the room alone made no turn.
+- **What the agent does not take** he gets in writing, if it was surely for him: 0.7 s after the agent was given the quiet
+  (`Hub._not_taken`, `Whom.missed`). Then he answered 13 of 14 at 3 dB, 0.2 to 0.4 s later and once each. In writing
+  together with the quiet he answered twice, or 5 to 7 s late. What only stops him, and half a sentence, is not handed on.
 - **Half a sentence** has no full stop: the ears at ElevenLabs write one only when it is over. What was said over his own
   voice, and he is told in words, waits a second for its other half. He used to get both halves, one by one, and answered
   each of them.

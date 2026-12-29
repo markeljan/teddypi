@@ -22,6 +22,7 @@ MANY = 8  # more memories than that go only when somebody has said yes to it
 SURE_S = 600  # so long he may go on with a deletion after he has been shown what would go ...
 READ_S = 0.2  # ... and not before he can have read that: he makes several calls at once
 ASKED_S = 30  # what was heard so long ago may be what he is asked to do now
+TWICE_S = 20  # an alarm that he notes again so soon was asked for only once
 NOTHING_LIKE_IT = ("Not noted: {!r} is none of your moves and songs, nor have you taught it yourself. Anything else that you "
                    "are to do at a certain time you `build`, with the time in `what`.")
 _ID = re.compile(r"\b[ne]\d+\b")
@@ -124,6 +125,12 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         due = when.again(due, every, now) or due  # "every weekday", first on a Saturday, or at eight when it is nine
         if due <= now:
             return f"Not noted: {when.stamp(due, now)} is in the past. It is {when.stamp(now, now)} now."
+    # "Wake me at seven with a rooster": for himself and for them, in one breath, 2 of 3 times, and it would have called twice
+    twin = next((n for n in m.notes(("promise",)) if n["wake"] and when.comes_on(due, n["due"], n["every"]) and abs(
+        when.that_day(when.date(due), n["due"], now) - due) < 60), None) if wake and due and not was else None
+    if twin:
+        soon = now - twin["t"] < TWICE_S
+        old, does, every = twin, does or twin["does"], every or soon and twin["every"] or ""
     fits = old and (due and old["kind"] == "promise" or related(text, old["text"]))  # else he has guessed the id
     if old and old["due"] and not due:  # "Make it six", noted as a sentence, was the end of the timer, 7 times in 19 talks
         return (f"Nothing has changed yet: {tell(old, now)} If its time is another now, call `remember` again with remind_at." +
@@ -150,7 +157,9 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         got.append("It is past midnight, so that is today: say today, or they may think of another day.")
     if stays:
         got.append(f"What they have every {old['every']} stays: {tell(old, now)}")
-    if wake and not fits and not timer:  # "tomorrow you can wake me at eight": and not at half past six as well
+    if twin and not soon and not stays:
+        got.append(f"That takes the place of what you had noted for the same time: {twin['text']}")
+    if wake and (twin or not fits) and not timer:  # "tomorrow you can wake me at eight": and not at half past six as well
         got += [f"But that day you also wake them {when.clock(when.that_day(when.date(due), o['due'], now), now)}. If the new "
                 f"time is instead of that, leave that out now: `forget` with what=\"{o['id']}\"" +
                 (f" and day=\"{when.date(due)}\"." if o["every"] else ".")

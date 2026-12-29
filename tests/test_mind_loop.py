@@ -353,6 +353,31 @@ def test_at_eight_instead_does_not_wake_them_at_half_past_six_as_well():
     assert f'and day="{later}"' in tools.call("remember", {**ask, "remind_at": f"{later}T09:00"})
 
 
+def test_one_alarm_for_one_time(monkeypatch):
+    """ "Wake me at seven with a rooster" he noted for himself and for them, in one breath."""
+    monkeypatch.setattr(tools, "_to_do", str)
+
+    def ask(text, at="07:00", **more):
+        return tools.call("remember", {"text": text, "say": "It is seven.", "remind_at": at, "wake": True, **more})
+
+    def alarms():
+        return [(n["id"], n["does"], n["every"]) for n in memory().notes()]
+    ask("Wake Sam at seven with a rooster.", every="day", do="rooster")
+    got = ask("Sam wants to hear a rooster at seven.", do="rooster 2")
+    assert alarms() == [("n2", "rooster 2", "day")] and "place" not in got and "also" not in got
+    ask("Up.", "07:30")
+    monkeypatch.setattr(tools, "TWICE_S", 0)  # later on
+    got = ask("The dentist is at eight.")  # that day only, and the rooster comes on all others
+    first, (daily, *_) = datetime.fromtimestamp(memory().notes()[-1]["due"]), memory().notes()
+    assert alarms() == [("n2", "rooster 2", "day"), ("n3", "", ""), ("n4", "rooster 2", "")]
+    assert daily["skip"] == f"{first:%Y-%m-%d}" and "`forget` with what=\"n3\"" in got and "what=\"n2\"" not in got
+    got = ask("Wake Sam for the train.")
+    assert alarms()[2:] == [("n5", "rooster 2", "")] and "takes the place of what you had noted" in got and "dentist" in got
+    ask("Call the dentist.", "18:00", wake=False)
+    ask("Water the plants.", "18:00", wake=False)  # that is something else
+    assert len(alarms()) == 5
+
+
 def test_five_more_minutes_do_not_end_the_alarm_of_every_morning():
     ask = {"text": "Wake Sam.", "say": "Half past six.", "wake": True}
     tools.call("remember", {**ask, "remind_at": "06:30", "every": "weekday"})

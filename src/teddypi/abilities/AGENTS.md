@@ -28,10 +28,13 @@ def look(): ...
 - Something that takes long waits with `wait(seconds)`, which is False as soon as somebody says stop, or asks `stopped()` in its
   loop. He talks and moves meanwhile, and what it returns he tells when it is over. A watcher that comes round again after a
   stop has to remember that they did not want it, until tomorrow for example.
-- `play` only begins a sound and returns how many seconds it lasts: `wait(play(sound))` is until it is over. He talks and hears
-  beside it, the next one takes its place, "stop" ends it. What has to be steady (a metronome) is one sound of the whole length, up
-  to ten minutes. What just goes on (rain) is `while wait(play(rain)): pass`. Without a line to ElevenLabs he would not hear a
-  "stop" and refuses more than 3 s (`AbilityError`).
+- `play` only begins a sound and returns how many seconds it lasts: `wait(play(sound))` is until it is over. He talks and
+  hears beside it. "Stop" ends it, and so does the next one, but not something short that is heard over it: `play(bell,
+  over=True)`. What has to be steady (a metronome) is one sound of the whole length, up to ten minutes. What just goes on
+  (rain) is `while wait(play(rain)): pass`. Without a line to ElevenLabs he would not hear a "stop" and refuses more than
+  3 s (`AbilityError`).
+- Any sound there is, made by ElevenLabs in a few seconds and kept: `from teddypi.abilities.sounds import made`, then
+  `play(made("a door bell"))`, or `made("steady rain on a window", 600)`.
 - `folder()` is where it keeps what it has to know tomorrow (`teddypi.core.files.keep(path, data)` and `kept(path, default)`).
   What it learns about people and their home goes there and never into the repository.
 - `say(text)` only from a watcher: what an ability returns is said by his mind anyway.

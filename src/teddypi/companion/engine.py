@@ -225,7 +225,7 @@ class CompanionEngine:
             if v.addressed != "yes" and v.against:
                 self.early_doubt_t = self.clock()
                 self.fx.attention(v, early=True)
-        if self.clock() - self.awake_t > LATE_S and self._seems_for_him(text_so_far or ""):
+        if self.clock() - self.awake_t > LATE_S and self.seems_for_him(text_so_far or ""):
             self._event("words", text=text_so_far[:80])  # his motors run, or did a moment ago
             self._wake("someone started talking")
 
@@ -233,9 +233,9 @@ class CompanionEngine:
         """Somebody talks while Teddy does: to him, as far as the first words tell? A single word does not interrupt him, so it
         may well be for somebody else."""
         self.social.teddy_spoke_t = self.clock()  # he is at it
-        return self._seems_for_him(text, "a single word")
+        return self.seems_for_him(text, "a single word")
 
-    def _seems_for_him(self, text: str, *never_mind: str) -> bool:
+    def seems_for_him(self, text: str, *never_mind: str) -> bool:
         """As far as the first words tell. With a television on, that takes his name, a stop or a command."""
         now = self.clock()
         if now - self.background_t < OTHERS_S or now - self.others_t < TALK_S:

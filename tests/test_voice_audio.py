@@ -37,6 +37,24 @@ def level(b: bytes) -> int:
 
 # ---- his voice ------------------------------------------------------------------------------------------------------
 
+def test_a_soft_voice_is_brought_closer():
+    """And one nearby stays as it is, also in the short pauses between its words."""
+    def said(level: int, seconds: float = 0.4) -> list[bytes]:
+        x = (level * np.sin(np.arange(int(0.04 * 16_000)) / 5)).astype(np.int16).tobytes()
+        return [x] * round(seconds / 0.04)
+    closer = audio.Closer()
+    assert [round(audio.rms(closer(x)) / audio.rms(x), 1) for x in said(200)] == [4.0] * 10
+    near = said(5000)
+    assert [closer(x) for x in near][1:] == near[1:]
+    assert audio.rms(closer(said(200)[0])) < 1.1 * audio.rms(said(200)[0])  # a breath
+    for x in said(200, 3):
+        closer(x)
+    assert 3.9 < audio.rms(closer(said(200)[0])) / audio.rms(said(200)[0]) < 4.1
+    assert not any(closer(bytes(1280)))  # he does not hear himself, and nothing times four is nothing
+    loud = np.frombuffer(audio.Closer()(said(30_000)[0]), np.int16)
+    assert abs(int(loud.min())) == 32768 and loud.max() == 32767  # cut off, and not the wrong way round
+
+
 def test_speech_is_queued_at_the_rate_of_the_card_and_counted_until_it_has_been_heard():
     s = Speaker()
     t = time.monotonic()
@@ -526,6 +544,7 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
         ("13", "he stays silent"),
         ("20", "somebody talked over him: 'a lamp that nobody'"),
         ("28", "nothing more after 'It fell off the moon.': quiet for the agent"),
+        ("28", "his agent has not taken: 'It fell off the moon.'"),
         ("29", "he answers 1.12 s after the last word"),
         ("30", "somebody talked over him: 'Which lamp do you mean?'"),
         ("31", "companion: stop {'why': \"heard 'stop' while moving\", 'latch': True}"),
@@ -544,7 +563,7 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
     for line in ("conversations: 1, broken off 0", "for him, 0 perhaps, 1 not", "with three words or more, his own: 1",
                  "talked over him: 2, his own words: 1", "silent: 1",
                  "first sound: 2: median 0.9, the highest tenth from 1.1, highest 1.1; did not wait for more 1 times, cut in "
-                 "perhaps 1 times",
+                 "perhaps 1 times", "in writing: 1",
                  "for him, dB over the quiet: 1: median 31", "by words: 1, by hands: 0, by a loud sound: 1 [52] dB",
                  "tools: think 1, act 1 (1 refused)", "sentence was for: 1: median 0.7", "not in time 0, nobody could tell 1",
                  "somebody else: 2, he fell silent in the middle: 1, for him after all: 1", "was meant: 1: median 0.4"):

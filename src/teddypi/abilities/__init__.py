@@ -39,7 +39,7 @@ from teddypi.core.paths import run_dir, user_dir
 WAIT_S = 20.0  # whoever asks him to do something waits so long. What takes longer goes on, and he tells it when it is done
 _new: list[tuple[str, str, object, Callable]] = []  # (module, what, with what, function), until the host has taken them over
 _call: contextvars.ContextVar[Call | None] = contextvars.ContextVar("call", default=None)
-_sound = ("", 0.0)  # of which file the last sound is, and when it is over
+_sound = ("", 0.0, threading.Event())  # of which file the last sound is, when it is over, and what ends whoever plays it
 
 
 class AbilityError(RuntimeError):
@@ -123,9 +123,10 @@ def say(text: str) -> bool:
     return VoiceClient().say(text)
 
 
-def play(sound, rate: int = 24000) -> float:
+def play(sound, rate: int = 24000, over: bool = False) -> float:
     """Begin to play it on his speaker, beside whatever he says: samples from -1 to 1, or a WAV file. How many seconds it lasts.
-    It takes the place of the one before, and "stop" ends it. AbilityError: too long while he would not hear a "stop" beside it."""
+    It takes the place of the one before, for which `wait` is over then too. `over`: that one goes on behind something short.
+    "Stop" ends it all. AbilityError: too long while he would not hear a "stop" beside it."""
     global _sound
     from teddypi.voice.client import VoiceClient
 
@@ -139,13 +140,17 @@ def play(sound, rate: int = 24000) -> float:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
             w.writeframes(pcm.tobytes())
     try:
-        seconds = VoiceClient().call("play", wav=str(sound), by=now.name, timeout=20)["seconds"]
+        seconds = VoiceClient().call("play", wav=str(sound), by=now.name, over=over, timeout=20)["seconds"]
     except (RuntimeError, OSError) as e:
         raise AbilityError(str(e)) from e
     finally:
         if made:  # he has read it, and there it takes his memory
             made.unlink(missing_ok=True)
-    _sound = now.file, time.monotonic() + seconds
+    _, end, stop = _sound
+    if not over and stop is not now.stop and time.monotonic() < end:
+        stop.set()
+    if not over or time.monotonic() + seconds > end:
+        _sound = now.file, time.monotonic() + seconds, now.stop
     return seconds
 
 
