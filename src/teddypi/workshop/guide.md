@@ -62,7 +62,7 @@ small one has none.)
 - Style: compact, clear names, type hints, lines of up to 120 characters, a docstring that says what for.
 - **The repository is public.** Nothing about the person he lives with goes into it: no names, nothing they said, no address, no
   pictures of their home. What he learns about them and their rooms belongs in `folder()` or his memory. No keys: read them from
-  the environment.
+  the environment, and never print one.
 - Nothing that costs money or needs a new account or key. If it can't be done without, build what can be, and say what is missing.
 - How he stops, and what keeps his joints cool and him from hurting anybody (`teddyd/`, `hal/`, `companion/attention.py`), stays as
   it is, unless the wish is about exactly that.
