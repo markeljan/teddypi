@@ -5,7 +5,8 @@ nothing. When something does, a model that says no more than how likely it is (`
 once a second, and two looks in a row have to agree. How well each model does that: tools/model_eval/run.py, set `watch`.
 
 What he watches is in one direction. While he looks elsewhere he does not take what he sees for it, and once nobody wants
-anything of him he turns back. Of two things that do not go into one picture he watches the newer one first, and says so.
+anything of him he turns back. Of two things that do not go into one picture he watches the newer one first, and says so. When
+they tell him that this one is over, he turns back to the other at once.
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ class Watch:
 
 _on: list[Watch] | None = None  # None: not read yet, since this process has begun
 _told = 0.0  # when something that he watched for was over, monotonic
+_at_once = False  # they have told him that one is over: for what is left he need not wait until it is quiet
 _asked = threading.Lock()  # "when somebody comes in, and when the cat jumps on the table": he looks for one after the other
 
 
@@ -103,7 +105,7 @@ def watch_for(what: str, then_say: str = "", where: str = "", minutes: int = 60)
         _now([*(others := _besides(new)), new])
         view = _view(BodyClient().now())
     out = {"watching_for": what, "for_the_next_minutes": minutes, "goes_on": True}
-    if unseen := [w.where or "what I was looking at" for w in others if w.at and not _sees(w, view)]:
+    if unseen := [w.where or "what I was looking at" for w in others if _away(w, view)]:
         out["but"] = f"I can't see {' or '.join(unseen)} from here. When {what}, or when the time is over, I turn back there."
     return out
 
@@ -129,16 +131,27 @@ def what_i_watch_for() -> dict:
     the door?". It changes nothing."""
     if not (those := _all()):
         return {"note": "I am not watching for anything"}
-    view = _view(BodyClient().now())
-    return {"watching_for": [f"{w.what}, for {max(1, round((w.until - time.time()) / 60))} more minutes" + (
-        "" if _sees(w, view) else f". Just now I can't see {w.where or 'what I was looking at'}, and I turn back there as soon as I can")
-        for w in those]}
+    him = BodyClient().now()
+    return {"watching_for": [f"{w.what}, for {max(1, round((w.until - time.time()) / 60))} more minutes{_but(w, him)}" for w in those]}
+
+
+def _but(watch: Watch, him: BodyState | None, when: str = "as soon as I can") -> str:
+    """What has to be said with it while he looks elsewhere."""
+    if him is None or not _away(watch, _view(him)):
+        return ""
+    return f". Just now I can't see {watch.where or 'what I was looking at'}, and " + (
+        f"I turn back there {when}" if _can_turn(him) else "as I am now I can't turn back there")
+
+
+def _can_turn(him: BodyState) -> bool:
+    return not (him.latched or him.asleep or him.lying or him.sitting or him.kneeling)
 
 
 @ability
 def stop_watching(what: str = "") -> dict:
     """Stop keeping an eye out for what somebody had asked you to tell them: "you can stop watching the door". what: which one they
     mean, in their words ("the door"), when they name one. Else it is all of them."""
+    global _at_once
     those, named = _all(), _words(what) - {"in", "on", "at", "for"}
     share = [len(named & _words(f"{w.what} {w.where}")) for w in those]
     if len(those) > 1 and named and not any(share):
@@ -146,7 +159,11 @@ def stop_watching(what: str = "") -> dict:
     over = [w for w, n in zip(those, share, strict=True) if len(those) == 1 or n == max(share)]
     _now(left := [w for w in those if w not in over])
     out = {"no_longer_watching_for": [w.what for w in over]} if over else {"note": "I was not watching for anything"}
-    return out | {"still_watching_for": [w.what for w in left]} if left else out
+    if left:
+        him = BodyClient().now()
+        _at_once = him is not None and _can_turn(him) and not (him.busy or him.held) and all(_away(w, _view(him)) for w in left)
+        out["still_watching_for"] = [w.what + _but(w, him, "at once" if _at_once and w is left[-1] else "as soon as I can") for w in left]
+    return out
 
 
 def _view(him: BodyState | None) -> View:
@@ -160,6 +177,11 @@ def _off(deg: float) -> float:
     """How far to his left that direction is now."""
     view = _view(BodyClient().now())
     return _wrap(deg - view.heading + view.pan)
+
+
+def _away(watch: Watch, view: View) -> bool:
+    """Does he look elsewhere? What nobody has named, and he has not looked at yet, is where he looks next."""
+    return bool(watch.at or watch.where) and not _sees(watch, view)
 
 
 def _sees(watch: Watch, view: View) -> bool:
@@ -216,21 +238,29 @@ def look() -> None:
     him, frame = (BodyClient().now(), Eye("head").latest(max_age=1.0)) if _all() else (None, None)
     if frame is None or him is None or him.busy or frame.meta.get("head_moving"):
         return
-    view, seen = _view(him), 0
+    view = _view(him)
     for watch in _all():
         if not (watch.at or watch.where):
             watch.at = _ahead(view)
-        seen += (sees := _sees(watch, view))
+        sees = _sees(watch, view)
         if time.time() > watch.until:
             _over(watch, sees, f"I have watched for it all the time you gave me, and it did not happen: {watch.what}" if sees else
                   f"the time you gave me is over, and in the end I did not see {watch.where or 'it'} any more: {watch.what}")
         elif sees and happened(watch, frame, view):
             _over(watch)
-    if seen or not _all() or min(him.idle_s, time.monotonic() - _told) < QUIET_S:
+    if (those := _all()) and (him := BodyClient().now()) and not him.busy:  # a model may have thought about it for a second
+        _turn_back(those, him)
+
+
+def _turn_back(those: list[Watch], him: BodyState) -> None:
+    """When he sees nothing of what he watches for: to the newest, and to what goes into one picture with it."""
+    global _at_once
+    at_once, _at_once = _at_once, False
+    if not all(_away(w, _view(him)) for w in those) or not at_once and min(him.idle_s, time.monotonic() - _told) < QUIET_S:
         return
-    *others, watch = _all()
+    *others, watch = those
     try:
-        if him.latched or him.asleep or him.lying or him.sitting or him.kneeling:
+        if not _can_turn(him):
             raise BodyError("as I am now I can't turn")
         _face(watch, others)
     except (AbilityError, BodyError, Ended) as e:

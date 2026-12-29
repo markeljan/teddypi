@@ -1,6 +1,7 @@
 """He keeps an eye out for somebody (abilities/watching.py). The model here says how likely it is by how red the picture is."""
 
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import cv2
@@ -126,7 +127,7 @@ def test_of_two_things_he_ends_the_one_that_they_name(room):
     def watches():
         watching._now([])
         watching.watch_for("Somebody comes in", minutes=5), watching.watch_for("the cat jumps on the table", minutes=9)
-        watching._all()[0].where = "the door"
+        watching._all()[0].where, watching._all()[0].at = "the door", (room.turned, 0.0)
     door, cat, over, still = "Somebody comes in", "the cat jumps on the table", "no_longer_watching_for", "still_watching_for"
     for what, says in (("the door", {over: [door], still: [cat]}), ("the cat on the table", {over: [cat], still: [door]}),
                        ("somebody comes in through the door", {over: [door], still: [cat]}), ("", {over: [door, cat]})):
@@ -164,6 +165,7 @@ def around(he, monkeypatch):  # noqa: F811
         return {"happened": 0.95 if what == it.happens else 0.05}
     monkeypatch.setattr(watching, "_on", None)
     monkeypatch.setattr(watching, "_told", 0.0)
+    monkeypatch.setattr(watching, "_at_once", False)
     for name, value in {"LOOK_S": 0, "SLOWLY": 0, "CALM_S": 0, "QUIET_S": 0.3}.items():
         monkeypatch.setattr(watching, name, value)
     monkeypatch.setattr(watching, "decide", decide)
@@ -217,6 +219,39 @@ def test_what_he_can_not_see_meanwhile_he_says_and_then_he_turns_back_to_it(arou
     assert it.looks(0.2) == {DOOR} and not it.told
 
 
+@pytest.mark.parametrize("so, turns", [(0, "I turn back there at once"), (1, "I turn back there as soon as I can"),
+                                       (512, "as I am now I can't turn back there")])
+def test_told_that_one_is_over_he_turns_back_to_the_other_at_once(around, monkeypatch, so, turns):
+    it = around(("the door", 1.5, 0.0, 0.2), ("the table", 0.0, 1.5, 0.2))
+    watching.watch_for(DOOR, where="the door"), watching.watch_for(CAT, where="the table")
+    monkeypatch.setattr(watching, "QUIET_S", 60)
+    now = it.he.now
+    monkeypatch.setattr(it.he, "now", lambda: replace(now(), flags=so))  # nothing, somebody else wants him, he sits
+    assert watching.stop_watching("the table") == {
+        "no_longer_watching_for": [CAT], "still_watching_for": [f"{DOOR}. Just now I can't see the door, and {turns}"]}
+    monkeypatch.setattr(it.he, "now", now)
+    if so:
+        assert it.looks(0.3) == set() and it.faces("the door") > 50  # he waits until it is quiet
+    else:
+        it.looks(until=lambda: it.faces("the door") < 13)
+        assert it.looks(0.2) == {DOOR}
+        it.he.act("turn_left", 5)
+        assert it.looks(0.3) == set() and it.faces("the door") > 50  # that was for the one time
+
+
+def test_told_so_while_a_model_still_thinks_about_what_he_sees_he_turns_back_as_well(around, monkeypatch):
+    it = around(("the door", 1.5, 0.0, 0.2), ("the table", 0.0, 1.5, 0.2))
+    watching.watch_for(DOOR, where="the door"), watching.watch_for(CAT, where="the table")
+    monkeypatch.setattr(watching, "QUIET_S", 60)
+    asks = watching.decide
+    monkeypatch.setattr(watching, "decide", lambda *given, **more: watching.stop_watching("the table") and asks(*given, **more))
+    watching.look(), watching.look()
+    monkeypatch.setattr(watching, "decide", asks)
+    assert [w.what for w in watching._all()] == [DOOR]
+    it.looks(until=lambda: it.faces("the door") < 13)
+    assert it.looks(0.2) == {DOOR}
+
+
 def test_led_away_from_it_he_turns_back_when_it_is_quiet(around):
     it = around(("the door", 1.5, 0.0, 0.2))
     watching.watch_for(DOOR, where="the door")
@@ -253,7 +288,9 @@ def test_when_he_does_not_get_back_to_it_he_says_so_once(around, monkeypatch, wh
     (told,) = it.told
     assert not told["ok"] and "don't get back to the door" in told["why"] and told["why"].endswith(DOOR)
     assert watching.stop_watching() == {"note": "I was not watching for anything"}
-    _until(lambda: abs((it.faces("") - there + 180) % 360 - 180) < 20)  # he has looked for it all around, and turns back
+    if why == "gone":  # he has looked for it all around, and turns back: first all of him, then his head
+        _until(lambda: it.he.did[-1][0] == "look" and abs((it.faces("") - there + 180) % 360 - 180) < 20)
+    assert abs((it.faces("") - there + 180) % 360 - 180) < 20
 
 
 def test_somebody_who_wants_him_for_something_else_comes_first(around, monkeypatch):
