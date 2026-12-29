@@ -219,6 +219,7 @@ class BodyClient:
     def moves(self) -> list[dict]:
         """Every move he knows, with those he made up himself: name, description, ok, and why not when it is not ok.
         "tags": what kind it is, so "all your waves" are those with "wave" in it, and likewise "dance" and "pose".
+        "like": only for one that was made out of another because somebody asked for it (`vary`): which one, and the changes.
         "went" says how often his body has done exactly this move ("done") and how often it has thrown him over ("fell");
         without it he has never tried. A name whose place another move has taken says all that about the other one, and
         "usual" which one it is."""
@@ -232,7 +233,7 @@ class BodyClient:
             except BodyError:
                 own, self._about = [], {}
             rows += [{"name": m["name"], "description": m["description"], "ok": m["ok"], "ms": m["duration_ms"],
-                      "source": "self-made", "tags": m["tags"],
+                      "source": "self-made", "tags": m["tags"], **({"like": m["like"]} if m.get("like") else {}),
                       **({} if m["ok"] else {"why": "it did not hold up in the simulator"}),
                       **({"went": {"done": t["ok"], "fell": t["failed"]}} if any((t := m["trials"]).values()) else {})}
                      for m in own if m["name"] not in known]

@@ -1,5 +1,6 @@
 """The tunes he dances to, made from notes when somebody needs one: `tune("dance_disco")`. To the dances that he makes up
-himself (lab/dance.py) the dance is the score: `tune_to(move)`. `Tunes` has them all ready.
+himself (lab/dance.py) the dance is the score: `tune_to(move)`. `Tunes` has them all ready, also those to a dance that
+somebody wanted a bit slower or bigger (lab/vary.py).
 
 Every beat of a tune is a pose of its move (`data/moves/`). He is in the first pose one beat after the move has begun, so
 each tune begins with one beat that leads up to it. Whoever has the loudspeaker plays it from where the move is:
@@ -123,8 +124,8 @@ class _Song:
 C, AM, F, G = (48, (60, 64, 67)), (45, (57, 60, 64)), (41, (57, 60, 65)), (43, (59, 62, 67))
 
 
-def _disco() -> np.ndarray:
-    s = _Song(39.6, BEATS["dance_disco"])
+def _disco(beat_s: float) -> np.ndarray:
+    s = _Song(39.6, beat_s)
     s.leads_up()
     for bar, (root, chord) in {0: C, 1: AM, 2: F, 3: G, 6: F, 7: G}.items():
         s.groove(bar, root, chord)
@@ -157,8 +158,8 @@ def _disco() -> np.ndarray:
 
 
 # The next three are dances that everybody knows. The tunes to them are his own.
-def _macarena() -> np.ndarray:
-    s = _Song(35.6, BEATS["macarena"])
+def _macarena(beat_s: float) -> np.ndarray:
+    s = _Song(35.6, beat_s)
     s.leads_up()
     for bar in range(8):
         s.groove(bar, *(AM, F, C, G)[bar % 4])
@@ -176,8 +177,8 @@ def _macarena() -> np.ndarray:
     return s.pcm()
 
 
-def _ymca() -> np.ndarray:
-    s = _Song(29.2, BEATS["ymca"])
+def _ymca(beat_s: float) -> np.ndarray:
+    s = _Song(29.2, beat_s)
     s.leads_up()
     for bar in range(6):
         s.groove(bar, *(C, F, G)[bar % 3])
@@ -192,8 +193,8 @@ def _ymca() -> np.ndarray:
     return s.pcm()
 
 
-def _chicken_dance() -> np.ndarray:
-    s = _Song(37.2, BEATS["chicken_dance"])
+def _chicken_dance(beat_s: float) -> np.ndarray:
+    s = _Song(37.2, beat_s)
     s.leads_up()
     for bar in range(8):
         s.oompah(bar, *(C, F, G, C)[bar % 4])
@@ -230,10 +231,10 @@ def _nearest(note: int, chord: tuple[int, ...]) -> int:
     return min((c + 12 * k for c in chord for k in range(-1, 4)), key=lambda n: abs(n - note))
 
 
-def tune_to(move: dict) -> np.ndarray:
+def tune_to(move: dict, tempo: float = 1.0) -> np.ndarray:
     """The tune to a dance of his own, like `tune`. Drums and bass go through, slower where he does. Each hand plays an
     instrument, the left one a music box and the right one a flute: the higher the hand, the higher the note, and a hand that
-    hangs is silent. Which chords, and in which key, is up to the dance too."""
+    hangs is silent. Which chords, and in which key, is up to the dance too. tempo: how quickly he does it."""
     *danced, down, top = move["keyframes"][:-1]  # the last one is his way back
     dice, beat = zlib.crc32(json.dumps(move["keyframes"]).encode()), down["ms"] // 2
     poses, at = [], 0  # (in which beat he is in it, how many he had for it, how high his hands are)
@@ -241,7 +242,7 @@ def tune_to(move: dict) -> np.ndarray:
         for n in [k["ms"] // beat] + [1] * (k["hold_ms"] // beat):  # in time he stays in a pose too
             poses.append((at := at + n, n, _rungs(k["pose"])))
     bars, down, top, chords = at // 4, at + 2, at + 4, ROUNDS[dice % 4]
-    s = _Song(top + move["keyframes"][-2]["hold_ms"] / beat + 4, beat / 1000, higher=dice // 4 % 7 - 3)
+    s = _Song(top + move["keyframes"][-2]["hold_ms"] / beat + 4, beat / 1000 / tempo, higher=dice // 4 % 7 - 3)
     s.leads_up()
     for (at, _, now), (then_at, _, then) in zip(poses, [*poses[1:], (at + 0.5, 1, (None, None))]):
         halves = round(2 * (then_at - at))  # beats, until he is in the next one
@@ -276,7 +277,13 @@ def tune_to(move: dict) -> np.ndarray:
 @cache
 def tune(move: str) -> np.ndarray | None:
     """int16 at 48 kHz, one channel, from the moment the move begins. None for a move without a tune."""
-    return TUNES[move]() if move in TUNES else None
+    return TUNES[move](BEATS[move]) if move in TUNES else None
+
+
+def _is(move: dict, dance: dict, tempo: float) -> bool:
+    """Whether this move goes from pose to pose as that dance does, so much quicker."""
+    ms, danced = ([t for k in m["keyframes"] for t in (k["ms"], k["hold_ms"])] for m in (move, dance))
+    return len(ms) == len(danced) and all(abs(a - b / tempo) < 3 for a, b in zip(ms, danced))
 
 
 class Tunes:
@@ -285,21 +292,31 @@ class Tunes:
 
     def __init__(self, folder: Path) -> None:
         self.folder = Path(folder)
-        self._written: dict[str, tuple[list, np.ndarray]] = {}  # move: (the keyframes that it is the tune to, the sound)
+        self._written: dict[str, tuple[tuple, np.ndarray]] = {}  # move: (what it is the tune to, the sound)
 
     def write(self) -> None:
         """Those that are missing. Again after a while: he makes up new dances, and livelier ones under the same name."""
-        self._written |= {name: ([], tune(name)) for name in TUNES}
-        for name in sorted(p.stem for p in self.folder.glob("dance_*.json")):
-            if self.get(name) is None and (move := self._own(name)):
-                self._written[name] = move["keyframes"], tune_to(move)
+        for name in (*TUNES, *sorted(p.stem for p in self.folder.glob("*.json"))):
+            if self.get(name) is None and (score := self._score(name)):
+                dance, tempo = score
+                self._written[name] = score, tune_to(dance, tempo) if isinstance(dance, dict) else (
+                    tune(dance) if tempo == 1 else TUNES[dance](BEATS[dance] / tempo))
 
     def get(self, move: str) -> np.ndarray | None:
         """None for a move that has no tune, or none yet."""
-        score, sound = self._written.get(move, ([], None))
-        return sound if score == self._own(move).get("keyframes", []) else None
+        score, sound = self._written.get(move, (None, None))
+        return sound if score and score == self._score(move) else None
 
-    def _own(self, name: str) -> dict:
-        """The dance of this name that he has made up."""
-        move = (kept(self.folder / f"{name}.json") or {}).get("move", {}) if name.startswith("dance_") else {}
-        return move if move.get("author") == "dream" else {}
+    def _score(self, name: str) -> tuple[str | dict, float] | None:
+        """The dance that he does when he does this move, one of TUNES or one of his own, and how quickly he does it."""
+        if name in TUNES:
+            return name, 1.0
+        move = (kept(self.folder / f"{name}.json") or {}).get("move", {})
+        if (like := move.get("like")) is None:
+            return (move, 1.0) if name.startswith("dance_") and move.get("author") == "dream" else None
+        if "swings" in like or (score := self._score(like["move"])) is None:  # with other swings it is another dance
+            return None
+        dance, tempo = score[0], score[1] * like.get("tempo", 1.0)
+        if isinstance(dance, dict) and not _is(move, dance, tempo):  # he has made up another one under that name since
+            return None
+        return dance, tempo

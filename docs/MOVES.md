@@ -455,8 +455,10 @@ less than a second on a desktop computer; `usually=True` makes it his wave at on
 move and makes that wider, or more of it; when a hand would get into his face, only the rest of him moves more. It goes as
 far as his joints do and as quick as his servos can, and says so. Tried 616 times on 111 moves: slower and smaller always
 works, the other hand wherever his two sides differ, bigger for 109 of them, three swings more for 53 of 61, and quicker
-by 30 % for 72, by 10 to 25 % for another 32. After that he learns it by heart (docs/MOTION_LAYER.md). Of each name the six
-newest stay, and those that somebody has chosen.
+by 30 % for 72, by 10 to 25 % for another 32. After that he learns it by heart (docs/MOTION_LAYER.md). The same wish again
+is the same move. Of each name the six newest stay, and those that somebody has chosen; the dances that he has made up
+himself are none of them, though they are called alike. A dance that was made slower, bigger or the other way round has its
+tune, as slow as he is (`motion/tunes.py`).
 
 `peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
 the other old ones do not flow yet.

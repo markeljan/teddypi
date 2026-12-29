@@ -507,7 +507,7 @@ def brain_app(lab) -> Starlette:
     open that socket may move the body, as with tonyd's: the gate and the preflight decide, not an armed switch."""
 
     def moves(b):
-        rows = [{k: r[k] for k in ("name", "description", "tags", "trials", "author", "duration_ms")}
+        rows = [{k: r[k] for k in ("name", "description", "tags", "trials", "author", "duration_ms", "like")}
                 | {"ok": (r["last_sim"] or {"passed": True})["passed"]} for r in lab.library.own()]
         return {"moves": rows, "joints": lab.joints(), "stand": {JOINTS[s].name: deg for s, deg in standing().items()},
                 "calibration_complete": lab.cal.summary()["complete"]}

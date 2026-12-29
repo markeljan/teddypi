@@ -561,28 +561,41 @@ class Lab:
             how = Changes(**{k: v for k, v in like.items() if k != "move"}).then(how)
             old = self.library.get(like["move"])["move"]
         word = re.sub(r"_\d+$", "", name) if like else name
-        new = f"{word}_{1 + max((int(r['name'].rsplit('_', 1)[1]) for r in self._changed(word)), default=1)}"
+        new = f"{word}_{1 + max((int(r['name'].rsplit('_', 1)[1]) for r in self._numbered(word)), default=1)}"
         first = None
         for much in (how, replace(how, tempo=(1 + how.tempo) / 2, size=(1 + how.size) / 2)):
             for move in ways_to(old, new, much, self.cal):
-                sim = self.simulate(move, start="stand", show=False)
-                if sim["passed"]:
-                    self._keep(move, sim, f"{name}, changed")
-                    chosen = {"usual": usual.change(name, new)} if usually else {}
-                    self._forget_old(word)
-                    self.by_heart.look()
-                    return {"move": new, "description": move["description"], "like": move["like"], "seconds": sim["duration_s"],
-                            **chosen}
-                first = first or "; ".join(r["why"] or r["check"] for r in sim["failed_checks"] if r["severity"] == "block")
+                has = self._made_before(move)
+                if not has.get("verified"):  # else he knows it by heart
+                    sim = self.simulate(move, start="stand", show=False)
+                    if not sim["passed"]:
+                        why = (r["why"] or r["check"] for r in sim["failed_checks"] if r["severity"] == "block")
+                        first = first or "; ".join(why)
+                        continue
+                    if not has:
+                        self._keep(move, sim, f"{name}, changed")
+                move = has.get("move") or move
+                chosen = {"usual": usual.change(name, move["name"])} if usually else {}
+                self._forget_old(word)
+                self.by_heart.look()
+                return {"move": move["name"], "description": move["description"], "like": move["like"],
+                        "seconds": compile_move(move, self.cal, standing())["duration_ms"] / 1000, **chosen}
         raise LabError(f"he cannot do that: {first or 'his joints go no further, and no quicker'}")
+
+    def _made_before(self, move: dict) -> dict:
+        """What he keeps about this very move under another name, when somebody has wished for it before."""
+        rows = (self.library.get(r["name"]) for r in self.library.own() if r["like"] == move["like"])
+        return next((row for row in rows if row["move"] | {"name": move["name"]} == move), {})
 
     def _forget_old(self, word: str) -> None:
         """Of the changed moves of this name only the newest stay, and those that somebody has chosen."""
-        for name in [r["name"] for r in self._changed(word) if r["name"] not in usual.chosen().values()][:-KEPT]:
+        chosen = usual.chosen().values()
+        for name in [r["name"] for r in self._numbered(word) if r["like"] and r["name"] not in chosen][:-KEPT]:
             self.library.delete(name)
 
-    def _changed(self, word: str) -> list[dict]:
-        """What he has made out of it: "wave_2", "wave_3" ..., the newest last."""
+    def _numbered(self, word: str) -> list[dict]:
+        """What he has made out of it, "wave_2", "wave_3" ..., the newest last. The dances that he has dreamed up are called
+        like that too: only the changed ones are `like` another move."""
         made = [r for r in self.library.own() if re.fullmatch(rf"{word}_\d+", r["name"])]
         return sorted(made, key=lambda r: int(r["name"].rsplit("_", 1)[1]))
 

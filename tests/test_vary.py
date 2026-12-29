@@ -144,11 +144,25 @@ def test_what_cannot_be_says_why_and_leaves_nothing_behind(lab):
 def test_only_the_newest_stay_and_the_one_that_somebody_chose(lab, monkeypatch):
     monkeypatch.setattr(lab, "simulate", lambda move, **_: {"passed": True, "report_id": None, "duration_s": 3.0})
     monkeypatch.setattr(lab.library, "report", lambda _: {"compiled": {"move": None}})
-    lab.vary("wave", Changes(tempo=0.8), usually=True)
-    for _ in range(KEPT + 2):
-        lab.vary("wave", Changes(size=1.05))
-    assert [r["name"] for r in lab._changed("wave")] == ["wave_2", *(f"wave_{n}" for n in range(5, 5 + KEPT))]
+    dreamed = [lab.library.save(his("dance_little") | {"name": f"dance_{n}", "author": "dream"})["saved"] for n in range(1, 9)]
+    for word in ("wave", "dance"):
+        lab.vary(word, Changes(tempo=0.8), usually=True)
+        for n in range(KEPT + 2):
+            lab.vary(word, Changes(tempo=0.9 - 0.02 * n))
+    assert [r["name"] for r in lab._numbered("wave")] == ["wave_2", *(f"wave_{n}" for n in range(5, 5 + KEPT))]
+    assert [r["name"] for r in lab._numbered("dance")] == [*dreamed, "dance_9", *(f"dance_{n}" for n in range(12, 12 + KEPT))]
     assert lab.vary("wave", Changes(size=0.9))["move"] == f"wave_{5 + KEPT}"  # a number never comes again
+
+
+@needs_model
+def test_the_same_wish_again_is_the_same_move(lab, monkeypatch):
+    slow = lab.vary("wave", Changes(tempo=0.75))
+    assert lab.vary("wave", Changes(tempo=0.75)) == slow and lab.vary("wave", Changes(tempo=0.8))["move"] == "wave_3"
+    lab.library.note_test(lab.library.get("wave_2")["move"], {}, {"digest": "of 64 worlds"})
+    monkeypatch.setattr(lab, "simulate", None)  # he knows it by heart
+    assert lab.vary("wave_right", Changes(tempo=0.75))["move"] == "wave_2"
+    assert lab.vary("wave", Changes(tempo=0.75), usually=True)["usual"]["value"] == "wave_2" == usual.of("wave")
+    assert [r["name"] for r in lab.library.own()] == ["wave_2", "wave_3"]
 
 
 @needs_model
