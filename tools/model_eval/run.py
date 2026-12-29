@@ -7,7 +7,8 @@
 A route is via:model:effort as in mind/models.py, which also asks them, so a time is the one that Teddy would wait. Each route
 has its questions one after the other, and the routes run side by side. What is answered already is not asked again. Whoever
 runs this pays: a question to a plan uses it up a little, one to a key costs what the table says (--most 2 stops these at two
-dollars). The questions can be drawn on one computer and asked on another: FOLDER has everything.
+dollars). The questions can be drawn on one computer and asked on another: FOLDER has everything. Google's key is on Teddy
+alone: on_him.sh asks its models there, and as long as somebody talks with him it waits.
 
 Sets: floor, people (job look) · find, native, photo (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
 questions.py says what each of them is. `photo` and `people` are photographs: they need COCO's annotations_trainval2017.zip
@@ -80,6 +81,25 @@ def _count() -> None:
     accounts.spend, accounts.heard = spent, hears
 
 
+_looked, _look = [0.0], threading.Lock()
+
+
+def quiet() -> None:
+    """On Teddy himself: wait as long as somebody talks with him."""
+    from teddypi.voice.client import VoiceClient
+
+    with _look:
+        while time.monotonic() - _looked[0] > 2:
+            try:
+                now = VoiceClient(timeout=3).status()
+            except Exception:  # not on him, or his voice is off
+                now = {"session": "off"}
+            if now["session"] != "on" or (now["idle_s"] or 0) > 90:
+                _looked[0] = time.monotonic()
+            else:
+                time.sleep(5)
+
+
 def one(r: models.Route, q: dict, images: list[bytes]):
     """The answer, by the way in that Teddy would take."""
     if r.model.startswith("gemini-decision"):
@@ -106,6 +126,7 @@ def ask(folder: Path, routes: list[tuple[models.Route, list[str]]], first: int, 
                 continue
             images = [(folder / f).read_bytes() for f in q["images"]]
             for _ in range(again - done[str(r), q["set"], q["id"]]):
+                quiet()
                 if warm := q["job"] in models.AT_ONCE and r.via == "claude":
                     with models._Next.lock:
                         models._Next.waiting.setdefault(r, models._Next(r))
