@@ -181,6 +181,17 @@ def test_who_took_it_over_has_it_and_who_made_something_of_it_says_so(tmp_path, 
     assert told("TWICE") == ["voice"], "a default is made when the module is read"
 
 
+def test_what_changes_while_a_program_starts_reaches_it_too(tmp_path, monkeypatch):
+    """It has read that module already, and nobody can tell it anything yet."""
+    one = a_module(monkeypatch, "one", "FAR = 3\n\ndef far():\n    return FAR\n", tmp_path)
+    two = a_module(monkeypatch, "two", "from teddypi.one import FAR as F\n", tmp_path)
+    monkeypatch.setattr(overlay, "path_of", lambda module: tmp_path / f"{module.rpartition('.')[2]}.py")
+    with overlay.editing() as data:
+        data["now"]["one:FAR"] = 5
+    overlay.follow("voice")
+    assert one.far() == two.F == 5 and overlay.tell(values=["one:FAR"])[0]["values"] == {"one:FAR": [5, 3]}
+
+
 def test_a_value_he_cannot_start_with_goes_again(monkeypatch):
     warned = bus.subscribe("warn")
     settings.change("neck speed", 30)

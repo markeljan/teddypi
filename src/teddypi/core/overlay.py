@@ -452,6 +452,15 @@ def _listen(server: socket.socket, part: str) -> None:
                 f.write(json.dumps(_answer(json.loads(f.readline()), part)) + "\n")
 
 
+def _missed() -> None:
+    """What has changed while this program was starting: after it had read that module, and before it could hear of it."""
+    for module, name in {where(path)[:2] for path in saved().get("now", {})} | {*_own}:
+        if hasattr(home := _here(module), name):
+            has = getattr(home, name)
+            if plain(changed(module, name, _own.get((module, name), has))) != plain(has):
+                refresh(module, name)
+
+
 def follow(part: str) -> None:
     """A program of his that goes on for long calls this once at its start: every change reaches it from now on."""
     path = run_dir() / "settings" / f"{part}.sock"
@@ -460,6 +469,7 @@ def follow(part: str) -> None:
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(path))
     server.listen(16)
+    _missed()
     threading.Thread(target=_listen, args=(server, part), name="settings", daemon=True).start()
     timer = threading.Timer(LASTS_S, _lasts)
     timer.daemon = True
