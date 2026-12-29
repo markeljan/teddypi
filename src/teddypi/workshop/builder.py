@@ -620,7 +620,7 @@ class Build:
         """The tests that are about these changes, or only what has to hold before they go to work. What fails, alone too, and did
         not fail without them."""
         names = new_names(changes) | ({self.b["default"]["setting"]} if self.b.get("default") else set())
-        tests, env = tests_about(self.tree, files_of(changes), names), models.on_the_plan(**self._env())
+        tests, env = tests_about(self.tree, new_in(changes), names), models.on_the_plan(**self._env())
         pytest = [*([] if first else ["nice", "-n", "10"]),  # somebody may be talking to him meanwhile
                   _python(), "-m", "pytest", "--no-header", "-p", "no:cacheprovider"]
 
@@ -759,7 +759,8 @@ def files_of(changes: list[list[str]]) -> list[str]:
 
 
 def new_in(changes: list[list[str]]) -> list[str]:
-    """The same, but a file in which only words about it are others, a comment or what it says at its top: nothing starts anew for that."""
+    """The same without those in which only words about it are others, a comment or what it says at its top: for that nothing starts
+    anew, and no test runs."""
     def does(commit: str, file: str) -> str:
         tree = ast.parse(text := git("show", f"{commit}:{file}", check=False))
         if ast.get_docstring(tree) is not None and "__doc__" not in text:
