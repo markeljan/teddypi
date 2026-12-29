@@ -345,11 +345,13 @@ def _antigravity_says(d: dict, notes: dict):
 
 
 def _pi(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict, timeout: float):
-    """On the plan Google may read everything, so the robot's tools, which know his home, are only there on the key."""
+    """On the plan Google may read everything, so the robot's tools, which know his home, are only there on the key. "direct":
+    as tools of their own. Otherwise the model gets one tool for them all, for which it has to write a script each time, and
+    what he sees reaches it as 40,000 letters instead of a picture (Google's model for robots, 2026-12-28)."""
     if not (program := models.binary("pi")):
         raise RuntimeError("Pi is not installed")
     plan, system = r.via == "pi", f"{system}\n\n{SEARCHES.format(sys.executable)}"
-    servers = {"mcpServers": {name: {"url": url, "timeout": 240} for name, url in models.SERVERS.items()}}
+    servers = {"mcpServers": {name: {"url": url, "timeout": 240, "exposure": "direct"} for name, url in models.SERVERS.items()}}
     if kept(models.PI_HOME / "mcp.json") != servers:
         keep(models.PI_HOME / "mcp.json", servers)
     return ([program, "--mode", "json", "--model", f"{'google-ai-ultra' if plan else 'google'}/{r.model}:{r.effort or 'medium'}",
