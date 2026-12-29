@@ -23,7 +23,8 @@ const $=id=>document.getElementById(id),c=$("c"),g=c.getContext("2d"),css=n=>get
 let map=null,him=[0,0,0],turn=0,lift=50,zoom=1,on=-1,made=0
 const rad=d=>d*Math.PI/180
 function view(){ // metres (x ahead, y left, z up) to the screen; the middle of all of it is the middle of the picture
-  const xs=[him[0],...map.things.map(t=>t.x)],ys=[him[1],...map.things.map(t=>t.y)]
+  const ends=map.things.flatMap(t=>[1,-1].map(q=>[t.x-q*t.wide/2*Math.sin(rad(t.faces)),t.y+q*t.wide/2*Math.cos(rad(t.faces))]))
+  const xs=[him[0],...ends.map(e=>e[0])],ys=[him[1],...ends.map(e=>e[1])]
   const mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2,w=c.clientWidth,h=c.clientHeight
   const r=Math.max(1,...xs.map((x,i)=>Math.hypot(x-mx,ys[i]-my)))+.5,k=Math.min(w,h)/2/r*zoom
   const a=rad(turn),s=Math.sin(rad(lift)),l=Math.cos(rad(lift))
@@ -55,7 +56,8 @@ function draw(){
     taken.push([x,y,w]);g.strokeText(s,x,y-5);g.fillText(s,x,y-5)}}
 function list(){
   $("made").textContent="Made "+new Date(map.made*1000).toLocaleString()+(map.moved?". Somebody has put me elsewhere since: tell me to map the room again.":"")
-  const far=t=>Math.hypot(t.x-him[0],t.y-him[1]),ul=$("list");ul.replaceChildren()
+  const far=t=>{const a=rad(t.faces+90),x=him[0]-t.x,y=him[1]-t.y,m=t.kind=="wall"?t.wide/2:0 // to a wall: to its nearest place
+    const l=Math.max(-m,Math.min(m,x*Math.cos(a)+y*Math.sin(a)));return Math.hypot(x-l*Math.cos(a),y-l*Math.sin(a))},ul=$("list");ul.replaceChildren()
   map.things.map((t,i)=>[t,i]).sort((a,b)=>far(a[0])-far(b[0])).forEach(([t,i])=>{
     const li=document.createElement("li"),dot=document.createElement("i"),s=document.createElement("span")
     dot.style.background=`var(--${t.kind})`;s.textContent=map.moved?"":(t.measured?"":"~ ")+far(t).toFixed(1)+" m";li.className=i==on?"on":""
