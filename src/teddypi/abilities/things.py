@@ -101,6 +101,18 @@ class Eyes(Turning):
         self.last = super()._seen()
         return self.last
 
+    def to(self, goal: float) -> None:
+        if abs(self.pan) > THERE_DEG:  # on the way his neck would not stay like that anyway
+            with suppress(BodyError):
+                self.glance(0.0)
+        super().to(goal)
+
+    def glance(self, pan: float | None = None, tilt: float | None = None) -> View:
+        now = self.body.teddyd.state()["head"]["goal_deg"]
+        if self._head and now == self._head | {"pan": 0.0}:  # his neck comes back from far aside by itself: nobody else wanted that
+            self._head = now
+        return super().glance(pan, tilt)
+
     def off(self, seen: Seen) -> float:
         """How far to his left it is now, degrees."""
         return (seen.left - self.heading + 180) % 360 - 180
@@ -118,25 +130,34 @@ def _looks(eyes: Eyes) -> Iterator[View | None]:
     """All that he can see from here, picture by picture: ahead, with his head to both sides, and then he turns with his feet,
     only as far as his head needs, to the left. Where his cables hold him he turns to the right for the rest. None: he is about to
     turn with his feet, so what was in the pictures so far should be known first."""
-    low, high = neck.limits()["pan"] if eyes.neck_turns else (0.0, 0.0)
+    low, high = eyes.goes  # as his neck is told: his head goes neck.GOES of that
     yield (view := eyes._seen())
     if max(abs(view.pan), abs(view.tilt - eyes.level)) > THERE_DEG:
         eyes.straighten()
         yield eyes._seen()
     ends, feet = {1: 0.0, -1: 0.0}, [1, -1]  # so far to each side he has looked (1 is left), and where his feet may still take him
+    goal = None
+
+    def look(side: int, pan: float) -> View | None:
+        """With his head so far to that side. None: it does not turn, also not the second time (somebody may have walked past)."""
+        for _ in range(2):
+            try:
+                view = eyes.glance(pan) if high > low else eyes.view()
+            except BodyError:  # it did not get there. A few degrees beside that will do
+                view = eyes.view()
+            if side * (view.heading - ends[side]) > NEW_DEG / 2:
+                return view
+        return None
+
     while ends[1] - ends[-1] < 360 - SEES_DEG:
         new = False
         for side in ends:
-            pan = min(high, max(low, ends[side] + side * ON_DEG - eyes.heading))
-            if side * (eyes.heading + pan - ends[side]) < NEW_DEG:
+            pan = min(high, max(low, (ends[side] + side * ON_DEG - eyes.heading) / neck.GOES))
+            if side * (eyes.heading + neck.GOES * pan - ends[side]) < NEW_DEG:
                 continue
-            try:
-                view = eyes.glance(pan) if high > low else eyes.view()
-            except BodyError:  # it ended a few degrees beside that, which will do, or it does not turn: then with his feet alone
-                view = eyes.view()
-                if abs(view.pan - pan) > BESIDE_DEG:
-                    low = high = 0.0
-                    break
+            if (view := look(side, pan)) is None:
+                low = high = 0.0  # from now on with his feet alone
+                break
             ends[side], new = view.heading, True
             yield view
         if new:
@@ -144,7 +165,10 @@ def _looks(eyes: Eyes) -> Iterator[View | None]:
         if not feet:
             return
         yield None
-        goal = ends[feet[0]] + feet[0] * ON_DEG - (high if feet[0] > 0 else low)
+        was, goal = goal, ends[feet[0]] + feet[0] * ON_DEG - neck.GOES * (high if feet[0] > 0 else low)
+        if goal == was:  # and that has shown him nothing new
+            feet.pop(0)
+            continue
         try:
             eyes.straighten()
             eyes.to(goal)
@@ -190,7 +214,6 @@ def _find(eyes: Eyes, what: str) -> Seen:
 def _back(eyes: Eyes) -> None:
     """He turns back to whoever has asked him while he tells them already."""
     with suppress(BodyError, Ended):
-        eyes.straighten()
         eyes.to(360.0 * round(eyes.heading / 360))
         eyes.glance(0.0 if eyes.neck_turns else None, eyes.level)
 
@@ -208,12 +231,12 @@ def _show(seen: Seen) -> None:
 
 def _look_at(eyes: Eyes, seen: Seen, turn: bool = False) -> None:
     """His head turns to it, and with `turn` all of him where his neck does not go so far."""
-    low, high = neck.limits()["pan"] if eyes.neck_turns else (0.0, 0.0)
+    low, high = eyes.goes
     with suppress(BodyError):
-        if turn and not low - BESIDE_DEG < eyes.off(seen) < high + BESIDE_DEG:
+        if turn and not neck.GOES * low - BESIDE_DEG < eyes.off(seen) < neck.GOES * high + BESIDE_DEG:
             eyes.to(eyes.heading + eyes.off(seen))
     with suppress(BodyError):
-        pan = min(high, max(low, eyes.off(seen)))
+        pan = min(high, max(low, eyes.off(seen) / neck.GOES))
         eyes.glance(pan if eyes.neck_turns else None, min(HIGH, max(LOW, seen.up + LEVEL_DEG)))
 
 

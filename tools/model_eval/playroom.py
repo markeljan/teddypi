@@ -317,7 +317,7 @@ class He(BodyClient):
         self.room, self.eyes, self.light = room, eyes or self._drawer.submit(Eyes, room).result(), light
         self.teddyd = _Teddyd(self)
         self.at, self.head = room.start, {"pan": 0.0, "tilt": 0.0}
-        self.goal, self.goes = dict(self.head), 1.0  # where his head was told to go, and so much of that it goes aside
+        self.goal, self.goes = dict(self.head), neck.GOES  # where his head was told to go, and so much of that it goes aside
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
         self.body_s, self.dice = 0.0, random.Random(room.seed)

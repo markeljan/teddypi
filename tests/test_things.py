@@ -104,7 +104,8 @@ def he(tmp_path, monkeypatch, narrow):
 BALL = ("the red ball", 0.9, 0.3, 0.045)
 
 
-def test_he_says_where_it_is_and_looks_at_it(he, tmp_path):
+def test_he_says_where_it_is_and_looks_at_it(he, monkeypatch, tmp_path):
+    _neck(monkeypatch, 80)
     him = he(BALL)
     got = things.find_thing("the red ball")
     _, off = him.room.far(him.room.things[0], him.at)
@@ -138,9 +139,10 @@ def test_wherever_it_is_around_him_he_finds_it(he, monkeypatch, neck_deg, off):
         assert not any(m.startswith("turn_") for m, _ in him.did)  # for that he needs no feet
 
 
-@pytest.mark.parametrize("neck_deg, off, finds", [(0, 140, True), (0, -130, True), (0, 180, False), (80, 180, True), (80, -150, True)])
-def test_on_his_cables_he_looks_as_far_as_they_let_him(he, monkeypatch, neck_deg, off, finds):
-    """They let him turn 120 degrees to each side."""
+@pytest.mark.parametrize("neck_deg, goes, off, finds", [(0, 1.0, 140, True), (0, 1.0, -130, True), (0, 1.0, 180, False),
+                                                        *((80, goes, off, True) for goes in (1.0, 0.89, 0.85) for off in (180, 150, -150))])
+def test_on_his_cables_he_looks_as_far_as_they_let_him(he, monkeypatch, neck_deg, goes, off, finds):
+    """They let him turn 120 degrees to each side. His head goes a bit less far than it is told."""
     _neck(monkeypatch, neck_deg)
     him = he(("the plant", math.cos(math.radians(off)), math.sin(math.radians(off)), 0.1))
     does = him._do
@@ -150,6 +152,7 @@ def test_on_his_cables_he_looks_as_far_as_they_let_him(he, monkeypatch, neck_deg
             raise BodyError("my cables would wind around me")
         return does(move, count, job)
     monkeypatch.setattr(him, "_do", on_a_cable)
+    him.goes = goes
     if finds:
         assert things.find_thing("the plant")["found"] == "the plant"
     else:
@@ -174,14 +177,42 @@ def test_when_his_neck_gives_up_he_goes_on_with_his_feet(he, monkeypatch, works)
         return looks(self, pan, tilt)
     monkeypatch.setattr(things.Eyes, "glance", glance)
     assert things.find_thing("the plant")["found"] == "the plant"
-    assert len(done) <= works + 2 and any(m == "turn_left" for m, _ in him.did)
+    assert len(done) <= works + 4 and any(m == "turn_left" for m, _ in him.did)
+
+
+def test_his_neck_comes_back_by_itself(he, monkeypatch):
+    """It does not stay turned far for longer than 8 s. That is not somebody who wants him to look elsewhere."""
+    _neck(monkeypatch, 80)
+    him = he(("the plant", 0.1, 0.9, 0.1), ("the red ball", -0.8, 0.1, 0.05))
+    slow = him.points
+
+    def comes_back(tilt=None):
+        for head in (him.head, him.goal):
+            head |= {"pan": 0.0} if tilt is None else {"pan": 0.0, "tilt": tilt}
+        him._picture = him.sees()
+
+    def points(prompt, jpeg):  # the model takes long
+        if abs(him.head["pan"]) > neck.FAR_DEG:
+            comes_back()
+        return slow(prompt, jpeg)
+    monkeypatch.setattr(things, "_ask", points)
+    assert things.find_thing("the plant")["found"] == "the plant"
+    assert things.go_to_thing("the red ball")["there"] == "the red ball"
+    comes_back(things.LEVEL)
+    eyes = things._begin()
+    eyes.level = things.LEVEL
+    looks = things._looks(eyes)
+    assert [round(next(looks).pan) for _ in range(2)] == [0, 60]
+    comes_back(things.LEVEL + 5)  # but this is
+    with pytest.raises(around.Ended, match="somewhere else"):
+        next(looks)
 
 
 def test_a_look_that_ends_a_bit_beside_will_do(he, monkeypatch):
     """The camera measures the wide turns of his neck a few degrees off, and then `glance` says that it is not there."""
     _neck(monkeypatch, 80)
-    him = he(("the plant", 0.1, 0.9, 0.1))
-    him.goes = 0.85
+    him = he(("the plant", 0.2, 0.9, 0.1))
+    him.goes = 0.82
     assert things.find_thing("the plant")["found"] == "the plant" and not any(m.startswith("turn_") for m, _ in him.did)
 
 
@@ -203,7 +234,7 @@ def test_what_is_not_there_he_does_not_find(he):
 def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):
     him = he(BALL)
     assert things.point_at_thing("the red ball")["pointed"] and him.did[-1] == ("point_forward_left", 1)
-    monkeypatch.setitem(neck.RANGE, "pan", (-60.0, 60.0))  # his neck goes that far, once he has tried it
+    _neck(monkeypatch, 80)
     him = he(("the door", 0.1, -1.2, 0.1))
     things.point_at_thing("the door")
     assert him.did[-1] == ("point_right", 1) and not any(m.startswith("turn_") for m, _ in him.did)
