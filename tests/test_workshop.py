@@ -817,7 +817,7 @@ def test_he_says_which_branches_there_are(teddy):
     teddy.commit("A better voice", **{"src/teddypi/voice/new.py": "A = 1\n"})
     teddy.git("push", "-q", "origin", "claude/better-voice")
     teddy.git("switch", "-q", "main")
-    assert re.fullmatch(r"I run main\. Beside main there are 1, the newest first: claude/better-voice \(.* ago: A better voice\)",
+    assert re.fullmatch(r"I run main\. Beside main there is one: claude/better-voice \(.* ago: A better voice\)",
                         workshop.branches())
     with pytest.raises(ValueError, match="nothing called a purr$"):
         workshop.undo("a purr")

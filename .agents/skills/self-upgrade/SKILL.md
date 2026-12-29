@@ -37,7 +37,7 @@ whole way.
 ## Take back, or run another version
 - `teddy build --undo`: my last change. `--name WORDS` for an older one, also when it has been on GitHub for long. `--redo`: in
   again.
-- `teddy build --branch NAME` runs any branch from GitHub, `--branch main` is the way back. `--keep` after it takes that branch
+- `teddy build --branches` says which there are, `--branch NAME` runs any of them, `--branch main` is the way back. `--keep` after it takes that branch
   into main, and me with it.
 - When the workshop itself is broken: `git -C /home/pi/teddypi log --oneline`, `tools/update.sh <commit>`.
 

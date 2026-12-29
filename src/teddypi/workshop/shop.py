@@ -237,8 +237,9 @@ def branches(n: int = 5) -> str:
     rows = [r.split("\t") for r in run("git", "for-each-ref", "--sort=-committerdate", "--no-merged=origin/main", "refs/remotes/origin",
                                        "--format=%(refname:lstrip=3)\t%(committerdate:relative)\t%(contents:subject)").splitlines()]
     now = run("git", "branch", "--show-current") or f"the commit {run('git', 'rev-parse', '--short', 'HEAD')}"
-    return f"I run {now}. " + (f"Beside main there are {len(rows)}, the newest first: " + "; ".join(
-        f"{name} ({when}: {says})" for name, when, says in rows[:n]) if rows else "There is no other version of me than main.")
+    there = "is one" if len(rows) == 1 else f"are {len(rows)}, the newest first"
+    return f"I run {now}. " + (f"Beside main there {there}: " + "; ".join(f"{name} ({when}: {says})" for name, when, says in rows[:n])
+                               if rows else "There is no other version of me than main.")
 
 
 def bring_back(branch: str) -> dict:
