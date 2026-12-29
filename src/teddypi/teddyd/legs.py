@@ -4,7 +4,8 @@ The foot that carries him stays where it is. So his joints and his balance say h
 adds up to the way he goes, whatever a carpet makes of his steps. In 24 simulated worlds, with his joints and his balance
 2 degrees off, five steps took him 4 to 6 cm further or less far than five of his usual steps (at worst 16), and his legs
 knew it within 3 (at worst 8). A foot that slides they cannot feel: after a turn of 60 degrees they are 6 cm off, like one
-who counts his usual turn.
+who counts his usual turn. In a quick turn he twists on both feet and both slide, so there both count, each by how low it is:
+after 90 degrees that is 4 cm off in 61 simulated worlds, and 6 with one foot alone. On his carpet it was 6 (2026-12-29).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ log = logging.getLogger("teddypi.teddyd")
 SERVOS = (2, 3, 4, 5, 10, 11, 12, 13)
 PARTS = ("hip_roll", "hip_pitch", "knee", "ankle_pitch")
 OTHER_MM = 1.0  # the other foot carries him as soon as it is lower by so much
+TWIST, BOTH_MM = 50.0, 8.0  # turning by more degrees a second he twists on both, unless one is higher by so much
 LONGEST_S = 0.5  # after a longer gap between two readings of a joint nobody knows what his leg did meanwhile
 OVER = math.cos(math.radians(45))  # leaning further than this no foot carries him
 
@@ -57,6 +59,7 @@ class Legs:
         self._feet: list | None = None  # where they were then, seen from the middle between his hips
         self._hips = (0.0, 0.0)  # mm
         self._on, self._level = 0, 0.0  # the foot that carries him; how much higher the left one seems when both do
+        self._faced = 0.0, 0.0  # when that was, and his heading then
         senses.on_round.append(self.reads)
 
     def reads(self, began: float) -> None:
@@ -83,10 +86,14 @@ class Legs:
             self._level = higher
         if (higher - self._level) * (1, -1)[self._on] > OTHER_MM:
             self._on = 1 - self._on
+        share, (t, faced) = 1.0 - self._on, self._faced  # how much of him the left foot carries
+        if abs(heading - faced) > TWIST * (began - t):
+            share = min(1.0, max(0.0, 0.5 - (higher - self._level) / (2 * BOTH_MM)))
         middle = [(left + right) / 2 for left, right in zip(*feet)]
         if self._feet is None:  # he goes on from where he was
             self._hips = 1000 * self.at.x - middle[0], 1000 * self.at.y - middle[1]
         else:
-            self._hips = tuple(h + a - b for h, a, b in zip(self._hips, self._feet[self._on], feet[self._on]))
-        self._feet = feet
+            slid = ([a - b for a, b in zip(was, now)] for was, now in zip(self._feet, feet))  # each foot, seen from his hips
+            self._hips = tuple(h + share * a + (1 - share) * b for h, a, b in zip(self._hips, *slid))
+        self._feet, self._faced = feet, (began, heading)
         self.at = At((self._hips[0] + middle[0]) / 1000, (self._hips[1] + middle[1]) / 1000, heading)

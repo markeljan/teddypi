@@ -102,6 +102,16 @@ def test_he_knows_how_far_he_walked(off):
     assert near(him.legs.at, 0.3 * math.cos(math.radians(30)), 0.3 * math.sin(math.radians(30)), 0.02)
 
 
+def test_a_quick_twist_on_both_feet_leaves_him_where_he_is():
+    him = Walker(heading=0.0)
+    him.rounds(0.4)
+    start, him.moving = him.legs.at, True
+    for _ in range(12):  # 60 degrees within half a second
+        him.heading += 5.0
+        him.rounds(ROUND_S)
+    assert near(him.legs.at, start.x, start.y, 0.002) and him.legs.at.turned == 60.0
+
+
 def test_lying_down_or_getting_up_takes_him_nowhere_and_then_he_goes_on():
     him = Walker(heading=0.0)
     him.rounds(0.4)
