@@ -292,7 +292,7 @@ class BodyClient:
         the floor before his feet and walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
         from teddypi.motion.going import TURN, come
 
-        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self._ahead, quick))
+        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick))
 
     def go_back(self, quick: bool | None = None) -> dict:
         """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it.
@@ -306,16 +306,17 @@ class BodyClient:
         it, as `now().place` counts. Before he walks he looks at the floor. Answers like `come`."""
         from teddypi.motion.going import go_to
 
-        return _plain(go_to(self, ahead_m, left_m, self._ahead, quick))
+        return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick))
 
-    def _ahead(self, turning):
+    def room_ahead(self, turning=None):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked."""
         from teddypi.motion import way
+        from teddypi.motion.around import Turning
 
         if not self.teddyd.state()["tether"]["on"]:
             return way.Free()
         try:
-            return way.ahead(turning)
+            return way.ahead(turning or Turning(self))
         except BodyError as e:
             try:
                 self._may_go("walk_forward")

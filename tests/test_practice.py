@@ -126,6 +126,7 @@ def test_better_steps_come_first(lab, legs):
     assert legs == ["walk"] * 3 and legs.closed == ["walk", "turn"]  # where he can't turn he goes on with the next
     assert lab.did == ["crouch_2cm"] == [r["name"] for r in rows]
     assert (over["tried"], over["worked"]) == (2, 2)
+    assert over["why"] == "I could not try my new way to turn here and now: my cables are too short for that"
 
 
 def test_who_wants_his_body_gets_it_between_two_legs(lab, legs):

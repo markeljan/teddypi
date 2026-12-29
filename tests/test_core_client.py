@@ -171,14 +171,14 @@ def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(cli
         return got
 
     monkeypatch.setattr(way, "ahead", ahead)
-    assert client._ahead(None) == way.Free(42.0, "a black cable") and not eye.asked
+    assert client.room_ahead(None) == way.Free(42.0, "a black cable") and not eye.asked
     sees[0] = "it is too dark for me to see the floor"
-    assert client._ahead(None) == way.Free(35.0) and eye.asked == ["old"]
+    assert client.room_ahead(None) == way.Free(35.0) and eye.asked == ["old"]
     eye.new = {"may_walk": False, "why_not": "his feet are not in the picture"}
     with pytest.raises(BodyError, match="too dark .*, and I may not walk forward now: his feet are not in the picture"):
-        client._ahead(None)
+        client.room_ahead(None)
     client.teddyd.call("tether", on=False)
-    assert client._ahead(None).cm == math.inf  # without cables nobody holds him back
+    assert client.room_ahead(None).cm == math.inf  # without cables nobody holds him back
 
 
 def test_an_old_yes_is_enough_to_walk_but_an_old_no_is_worth_a_new_look(client, teddy, monkeypatch):

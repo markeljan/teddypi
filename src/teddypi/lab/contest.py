@@ -6,7 +6,8 @@ his gyro. The new steps win when they throw him no more often and are the better
 quicker, straighter, more upright. Then they are his own way to walk from now on (motion/usual.py). Else he forgets
 them. His simulator has learned from every one of these walks (twin.py), so what he finds next fits his carpet better.
 
-Whoever needs him comes first: what he has walked by then counts, and when he practises again he goes on from there.
+Before the first walk he looks whether the floor in front of him is free. Whoever needs him comes first: what he has
+walked by then counts, and when he practises again he goes on from there.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.motion import gait, usual
 from teddypi.motion.around import NEXT_S, falls
-from teddypi.motion.going import standing_at
+from teddypi.motion.going import SPARE_CM, standing_at
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 from .check import STEPS
@@ -29,6 +30,7 @@ from .moves import file_digest, read_file
 from .steps import KINDS, MOVES, NEW, drop, measured, take
 
 ORDER = (True, False, False, True, False, True, True, False)  # the new steps, or the usual ones
+AHEAD = "walk", "walk_back", "walk_fast"  # for the others he needs hardly more room than where he stands
 BETTER = {"leans": "is steadier", "turned": "is straighter", "aside": "is straighter"}  # why, if it is not quicker
 TURNS_BETTER = BETTER | {"turned": "is more exact", "aside": "keeps me closer to my spot"}
 TOO_OFTEN = 2  # falls with one of them, and the other one wins
@@ -46,6 +48,7 @@ class Contest:
         self.about, self.kind, self.body = about, KINDS[about], body or BodyClient()
         self.won: bool | None = None
         self.job: int | None = None  # the last walk
+        self.free = about not in AHEAD  # the floor in front of him, as far as he needs it
         self.names = {True: [f"{NEW}_{m}" for m in self.kind.moves], False: [usual.of(m) for m in self.kind.moves]}
         self.these = [file_digest(usual.file(name)) for new in (True, False) for name in self.names[new]]
         got = kept(_file(), {}).get(about) or {}
@@ -60,6 +63,8 @@ class Contest:
         n, pair = len(self.legs), len(self.kind.moves) > 1
         if not pair or n % 2 == 0:
             self._home()
+        if not self.free:
+            self._looks_ahead()
         if self.about == "walk_back":  # behind him are his cables, so he goes ahead first
             self._walk(usual.of("walk_forward"))
         new, side = ORDER[n], n % len(self.kind.moves)
@@ -94,6 +99,15 @@ class Contest:
         back = self.body.go_back()
         if not back["there"]:
             raise BodyError(back["why"] or "I could not get back to my place")
+
+    def _looks_ahead(self) -> None:
+        walks = [usual.of("walk_forward")] if self.about == "walk_back" else self.names[True] + self.names[False]
+        needs = SPARE_CM + max(100 * read_file(usual.file(name))["verified"]["travel"]["forward_m"] for name in walks)
+        there = self.body.room_ahead()
+        if there.cm < needs:
+            raise BodyError(f"I need {needs:.0f} cm in front of me for that, and {there.cm:.0f} are free"
+                            + (f", then there is {there.what}" if there.what else ""))
+        self.free = True
 
     def _keep(self, row: dict | None) -> None:
         others = {k: v for k, v in kept(_file(), {}).items() if k != self.about}

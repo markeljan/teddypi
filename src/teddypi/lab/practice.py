@@ -98,6 +98,7 @@ class Practice(threading.Thread):
         self.todo, self.began, self.until = plan(lab.library), time.time(), time.monotonic() + 60 * self.minutes
         self.worked = self.tried = self.falls = 0
         self.fell = self.breaks = 0  # in this round
+        self.left = ""  # what he could not try here and now, and why
         self.before = 0, 0  # how many had worked and how many he had tried when it began
         self.told_to_stop, self.away = False, self._state()["tether"]["away_cm"]
         self.wanted, self.waits = threading.Event(), threading.Event()  # somebody else wants the body; he leaves it alone
@@ -133,7 +134,7 @@ class Practice(threading.Thread):
 
     def _round(self) -> str:
         """Everything on the list, one after the other. Returns why it is over."""
-        self.fell, self.breaks, went = 0, 0, {}
+        self.fell, self.breaks, self.left, went = 0, 0, "", {}
         self.before = self.worked, self.tried
         bus.publish("practising", {"state": "begins", "moves": len(self.todo)})
         try:
@@ -146,7 +147,7 @@ class Practice(threading.Thread):
                     went[kind] = self._try(name, n)
         except (RuntimeError, OSError, ValueError) as e:  # teddyd, the lab or the preflight says no
             return str(e)
-        return "I have tried them all"
+        return self.left or "I have tried them all"
 
     def _waits_for_dreams(self, why: str) -> str | None:
         """Until it is time for what he has dreamed meanwhile. Returns what ends it for good instead. why: the last round
@@ -238,8 +239,8 @@ class Practice(threading.Thread):
                     return against
                 try:
                     fell = contest.leg()
-                except BodyError as e:  # not here and now
-                    log.info("%s: %s", about, e)
+                except BodyError as e:
+                    self.left = f"I could not try my new way to {KINDS[about].says} here and now: {e}"
                     return None
                 self.falls, self.fell = self.falls + fell, self.fell + fell
                 self._learned(twin, contest.job)

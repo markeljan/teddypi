@@ -59,9 +59,11 @@ def ways(cost, falls=0, pace=1.0, n=100):
 
 def test_better_is_clearly_better_and_no_more_falls():
     assert compared(ways(-1), ways(-1.4, pace=1.4)) | {"gain": 0.4} == {
-        "better": True, "gain": 0.4, "falls": [0, 0], "of": 100, "pace": 1.4, "quicker": 40}
+        "better": True, "worse": False, "gain": 0.4, "falls": [0, 0], "of": 100, "pace": 1.4, "quicker": 40}
     assert not compared(ways(-1), ways(-1.02))["better"]
-    assert not compared(ways(-1, falls=2), ways(-1.4, falls=3))["better"]
+    how = compared(ways(-1, falls=2), ways(-1.4, falls=3))
+    assert not how["better"] and not how["worse"]  # that may be chance
+    assert compared(ways(-1, falls=2), ways(-1.4, falls=9))["worse"]
     assert compared(ways(-1, falls=30), ways(-1, falls=5))["better"]  # as quick, and he stays on his feet
     assert not compared(ways(-1, falls=30), ways(-0.7, falls=5))["better"]
 
@@ -128,6 +130,27 @@ def test_what_he_finds_becomes_a_move_that_waits_for_the_carpet(dreams, tmp_path
     with bus.subscribe("dreamed") as told:
         assert dreams.found("walk") == found and told.get(2).data == ev.data  # whoever asks later hears the same
         assert through(dreams, "walk") is None and not dreams.found("turn")  # nothing is better than that
+
+
+def test_what_throws_him_more_often_he_does_only_half(dreams, monkeypatch):
+    """Longer steps are quicker and throw him. How often, he sees only where the two meet."""
+    met = []
+
+    def costs(self, move, numbers, some, seed, count=3):
+        longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0)
+        if meeting := seed >= steps.MEET_SEED:
+            met.append((seed, numbers and longer))
+        return ways(-longer, falls=meeting and longer > 1.6, pace=longer, n=len(some))
+
+    monkeypatch.setattr(Steps, "_costs", costs)
+    found = through(dreams, "walk")
+    half = read_file(HIS(found["name"]))["numbers"]["stride"]
+    far = max(longer for _, longer in met if longer)
+    assert far > 1.7 and half == pytest.approx((1 + far) / 2, abs=0.01)
+    assert len({seed for seed, longer in met if longer == far}) == 3 * 64 / 8 / 4  # a short look was enough, that is clear
+    met.clear()
+    monkeypatch.setattr(steps, "compared", lambda was, now: compared(was, now) | {"better": False, "worse": False})
+    assert through(dreams, "walk") is None and len({seed for seed, _ in met}) == 2 * 3 * 3 * 64 / 8  # and then he gives up
 
 
 def test_the_one_that_is_due_and_after_a_restart_he_goes_on(dreams, tmp_path):
@@ -221,9 +244,10 @@ class Body:
     move -> so many cm to the left meanwhile."""
 
     def __init__(self, goes: dict[str, float], throws: tuple[str, ...] = (), sees: bool = True,
-                 strays: dict[str, float] = {}) -> None:
+                 strays: dict[str, float] = {}, free: float = math.inf) -> None:
         self.goes, self.throws, self.sees, self.strays, self.did, self.jobs = goes, throws, sees, strays, [], 100
         self.at, self.teddyd, self.guard = [0.0, 0.0, 0.0], self, None  # cm ahead, cm left, degrees left
+        self.free, self.looked = free, 0
 
     def now(self):
         return SimpleNamespace(head=(0.0, 0.0))
@@ -233,6 +257,10 @@ class Body:
 
     def state(self):
         return {"tether": {"looking": False}}
+
+    def room_ahead(self):
+        self.looked += 1
+        return SimpleNamespace(cm=self.free, what="a black cable")
 
     def go_back(self):
         self._told("back", [0.0, 0.0, 0.0])
@@ -269,7 +297,7 @@ def settled(about: str, body: Body) -> tuple[Contest, dict]:
 def test_the_better_steps_on_the_carpet_are_his_from_then_on(dreams):
     through(dreams, "walk")
     match, told = settled("walk", body := Body({"walk_forward": 12.0, "new_walk_forward": 18.0}))
-    assert match.won and [m for m, _ in body.did] == [
+    assert match.won and body.looked == 1 and [m for m, _ in body.did] == [
         "new_walk_forward" if new else "walk_forward" for new in contest.ORDER] and {n for _, n in body.did} == {3}
     assert told["better"] and told["by"] == "seen"
     assert "3.0 centimetres a second, and 2.0 the way" in told["text"] and "From now on" in told["text"]
@@ -290,13 +318,22 @@ def test_who_throws_him_twice_has_lost(dreams):
     assert not match.won and len(told["legs"]) == 4 and "threw me 2 times, the old one 0" in told["text"]
 
 
+def test_he_does_not_walk_into_what_lies_there(dreams):
+    through(dreams, "walk")
+    goes = {"walk_forward": 12.0, "new_walk_forward": 18.0}
+    match = Contest("walk", body := Body(goes, free=20.0))
+    with pytest.raises(BodyError, match=r"I need \d\d cm in front of me for that, and 20 are free, then there is a black cable"):
+        match.leg()
+    assert not body.did and not match.legs
+
+
 def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
     list(checked({f"new_quick_{side}": {"gait": f"quick_{side}", "numbers": {"lift": 20}} for side in ("left", "right")}))
     goes = {"quick_left": 80.0, "quick_right": -80.0, "new_quick_left": 88.0, "new_quick_right": -88.0}
     match = Contest("turn", body := Body(goes))
     for _ in range(3):
         match.leg()
-    assert body.did == [("new_quick_left", 6), ("quick_right", 6), ("quick_left", 6)]
+    assert body.did == [("new_quick_left", 6), ("quick_right", 6), ("quick_left", 6)] and not body.looked
     body.guard = "cables"
     with pytest.raises(BodyError, match="cable"):
         match.leg()

@@ -213,18 +213,21 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   have thrown him with some of the rows before. A walk costs less the quicker it is, and more when he leans, sways off his
   way, hardly lifts his feet, drives a servo to its limit or goes on for more than 8 cm after a stop (his cables leave him
   10); a fall costs twelve times what a good walk is worth. After 24 rounds, or five minutes when somebody waits for it,
-  the best numbers meet the ones he has now in 64 new worlds, with one count, three and five. If they are at least 5 %
-  better there and he falls no more often, and the check of all everyday moves lets them pass, they are a move of his,
-  `new_walk_forward` (`dreamed` says so). Tried on 2026-12-29 with what he had learned of his body from 115 real moves:
-  after five minutes of a computer with four cores he walked two thirds quicker, in 256 more worlds with 2 falls instead
-  of 1. When a fall cost only five he bought his speed with falls (8 in 128 instead of 2).
+  the best numbers meet the ones he has now in new worlds, 64 each with one count, three and five, and in up to three
+  times as many while he has fallen a little more often with them, because that may be chance. If it is not, he goes back
+  half the way and tries that. Steps that are at least 5 % better there and throw him no more often, and that the check of
+  all everyday moves lets pass, are a move of his, `new_walk_forward` (`dreamed` says so). Tried on 2026-12-29 with what
+  he had learned of his body from 115 real moves: after five minutes of a computer with four cores he walked two thirds
+  quicker, in 256 more worlds with 2 falls instead of 1. When a fall cost only five he bought his speed with falls (8 in
+  128 instead of 2).
   His body has the last word (`contest.py`): when he practises he walks the new way and the old way, by turns, four times
-  each and always from his place, and quarter turns to the left and to the right. What came of it the carpet tells that he
-  sees (`placed`), or his legs and his gyro where he does not recognize it. The better one stays, as `my_walk_forward`,
-  and whoever asks him to walk gets it (`motion/usual.py`); `learned` has it in a sentence. When it throws him twice the
-  old one has won. "Walk like before" is `usual.change("walk_forward")`. After an update of how he walks he takes the
-  steps he was made with, until his own have passed the check again, which is the first thing he dreams of then. If the
-  way he was made to walk is better than his own by now, it gets its chance on the carpet like any other.
+  each and always from his place, and quarter turns to the left and to the right. Before the first walk he looks whether
+  the floor in front of him is free. What came of it the carpet tells that he sees (`placed`), or his legs and his gyro
+  where he does not recognize it. The better one stays, as `my_walk_forward`, and whoever asks him to walk gets it
+  (`motion/usual.py`); `learned` has it in a sentence. When it throws him twice the old one has won. "Walk like before" is
+  `usual.change("walk_forward")`. After an update of how he walks he takes the steps he was made with, until his own have
+  passed the check again, which is the first thing he dreams of then. If the way he was made to walk is better than his
+  own by now, it gets its chance on the carpet like any other.
 - **Practising** (`practice.py`): when somebody asks, his body does what he has only dreamed: better steps first, then the
   gentle things, and last what tipped him over before. A move has worked when he still stands a second after it; what tips
   him over twice, or does not hold up any more in the worlds he has come to know, he gives up. Every try teaches the twin, so

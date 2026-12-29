@@ -45,8 +45,9 @@ ROWS, WORLDS, HARD = 14, 8, 3  # rows of numbers in a round, worlds for each of 
 FALL = 12.0  # what a fall costs, in walks as he does them now
 GOES_ON = 80.0  # mm at most after a stop: where his cables end his body program leaves him 10 cm (teddyd/leash.py)
 FIRST, ROUNDS = 0.08, 24  # how far he looks to begin with, as a share of what a number may be; rounds until he judges
-MEETS, COUNTS = 64, (3, 1, 5)  # worlds in which two rows meet, with each of these counts
-MEET_SEED = 1_000_000  # no search has seen these worlds, and every meeting has others
+MEETS, COUNTS = 64, (3, 1, 5)  # worlds in which two rows meet, for each of these counts
+AGAIN = 3  # so many times at most, when the better one has fallen a little more often: that may be chance
+MEET_SEED, APART = 1_000_000, 500  # no search has seen these worlds, and every meeting has others
 BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more than chance would explain
 WAIT_S = 0.5  # between two looks whether the check is over
 OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
@@ -322,8 +323,15 @@ class Steps:
                 made: bool = False) -> Generator[None, None, dict | None]:
         """Steps with these numbers meet the best he has. Better ones are a move of his from now on, and wait for his
         carpet. seed: which worlds they meet in. made: they are how he was made to walk."""
-        kind = KINDS[about]
-        if not (how := (yield from self._meet(kind, numbers, MEET_SEED + 100 * seed))):
+        kind, where = KINDS[about], MEET_SEED + 2 * APART * seed
+        how = yield from self._meet(kind, numbers, where)
+        if not how["better"] and how["gain"] > BETTER and not made:
+            # Quicker, but they throw him more often: the last rounds have gone too far. Half the way there he was still
+            # quicker by 44 % and fell 3 times in 576 worlds, all the way 20 times, and the usual way 9 (2026-12-29)
+            was = kind.of(best(kind.moves[0]))
+            numbers = {k: float(f"{(was[k] + v) / 2:.4g}") for k, v in numbers.items()}
+            how = yield from self._meet(kind, numbers, where + APART)
+        if not how["better"]:
             return None
         if last := read_file(best(kind.moves[0])).get("found") if about in waiting() else None:
             how["quicker"] = round((1 + how["quicker"] / 100) * (100 + last["quicker"])) - 100  # than his usual steps
@@ -352,23 +360,25 @@ class Steps:
         return judge(*walked(self.world, row, self.cal, [drawn[k][i] for k, i in some], seed, count),
                      read_file(MOVES / f"{move}.json")["verified"], walk)
 
-    def _meet(self, kind: Kind, numbers: dict[str, float], seed: int) -> Generator[None, None, dict | None]:
+    def _meet(self, kind: Kind, numbers: dict[str, float], seed: int) -> Generator[None, None, dict]:
         """The best he has and what he has found now, in worlds that neither has seen: with a few steps, with one and
-        with many. Returns how they did when the new one is better, or None."""
-        was, now = [], []
-        for k in range(MEETS // WORLDS):
-            some = [[seed + k, i] for i in range(WORLDS)]
+        with many. Returns how they did."""
+        was, now, once = [], [], MEETS // WORLDS
+        for k in range(1, AGAIN * once + 1):
             for count in COUNTS:
+                seed += 1
+                some = [[seed, i] for i in range(WORLDS)]
                 for move in kind.moves:
-                    was.append(self._costs(move, None, some, seed + k, count))
+                    was.append(self._costs(move, None, some, seed, count))
                     yield None
-                    now.append(self._costs(move, numbers, some, seed + k, count))
+                    now.append(self._costs(move, numbers, some, seed, count))
                     yield None
             how = compared(*(np.concatenate(x, 1) for x in (was, now)))
-            if k + 1 == MEETS // WORLDS // 4 and how["gain"] < BETTER:
-                break  # so he need not walk on
+            if (k >= once // 4 and how["worse"] or k in (once // 4, once) and how["gain"] < BETTER
+                    or k % once == 0 and how["better"]):
+                break  # it is clear, so he need not walk on
         log.info("%s: %s", kind.says, how)
-        return how if how["better"] else None
+        return how
 
     @staticmethod
     def _checked(rows: dict[str, dict]) -> Generator[None, None, bool]:
@@ -413,14 +423,15 @@ class Steps:
 
 def compared(was: np.ndarray, now: np.ndarray) -> dict:
     """Costs and pace [2, world] of two ways in the same worlds. The new one is better when it is so clearly where
-    neither falls, and falls no more often; or when it falls clearly less often and is no worse."""
+    neither falls, and falls no more often; or when it falls clearly less often and is no worse. It is worse when it falls
+    clearly more often."""
     fell, stood = [int((x[0] >= FALL).sum()) for x in (was, now)], (was[0] < FALL) & (now[0] < FALL)
     gains = (was[0] - now[0])[stood]
     gain, sure = float(gains.mean()), SURE * float(gains.std()) / math.sqrt(len(gains))
-    steadier = fell[0] - fell[1] > SURE * math.sqrt(sum(fell))
-    better = gain > max(BETTER, sure) and fell[1] <= fell[0] or gain > -BETTER and steadier
+    less = (fell[0] - fell[1]) / math.sqrt(max(1, sum(fell)))
+    better = gain > max(BETTER, sure) and fell[1] <= fell[0] or gain > -BETTER and less > SURE
     pace = [float(x[1][stood].mean()) for x in (was, now)]
-    return {"better": bool(better), "gain": round(gain, 3), "falls": fell, "of": len(stood),
+    return {"better": bool(better), "worse": bool(less < -2), "gain": round(gain, 3), "falls": fell, "of": len(stood),
             "pace": round(pace[1], 2), "quicker": round(100 * (pace[1] / pace[0] - 1))}
 
 
