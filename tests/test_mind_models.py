@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tonypi.mind import models
+from tonypi.mind import accounts, models
 
 SCHEMA = {"type": "object", "properties": {"fell": {"type": "boolean"}}, "required": ["fell"],
           "additionalProperties": False}
@@ -139,7 +139,17 @@ def test_it_may_look_things_up(tools, monkeypatch):
     assert 'web_search="disabled"' in tools("codex")["args"]
 
 
-def test_a_quick_look_at_the_web(tools):
+def test_a_sign_in_of_his_own_goes_before_the_one_in_his_settings(tools, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "old")
+    assert models.on_the_plan()["CLAUDE_CODE_OAUTH_TOKEN"] == "old"
+    models.claude_token().parent.mkdir(parents=True)
+    models.claude_token().write_text("new\n")
+    assert models.on_the_plan()["CLAUDE_CODE_OAUTH_TOKEN"] == "new"
+
+
+def test_a_quick_look_at_the_web(tools, monkeypatch):
+    assert models.search("Who won last night?") == "Yes." and 'web_search="live"' in tools("codex")["args"]
+    monkeypatch.setenv("TONYPI_MODEL_SEARCH", "claude:claude-sonnet-5-6:low")
     assert models.search("Who won last night?") == "No."
     a = tools("claude")["args"]
     assert a[a.index("--allowedTools") + 1] == "WebSearch,WebFetch" and "--mcp-config" not in a  # his own would take time
@@ -161,12 +171,12 @@ def test_the_next_route_answers_when_one_is_down(tools, tmp_path):
     assert ran["key"] is None and ran["home"].endswith("codex") and ran["schema"] == SCHEMA
     assert ran["stdin"].endswith("Did he fall?") and ran["images"] == ["\xff\xd8jpeg"]
     assert {"read-only", "--ignore-user-config", "features.multi_agent=false"} <= set(ran["args"])
-    # claude rests now: it is not tried again until its pause is over
+    # it was not logged in, so claude rests now: it is not tried again until its pause is over
     (tmp_path / "claude").unlink()
     models.ask("And now?", job="judge")
     assert not (tmp_path / "claude").exists()
     r = next(x for x in models.status() if x["job"] == "judge")["routes"]
-    assert "Not logged in" in r[0]["resting"] and r[1]["seconds"] >= 0 and r[2]["missing"] == "no GEMINI_API_KEY"
+    assert "sign-in" in r[0]["resting"] and r[1]["seconds"] >= 0 and r[2]["missing"] == "no GEMINI_API_KEY"
 
 
 def test_everything_down_says_why(tools, monkeypatch):
@@ -208,3 +218,20 @@ def test_every_job_has_a_subscription_or_needs_a_key():
         vias = [r.via for r in routes]
         if "anthropic" in vias:
             assert vias.index("anthropic") == len(vias) - 1  # the paid key is the last way out
+
+
+def test_the_paid_client_stays_within_the_free_credit(tools, monkeypatch):
+    anthropic = pytest.importorskip("anthropic")
+    used = SimpleNamespace(input_tokens=100_000, output_tokens=0, cache_creation_input_tokens=80_000, cache_read_input_tokens=500_000)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    with pytest.raises(models.NoModel, match="no free credit"):
+        models.paid()
+    accounts.allow("anthropic", 1)
+    client = models.paid(max_retries=0)
+    assert isinstance(client, anthropic.Anthropic) and client.max_retries == 0
+    monkeypatch.setattr(anthropic.resources.beta.messages.Messages, "create", lambda self, **_: SimpleNamespace(usage=used))
+    client = models.paid()
+    client.beta.messages.create(model="claude-opus-5-6")
+    assert accounts.left("anthropic") == pytest.approx(1 - 0.25 * 4)  # 100,000 new, 80,000 to keep, 500,000 kept
+    with pytest.raises(models.NoModel, match="used up"):
+        client.beta.messages.create(model="claude-opus-5-6")

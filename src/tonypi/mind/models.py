@@ -22,6 +22,7 @@ import base64
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -32,6 +33,7 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
+from tonypi.brain import root
 from tonypi.mind import accounts
 
 log = logging.getLogger(__name__)
@@ -85,8 +87,8 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
             "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
-    # what does the web say? He waits for it with his answer (`search`)
-    "search": "claude:claude-haiku-5-5:low, codex:gpt-6-luna:low, gemini:gemini-helium:low",
+    # what does the web say? He waits for it with his answer (`search`). Haiku is a second quicker and finds less
+    "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, gemini:gemini-helium:low",
     # where exactly is it? Points and boxes
     "point": "gemini:gemini-robotics-er-2-preview:low, gemini:gemini-helium:low",
     # what was worth remembering: small, often, in the background
@@ -137,12 +139,18 @@ def binary(name: str) -> str | None:
         *([Path(sdk.origin).parent / "_bundled"] if sdk else [])))))
 
 
+def claude_token() -> Path:
+    """A sign-in with Claude that he has asked for himself (signin.py). It goes before the one in his .env."""
+    return root() / "claude-token"
+
+
 def missing(via: str) -> str:
     """What this way in still needs, or "" when it can be tried. Looks only at what is on disk: it costs nothing."""
     if via == "claude":
         if not binary("claude"):
             return "Claude Code is not installed"
-        signed_in = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or (Path.home() / ".claude/.credentials.json").exists()
+        signed_in = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or claude_token().exists() or (
+            Path.home() / ".claude/.credentials.json").exists()
         return "" if signed_in or os.uname().sysname == "Darwin" else "Claude Code is not signed in"  # a Mac: keychain
     if via == "codex":
         if not binary("codex"):
@@ -164,7 +172,32 @@ def codex_home() -> Path:
 
 def on_the_plan(**more: str) -> dict[str, str]:
     """The environment for a command line tool: with an API key in it the tool would bill that instead of the plan."""
-    return {k: v for k, v in os.environ.items() if k not in KEYS} | more
+    own = {"CLAUDE_CODE_OAUTH_TOKEN": file.read_text().strip()} if (file := claude_token()).exists() else {}
+    return {k: v for k, v in os.environ.items() if k not in KEYS} | own | more
+
+
+def paid(**options):
+    """A client for Claude on the API key, for what can't use the plan. It works only within the free credit that the owner
+    has told him of, and counts every answer."""
+    def allowed() -> None:
+        if why := missing("anthropic") or accounts.resting("anthropic"):
+            raise NoModel(f"Claude's API: {why}")
+
+    allowed()
+    import anthropic
+
+    client = anthropic.Anthropic(**options)
+    create = client.beta.messages.create
+
+    def counted(**request):
+        allowed()
+        got = create(**request)
+        u = got.usage  # what it writes down for later costs a quarter more, what it has read before a tenth at most
+        accounts.spend("anthropic", request["model"], u.input_tokens + 1.25 * (u.cache_creation_input_tokens or 0)
+                       + 0.1 * (u.cache_read_input_tokens or 0), u.output_tokens)
+        return got
+    client.beta.messages.create = counted
+    return client
 
 
 class _Health:
@@ -234,8 +267,9 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
 
 def search(question: str, timeout: float = 30) -> str:
     """Looked up on the web just now, by the quickest that can: two or three sentences he can say, and where they are from."""
-    return ask(question, job="search", system=SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")), timeout=timeout,
+    said = ask(question, job="search", system=SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")), timeout=timeout,
                tools="web")
+    return re.split(r"\n\W*Sources?\b", said)[0].strip()  # Claude adds its links, whatever it is told
 
 
 # ---- the ways in ----------------------------------------------------------------------------------------------------
@@ -386,9 +420,7 @@ def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: lis
 
 
 def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
-    import anthropic  # the last way out: it answers from what it knows
-
-    got = anthropic.Anthropic(timeout=timeout, max_retries=1).beta.messages.create(
+    got = paid(timeout=timeout, max_retries=1).beta.messages.create(  # the last way out: it answers from what it knows
         model=r.model, max_tokens=16_000, system=system,
         **({} if "haiku" in r.model else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}),
         output_config={"effort": r.effort or "low",
@@ -397,7 +429,6 @@ def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: 
             *({"type": "image", "source": {"type": "base64", "media_type": _mime(i),
                                            "data": base64.b64encode(i).decode()}} for i in images),
             {"type": "text", "text": prompt}]}])
-    accounts.spend("anthropic", r.model, got.usage.input_tokens, got.usage.output_tokens)
     if got.stop_reason == "refusal":
         raise Refused("safety")
     if got.stop_reason not in ("end_turn", "stop_sequence"):

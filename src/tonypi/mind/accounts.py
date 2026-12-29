@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tonypi.brain import root
+from tonypi.core import bus
 from tonypi.core.files import keep, kept
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ SEARCH_USD = 0.014  # one look at Google by a Gemini model
 FULL = 0.995  # of a window: nothing more to be had
 UNKNOWN_S = 1800  # a plan that is used up and does not say until when is tried again after half an hour
 FRESH_S = 600  # a reading this young needs no new one
+SHUT_OUT_S = 600  # a sign-in that was turned down is tried again after ten minutes
+SOON_S = 3 * 86400  # so long before a sign-in ends he asks for a new one
 CLAUDE = {"five_hour": ("five hours", 5), "seven_day": ("week", 168), "seven_day_opus": ("week of Opus", 168),
           "seven_day_sonnet": ("week of Sonnet", 168)}
 
@@ -113,15 +116,17 @@ def spare(account: str, model: str = "") -> float:
 
 def resting(account: str, model: str = "") -> str:
     """Why it can't be used now, or "" when it can."""
+    if time.time() < known().get(account, {}).get("shut_out", 0):
+        return "the sign-in is not accepted any more"
     outs = known().get(account, {}).get("out", {})
     for out in (outs.get(""), outs.get(model)):
         if out and time.time() < out["until"]:
             return out["why"]
     for name, w in windows(account, model).items():
         if w["used"] >= FULL:
-            return f"the {name} {'are' if name.endswith('s') else 'is'} used up until {_day(w['until'])}"
+            return f"the {name} {'are' if name.endswith('s') else 'is'} used up until {clock(w['until'])}"
     if account in KEYS and credit(account) and left(account) <= 0:
-        return f"the free credit is used up until {_day(cycle(account)[1])}"
+        return f"the free credit is used up until {clock(cycle(account)[1])}"
     return ""
 
 
@@ -134,11 +139,14 @@ def saw(account: str, seen: dict[str, dict]) -> None:
 
 
 def refused(account: str, why: str, until: float = 0.0, model: str = "") -> bool:
-    """It said no. If that is because a plan or a credit is used up, and not a bad moment, everything of his leaves it
-    alone until it starts again."""
+    """It said no. If that is because a plan or a credit is used up, or a sign-in is over, and not a bad moment, everything
+    of his leaves it alone until it starts again."""
+    now = time.time()
+    if account in PLANS and SIGNED_OUT.search(why) and not LIMIT.search(why):
+        _ask_for_sign_in(account, "does not accept my sign-in any more", shut_out=round(now + SHUT_OUT_S))
+        return True
     if account not in (*PLANS, *KEYS) or not (until or LIMIT.search(why)):
         return False
-    now = time.time()
     until = until or back_at(why, now) or (cycle(account)[1] if account in KEYS else now + UNKNOWN_S)
     with _change(account) as a:
         a.setdefault("out", {})[model if ONE_MODEL.search(why) else ""] = {"until": round(until), "why": why}
@@ -148,10 +156,29 @@ def refused(account: str, why: str, until: float = 0.0, model: str = "") -> bool
 
 def answered(account: str, model: str = "") -> None:
     """It works, whatever it said before."""
-    if not known().get(account, {}).get("out", {}).keys().isdisjoint(("", model)):
+    a = known().get(account, {})
+    if "shut_out" in a or not a.get("out", {}).keys().isdisjoint(("", model)):
         with _change(account) as a:
+            a.pop("shut_out", None)
             for name in ("", model):
-                a["out"].pop(name, None)
+                a.get("out", {}).pop(name, None)
+
+
+def _ask_for_sign_in(account: str, what: str, **now) -> None:
+    """Once a day he says so himself. With ChatGPT he can often do without his human: that is for the voice to try first
+    (LiveBrain.watch_login)."""
+    with _change(account) as a:
+        a.update(now)
+        ask = account != "codex" and time.time() - a.get("asked", 0) > 86400
+        if ask:
+            a["asked"] = round(time.time())
+    if ask:
+        tell(account, f"{NAMES[account]} {what}. Shall we renew it? You only have to open a link and type a code.")
+
+
+def tell(account: str, text: str) -> None:
+    """For his voice, about a sign-in. What is new about one takes the place of what he has not said yet."""
+    bus.publish("warn", {"kind": f"sign-in {account}", "text": text}, src="mind")
 
 
 def back_at(text: str, now: float) -> float:
@@ -187,12 +214,17 @@ def back_at(text: str, now: float) -> float:
 # ---- what the providers say -----------------------------------------------------------------------------------------
 
 def heard(line: str | bytes) -> None:
-    """A line of what Claude Code prints (stream-json). With every answer comes one that says how full the plan is."""
-    if (b"rate_limit_event" if isinstance(line, bytes) else "rate_limit_event") not in line:
+    """A line of what Claude Code prints (stream-json). With every answer comes one that says how full the plan is, and the
+    last one says when the sign-in ends."""
+    line = line.decode(errors="replace") if isinstance(line, bytes) else line
+    if "credential_expires_at" not in line and "rate_limit_event" not in line:
         return
     try:
-        info = json.loads(line)["rate_limit_info"]
-    except (ValueError, KeyError, TypeError):
+        d = json.loads(line)
+        if at := d.get("credential_expires_at"):
+            _ends(datetime.fromisoformat(at).timestamp())
+        info = d["rate_limit_info"]
+    except (ValueError, KeyError, TypeError, AttributeError):
         return
     kind = info.get("rateLimitType")
     seen = dict(info.get("unifiedWindows") or {}) | ({kind: info} if info.get("utilization") is not None else {})
@@ -201,6 +233,15 @@ def heard(line: str | bytes) -> None:
     if info.get("status") == "rejected" or info.get("isUsingOverage"):  # what goes beyond the plan costs extra
         model = {"seven_day_opus": "your Opus limit", "seven_day_sonnet": "your Sonnet limit"}.get(kind, "your limit")
         refused("claude", f"You've hit {model}", info.get("resetsAt") or time.time() + UNKNOWN_S)
+
+
+def _ends(at: float) -> None:
+    """Claude Code does not renew every sign-in, and one for a year is over some day."""
+    if at - time.time() < SOON_S:
+        _ask_for_sign_in("claude", f"will not accept my sign-in any more after {clock(at)}", ends=round(at))
+    elif known().get("claude", {}).get("ends") != round(at):
+        with _change("claude") as a:
+            a["ends"] = round(at)
 
 
 def codex(got: dict) -> None:
@@ -326,7 +367,7 @@ def left(account: str) -> float:
     return (credit(account) or {}).get("usd", 0.0) - (a.get("usd", 0.0) if a.get("since") == since else 0.0)
 
 
-def spend(account: str, model: str, read: int, wrote: int, usd: float = 0.0) -> None:
+def spend(account: str, model: str, read: float, wrote: float, usd: float = 0.0) -> None:
     """Every answer that came through a key is counted here."""
     per = next((p for name, p in USD.items() if model.startswith(name)), max(USD.values()))
     since = cycle(account)[0]
@@ -338,7 +379,7 @@ def spend(account: str, model: str, read: int, wrote: int, usd: float = 0.0) -> 
 
 # ---- in words -------------------------------------------------------------------------------------------------------
 
-def _day(t: float) -> str:
+def clock(t: float) -> str:
     """'6:20 PM', 'Thursday 8 AM', 'January 5'"""
     at, now = datetime.fromtimestamp(t), datetime.now()
     clock = at.strftime("%-I:%M %p" if at.minute else "%-I %p")
@@ -359,25 +400,28 @@ def _rest(account: str, all_of_it: bool = True) -> str:
     if account in KEYS:
         if not (c := credit(account)):
             return ""
-        return f"${left(account):.2f} of ${c['usd']:.0f} free credit left until {_day(cycle(account)[1])}"
+        return f"${left(account):.2f} of ${c['usd']:.0f} free credit left until {clock(cycle(account)[1])}"
     rows = sorted(windows(account).items(), key=lambda x: x[1]["used"], reverse=True)[:None if all_of_it else 1]
-    return ", ".join(f"{1 - w['used']:.0%} of the {name} left until {_day(w['until'])}" for name, w in rows)
+    return ", ".join(f"{1 - w['used']:.0%} of the {name} left until {clock(w['until'])}" for name, w in rows)
 
 
 def table() -> list[dict]:
     """Every account and what he knows of it, in words."""
     from tonypi.mind import models
 
-    return [{"account": name, "missing": models.missing(name), "resting": resting(name), "left": _rest(name),
-             "until": _until(name) if resting(name) else None} for name in (*PLANS, *KEYS, "eleven")]
+    return [{"account": name, "name": NAMES[name], "missing": models.missing(name), "resting": resting(name), "left": _rest(name),
+             "until": _until(name) if resting(name) else None, "sign_in": "shut_out" in known().get(name, {})}
+            for name in (*PLANS, *KEYS, "eleven")]
 
 
 def says(*names: str) -> str:
     """How much is left, in sentences he can say. `look` first for the newest."""
     said = []
     for name in names or (*PLANS, *KEYS, "eleven"):
-        if resting(name):
-            said.append(f"{NAMES[name]} is used up until {_day(_until(name))}.")
+        if "shut_out" in known().get(name, {}):
+            said.append(f"{NAMES[name]} needs a new sign-in.")
+        elif resting(name):
+            said.append(f"{NAMES[name]} is used up until {clock(_until(name))}.")
         elif rest := _rest(name, all_of_it=False):
             said.append(f"{NAMES[name]} has {rest}.")
     return " ".join(said) or "Nobody has told me yet how much is left."

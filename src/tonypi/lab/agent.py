@@ -3,7 +3,7 @@ when the owner has armed the body - run moves on Tony. The tools run in this pro
 the Lab's gate and the dashboard's "body armed" switch, never around them.
 
 Two ways to Claude: the owner's Claude plan through Claude Code, which comes with the Agent SDK and has to be signed in
-once (docs/MOTION_LAB.md), and an API key. The plan goes first."""
+once (docs/MOTION_LAB.md), and an API key within its free credit (mind/accounts.py). The plan goes first."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ import asyncio
 import base64
 import json
 import os
-import sys
 import threading
 import time
 from importlib.util import find_spec
 from pathlib import Path
+
+from tonypi.mind import accounts, models
 
 from .joints import JOINTS, MEANING
 from .moves import standing
@@ -114,9 +115,7 @@ TOOLS = [
 
 def on_plan() -> bool:
     """Can the chat run on the owner's Claude plan: is Claude Code here, and signed in? Looks at the disk only."""
-    return find_spec("claude_agent_sdk") is not None and bool(
-        os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or (Path.home() / ".claude/.credentials.json").exists()
-        or sys.platform == "darwin")  # a Mac keeps the sign-in in its keychain
+    return find_spec("claude_agent_sdk") is not None and not models.missing("claude")
 
 
 class LabAgent:
@@ -138,9 +137,7 @@ class LabAgent:
     @property
     def client(self):
         if self._client is None:
-            import anthropic
-
-            self._client = anthropic.Anthropic()
+            self._client = models.paid()
         return self._client
 
     # ---- tools ------------------------------------------------------------------------------------------------------
@@ -235,7 +232,8 @@ class LabAgent:
                 try:
                     return asyncio.run(self._chat_on_plan(content, emit))
                 except PlanUnavailable as e:
-                    if not os.environ.get("ANTHROPIC_API_KEY"):
+                    accounts.refused("claude", str(e), model=self.model)
+                    if models.missing("anthropic") or accounts.resting("anthropic"):
                         raise
                     emit({"event": "chat", "role": "note", "text": f"The Claude plan is not available ({e}), so this "
                           "goes through the API key, without what we said before."})
@@ -274,8 +272,9 @@ class LabAgent:
             model=self.model, effort=self.effort, system_prompt=self.system, resume=self.session,
             tools=[], mcp_servers={"lab": create_sdk_mcp_server("lab", tools=[tool(t) for t in TOOLS])},
             allowed_tools=["mcp__lab"], strict_mcp_config=True, setting_sources=[], max_turns=MAX_TOOL_ROUNDS,
-            cwd=self.lab.library.root, env={"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "",  # or it would bill those
-                                    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+            cwd=self.lab.library.root, env={k: v for k, v in models.on_the_plan().items() if k.startswith("CLAUDE")} | {
+                "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "",  # or it would bill those
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
         final, problem = "", ""
         try:
             async with ClaudeSDKClient(options) as claude:

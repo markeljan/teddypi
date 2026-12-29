@@ -35,6 +35,20 @@ say({"type": "result", "subtype": "success", "is_error": False, "result": "Done,
 """
 
 
+ANTIGRAVITY = """
+step = lambda n, state, kind, **more: say({"event": "step_update", "step_update": {
+    "conversation_id": "c-1", "step_index": n, "state": state, "step_type": kind, **more}})
+say({"event": "init", "conversation_id": "c-1", "init": {"model": "gemini-4-neon-medium"}})
+step(1, "DONE", "agent_response", usage={})
+step(2, "ACTIVE", "tool", tool_name="write_file", tool_info={"parameters": {"Path": "/w/src/wave.py"}})
+step(2, "DONE", "tool", tool_name="write_file", tool_info={"parameters": {"Path": "/w/src/wave.py"}})
+step(3, "ACTIVE", "tool", tool_name="run_command", tool_info={"parameters": {"CommandLine": "pytest -q"}})
+step(4, "ACTIVE", "agent_response", text_delta="The wave ")
+step(4, "DONE", "agent_response", text_delta="is slower.\\n")
+say({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "The wave is slower.\\n"}})
+"""
+
+
 @pytest.fixture
 def agent(tmp_path, monkeypatch):
     """`agent("codex", CODE)` makes a `codex` that does this; `.ran("codex")` is how it was called."""
@@ -79,7 +93,7 @@ def test_a_task_from_beginning_to_end(agent):
     assert a[0] == "exec" and {"--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox"} <= set(a)
     assert any(x.startswith('developer_instructions="You are quick.\\n\\nNobody can answer you') for x in a)
     assert 'mcp_servers.tonypi.url="http://127.0.0.1:8765/mcp"' in a
-    assert 'mcp_servers.tonypi.disabled_tools=["say", "update_myself"]' in a
+    assert 'mcp_servers.tonypi.disabled_tools=["say", "update_myself", "sign_in"]' in a
 
 
 def test_when_a_plan_is_used_up_the_next_agent_goes_on(agent):
@@ -150,9 +164,26 @@ def test_a_task_has_its_time(agent):
     assert not done.ok and done.why == "it took too long" and done.steps
 
 
+def test_antigravity_is_the_third(agent):
+    agent("agy", ANTIGRAVITY)
+    first = agents.work("Make the wave slower.", agent.cwd, system="You are quick.")
+    assert first.ok and first.text == "The wave is slower." and first.session == "c-1" and first.route.via == "antigravity"
+    assert first.steps == ["write_file src/wave.py", "$ pytest -q", "The wave is slower."]
+    a = agent.ran("agy")["args"]
+    assert a[0] == "-p" and a[1].startswith("You are quick.") and a[1].endswith("\n\nMake the wave slower.")
+    assert a[a.index("--model") + 1] == "gemini-4-neon-medium" and a[a.index("--add-dir") + 1] == agent.cwd
+    agents.work("Now the other hand.", agent.cwd, resume=first)
+    a = agent.ran("agy")["args"]
+    assert a[a.index("--conversation") + 1] == "c-1"
+    agent("agy", 'say({"event": "result", "result": {"status": "ERROR", "error": "Individual quota reached. Resets in 2h15m."}})')
+    with pytest.raises(models.NoModel, match="Individual quota reached"):
+        agents.work("Again.", agent.cwd)
+    assert models.health.resting(first.route)
+
+
 def test_nobody_there(agent):
     agent("codex", 'say({"type": "turn.failed", "error": {"message": "boom"}})')
-    with pytest.raises(models.NoModel, match="codex:gpt-6.2-sol:medium: boom; claude:.*not installed"):
+    with pytest.raises(models.NoModel, match="codex:gpt-6.2-sol:medium: boom; claude:.*not installed; antigravity:.*not installed"):
         agents.work("Go.", agent.cwd)
 
 

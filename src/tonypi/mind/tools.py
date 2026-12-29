@@ -1,4 +1,5 @@
-"""recall, remember and forget: the memory as tools for any brain (a live voice, Codex, the MCP server).
+"""recall, remember and forget: the memory as tools for any brain (a live voice, Codex, the MCP server). Beside them
+`sign_in`, for the brains behind the MCP server.
 
 `TOOLS` is the one definition of each tool; `call()` runs one and always answers with a line the model can use.
 """
@@ -11,8 +12,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
-from tonypi.mind import pictures, when
+from tonypi.mind import pictures, signin, when
 from tonypi.mind.memory import memory, related, tell
 
 log = logging.getLogger(__name__)
@@ -286,8 +288,23 @@ def call(name: str, args: dict | None = None) -> str:
         return f"That did not work: {type(e).__name__}."
 
 
+def sign_in(account: Literal["codex", "claude", "antigravity"], code: str = "") -> str:
+    """Begin to sign in with ChatGPT (codex), Claude or Google (antigravity), when your human asks for it or has said yes. It
+    says what they have to do; tell them that, word for word. `code`: what the provider's page has shown them at the end."""
+    try:
+        if code:
+            signin.answer(account, code)
+        now = signin.finish(account, 45) if code else signin.start(account)
+    except ValueError as e:
+        return str(e)
+    if now["state"] == "waiting":
+        return "The code is not through yet." if code else now["says"] + (f" The link: {now['url']}" if now["wants"] else "")
+    return {"done": "Signed in.", "failed": f"It did not work: {now.get('why')}"}.get(
+        now["state"], "It is being prepared. Call it again in half a minute.")
+
+
 def register(mcp) -> tuple[str, ...]:
-    """Adds the memory tools to an MCPServer and returns their names."""
+    """Adds the memory tools and the sign-in to an MCPServer and returns their names."""
 
     def _recall(query: str) -> str:
         return call("recall", {"query": query})
@@ -302,4 +319,5 @@ def register(mcp) -> tuple[str, ...]:
 
     for name, fn in (("recall", _recall), ("remember", _remember), ("forget", _forget)):
         mcp.tool(name=name, description=TOOLS[name].description)(fn)
-    return tuple(TOOLS)
+    mcp.tool()(sign_in)
+    return (*TOOLS, "sign_in")

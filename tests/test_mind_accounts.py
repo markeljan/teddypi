@@ -4,7 +4,7 @@ import json
 import stat
 import sys
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -63,7 +63,7 @@ def test_every_provider_says_in_its_own_words_when_it_comes_back(text, at, monke
 
 
 def test_a_bad_moment_is_not_a_limit():
-    for text in ("connection reset", "Codex ran out of room in the model's context window", "Not logged in · Please run /login",
+    for text in ("connection reset", "Codex ran out of room in the model's context window",
                  "Rate limit reached for gpt-6 on tokens per min. Please try again in 1.2s"):
         assert not accounts.refused("codex", text)
     assert accounts.resting("codex") == ""
@@ -177,3 +177,38 @@ def test_he_can_say_how_much_is_left():
     assert accounts.says("codex").startswith("ChatGPT is used up")
     rows = {row["account"]: row for row in accounts.table()}
     assert rows["codex"]["until"] > time.time() and rows["claude"]["resting"] == "" and rows["anthropic"]["left"] == ""
+
+
+def test_he_asks_for_a_sign_in_once_a_day(monkeypatch):
+    told = []
+    monkeypatch.setattr(accounts.bus, "publish", lambda topic, data, **_: told.append((topic, data["kind"], data["text"])))
+    said = "Failed to authenticate. API Error: 401 OAuth token has expired."
+    assert accounts.refused("claude", said) and accounts.resting("claude") and not accounts.resting("codex")
+    assert accounts.refused("claude", said) and len(told) == 1
+    assert told[0][:2] == ("warn", "sign-in claude") and "open a link" in told[0][2]
+    assert "Claude needs a new sign-in." in accounts.says("claude") and accounts.table()[0]["sign_in"]
+    assert accounts.refused("codex", said) and accounts.resting("codex") and len(told) == 1  # that one he tries to renew himself
+
+    now = time.time()
+    monkeypatch.setattr(accounts.time, "time", lambda: now + 601)
+    assert not accounts.resting("claude") and accounts.table()[0]["sign_in"]  # worth another try, and nothing has answered yet
+    monkeypatch.setattr(accounts.time, "time", lambda: now + 90000)
+    accounts.refused("claude", said)
+    assert len(told) == 2
+    accounts.answered("claude")
+    assert not accounts.resting("claude") and not accounts.table()[0]["sign_in"]
+
+
+def test_he_asks_before_a_sign_in_ends(monkeypatch):
+    told = []
+    monkeypatch.setattr(accounts.bus, "publish", lambda topic, data, **_: told.append(data["text"]))
+
+    def ends(days):
+        at = datetime.fromtimestamp(time.time() + days * 86400, UTC).isoformat()
+        accounts.heard(json.dumps({"type": "result", "result": "Yes.", "credential_expires_at": at}))
+    ends(200)
+    assert not told
+    ends(2)
+    ends(2)
+    assert len(told) == 1 and "will not accept my sign-in any more after" in told[0]
+    assert not accounts.resting("claude")  # it still works

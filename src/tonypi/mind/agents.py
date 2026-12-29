@@ -37,7 +37,7 @@ KEEPS = 40  # so many of the last steps the next agent is told
 # He has to stay quick while somebody works for him in the background, and if memory runs out, this goes first and not him
 GENTLY = ["sh", "-c", '{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null; exec nice -n 10 "$@"', "sh"]
 MARK = "TONYPI_WORK"  # in the environment of everything that an agent starts
-SPEAKS = {"tonypi": ["say", "update_myself"], "phone": ["phone_say"]}  # an agent talks to who gave it the task, not aloud
+SPEAKS = {"tonypi": ["say", "update_myself", "sign_in"], "phone": ["phone_say"]}  # an agent talks to who gave it the task, not aloud
 # ... and with body=False it leaves him alone altogether
 MOVES = ["move", "turn", "go", "posture", "get_up", "gesture", "run_skill", "stop", "look", "look_around", "scan", "video",
          "play_frames", "set_pose", "set_torque", "trial", "compare", "body_sweep", "servo_calibrate", "calibration",
@@ -137,7 +137,7 @@ def _one(r: Route, done: Done, prompt: str, system: str, session: str, on_step, 
     hidden = {name: [*SPEAKS[name], *(MOVES if name == "tonypi" and not body else [])] for name in models.SERVERS}
     build, read = AGENTS[r.via]
     cmd, stdin, more = build(r, prompt, system, session, done.cwd, hidden, max(1.0, end - time.monotonic()))
-    done.session, done.text, wrong = session, "", []
+    done.session, done.text, wrong, notes = session, "", [], {}
 
     def line(text: str) -> bool:
         try:
@@ -146,7 +146,7 @@ def _one(r: Route, done: Done, prompt: str, system: str, session: str, on_step, 
             return False
         if not isinstance(d, dict):
             return False
-        for kind, what in read(d):
+        for kind, what in read(d, notes):
             if kind == "session":
                 done.session = what
             elif kind == "failed":
@@ -248,7 +248,7 @@ def _codex(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: d
             prompt, {"CODEX_HOME": str(models.codex_home())})
 
 
-def _codex_says(d: dict):
+def _codex_says(d: dict, notes: dict):
     kind, item = d.get("type"), d.get("item") or {}
     if kind == "thread.started":
         yield "session", d["thread_id"]
@@ -279,7 +279,7 @@ def _claude(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: 
              "--append-system-prompt", system, *(["--resume", session] if session else [])], prompt, {})
 
 
-def _claude_says(d: dict):
+def _claude_says(d: dict, notes: dict):
     kind = d.get("type")
     if kind == "rate_limit_event":
         accounts.heard(json.dumps(d))
@@ -301,4 +301,31 @@ def _claude_says(d: dict):
             yield "over", str(d.get("result") or "").strip()
 
 
-AGENTS: dict[str, tuple[Callable, Callable]] = {"codex": (_codex, _codex_says), "claude": (_claude, _claude_says)}
+def _antigravity(r: Route, prompt: str, system: str, session: str, cwd: str, hidden: dict, timeout: float):
+    """It knows nothing of the robot's tools: those it would only take from settings of its own, where none can be hidden."""
+    return ([models.binary("agy"), "-p", f"{system}\n\n{prompt}", "--output-format", "stream-json",
+             "--model", f"{r.model}-{r.effort or 'medium'}", "--dangerously-skip-permissions", "--add-dir", cwd,
+             "--print-timeout", f"{timeout:.0f}s", *(["--conversation", session] if session else [])], "", {})
+
+
+def _antigravity_says(d: dict, notes: dict):
+    """What it says comes in bits, `notes` puts them together."""
+    kind, step = d.get("event"), d.get("step_update") or {}
+    if kind == "init":
+        yield "session", d["conversation_id"]
+    elif step.get("step_type") == "tool" and step.get("state") == "ACTIVE":
+        a = (step.get("tool_info") or {}).get("parameters") or {}
+        yield "did", f"$ {a['CommandLine']}" if "CommandLine" in a else (
+            f"{step.get('tool_name')} " + str(_short(a["Path"]) if "Path" in a else next(iter(a.values()), "")))
+    elif step.get("step_type") == "agent_response":
+        notes["text"] = notes.get("text", "") + (step.get("text_delta") or "")
+        if step.get("state") == "DONE" and (text := notes.pop("text").strip()):
+            yield "said", text
+    elif kind == "result":
+        got = d["result"]
+        yield ("over", (got.get("response") or "").strip()) if got.get("status") == "SUCCESS" else (
+            "failed", str(got.get("error") or got.get("status")))
+
+
+AGENTS: dict[str, tuple[Callable, Callable]] = {
+    "codex": (_codex, _codex_says), "claude": (_claude, _claude_says), "antigravity": (_antigravity, _antigravity_says)}

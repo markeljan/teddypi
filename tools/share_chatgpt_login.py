@@ -5,8 +5,8 @@ the current access token (valid ~10 days) but NOT the refresh token, so they can
 tonypi-chatgpt-share timer does it hourly) to pick up a token Hermes has refreshed. Hermes only refreshes while it
 runs, so with under REFRESH_BEFORE_H left this asks it to (`tonypi auth refresh openai-codex`), and also with `--refused`:
 ChatGPT may end a login long before its time (2026-12-24: after two days of ten), and his voice service notices it
-(`LiveBrain.watch_login`). If every token has expired anyway, log in again in Hermes:
-tonypi auth add openai-codex --type oauth --no-browser
+(`LiveBrain.watch_login`). If every token has expired anyway, sign in again with `tony login codex` or on the page about his
+accounts (mind/signin.py): a link and a code. That sign-in is Codex's own, it renews it, and this program does nothing more.
 """
 
 from __future__ import annotations
@@ -49,8 +49,17 @@ def shared() -> list[str]:
     return [json.loads(f.read_text())["tokens"]["access_token"] for home in CODEX_HOMES if (f := home / "auth.json").exists()]
 
 
+def renews_itself(home: Path) -> bool:
+    """Codex has a sign-in of its own there (`tony login codex`, mind/signin.py), and nobody else may touch that one."""
+    file = home / "auth.json"
+    return file.exists() and json.loads(file.read_text())["tokens"].get("refresh_token") not in (NO_REFRESH, "", None)
+
+
 def main(refused: bool = False) -> int:
     """refused: ChatGPT does not accept what the Codex homes have. If Hermes has a newer one, that will do."""
+    if renews_itself(CODEX_HOMES[-1]):
+        print("Codex has a sign-in of its own and renews it")
+        return 0
     cred = hermes_token()
     if cred and (refused and cred["access_token"] in shared()
                  or (claims(cred["access_token"])["exp"] - time.time()) / 3600 < REFRESH_BEFORE_H):

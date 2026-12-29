@@ -492,7 +492,7 @@ def test_autonomy_host_session_lifecycle(mk, monkeypatch):
 
         brain.calls.clear()  # a body session ended because the owner spoke
         thread = await brain.start_session({"id": "g3", "title": "Walk"}, "Goal g3", True, 100_000)
-        assert brain.calls[0][1]["config"]["mcp_servers.tonypi.disabled_tools"] == ["update_myself"]  # a human asks for it
+        assert brain.calls[0][1]["config"]["mcp_servers.tonypi.disabled_tools"] == ["update_myself", "sign_in"]  # a human asks for those
         t_end = time.time()
         await brain.end_session("owner spoke")
         assert ("thread/goal/set", {"threadId": thread, "status": "paused"}) in brain.calls
@@ -1001,6 +1001,9 @@ def test_a_sign_in_that_chatgpt_refuses_is_renewed_once(monkeypatch, tmp_path):
     assert share.main(refused=True) == 0 and len(asked) == 1 and share.claims(share.shared()[0])["n"] == "newer"
     has(token("old", days=1))
     assert share.main() == 0 and len(asked) == 2
+    own = {"tokens": {"access_token": token("own"), "refresh_token": "rt-1"}}  # `tony login codex`: from then on Codex does it
+    (homes[1] / "auth.json").write_text(json.dumps(own))
+    assert share.main(refused=True) == 0 and len(asked) == 2 and json.loads((homes[1] / "auth.json").read_text()) == own
 
 
 def test_a_hold_started_while_the_session_stops_survives(mk):

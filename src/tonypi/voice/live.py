@@ -77,10 +77,12 @@ BRIDGE_ADDRESSED_S = 60.0  # ... and (no engine verdict) only if it names Tony o
 NOTICE_MIN_GAP_S = 10.0  # the senses' notices start a turn at most this often (the engine rate-limits them too)
 DEDUPE_S = 20.0  # the same line (role + words) isn't logged twice within this window
 DUPLICATE_DELEGATION_S = 10.0  # the same words delegated again this soon after one Codex took: not bridged
-# Robot MCP tools that move the body: hidden from autonomy sessions when the body gates fail.
+# Robot MCP tools that are for when his human asks, and he does nothing of his own with them.
+ASKED_FOR = ["update_myself", "sign_in"]
+# Those that move the body: hidden from autonomy sessions when the body gates fail.
 BODY_TOOLS = ["move", "turn", "go", "posture", "get_up", "gesture", "say", "run_skill", "play_frames", "set_pose",
               "set_torque", "trial", "compare", "body_sweep", "servo_calibrate", "calibration", "look", "look_around", "scan",
-              "video", "lab_try", "lab_save", "lab_run", "lab_practise", "update_myself"]
+              "video", "lab_try", "lab_save", "lab_run", "lab_practise", *ASKED_FOR]
 # After a stop, autonomy keeps the body still for a while unless the owner asks for a move (Autonomy.on_stop): an
 # utterance that names a move and has no negation / stillness word and isn't a question about the past.
 MOVE_WORDS = re.compile(r"\b(walk|wave|turn (?:to the )?(?:left|right)|turn around|step|move|stand up|get up|sit"
@@ -1498,7 +1500,7 @@ class LiveBrain(Codex):
 
     async def start_session(self, goal: dict, objective: str, body_ok: bool, budget_tokens: int) -> str:
         cfg = {"model_reasoning_effort": AUTONOMY_EFFORT, "model_reasoning_summary": "concise",
-               "service_tier": SERVICE_TIER, "mcp_servers.tonypi.disabled_tools": ["update_myself"]}  # his human asks for that
+               "service_tier": SERVICE_TIER, "mcp_servers.tonypi.disabled_tools": ASKED_FOR}
         if not body_ok:  # the body gates failed: no motion tools at all this session
             cfg["mcp_servers.tonypi.disabled_tools"] = BODY_TOOLS
         r = await self._rpc("thread/start", {

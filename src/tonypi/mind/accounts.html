@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e8ecea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161c1f" media="(prefers-color-scheme: dark)">
+<title>Teddy's accounts</title>
+<style>
+:root { color-scheme:light dark;
+  --wall:#e8ecea; --ink:#1c2629; --soft:#5a686b; --paper:#f8faf9; --line:#cdd6d3; --mat:#2d6a6c; --dream:#2f74c9; --stop:#c2331f; }
+@media (prefers-color-scheme:dark) { :root {
+  --wall:#161c1f; --ink:#e6ecea; --soft:#93a3a5; --paper:#1f272b; --line:#323d41; --mat:#4d9a9b; --dream:#7db2f5; --stop:#f08a78; } }
+* { box-sizing:border-box; margin:0; }
+body { background:var(--wall); color:var(--ink); font:400 16px/1.45 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+main { max-width:36rem; margin:0 auto; padding:max(28px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
+h1 { font-size:26px; line-height:1.2; font-weight:650; text-wrap:balance; }
+h2 { margin:28px 4px 0; font-size:17px; font-weight:650; }
+p { color:var(--soft); }
+h1 + p { margin-top:8px; }
+ul { list-style:none; padding:0; margin:20px 0 0; display:grid; gap:12px; }
+h2 + ul { margin-top:10px; }
+li { padding:16px 18px; border-radius:18px; background:var(--paper); }
+.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:40px; }
+h3 { font-size:17px; font-weight:650; }
+.window { margin-top:10px; }
+.window div { height:8px; margin-top:5px; border-radius:4px; background:var(--line); overflow:hidden; }
+.window i { display:block; height:100%; border-radius:4px; background:var(--mat); }
+.window.low i { background:var(--stop); }
+.wrong { color:var(--stop); }
+.do { margin-top:12px; padding-top:14px; border-top:1px solid var(--line); display:grid; gap:12px; justify-items:start; }
+.do p { color:var(--ink); }
+.code { font:650 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing:.06em; user-select:all; -webkit-user-select:all; }
+button, .go { font:inherit; font-weight:600; min-height:40px; padding:8px 16px; border:0; border-radius:12px; cursor:pointer;
+  color:var(--ink); background:var(--wall); text-decoration:none; display:inline-block; }
+.go, .main { background:var(--dream); color:var(--paper); }
+button:disabled { opacity:.55; cursor:default; }
+form { display:flex; flex-wrap:wrap; gap:8px; width:100%; }
+label { width:100%; }
+input { flex:1 1 12rem; min-width:0; min-height:40px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; font:inherit;
+  color:inherit; background:var(--wall); }
+:focus-visible { outline:3px solid var(--dream); outline-offset:2px; }
+footer { margin:28px 4px 0; }
+footer a { color:var(--soft); text-underline-offset:3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>What Teddy thinks with</h1>
+  <p>He shares his work out by what is left, and goes on with the next one when a plan is used up.</p>
+  <ul id="plans" aria-live="polite"></ul>
+  <h2>API keys</h2>
+  <ul id="keys"></ul>
+  <footer><a href="/live">Back to Teddy</a></footer>
+</main>
+<script type="module">
+const PLANS = ["claude", "codex", "antigravity", "eleven"]
+let drawn = "", timer
+
+function el(tag, props = {}, ...inside) {
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...inside.filter(Boolean))
+  return e
+}
+
+async function send(body) {
+  const r = await fetch("sign-in", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)})
+  if (!r.ok) alertBeside(body.account, (await r.json()).error)
+  await show()
+}
+
+function alertBeside(account, text) {
+  document.querySelector(`[data-account="${account}"]`)?.append(el("p", {className: "wrong", textContent: text}))
+}
+
+function todo(a) {  // what is left for his human
+  const asks = a.asks
+  if (asks.state === "starting") return el("div", {className: "do"}, el("p", {textContent: "Getting the link. It takes a moment."}))
+  if (asks.state !== "waiting") return null
+  const open = whose => el("a", {className: "go", href: asks.url, target: "_blank", rel: "noreferrer", textContent: `Open ${whose}'s page`})
+  if (asks.code) return el("div", {className: "do"},
+    open(a.name), el("p", {textContent: "Sign in there and type this code:"}), el("p", {className: "code", textContent: asks.code}))
+  const input = el("input", {id: `code-${a.account}`, autocomplete: "off", spellcheck: false, required: true})
+  input.autocapitalize = "none"
+  const form = el("form", {onsubmit: e => { e.preventDefault(); form.lastChild.disabled = true; send({account: a.account, code: input.value}) }},
+    el("label", {htmlFor: input.id, textContent: `Sign in there. At the end ${asks.wants} shows a code. Paste it here:`}), input,
+    el("button", {className: "main", textContent: "Done"}))
+  return el("div", {className: "do"}, open(asks.wants), form)
+}
+
+function plan(a) {
+  const busy = a.asks && ["starting", "waiting"].includes(a.asks.state), needed = a.sign_in || a.missing
+  const button = a.asks && !busy && el("button", {className: needed ? "main" : "", textContent: a.missing || a.sign_in ? "Sign in" : "Sign in again",
+    onclick: e => { e.target.disabled = true; send({account: a.account}) }})
+  const says = a.sign_in ? "The sign-in is not accepted any more." : a.missing ? `${a.missing}.`
+    : a.windows.length ? "" : a.resting ? `Resting: ${a.resting}` : "Ready. How much is left shows after the next use."
+  return el("li", {}, el("div", {className: "top"}, el("h3", {textContent: a.name}), button),
+    says && el("p", {textContent: says, className: a.sign_in ? "wrong" : ""}),
+    ...a.windows.map(w => {
+      const bar = el("i")
+      bar.style.width = `${Math.max(0, w.left) * 100}%`
+      return el("div", {className: `window${w.left < .15 ? " low" : ""}`},
+        el("p", {textContent: `${Math.round(w.left * 100)}% of the ${w.name} left until ${w.until}`}), el("div", {}, bar))
+    }),
+    a.asks?.state === "failed" && el("p", {className: "wrong", textContent: `The last sign-in did not work: ${a.asks.why}`}),
+    a.asks && todo(a))
+}
+
+function key(a) {
+  const text = a.left || (a.missing.startsWith("no free") ? "Not used. Tell him how much free credit it has a month, and he uses that and no more."
+    : "He has no key for it, and needs none.")
+  return el("li", {}, el("h3", {textContent: a.name}), el("p", {textContent: text}))
+}
+
+async function show(look = "") {
+  clearTimeout(timer)
+  try {
+    const all = await (await fetch(`now${look}`)).json(), as = JSON.stringify(all)
+    if (as !== drawn) {  // a field in which somebody types stays as it is
+      drawn = as
+      for (const [id, draw, mine] of [["plans", plan, a => PLANS.includes(a.account)], ["keys", key, a => !PLANS.includes(a.account)]])
+        document.getElementById(id).replaceChildren(...all.filter(mine).map(a => {
+          const row = draw(a)
+          row.dataset.account = a.account
+          return row
+        }))
+    }
+    const busy = all.some(a => ["starting", "waiting"].includes(a.asks?.state))
+    timer = setTimeout(show, busy ? 2000 : 60000)
+  } catch { timer = setTimeout(show, 5000) }
+}
+await show()
+await show("?look")
+</script>
+</body>
+</html>

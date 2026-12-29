@@ -524,7 +524,7 @@ def test_tools_on_the_mcp_server():
     mcp = MCPServer("t")
     tools.register(mcp)
     listed = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    assert set(listed) == {"recall", "remember", "forget"}
+    assert set(listed) == {"recall", "remember", "forget", "sign_in"}
     assert set(listed["remember"].input_schema["properties"]) == set(tools.TOOLS["remember"].properties)
 
 

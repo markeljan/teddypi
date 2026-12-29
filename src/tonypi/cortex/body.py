@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from tonypi.core import paths
+from tonypi.mind import models
 from tonypi.motion.around import bearing
 
 HFOV_DEG = 91.0  # his head camera, from edge to edge
@@ -403,10 +404,7 @@ def claude_vision(model: str = "claude-opus-5-6", effort: str = "low", client=No
     Returns labelled objects with a bearing from the image column and the model's distance estimate."""
     import base64
 
-    if client is None:
-        import anthropic
-
-        client = anthropic.Anthropic()
+    client = client or models.paid()
 
     def detect(image_path: str, pan_deg: float) -> list[Observation]:
         data = base64.standard_b64encode(Path(image_path).read_bytes()).decode()

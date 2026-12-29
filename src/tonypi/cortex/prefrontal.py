@@ -18,6 +18,7 @@ from typing import Any, Callable, Protocol
 
 from tonypi.cortex.body import GESTURES
 from tonypi.cortex.workspace import Content, Proposal, Workspace
+from tonypi.mind import models
 
 GOAL_KINDS = ("find", "approach", "face", "turn", "gesture", "explore", "rest", "say")
 
@@ -363,10 +364,7 @@ CLAUDE_ESCALATION_MODEL = "claude-fable-5-2"
 def claude_deliberator(model: str = CLAUDE_DEFAULT_MODEL, effort: str = "medium", client=None) -> Deliberator:
     """System 2 on Claude (default Opus 5.6; pass CLAUDE_ESCALATION_MODEL for Fable 5.2). Structured output keeps
     the reply in the goal vocabulary; server-side fallbacks answer a policy refusal with another model."""
-    if client is None:
-        import anthropic
-
-        client = anthropic.Anthropic()
+    client = client or models.paid()
 
     def deliberate(situation: dict) -> dict:
         response = client.beta.messages.create(

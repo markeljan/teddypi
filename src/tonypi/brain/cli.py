@@ -23,6 +23,8 @@
   tony accounts                                 what is left of the plans and credits they run on
   tony credit NAME USD [--day N]                the owner's word: so many free dollars a month come with this API key, new
                                                 on day N (anthropic, openai, gemini). 0: it is never used, as without this
+  tony login NAME [CODE]                        sign in with codex (ChatGPT), antigravity (Google) or claude: says what your
+                                                human has to do, and with CODE hands on what the page has shown at the end
 Add --json (after the subcommand) for machine output where it applies.
 """
 
@@ -252,6 +254,26 @@ def cmd_settings(args) -> int:
     return 0 if got["ok"] else 1
 
 
+def cmd_login(args) -> int:
+    """For a brain with a shell as much as for people: without a terminal it does not wait."""
+    from tonypi.mind import signin
+    from tonypi.mind.accounts import NAMES
+
+    if args.code:
+        signin.answer(args.name, args.code)
+    elif (now := signin.start(args.name))["state"] == "waiting":
+        print(now["says"], now["url"] if now["wants"] else "", sep="\n", flush=True)
+        if now["wants"] and sys.stdin.isatty():
+            signin.answer(args.name, input(f"{now['wants']}: "))
+        elif now["wants"]:
+            print(f"Then: tony login {args.name} THE_CODE")
+    if args.code or sys.stdin.isatty():
+        now = signin.finish(args.name, 90 if args.code else signin.WAITS_S)
+    print({"done": f"He is signed in with {NAMES[args.name]}.", "failed": f"It did not work: {now.get('why')}"}.get(
+        now["state"], "It waits for that in the background for 15 minutes."))
+    return now["state"] == "failed"
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tony", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -323,6 +345,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("unset", parents=[js], help="take a change back").add_argument("name", nargs="*")
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
+    lo = sub.add_parser("login", help="sign in with a provider")
+    lo.add_argument("name", choices=["codex", "antigravity", "claude"])
+    lo.add_argument("code", nargs="?", default="")
     cr = sub.add_parser("credit", help="how many free dollars a month come with an API key")
     cr.add_argument("name", help="anthropic, openai or gemini")
     cr.add_argument("usd", type=float)
@@ -369,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
 
             accounts.allow(args.name, args.usd, args.day)
             print(accounts.says(args.name) if args.usd else f"{accounts.NAMES[args.name]} is not used.")
+        elif args.cmd == "login":
+            return cmd_login(args)
         elif args.cmd in ("history", "sleep", "models", "accounts"):
             return {"history": cmd_history, "sleep": cmd_sleep}.get(args.cmd, cmd_models)(args)
     except (KeyError, ValueError) as e:
