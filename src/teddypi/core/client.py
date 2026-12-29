@@ -184,6 +184,11 @@ class BodyClient:
         """Back to the stance he had before that, or to bent knees: {"now": which}."""
         return self.teddyd.call("stance", timeout=5, forget=True)["stance"]
 
+    def own_stance(self, on: bool) -> dict:
+        """on: he stands around as somebody has shown him last (`keep_stance`), also when that was put aside. Off: in the
+        plain `stand`, in which his moves begin and end. BodyError: nobody has shown him any."""
+        return self.teddyd.call("stance", timeout=5, own=on)["stance"]
+
     def stop(self, latch: bool = False) -> None:
         """Stand still now. latch: and refuse to move until `unlatch` (the human said stop)."""
         self.teddyd.stop(latch=latch)

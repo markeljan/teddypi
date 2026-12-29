@@ -198,6 +198,23 @@ def test_stand_like_this(shown):
     assert len(rows) == 2 and all(row["off"] for row in rows)  # what somebody's hands have found stays on the disk
 
 
+def test_a_stand_of_his_own_or_the_plain_one(shown):
+    """A setting like any other: off, and he stands around as his moves begin and end; on, and it is the pose he was shown last."""
+    body, mine = BodyClient(), {**SHOWN, 3: 360, 11: 600}
+    shown.stance.take(Pose(mine, 1.0, 2.0))
+    assert body.own_stance(False) == {"now": "bent knees"} and shown.stance.raw is None  # nor the one before it
+    body.act("bow", wait=True)
+    until(lambda: shown.torque() == 0)
+    assert shown.body.book.in_stand() and not shown.c.state()["in_stance"]
+    assert body.own_stance(False) == {"now": "bent knees"}
+    assert body.own_stance(True) == {"now": "as somebody has shown me"} and shown.stance.raw == mine
+    until(lambda: shown.c.state()["in_stance"])  # at once, without a move
+    assert body.own_stance(True)["now"] and len(json.loads(shown.stance.path.read_text())) == 2
+    shown.stance.path.unlink()
+    with pytest.raises(BodyError, match="nobody has shown me"):
+        body.own_stance(True)
+
+
 def test_stand_like_this_means_the_pose_before_his_own_gestures(shown):
     """2026-12-23: "Okay, that's good. Save those servo positions now", and while he answered he talked with his hands."""
     mine = {**SHOWN, 3: 400, 11: 560}  # neither his stance nor the stand

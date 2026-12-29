@@ -47,6 +47,7 @@ teddy.look_around()                            # his head turns left, right and 
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.keep_stance(); teddy.forget_stance()      # "stand like this", with him as somebody has put him; and back again
+teddy.own_stance(False)                         # he stands around in the plain `stand`; True: as he was shown last
 ```
 
 A gesture by the way is one that was made for it (tag `talk`; `asides()` lists them) or an everyday one that his arms can
@@ -67,9 +68,12 @@ them, nothing. The feed carries `kneeling` and `sitting` as flags, and `context(
 (`act("kneel")`) his legs are off and his arms do every gesture; whatever needs his feet gets him up first.
 
 **How he stands around** (`teddyd/stance.py`). Every checked move begins and ends with bent knees, because from there he can
-walk, squat and catch himself: that pose is called `ready`. Who puts him on his feet as they like it and says "stand like
-this" (`keep_stance()`) gives him a *stance*: the 16 servo counts he stands there with, limp, in `stance.json`. From then
-on `stand` means the stance. He goes into it by the way (no job, no event) when he is done and before his motors let go. Out
+walk, squat and catch himself: that pose is called `ready`, and it is `stand`. He stays in it with his motors off. So it has
+been again since 2026-12-28 (owner's direction): the pose he was shown on 23 December, with nearly straight legs, is a move
+of its own now, `stand_tall`, and his own stand is off (`own_stance(False)`).
+
+Who puts him on his feet as they like it and says "stand like this" (`keep_stance()`) gives him a *stance*: the 16 servo
+counts he stands there with, limp, in `stance.json`. From then on `stand` means the stance. He goes into it by the way (no job, no event) when he is done and before his motors let go. Out
 of it
 
 - a gesture that flows (docs/MOTION_LAB.md) and that somebody asks him for begins at once, with all of him. What the stance

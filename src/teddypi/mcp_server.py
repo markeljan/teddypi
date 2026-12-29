@@ -132,14 +132,15 @@ def go(to: Literal["somebody", "my_place"]) -> dict:
         return body.come() if to == "somebody" else body.go_back()
 
 
-Posture = Literal["stand", "squat", "rest", "kneel", "sit_down", "lie_down"]
+Posture = Literal["stand", "stand_tall", "squat", "rest", "kneel", "sit_down", "lie_down"]
 
 
 @_tool()
 def posture(name: Posture, wait: StrictBool = True) -> dict:
-    """stand; squat: down and up again; rest: down into a low squat that stays up with the motors off; kneel: down on
-    his knees, where his legs rest and his arms are free for every gesture; sit_down: on the floor, both hands beside
-    him; lie_down. From any of them he gets up by himself before he does something else."""
+    """stand: as he stands around, and as every move begins; stand_tall: with nearly straight legs, until he does something
+    else; squat: down and up again; rest: down into a low squat that stays up with the motors off; kneel: down on his
+    knees, where his legs rest and his arms are free for every gesture; sit_down: on the floor, both hands beside him;
+    lie_down. From any of them he gets up by himself before he does something else."""
     if name not in get_args(Posture):
         raise ToolError("unknown posture; use " + ", ".join(get_args(Posture)))
     return _execute(name, 1, wait)

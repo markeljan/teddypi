@@ -10,7 +10,7 @@ lines (`client.TeddydClient`, or `core.client.BodyClient` for a brain):
 
 everyday:  act {move, count, wait}, moves, stop {latch}, unlatch, state, head {pan_deg, tilt_deg, ms}, relax, job {id},
            snapshot, scan, burst, tether {on, max_steps, reset, seen}, ping, subscribe, aside {move} (a gesture
-           while he talks), stance {forget} (he stands as he stands now from now on, when he has nothing to do);
+           while he talks), stance {forget, own} (he stands as he stands now from now on, when he has nothing to do);
            execute and catalog are the older names of act and moves
 learning:  run, play, pose, torque, joints, skills, motions, motion_get/save/delete, skill_save/delete, calibration,
            servo_calibration, servo_calibrate
@@ -791,6 +791,16 @@ class Teddyd:
         self.unsettled = True
         return {"now": "the one before" if self.body.book.stance.raw else "bent knees"}
 
+    def own_stance(self, on: bool) -> dict:
+        """Whether he stands around in the pose that somebody has shown him last, or in the plain stand of his moves."""
+        stance = self.body.book.stance
+        if on and not (stance.raw or stance.again()):
+            raise ValueError("nobody has shown me yet how I should stand")
+        while not on and stance.drop("the plain stand is wanted"):
+            pass
+        self.unsettled = True
+        return {"now": "as somebody has shown me" if on else "bent knees"}
+
     def _feel(self, now: float) -> None:
         s, busy = self.body.senses, self._busy()
         self.posture = self.body.posture()
@@ -999,6 +1009,8 @@ class Teddyd:
         return {"ms": self.aside(str(msg.get("move") or ""))}
 
     def _op_stance(self, msg):
+        if (own := msg.get("own")) is not None:
+            return {"stance": self.own_stance(bool(own))}
         return {"stance": self.forget_stance() if msg.get("forget") else self.keep_stance()}
 
     def _op_ping(self, msg):

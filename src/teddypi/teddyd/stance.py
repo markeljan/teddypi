@@ -57,6 +57,14 @@ class Stance:
         keep(self.path, rows)
         return True
 
+    def again(self) -> bool:
+        """The one that was put aside last is how he stands once more. False when there is none."""
+        rows = self._rows()
+        if (row := next((r for r in reversed(rows) if "off" in r and _counts(r)), None)) is None:
+            return False
+        keep(self.path, [*(r for r in rows if r is not row), {k: v for k, v in row.items() if k != "off"}])
+        return True
+
     def _rows(self) -> list[dict]:
         rows = kept(self.path, [])
         return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
