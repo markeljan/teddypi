@@ -139,7 +139,8 @@ def test_out_of_his_stance_he_waves_with_all_of_him_and_ends_in_it(shown):
 
 def test_a_gesture_out_of_his_stance_is_the_checked_one_as_soon_as_he_is_in_it(shown):
     book = shown.body.book
-    flowing = [p.stem for p in sorted((REPO_DATA_DIR / "moves").glob("*.json")) if (read_file(p).get("move") or {}).get("flow")]
+    moves = {p.stem: read_file(p).get("move") or {} for p in sorted((REPO_DATA_DIR / "moves").glob("*.json"))}
+    flowing = [name for name, m in moves.items() if m.get("flow") and not m.get("balance")]  # to balance he stands ready first
     played = {}
     for pose in (READY, SHOWN):
         shown.puppet.pos.update(pose)
