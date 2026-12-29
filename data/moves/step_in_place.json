@@ -1,18 +1,44 @@
 {
  "gait": "step_in_place",
- "description": "March in place, two steps per count.",
+ "numbers": {
+  "period": 1.5,
+  "height": 174.3,
+  "out": 48.6,
+  "ahead": 6.4,
+  "lean": -0.1,
+  "sway": 27.3,
+  "sway_lead": 0.003,
+  "rock": 0.8,
+  "dwell": 1.35,
+  "lift": 32.0,
+  "swing": 0.342,
+  "push": 0.65,
+  "hip_out": 4.1,
+  "ankle_out": -3.0,
+  "arms": 32.0,
+  "roll_p": 0.05,
+  "roll_d": 0.02,
+  "pitch_p": -0.013,
+  "pitch_d": 0.01,
+  "ankle_share": 4.5,
+  "level_at": 0.47,
+  "level_rate": 0.43,
+  "side_level": 3.8,
+  "creep": -0.6
+ },
+ "description": "March in place, knees up high and arms swinging, two steps per count.",
  "verified": {
-  "digest": "f2a794b5f9f10a400931",
+  "digest": "692146b4ede3461c9e42",
   "worlds": 64,
-  "passed": 63,
-  "tilt_deg": 18.3,
+  "passed": 62,
+  "tilt_deg": 18.6,
   "travel": {
    "steps": 3,
-   "forward_m": -0.005,
-   "left_m": 0.001,
-   "turn_deg": -0.385
+   "forward_m": -0.001,
+   "left_m": 0.006,
+   "turn_deg": -1.925
   },
-  "seconds": 5.7,
+  "seconds": 8.0,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

@@ -269,7 +269,7 @@ def for_the_page(path: Path) -> dict:
         elif (end := lab_moves.ends(move)) != "standing":
             out["to"] = end
     elif "gait" in row:
-        out |= {"tags": ["walk"], "gait": row["gait"]}
+        out |= {"tags": ["walk"], "gait": path.stem}
     else:
         out |= {"tags": [], "parts": row["sequence"]}
     return out
@@ -329,12 +329,15 @@ def walking() -> dict:
 
 def gaits() -> dict:
     """What one count of every everyday walk asks for: mm/s, and degrees or seconds, and with which numbers he steps."""
-    return {name: asked(make(1)) for name, make in gait.MOVES.items()}
+    rows = {path.stem: lab_moves.read_file(path) for path in sorted((REPO_DATA_DIR / "moves").glob("*.json"))}
+    return {name: asked(gait.made(row)) for name, row in rows.items() if "gait" in row}
 
 
 def asked(walk: gait.Walk) -> dict:
     row = {"forward": walk.want[0], "side": walk.want[1], "heading": walk.heading, "seconds": walk.seconds}
-    row |= {"gait": name for name in ("QUICK", "FIRM") if walk.walking == getattr(gait, name)}
+    for which, now, usual in (("gait", walk.walking, gait.WALK), ("spin", walk.spinning, gait.SPIN)):
+        if now != usual:  # under a name that the page knows, or numbers of the move's own
+            row[which] = next((k for k in ("WALK", "QUICK", "FIRM") if now == getattr(gait, k)), dataclasses.asdict(now))
     row |= {"twists": True} if isinstance(walk, gait.Pivot) else {}
     if isinstance(walk, gait.Firm):
         row |= {"firm": {"left": walk.firm[1], "right": walk.firm[-1]}, "low": walk.low, "count": walk.count}
@@ -359,7 +362,7 @@ def in_python(physics: Physics, name: str, path: Path) -> dict:
     row = lab_moves.read_file(path)
     played, steered, trace = [], None, None
     if "gait" in row:
-        steered = gait.MOVES[row["gait"]](2)
+        steered = gait.made(row, 2)
     elif path.exists():
         now = dict(zip(SIDS, np.degrees(begin[0, physics.q0 + physics.qadr])))
         files = [path.with_name(n.lstrip("*") + ".json") for n in row.get("sequence", [path.name.removesuffix(".json")])]

@@ -289,6 +289,11 @@ still knows how the move will end.
   check` it and keep it, without a new line of code. `"stride": 1.4` makes his steps so much longer, in the
   same time. He looks for better numbers by himself while he dreams, and tries them on his carpet when he practises
   (docs/MOTION_LAB.md, "Better steps").
+- **`step_in_place` has numbers of its own, so that it looks like marching** (29 December, not yet on the real carpet): his
+  knees come up high, his arms swing twice as far, and his feet lift by 22 to 26 mm, 8 to 16 with the numbers of the walk.
+  Two steps take 1.5 s. In 384 tries of three counts, on carpets of three kinds, he fell 3 times, and 5 times with the
+  walk's numbers. In less than 1.4 s for two steps he falls more often, and with a knee 10 mm higher still he touches
+  himself.
 - He begins with the right foot, but a turn to the left on the spot with the left one, so that both turns are mirror
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
@@ -302,7 +307,7 @@ two of three stay within; in eight of these worlds he cannot even stand):
 | `walk_backward`, five counts | 8 | 23 ± 4 cm | 0 ± 6 degrees | 8 s |
 | `step_left`, five counts | 9 | 12 ± 4 cm | 1 ± 6 degrees | 8 s |
 | `step_right`, five counts | 8 | 12 ± 4 cm | 0 ± 7 degrees | 8 s |
-| `step_in_place`, five counts | 10 | 1 ± 2 cm | 0 ± 5 degrees | 8 s |
+| `step_in_place`, five counts | 13 | 1 ± 3 cm | 1 ± 5 degrees | 11 s |
 | `walk_fast`, five counts | 12 | 50 ± 16 cm | 1 ± 14 degrees | 7 s |
 | `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
 | `turn_right`, three counts | 8 | 4 ± 3 cm | 44 ± 5 degrees | 7 s |

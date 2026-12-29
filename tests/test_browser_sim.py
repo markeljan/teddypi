@@ -97,7 +97,8 @@ def test_the_page_steps_as_he_does():
 
 @pytest.mark.parametrize("name", gait.MOVES)
 def test_the_page_does_every_walk_as_he_does(name):
-    senses, build, walk = _senses(random.Random(6), 10, 20), _build(), gait.MOVES[name](1)
+    senses, build = _senses(random.Random(6), 10, 20), _build()
+    walk = gait.made(lab_moves.read_file(PAGE.parents[1] / "data" / "moves" / f"{name}.json"))
     mine = [walk.start(senses[0])] + [walk.step(s, gait.FRAME_S) for s in senses[1:]]
     there, = _in_the_page(WALKS, {"numbers": build.walking(), "played": [(build.gaits()[name], senses)]})
     assert walk.done and max(abs(here[k] - mine[0][k]) for here in mine for k in here) > 5

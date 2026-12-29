@@ -13,6 +13,7 @@ const ARM = /elbow|shoulder/, LEGS = 10;  // legs off by less than this many deg
 
 const clip = (x, limit) => Math.max(-limit, Math.min(limit, x));
 const round = (x) => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r; };  // as Python rounds
+const part = (x) => { const r = x % 1; return r < 0 ? r + 1 : r; };  // x % 1 in Python
 const smooth = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
 
 // The nearest pose (degrees) that his servos can be told: they take whole counts. counts: the angle of every joint at its
@@ -154,9 +155,10 @@ export class Balanced {
 // ---- the gait -----------------------------------------------------------------------------------------------------
 
 export class Walk {
-  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null, gait = null, ...own } = {}) {
+  // gait, spin: other numbers for his steps and for his turns on the spot, or their name
+  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null, gait = "WALK", spin = "SPIN", ...own } = {}) {
     Object.assign(this, own);
-    this.g = gait ? { ...g, WALK: g[gait], SPIN: g[gait] } : g;  // gait: the name of other numbers for his steps
+    this.g = { ...g, WALK: g[gait] || gait, SPIN: g[spin] || spin };
     this.want = [0, 0, 0]; this.now = [0, 0, 0];  // mm/s, mm/s, degrees/s
     this.heading = heading === null && turn === null ? 0 : heading;
     this.seconds = seconds;
@@ -274,7 +276,7 @@ export class Walk {
   put(g, dt) {
     const ahead = clip(g.step_p * (this.pitch - g.level_at) + g.step_d * this.dpitch, this.g.CATCH_MAX), stand = 1 - g.swing;
     for (const [name, shift] of [["left", 0], ["right", 0.5]]) {
-      const q = (((this.phase + shift + stand / 2 - 0.25) % 1) + 1) % 1, place = this.place[name];
+      const q = part(this.phase + shift + stand / 2 - 0.25), place = this.place[name];
       if (this.steps && q >= stand) {
         this.caught[name] += (ahead - this.caught[name]) * dt / Math.max(dt, (1 - q) * g.period);
         const from = this.from[name] ||= this.placed[name], way = smooth((q - stand) / g.swing);
@@ -331,7 +333,7 @@ export class Walk {
   }
 
   pose() {
-    const { STAND, STAND_ARMS } = this.g, k = this.size, p = (this.phase % 1 + 1) % 1, g = this.gait, s = mix(STAND, g, k);
+    const { STAND, STAND_ARMS } = this.g, k = this.size, p = part(this.phase), g = this.gait, s = mix(STAND, g, k);
     const wave = clip(g.dwell * Math.sin(2 * Math.PI * (p + g.sway_lead)), 1);  // + = over the left foot
     const body = k * (g.sway * wave - this.offSide - clip(g.roll_p * this.roll + g.roll_d * this.droll, 15));
     const fix = k * clip(g.pitch_p * (this.pitch - g.upright) + g.pitch_d * this.dpitch, 12);
@@ -344,7 +346,7 @@ export class Walk {
     const pose = { ...STAND_ARMS };
     let swung = p > 0.25 && p < 0.75 ? 1 : -1;  // the arms: 1 the left one ahead .. -1 the right one, against the legs
     for (const [side, name, shift] of [[1, "left", 0], [-1, "right", 0.5]]) {
-      const q = (((p + shift + stand / 2 - 0.25) % 1) + 1) % 1;  // 0..stand on the floor, then in the air
+      const q = part(p + shift + stand / 2 - 0.25);  // 0..stand on the floor, then in the air
       let at, up = 0, press = 0, spin;
       if (q < stand) {
         at = 0.5 - q / stand; press = Math.sin(Math.PI * q / stand);
