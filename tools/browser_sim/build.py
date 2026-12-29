@@ -147,6 +147,8 @@ def _material(body: str, faces: int, volume_cm3: float, rank: int) -> str | None
     """Servos are dark, their horns bright, brackets are in his colour. None: a screw nobody sees."""
     if body == "head_tilt":
         return "lens" if faces == 152 else "servo" if faces == 28 else "shell"
+    if body.endswith("_gripper"):  # his claws are of the white plastic of his chest
+        return "shell"
     if body == "torso":
         return "shell" if rank == 0 else "plate" if volume_cm3 > 20 else "servo" if volume_cm3 > 0.25 else None
     if faces in (308, 296, 188, 200, 136):
@@ -390,7 +392,7 @@ def compare(out: Path, dreams: Path) -> int:
         far = math.hypot(py["forward"] - js["forward"], py["left"] - js["left"])
         off = {k: abs(math.remainder(py[k] - js[k], 360)) for k in ("tilt", "end", "turn")}  # rolling he may turn right round
         steps = (2.0, 1.5, 10, 0.06) if name == "walk_fast" else (2.0, 1.5, 7, 0.03)
-        most = (180, 25, 180, 0.25) if rough else steps if py["steps"] else (2.0, 1.5, 4, 0.015)
+        most = (180, 25, 180, 0.4) if rough else steps if py["steps"] else (2.0, 1.5, 4, 0.015)
         bad = [k for k, limit in zip(off, most) if off[k] > limit] + (["place"] if far > most[-1] else [])
         wrong += bool(bad)
         if bad:

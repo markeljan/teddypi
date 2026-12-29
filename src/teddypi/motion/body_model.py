@@ -12,9 +12,9 @@ lab/calibration.py; that was the largest error of all.
 1. Joint ranges. The pinned model stops the hip at -62 degrees, but Hiwonder's moves drive it as far as -85. `RANGE_DEG`
    is the pinned range widened to what their files command. A commanded angle is not a measured one: once the joints
    have been read at these angles on the real body, those numbers belong here, as they do for the ankles.
-2. Floor contact. The pinned collision shapes are shrunk so neighbouring parts don't touch each other, which leaves the
-   torso 30 mm too thin when Teddy lies down. The CAD outline of every part above the ankle is added as a shape that
-   touches the floor and nothing else.
+2. Floor contact. The pinned collision shapes are made for parts that bump into each other: the torso is 30 mm too thin
+   when Teddy lies down, a knee 10 to 13 mm too thick when he kneels, which put his weight on the wrong edge of it. So
+   the CAD outline of every part above the ankle is added, and it alone touches the floor, and nothing else.
 3. Feet. The servo that rolls the ankle is screwed to the foot plate and rolls with it. In the pinned model it hangs
    from the shank, where it pushed a tilted foot off the floor. `SOLE` is the plate as measured on photos of Teddy. It
    touches the floor with a pad at each corner and two beside its middle. A plate alone touches with its corners only,
@@ -24,7 +24,10 @@ lab/calibration.py; that was the largest error of all.
    other foot comes up. In his turns of 2026-12-24 the real one went 17 degrees forth and 7 back with every step, and at
    the beginning of his walk 15 degrees to the side. So the pads hang on a body of their own, with a spring between it
    and the foot.
-4. Hands. Teddy has fixed hands, no servos 17 and 18, and they end 11 mm earlier.
+4. Hands. The pinned model has the grippers of a TonyPi Pro. Teddy has no servos 17 and 18 and no grippers but fixed
+   claws: a long finger on the outside that curls in at its end, a short thumb on the inside (`CLAW`). They are as long
+   as the grippers without their last 11 mm, slimmer, and sit a centimetre further out. Until ten pictures of the desk
+   camera showed that (2026-12-28), his real hands stayed 4 to 5 cm apart whenever he clapped in here.
 5. Weight. The battery sits in the middle; in the pinned model it is 15 mm to the left. And his whole weight is
    `FRONT_MM` further in front than in the CAD. That is not the weight of a part but what he does: on his carpet he
    stood leaning 3 degrees forward with his joints at 1, and of six turns to the left five ended on his face
@@ -63,7 +66,17 @@ RANGE_DEG: dict[str, tuple[float, float] | dict[str, tuple[float, float]]] = {
 SOLE = {"out": 60.0, "in": 27.0, "back": 50.0, "front": 59.0}
 FRONT_MM = 15.0  # his weight is so much further in front than the CAD says
 INSIDE = ("battery", "raspberry_pi5", "expansion_board", "fasteners", "structure")  # in the torso: 0.39 of his 1.69 kg
-HAND_SHORTER, FINGERTIP = 0.011, 0.005  # m: how much shorter than the CAD, and the radius of what touches the floor
+# His hand: mm outward from the middle of the forearm and down from the elbow. Strips from edge to edge (inside, outside)
+# along the palm and the finger, and along the thumb. It reaches from 15 mm in front of the elbow's axis to 21 behind.
+CLAW = {"finger": (((-14, 29), (13, 29)), ((-14, 50), (15.5, 50)), ((8.5, 62), (16.5, 65)), ((9.5, 88), (17.4, 90)),
+                   ((3, 103.5), (11, 106)), ((-4.5, 107), (-5.3, 114))),
+        "thumb": (((-14, 50), (-3, 50)), ((-14.5, 68), (-7.5, 66)), ((-12.6, 86.4), (-8.5, 85.5)))}
+CLAW_DEPTH = (-15.0, 21.0)
+# What it touches other parts with: capsules from one place to another (outward, back, down), and their radius
+CLAW_TOUCHES = {"gripper_col": ((9.5, 3, 50), (10, 3, 90), 7.4), "palm_col": ((0, 1, 42), (0, 5, 42), 13.5),
+                "tip_col": ((0, -10, 109), (0, 16, 109), 5.0), "thumb_col": ((-9, -7, 81.5), (-9, 13, 81.5), 4.5)}
+CLAW_TOUCHES_FLOOR = ((0, -10, 109), (0, 16, 109), (-9, 3, 81.5))
+FINGERTIP = 0.005  # m, the radius of what touches the floor
 FLOOR_ONLY = 2  # contact bit shared by the floor and what only touches the floor: the outlines and the pads
 NOT_THE_FLOOR = 4  # ... and by all parts of the body, so that a foot plate still bumps into the other leg
 PAD, PAD_KG = 0.003, 0.0005  # m, radius of the pads; and a weight, because MuJoCo moves nothing that has none
@@ -116,12 +129,40 @@ def _foot(spec, side: str, sign: int) -> None:
         pad.priority = spec.geom("floor").priority + 1  # the pads' numbers count, not a mean of theirs and the floor's
 
 
-def _hand(spec, side: str) -> None:
-    for n in (1, 2, 3):
-        tip = spec.geom(f"{side}_gripper_pad{n}")
-        tip.pos, tip.size = [tip.pos[0], tip.pos[1], tip.pos[2] + HAND_SHORTER], [FINGERTIP, 0, 0]
-    hand = spec.geom(f"{side}_gripper_col")
-    hand.fromto = [*hand.fromto[:2], hand.fromto[2] + HAND_SHORTER, *hand.fromto[3:]]
+def _hand(spec, side: str, sign: int) -> None:
+    """His claw in the place of the gripper: what one sees, what touches the rest of him, what touches the floor."""
+    import mujoco as mj
+
+    hand = spec.body(f"{side}_gripper")
+    place = lambda out, back, down: [sign * out / 1000, back / 1000, -down / 1000 - hand.pos[2]]  # noqa: E731
+    corners, faces = [], []
+    for strip in CLAW.values():
+        first, rows = len(corners), len(strip)
+        corners += [place(out, y, down) for y in CLAW_DEPTH for edge in strip for out, down in edge]
+        at = lambda y, row, edge: first + 2 * rows * y + 2 * row + edge  # noqa: B023, E731
+        loops = [[at(0, i, 0), at(0, i, 1), at(0, i + 1, 1), at(0, i + 1, 0)] for i in range(rows - 1)]
+        loops += [[at(1, i + 1, 0), at(1, i + 1, 1), at(1, i, 1), at(1, i, 0)] for i in range(rows - 1)]
+        for edge in (0, 1):
+            for i in range(rows - 1):
+                loop = [at(0, i, edge), at(0, i + 1, edge), at(1, i + 1, edge), at(1, i, edge)]
+                loops.append(loop if edge == 0 else loop[::-1])
+        loops += [[at(1, 0, 0), at(1, 0, 1), at(0, 0, 1), at(0, 0, 0)],
+                  [at(0, rows - 1, 0), at(0, rows - 1, 1), at(1, rows - 1, 1), at(1, rows - 1, 0)]]
+        for a, b, c, d in loops:
+            faces += [a, b, c, a, c, d] if sign > 0 else [c, b, a, d, c, a]
+    claw = spec.add_mesh()
+    claw.name, claw.uservert, claw.userface = f"{side}_claw", [v for c in corners for v in c], faces
+    spec.geom(f"{side}_gripper_vis").meshname = claw.name
+    col = spec.geom(f"{side}_gripper_col")
+    for name, (one, other, radius) in CLAW_TOUCHES.items():
+        shape = spec.geom(f"{side}_{name}") or hand.add_geom()
+        shape.name, shape.type = f"{side}_{name}", mj.mjtGeom.mjGEOM_CAPSULE
+        shape.fromto, shape.size = [*place(*one), *place(*other)], [radius / 1000, 0, 0]
+        shape.contype, shape.conaffinity, shape.condim = NOT_THE_FLOOR, NOT_THE_FLOOR, col.condim
+        shape.friction, shape.group, shape.rgba, shape.mass = col.friction, col.group, col.rgba, 0
+    for n, at in enumerate(CLAW_TOUCHES_FLOOR, 1):
+        pad = spec.geom(f"{side}_gripper_pad{n}")
+        pad.pos, pad.size = place(*at), [FINGERTIP, 0, 0]
 
 
 def _servos(spec) -> None:
@@ -170,7 +211,7 @@ def load_spec(path: Path | str):
         if (servo := spec.geom(f"{side}_gripper_servo")) is not None:
             servo.mass = 1e-4
         _foot(spec, side, sign)
-        _hand(spec, side)
+        _hand(spec, side, sign)
     _frame(spec)
     new = [i for i, joint in enumerate(spec.joints) if joint.name.endswith(("_twist", "_gives"))]
     for key in spec.keys:  # the model's own poses, now with these joints
@@ -181,8 +222,10 @@ def load_spec(path: Path | str):
     for geom in list(spec.geoms):
         if geom.type != mj.mjtGeom.mjGEOM_MESH or not geom.name.endswith("_vis") or "_ankle_" in geom.name:
             continue
-        outline = geom.parent.add_geom()
-        outline.name = geom.name.removesuffix("_vis") + "_outline"
+        part, outline = geom.name.removesuffix("_vis"), geom.parent.add_geom()
+        if (simple := spec.geom(f"{part}_col")) is not None:
+            simple.contype = simple.conaffinity = NOT_THE_FLOOR
+        outline.name = f"{part}_outline"
         outline.type, outline.meshname = mj.mjtGeom.mjGEOM_MESH, geom.meshname
         outline.pos, outline.quat = geom.pos, geom.quat
         outline.contype, outline.conaffinity, outline.condim = FLOOR_ONLY, 0, 3

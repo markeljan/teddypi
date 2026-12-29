@@ -2,13 +2,13 @@
  "hands": "take",
  "description": "takes in both hands what somebody holds between them, in front of his chest (5.5 to 10 cm wide), holds it out until somebody takes it back, and puts it on the floor if nobody does",
  "verified": {
-  "digest": "b77b71127e81530dce23",
+  "digest": "fe7d8ee7eaf9f6e550fe",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 11.6,
-  "holds": 63,
-  "seconds": 17.0,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "holds": 62,
+  "seconds": 10.4,
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

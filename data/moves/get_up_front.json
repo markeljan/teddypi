@@ -161,14 +161,14 @@
   "worlds": 64,
   "passed": 64,
   "up_after_tries": [
-   63,
+   60,
    64,
    64,
    64
   ],
-  "tries": 42,
+  "tries": 44,
   "tries_that_worked": 41,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

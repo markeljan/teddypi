@@ -62,8 +62,8 @@ from teddypi.teddyd.studio import USER_DIR
 
 REST_C, COOL_C, EMPTY_MV, GUARD_DEG = 65, 58, 11_000, 40
 GOES = ("walk_", "step_left", "step_right", "turn_")
-FLOOR = {"lie_down": (19, 35, 31), "lie_down_front": (61, 10, 34), "push_ups": (48, 14, 31), "kneel": (39, 15, 18),
-         "sit_down": (15, 51, 32)}  # cm ahead, behind and to each side until he stands again (docs/MOVES.md)
+FLOOR = {"lie_down": (18, 35, 30), "lie_down_front": (57, 10, 32), "push_ups": (37, 17, 29), "kneel": (41, 10, 24),
+         "sit_down": (22, 33, 29)}  # cm ahead, behind and to each side until he stands again (docs/MOVES.md)
 SPARE_CM = 5  # of floor beyond where his steps take him
 INTO_VIEW = 2  # steps at once back into the picture, then another look (docs/HOME.md)
 NEAR_CM = 30  # by feel: so far from where the round began

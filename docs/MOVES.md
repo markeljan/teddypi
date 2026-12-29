@@ -53,13 +53,18 @@ leg, two in walking and seven times getting up. Points 6 to 8 come from them.
    Hiwonder's own zero pose (action group `0`).
 2. **Joint ranges.** The model stopped the hip at -62 degrees; Hiwonder's moves drive it to -85. The ankles stop at 28.5
    degrees outward: that is where the real ones stopped.
-3. **Shapes that touch the floor.** The model's collision shapes are shrunk, so lying Teddy was 30 mm too thin. The CAD
-   outline of every part above the ankles now touches the floor (and only the floor).
+3. **Shapes that touch the floor.** The model's simple shapes are made for parts that bump into each other. Lying, Teddy
+   was 30 mm too thin with them, and kneeling he stood on the wrong edge of knees that were 10 to 13 mm too thick in
+   front. So the CAD outline of every part above the ankles touches the floor, it alone, and nothing but the floor.
 4. **Feet.** The soles are 60 mm out, 27 in, 50 back and 59 ahead of the ankle's axis. The servo that rolls the ankle
    sits on the foot plate and turns with it; in the model it hung from the shank and lifted a tilted foot off the floor.
    A sole touches the floor with six pads, one at each corner and two beside its middle, which carry two thirds of him.
-5. **Hands and weight.** Fixed hands instead of two 57 g gripper servos, 11 mm shorter; the battery in the middle, and
-   his whole weight 15 mm further in front (next section but one).
+5. **Hands and weight.** Instead of two grippers with 57 g servos he has fixed claws: a long finger on the outside that
+   curls in at its end and a short thumb on the inside, 114 mm from the elbow's axis to the end. Where they are was read
+   from ten pictures of the desk camera of 28 December. They are slimmer than the hands he had in here until then and
+   sit a centimetre further out, which is why his real hands stayed 4 to 5 cm apart whenever he clapped. The gestures in
+   which a hand touches something are bent by the claws since. The battery sits in the middle, and his whole weight 15 mm
+   further in front (next section but one).
 6. **Servos** hold with 32 N·m/rad, not with the model's 12, and they rub inside, with 0.4 N·m. His joints say so: each
    is where it was told to be 0.05 s before, 0.8 degrees short of that on the side it comes from, at any speed. At rest it
    stays short for good, his arms by a degree, his knees by 1.2 when they lift him and not at all when they let him down.
@@ -477,21 +482,22 @@ shoulders (`motion/grip.py`). Two everyday moves do that, asked for by name:
 - `take`: he holds his open hands out in front of his chest. What somebody holds between them he takes, keeps it for
   twelve seconds or until somebody takes it back, and puts it on the floor if nobody does.
 
-It has to stand within 2 cm of his toes, in the middle, 9 to 13 cm high and 6 to 9 cm wide. Flat sides are best. So
-often he had it, in 47 simulated worlds each:
+It has to stand within 2 cm of his toes, in the middle, 9 to 13 cm high and 6 to 10 cm wide. Flat sides are best. So
+often he had it, in 47 or 48 simulated worlds each:
 
 | | wide, high, weight | from the floor | from a hand |
 |---|---|---|---|
 | a small carton | 7 cm, 12 cm, 80 g | 47 | 47 |
 | a soft toy | 9 cm, 13 cm, 80 g | 47 | 47 |
-| a can, nearly empty | 6.6 cm, 11.5 cm, 50 g | 42 | 36 |
-| a can, a third full | 6.6 cm, 11.5 cm, 120 g | 38 | 35 |
-| a paper cup | 7.2 cm, 9 cm, 12 g | 35 | 28 |
-| a narrow can | 5.2 cm, 11 cm, 40 g | 34 | 24 |
-| a roll of paper | 10 cm, 10 cm, 110 g | 23 | 40 |
+| a roll of paper | 10 cm, 10 cm, 110 g | 46 | 46 |
+| a can, nearly empty | 6.6 cm, 11.5 cm, 50 g | 44 | 35 |
+| a can, a third full | 6.6 cm, 11.5 cm, 120 g | 44 | 34 |
+| a paper cup | 7.2 cm, 9 cm, 12 g | 44 | 37 |
+| a narrow can | 5.2 cm, 11 cm, 40 g | 3 | 3 |
 
-He fell in 3 of these 658 tries, and in 22 he was wrong about whether he had it. Otherwise, when it goes wrong, he does
-not get hold of it and says so.
+He fell in 4 of these 662 tries, and in 5 he was wrong about whether he had it. Otherwise, when it goes wrong, he does
+not get hold of it and says so. With nothing there he said so in 96 of 96 tries. Round things slip off the tips of his
+claws, and what is narrower than 6 cm slips through between them.
 
 **He feels whether he has it.** No sensor in his hands tells him anything, so he watches his joints. With nothing in the
 way his arms are where they were told to be, a twentieth of a second late. With something between his hands both stay
@@ -505,14 +511,14 @@ it out." "My hands are empty now. Somebody must have taken it." So what his voic
 
 **The squat had to be found.** As deep as his knees go, his thighs press on his shins, and his hands on his thighs,
 which feels like something between them. With his knees at 144 degrees nothing of him touches anything else, and his
-fingertips still come down to 6 cm above the floor. His hands come in to the middle of a can and go out again by 5
-degrees while they close, or they would lie on his knees. Both ankles balance, because he reaches with his weight near
-his toes.
+fingertips still come down to 6 cm above the floor. His arms hang 44 degrees ahead while his hands come in and go up
+by 6 more while they close, or his thumbs would brush his thighs. Both ankles balance, because he reaches with his
+weight near his toes.
 
 `teddypi-lab check` tries both moves twice: with nothing there, where they have to pass the gate like every other move
 (61 and 63 of 64), and with a thing there, where all of it has to go right: he gets it, holds it out, knows when
-somebody has taken it, and leaves it standing if nobody does. That was so in 56 of 64 worlds with a can on the floor,
-and in 63 of 64 with a carton held out to him.
+somebody has taken it, and leaves it standing if nobody does. That was so in 60 of 64 worlds with a can on the floor,
+and in 62 of 64 with a carton held out to him.
 
 **None of this has been on his body yet.** The simulated things are stiffer than a real cup, and nobody has measured how
 much his fingertips grip.
@@ -547,17 +553,17 @@ worlds). `tools/try_moves.py --watch` asks the desk camera for that much before 
 
 | | ahead | behind | to each side | then he stands |
 |---|---|---|---|---|
-| `lie_down` | 19 | 35 | 31 | 2 cm further back (8 back to 4 ahead) |
-| `lie_down_front` | 61 | 10 | 34 | 20 cm further ahead (12 to 32) |
-| `push_ups` | 48 | 14 | 31 | 8 cm further ahead (2 back to 19 ahead) |
-| `kneel` | 39 | 15 | 18 | 3 cm further ahead (7 back to 14 ahead) |
-| `sit_down` | 15 | 51 | 32 | 8 cm further back (2 to 23) |
+| `lie_down` | 18 | 35 | 30 | 1 cm further back (9 back to 4 ahead) |
+| `lie_down_front` | 57 | 10 | 32 | 19 cm further ahead (11 to 29) |
+| `push_ups` | 37 | 17 | 29 | 1 cm further ahead (5 back to 11 ahead) |
+| `kneel` | 41 | 10 | 24 | 8 cm further ahead (1 back to 18 ahead) |
+| `sit_down` | 22 | 33 | 29 | 1 cm further back (7 back to 6 ahead) |
 
 ## Kneeling and sitting
 
 `kneel`: he bows until both hands are on the floor, lets his knees down, sits back and straightens up. There both hands
 are free and nothing has to hold him, so this is where he can talk for long without warming his knees: he stays up with
-the motors off, and every gesture of the arms works with the legs off (69 gestures in 32 random worlds each, no fall).
+the motors off, and every gesture of the arms works with the legs off (79 gestures in 16 random worlds each, no fall).
 A shove of 6 N from the side or 10 N from the front does not throw him over.
 
 `sit_down`: he sits back like on the way to lying and stops there, legs stretched out. Sitting he needs both hands on
@@ -570,13 +576,13 @@ in its file names the way down; it is checked from where that left him in each w
 
 | Move | Seconds | Worlds |
 |---|---|---|
-| `kneel` | 5.6 | 63 of 64 |
-| `get_up_kneeling` | 6.0 | 62 of 63 |
-| `sit_down` | 6.0 | 64 of 64 |
-| `get_up_sitting` | 7.3 | 64 of 64 |
+| `kneel` | 4.6 | 64 of 64 |
+| `get_up_kneeling` | 5.6 | 63 of 64 |
+| `sit_down` | 5.5 | 63 of 64 |
+| `get_up_sitting` | 7.3 | 63 of 63 |
 
-In 128 other worlds he knelt in 125 and sat down in 127, and he came up again every time. How much floor it takes stands
-above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 9 of 24
+In 128 other worlds he knelt in 124 and sat down in 125, and he came up again every time. How much floor it takes stands
+above, under "Lying down". `kneel` minds his weight most: with 14 mm more of it in front he misses his knees in 24 of 64
 worlds.
 
 What it took, all of it from the simulator:
@@ -584,8 +590,12 @@ What it took, all of it from the simulator:
 - On the way down he has to tip onto his hands for certain. With the knees bent all the way he sometimes stayed in a
   low squat, and the next step threw him on his back. With the knees at 132 degrees, his bottom a little higher, he
   always tips. Then his ankles have to bend while the hands are still down: without that step he fell forward as soon
-  as his weight was 15 mm too far in front. Like this he kneels in all of 16 worlds with his weight where the model has
-  it or 8 mm in front of that, in 15 when it is 8 mm behind, in 14 with 16 mm behind and in 10 with 16 in front.
+  as his weight was 15 mm too far in front.
+- Everything after that depends on the shape of his knees. With the simple shapes of the model they were 10 to 13 mm too
+  thick in front, and he knelt on the wrong edge of them. On the outline of his real knees the same way down worked in 10
+  of 64 worlds. Now his hands stay close together, he sits back over his feet before he comes up, and he comes up in one
+  go of half a second, before he can tip forward again. Of 64 worlds he kneels in 64 with his weight where the model has
+  it, in 62 with it 8 mm further back, in 57 with 16 mm, in 55 with it 8 mm further in front and in 31 with 16.
 - Up on his knees he takes his hips back by another 10 degrees, slowly and once his arms are down, until his toes touch
   the floor behind him. Upright as he was before, on the knees alone, he tipped onto his face when both arms went out in
   front of him: in 48 worlds ten gestures threw him 52 times in 470 tries, and now not once in 480. With the hips back
@@ -714,11 +724,11 @@ older notes here say so. They ship in `data/original`, frames unchanged (docs/FA
 
 `tools/check_originals.py` plays each one in 24 random worlds, from Hiwonder's stand (the get-ups from the floor):
 
-- 74 of the 116 end on his feet in 22 to 24 worlds, on carpets, among them the recorded walks and turns, but not `go`
-  and not the fast steps ahead. `tools/try_moves.py --original` takes these. Another 25 do in 18 to 21.
+- 73 of the 116 end on his feet in 22 to 24 worlds, on carpets, among them the recorded walks and turns, but not `go`
+  and not the fast steps ahead. `tools/try_moves.py --original` takes these. Another 27 do in 18 to 21.
 - The others are two kicks (`left_kick`, `right_kick`), everything for stairs and hurdles (`climb_stairs`, `down_floor`,
-  `hurdles`), some of the long sequences (`17`, `19`, `20`, `24`, `sit_ups`), `right`, `go_hand_up`, and `lie_down`,
-  which is supposed to end lying. They have no balance sensor to answer.
+  `hurdles`), some of the long sequences (`17`, `19`, `20`, `24`, `sit_ups`), `go`, `catch_ball_turn_right_up`, and
+  `lie_down`, which is supposed to end lying. They have no balance sensor to answer.
 - From random falls on a board `stand_up_front` got him up in 64 of 64, `stand_up_back` in 48; on carpets 22 and 14 of
   24. The real Teddy got up with the second one 16 times of 17.
 - `stand_up_front` bends the knees backwards (-73 degrees). That is right for this robot.

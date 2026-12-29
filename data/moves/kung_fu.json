@@ -170,11 +170,11 @@
    "ms": 800,
    "pose": {
     "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 17.0,
-    "left_elbow": -58.0,
+    "left_shoulder_roll": 14.4,
+    "left_elbow": -70.2,
     "right_shoulder_pitch": -80.0,
-    "right_shoulder_roll": -17.0,
-    "right_elbow": 58.0,
+    "right_shoulder_roll": -14.4,
+    "right_elbow": 70.2,
     "left_hip_roll": -0.2,
     "left_hip_pitch": -37.7,
     "left_knee": 49.5,
@@ -191,11 +191,11 @@
    "ms": 200,
    "pose": {
     "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 17.0,
-    "left_elbow": -58.0,
+    "left_shoulder_roll": 14.4,
+    "left_elbow": -70.2,
     "right_shoulder_pitch": -80.0,
-    "right_shoulder_roll": -17.0,
-    "right_elbow": 58.0,
+    "right_shoulder_roll": -14.4,
+    "right_elbow": 70.2,
     "left_hip_roll": -0.2,
     "left_hip_pitch": -37.7,
     "left_knee": 49.5,
@@ -212,11 +212,11 @@
    "ms": 440,
    "pose": {
     "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 17.0,
-    "left_elbow": -58.0,
+    "left_shoulder_roll": 14.4,
+    "left_elbow": -70.2,
     "right_shoulder_pitch": -80.0,
-    "right_shoulder_roll": -17.0,
-    "right_elbow": 58.0,
+    "right_shoulder_roll": -14.4,
+    "right_elbow": 70.2,
     "left_hip_roll": -0.2,
     "left_hip_pitch": -61.2,
     "left_knee": 55.9,
@@ -233,11 +233,11 @@
    "ms": 240,
    "pose": {
     "left_shoulder_pitch": -80.0,
-    "left_shoulder_roll": 17.0,
-    "left_elbow": -58.0,
+    "left_shoulder_roll": 14.4,
+    "left_elbow": -70.2,
     "right_shoulder_pitch": -80.0,
-    "right_shoulder_roll": -17.0,
-    "right_elbow": 58.0,
+    "right_shoulder_roll": -14.4,
+    "right_elbow": 70.2,
     "left_hip_roll": -0.2,
     "left_hip_pitch": -61.2,
     "left_knee": 55.9,
@@ -302,11 +302,11 @@
   "fun"
  ],
  "verified": {
-  "digest": "c634344adf75e23355d6",
+  "digest": "979dcbbdab4957a8cdff",
   "worlds": 64,
   "passed": 62,
-  "tilt_deg": 27.9,
+  "tilt_deg": 27.8,
   "t": "2026-12-29",
-  "simulator": "9e3412a9cf"
+  "simulator": "7a761289ff"
  }
 }

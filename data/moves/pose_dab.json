@@ -30,7 +30,7 @@
     "right_shoulder_pitch": -8.0,
     "left_shoulder_roll": 10.0,
     "right_shoulder_roll": -124.0,
-    "left_elbow": -68.0,
+    "left_elbow": -71.8,
     "right_elbow": 0.0,
     "left_hip_roll": -6.0,
     "left_hip_pitch": -65.4,
@@ -96,11 +96,11 @@
   "max_tilt_deg": 28
  },
  "verified": {
-  "digest": "c2279c10f69e3dcfd7c5",
+  "digest": "ba70983a7229e3e65218",
   "worlds": 64,
   "passed": 61,
   "tilt_deg": 26.6,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

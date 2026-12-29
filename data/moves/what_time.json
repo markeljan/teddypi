@@ -42,7 +42,7 @@
    "pose": {
     "right_shoulder_pitch": -98.7,
     "right_shoulder_roll": 3.1,
-    "right_elbow": 44.7
+    "right_elbow": 47.3
    }
   },
   {
@@ -50,7 +50,7 @@
    "pose": {
     "right_shoulder_pitch": -92.3,
     "right_shoulder_roll": 4.1,
-    "right_elbow": 47.7
+    "right_elbow": 50.3
    }
   },
   {
@@ -58,7 +58,7 @@
    "pose": {
     "right_shoulder_pitch": -98.7,
     "right_shoulder_roll": 3.1,
-    "right_elbow": 44.7
+    "right_elbow": 47.3
    }
   },
   {
@@ -66,7 +66,7 @@
    "pose": {
     "right_shoulder_pitch": -92.3,
     "right_shoulder_roll": 4.1,
-    "right_elbow": 47.7
+    "right_elbow": 50.3
    }
   },
   {
@@ -74,7 +74,7 @@
    "pose": {
     "right_shoulder_pitch": -98.7,
     "right_shoulder_roll": 3.1,
-    "right_elbow": 44.7
+    "right_elbow": 47.3
    }
   },
   {
@@ -82,7 +82,7 @@
    "pose": {
     "right_shoulder_pitch": -92.3,
     "right_shoulder_roll": 4.1,
-    "right_elbow": 47.7
+    "right_elbow": 50.3
    }
   },
   {
@@ -105,7 +105,7 @@
    "pose": {
     "right_shoulder_pitch": -98.7,
     "right_shoulder_roll": 3.1,
-    "right_elbow": 44.7
+    "right_elbow": 47.3
    }
   },
   {
@@ -116,7 +116,7 @@
     "left_elbow": -58.2,
     "right_shoulder_pitch": -98.7,
     "right_shoulder_roll": 3.1,
-    "right_elbow": 44.7
+    "right_elbow": 47.3
    }
   },
   {
@@ -196,11 +196,11 @@
   "feeling"
  ],
  "verified": {
-  "digest": "09c8f5893d893c64af98",
+  "digest": "707818401e848fd88fa0",
   "worlds": 64,
   "passed": 62,
   "tilt_deg": 22.8,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

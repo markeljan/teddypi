@@ -133,8 +133,8 @@ def test_he_changes_his_wave_while_he_runs(lab):
 def test_what_cannot_be_says_why_and_leaves_nothing_behind(lab):
     with pytest.raises(LabError, match="joints go no further"):
         lab.vary("think_right", Changes(tempo=1.3))
-    with pytest.raises(LabError, match="pass through each other"):
-        lab.vary("call_me", Changes(swings=8))
+    with pytest.raises(LabError, match="torque limit"):
+        lab.vary("pose_heart", Changes(size=1.3))
     with pytest.raises(MoveError, match="walk_forward"):
         lab.vary("walk_forward", Changes(tempo=0.8))
     assert not lab.library.own()

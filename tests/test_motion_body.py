@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from teddypi.motion import body_model
-from teddypi.motion.library import ORIGINAL_DIR
+from teddypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
 from teddypi.motion.recovery import TRIES, lying, posture, recovery
 
 STAND, FRONT, BACK = (-1, 0, 0), (0, 0, 1), (0, 0, -1)
@@ -133,6 +133,39 @@ def test_outlines_touch_only_the_floor():
             touches = (model.geom_contype[g] & model.geom_conaffinity[o]
                        or model.geom_contype[o] & model.geom_conaffinity[g])
             assert bool(touches) == (g == floor)
+
+
+@needs_model
+def test_only_the_outlines_and_the_pads_touch_the_floor():
+    """The simple shapes are for parts that bump into each other. On those of his knees he knelt on the wrong edge."""
+    model = body_model.load_model(PATH)
+    floor = model.geom("floor")
+    touch = {model.geom(g).name for g in range(model.ngeom) if g != floor.id
+             and (model.geom_contype[g] & floor.conaffinity[0] or floor.contype[0] & model.geom_conaffinity[g])}
+    assert {f"{side}_{part}" for side in "lr" for part in ("knee_outline", "gripper_outline", "sole_pad0")} <= touch
+    assert not {name for name in touch if not name.endswith("_outline") and "_pad" not in name}
+
+
+@needs_model
+@pytest.mark.parametrize("name", ["beg", "clap", "pose_heart", "thank_you"])
+def test_his_claws_meet(name):
+    """With the hands the simulator had drawn before, his real ones stayed 4 to 5 cm apart (2026-12-28)."""
+    import mujoco as mj
+
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.joints import JOINTS
+    from teddypi.lab.moves import compile_move, read_file, standing
+
+    model = body_model.load_model(PATH)
+    data = mj.MjData(model)
+    left, right = ([model.geom(f"{side}_{part}").id for part in body_model.CLAW_TOUCHES] for side in "lr")
+    move, gaps = read_file(REPO_DATA_DIR / "moves" / f"{name}.json")["move"], []
+    for frame in compile_move(move, Calibration(), standing())["frames_deg"]:
+        for sid, degrees in frame["pose"].items():
+            data.qpos[model.joint(JOINTS[sid].sim).qposadr[0]] = math.radians(degrees)
+        mj.mj_kinematics(model, data)
+        gaps.append(min(mj.mj_geomDistance(model, data, a, b, 1, None) for a in left for b in right))
+    assert 0 < min(gaps) < 0.010  # m
 
 
 @pytest.mark.parametrize("up,side", [

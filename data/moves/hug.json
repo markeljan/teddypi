@@ -69,11 +69,11 @@
    "ms": 800,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 18.2,
-    "left_elbow": -62.3,
+    "left_shoulder_roll": 15.4,
+    "left_elbow": -75.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -18.2,
-    "right_elbow": 62.3,
+    "right_shoulder_roll": -15.4,
+    "right_elbow": 75.0,
     "left_hip_roll": -5.3,
     "left_hip_pitch": -52.4,
     "left_knee": 56.5,
@@ -90,44 +90,44 @@
    "ms": 240,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 23.2,
-    "left_elbow": -53.3,
+    "left_shoulder_roll": 20.4,
+    "left_elbow": -66.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -23.2,
-    "right_elbow": 53.3
+    "right_shoulder_roll": -20.4,
+    "right_elbow": 66.0
    }
   },
   {
    "ms": 200,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 18.2,
-    "left_elbow": -62.3,
+    "left_shoulder_roll": 15.4,
+    "left_elbow": -75.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -18.2,
-    "right_elbow": 62.3
+    "right_shoulder_roll": -15.4,
+    "right_elbow": 75.0
    }
   },
   {
    "ms": 240,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 23.2,
-    "left_elbow": -53.3,
+    "left_shoulder_roll": 20.4,
+    "left_elbow": -66.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -23.2,
-    "right_elbow": 53.3
+    "right_shoulder_roll": -20.4,
+    "right_elbow": 66.0
    }
   },
   {
    "ms": 200,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 18.2,
-    "left_elbow": -62.3,
+    "left_shoulder_roll": 15.4,
+    "left_elbow": -75.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -18.2,
-    "right_elbow": 62.3,
+    "right_shoulder_roll": -15.4,
+    "right_elbow": 75.0,
     "left_hip_roll": 4.8,
     "left_hip_pitch": -47.0,
     "left_knee": 46.4,
@@ -144,11 +144,11 @@
    "ms": 320,
    "pose": {
     "left_shoulder_pitch": -85.6,
-    "left_shoulder_roll": 18.2,
-    "left_elbow": -62.3,
+    "left_shoulder_roll": 15.4,
+    "left_elbow": -75.0,
     "right_shoulder_pitch": -85.6,
-    "right_shoulder_roll": -18.2,
-    "right_elbow": 62.3,
+    "right_shoulder_roll": -15.4,
+    "right_elbow": 75.0,
     "left_hip_roll": 3.5,
     "left_hip_pitch": -44.3,
     "left_knee": 44.9,
@@ -203,11 +203,11 @@
   "feeling"
  ],
  "verified": {
-  "digest": "25d9d5b91147bb950adf",
+  "digest": "2aedf2d636a97a28e3c5",
   "worlds": 64,
   "passed": 62,
-  "tilt_deg": 24.4,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "tilt_deg": 24.5,
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

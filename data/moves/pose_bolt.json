@@ -29,9 +29,9 @@
     "left_shoulder_pitch": -12.0,
     "right_shoulder_pitch": -116.0,
     "left_shoulder_roll": 130.0,
-    "right_shoulder_roll": -54.0,
+    "right_shoulder_roll": -51.7,
     "left_elbow": 0.0,
-    "right_elbow": 106.0,
+    "right_elbow": 111.0,
     "left_hip_roll": 9.3,
     "left_hip_pitch": -28.4,
     "left_knee": 52.2,
@@ -92,11 +92,11 @@
   "pose"
  ],
  "verified": {
-  "digest": "cc4e1d1a6fda235b2cf2",
+  "digest": "5252565d3c59f2728d5b",
   "worlds": 64,
   "passed": 63,
-  "tilt_deg": 14.3,
-  "t": "2026-12-28",
-  "simulator": "9e3412a9cf"
+  "tilt_deg": 14.2,
+  "t": "2026-12-29",
+  "simulator": "7a761289ff"
  }
 }

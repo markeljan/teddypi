@@ -35,7 +35,7 @@ FREE_S = 0.3, 0.55  # so long after his arms begin to close he learns how late t
 LATE = 2  # frames: the joints he reads are where they were told to be so long ago
 Frame = tuple[float, dict[str, float]]  # milliseconds until he is in this pose (joint name -> degrees)
 STILL_THERE_DEG = 1.2  # as long as his shoulders are behind by this much, something is between his hands
-WIDE_MM = 87.0, 5.7  # between his fingertips with his arms straight down, and more for every degree of shoulder roll
+WIDE_MM = 114.0, 5.5  # between his fingertips with his arms straight down, and more for every degree of shoulder roll
 TIGHTER_DPS, TIGHTER_MOST = 8.0, 4.0  # else he presses his hands together, and when that finds nothing, it is gone
 TOLD = {"nothing": "I felt nothing between my hands, so I have nothing.",
         "offered": "I have it between my hands and am holding it out.",
@@ -54,13 +54,13 @@ class Numbers:
     knee: float = 144.0
     ankle: float = -72.0
     elbow: float = -15.0
-    open_roll: float = 14.0  # 18 cm between his fingertips
-    near_roll: float = -1.0  # 8 cm
-    closed_roll: float = -10.0  # 3 cm
+    open_roll: float = 17.0  # 21 cm between his fingertips
+    near_roll: float = -7.0  # 8 cm
+    closed_roll: float = -16.0  # 3 cm
     past_pitch: float = -32.0  # going down his hands stay behind the thing ...
     open_pitch: float = -66.0  # ... then they go out on both sides of it, to where the middle of something wide is,
-    near_pitch: float = -42.0  # come in to where the middle of a can is: it stands right in front of his toes,
-    closed_pitch: float = -47.0  # and closed they have to be a little further out again, clear of his knees
+    near_pitch: float = -44.0  # come in to where the middle of a can is: it stands right in front of his toes,
+    closed_pitch: float = -50.0  # and closed they have to be a little further out again, his thumbs clear of his thighs
     further: float = -10.0  # so much more at the second try: what slips away slips ahead
     lift_pitch: float = -60.0  # close to him while he gets up
     offer_pitch: float = -88.0
