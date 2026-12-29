@@ -5,7 +5,8 @@ of its own. Half a minute to two minutes.
 On him: cd /home/pi/teddypi && systemd-run --user --pipe --wait -q -p EnvironmentFile=/home/pi/teddypi/.env -p Nice=10 \
     -p MemoryMax=1500M -p WorkingDirectory=/home/pi/teddypi .venv/bin/python THIS_FOLDER/map_trial.py [ROOM] [OUT]
 
-ROOM: a number, 3 by default. OUT: where the map, the page and the pictures go (/tmp/map_trial/ROOM), nothing of a home is in it.
+ROOM: a number, 3 by default. --turned DEG: so far he has turned to the left since his cables were laid out, 120 are the most;
+--free: no cables. OUT: where the map, the page and the pictures go (/tmp/map_trial/ROOM), nothing of a home is in it.
 """
 import json
 import math
@@ -18,8 +19,10 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+how = sys.argv[sys.argv.index("--turned"):][:2] if "--turned" in sys.argv else ["--free"] if "--free" in sys.argv else []
+sys.argv = [a for a in sys.argv if a not in how]
 number = sys.argv[1] if len(sys.argv) > 1 else "3"
-out = Path(sys.argv[2] if len(sys.argv) > 2 else f"/tmp/map_trial/{number}").resolve()
+out = Path(sys.argv[2] if len(sys.argv) > 2 else f"/tmp/map_trial/{number}{''.join(how)}").resolve()
 os.environ |= {"TEDDYPI_RUN_DIR": str(out / "run"), "TEDDYPI_USER_DIR": str(out / "user")}
 if len(sys.argv) < 3:
     shutil.rmtree(out, ignore_errors=True)
@@ -42,6 +45,13 @@ def real(room) -> list[dict]:
     return rows
 
 
+def in_the_room(place) -> tuple[float, float, float]:
+    """His places count from where he was set down."""
+    (x0, y0, turned), (x, y, heading) = room.start, place
+    c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))
+    return x0 + c * x - s * y, y0 + s * x + c * y, turned + heading
+
+
 def lists(got):
     """Every list of things with a place in it, wherever his files have it."""
     if isinstance(got, list) and got and all(isinstance(t, dict) and {"name", "x", "y"} <= t.keys() for t in got):
@@ -52,10 +62,10 @@ def lists(got):
 
 
 began, room = time.time(), playroom.Room(int(number))
-his = subprocess.Popen([sys.executable, str(HERE / "playroom.py"), number], stdout=subprocess.PIPE, text=True, env=os.environ)
+his = subprocess.Popen([sys.executable, str(HERE / "playroom.py"), number, *how], stdout=subprocess.PIPE, text=True, env=os.environ)
 for line in his.stdout:
     print(line.rstrip())
-    if "one door" in line:
+    if "That is all" in line:
         break
 try:
     from teddypi.abilities import room_map
@@ -76,10 +86,12 @@ try:
     print(f"\nmap_room: {time.time() - start:.0f} s; each question to a model: {asked}")
     print(json.dumps(got, ensure_ascii=False))
     time.sleep(3)  # he turns back meanwhile
-    at = him.now().place
+    at = in_the_room(him.now().place)
     print("he stands at", [round(v, 2) for v in at], "and began at", [round(v, 2) for v in room.start])
+    print("his cables:", him.teddyd.state(fresh=True)["tether"])
     files = [p for p in sorted((out / "user/abilities/room_map").rglob("*.json")) if "page" not in p.parts]
     made = max((t for p in files for t in lists(json.loads(p.read_text()))), key=len, default=[])
+    made = [t | dict(zip("xy", in_the_room((t["x"], t["y"], 0))[:2])) for t in made]
     print(f"\n{'on the map':36}{'x':>6}{'y':>6}{'wide':>6}{'low':>6}{'high':>6}")
     for t in sorted(made, key=lambda t: (t.get("kind") == "wall", t["name"])):
         note = ""
