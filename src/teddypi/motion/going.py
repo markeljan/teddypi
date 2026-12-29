@@ -24,7 +24,6 @@ from teddypi.motion.around import NEAR_DEG, THERE_DEG, Ended, Turning, _jpeg, be
 from teddypi.motion.way import BLIND_CM, Free
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
-UP_DEG = 15.0  # there he looks up: their face is far above him
 SHARE = 0.8  # of the way that is left at once: how far away somebody is he can only guess while he does not see their feet
 UNKNOWN_M = 1.2  # so far away is who comes without a guess
 ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on
@@ -92,7 +91,9 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     except BodyError as e:
         out.why = str(e)
     with suppress(BodyError):
-        if abs(turning.tilt - (high := UP_DEG if out.there else turning.level)) > THERE_DEG:
+        # There he looks up as far as his neck goes: their face is far above him.
+        high = body.teddyd.state()["head"]["range_deg"]["tilt"][1] if out.there else turning.level
+        if abs(turning.tilt - high) > THERE_DEG:
             body.look(tilt=high)
     return out
 

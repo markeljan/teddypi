@@ -172,7 +172,7 @@ def floor(picture: np.ndarray, up, pan: float = 0.0, tilt: float = 0.0, joints: 
     lens, stands, here = neck.Lens.load(), neck.attitude(up), seen_from(up, pan, tilt, joints)
     size = round(2 * ASIDE / CELL), round((FAR - NEAR) / CELL)  # columns from his left to his right, rows from far to near
     from_above = [[0, -CELL, FAR], [-CELL, 0, ASIDE], [0, 0, -here[2]]]  # column, row, 1 -> metres ahead, left, up of the lens
-    sees = (stands @ neck.axes(pan, tilt)).T @ from_above  # the same, but right, down, ahead as the lens looks
+    sees = (stands @ neck.axes(pan, tilt) @ lens.seat).T @ from_above  # the same, but right, down, ahead as the lens looks
     u, v = cv2.initUndistortRectifyMap(lens.matrix, lens.distortion, np.linalg.inv(sees), np.eye(3), size, cv2.CV_32FC1)
     col, row = np.meshgrid(*map(np.arange, size), sparse=True)
     right, down, ahead = (a * col + b * row + c for a, b, c in sees)

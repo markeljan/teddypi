@@ -259,12 +259,12 @@ class BodyClient:
         how far it reaches, "why": what kept him from seeing more, or None}. BodyError when he saw nothing."""
         import cv2
 
-        from teddypi.motion.around import SIDE_DEG, look_around
+        from teddypi.motion.around import look_around, sides
 
         got = look_around(self)
         if (wide := got.wide) is None:
             raise BodyError(got.why)
-        left, right = (max(way * v.heading for v in got.views) + SIDE_DEG for way in (1, -1))
+        left, right = (max(way * v.heading for v in got.views) + far for way, far in zip((1, -1), sides()))
         return {"jpeg": cv2.imencode(".jpg", wide, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes(), "why": got.why,
                 "shows": f"the room from {left:.0f} degrees to the left to {right:.0f} to the right"}
 

@@ -23,7 +23,7 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.home import desk
 from teddypi.lab.robot import RobotError, robot_lock
 from teddypi.mind.pictures import keep
-from teddypi.motion.around import SIDE_DEG, STOPS, look_around
+from teddypi.motion.around import STOPS, look_around, sides
 
 
 def room_to_turn() -> None:
@@ -35,7 +35,7 @@ def room_to_turn() -> None:
 
 
 def seen(headings: list[float]) -> str:
-    left, right = max(headings) + SIDE_DEG, SIDE_DEG - min(headings)
+    left, right = (max(way * h for h in headings) + far for way, far in zip((1, -1), sides()))
     return f"I looked around: one wide picture from {left:.0f} degrees to my left to {right:.0f} to my right"
 
 

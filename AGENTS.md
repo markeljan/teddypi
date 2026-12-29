@@ -59,7 +59,7 @@ only the section you need.
 
 ## Senses
 - Everyday camera: `perceive` returns current observation; `look` aims the head, then perceive again when needed.
-  `look_around` gives one wide picture, 122 degrees of the room: my head goes to both sides for it, about 10 s.
+  `look_around` gives one wide picture, half of the room: my head goes to both sides for it, about 10 s.
   `status` provides battery, temperatures, stop latch and body/job state. Keep observations small.
 - Learning profile retains detailed snapshots, scans, video, rolling `video_context`, joints and job inspection;
   use their published schemas only in an explicitly owner-requested learning session.

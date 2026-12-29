@@ -40,7 +40,7 @@ from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import Tool
 from teddypi.motion import neck, usual
-from teddypi.motion.around import GLANCES, NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels
+from teddypi.motion.around import NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels, sides
 from teddypi.motion.gait import WALK
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
@@ -208,7 +208,6 @@ NO_WAY = ("in a moment you can make a move slower, quicker, bigger or smaller, g
           "hand. If another move of yours is like that, `act` with it, and if none is, `build` it")
 ONE_WAY = "this one you can do only as you always do. Tell them so"
 SAME_DEG = 2.0  # nobody sees a difference
-GLANCE_DEG = GLANCES[1]  # his head turns so far to see what is on one side: his lens sees 45 degrees further
 ASIDE_S = 120  # after so long, where he looks is ahead
 REFUSED_S = 0.15  # so soon his body says that it may not
 FILM_S = 120  # the desk camera stays open for a film
@@ -2362,9 +2361,9 @@ class Talk:
         nearly every turn on the spot had ended on the floor (2026-12-23)."""
         eyes = Turning(self.body)
         try:
-            for pan in GLANCES:
+            for pan in eyes.glances:
                 with self._keeping_still():
-                    view = eyes.glance(pan)
+                    view = eyes.glance(pan, eyes.level)
                 if people := sight.look(_jpeg(view.bgr)).people:
                     break
             else:
@@ -2418,11 +2417,12 @@ class Talk:
         return True, ""
 
     def _from_the_side(self, side: str) -> bytes:
-        """His head goes there, and nothing else of him. What is straight ahead and beyond is cut off: asked for his left he
-        would tell of whoever asks."""
+        """His head goes there until straight ahead is at the edge of what he sees, and nothing else of him. Where it goes
+        less far, what is ahead and beyond is cut off: asked for his left he would tell of whoever asks."""
+        eyes, (left, right) = Turning(self.body), sides()
         with self._keeping_still():
-            view = Turning(self.body).glance(GLANCE_DEG if side == "left" else -GLANCE_DEG)
-        ahead = int(pixels(view, np.array([view.heading - view.pan]), np.zeros(1))[0][0])
+            view = eyes.glance(min(right, eyes.goes[1]) if side == "left" else max(-left, eyes.goes[0]), eyes.level)
+        ahead = max(0, min(view.bgr.shape[1], int(pixels(view, np.array([view.heading - view.pan]), np.zeros(1))[0][0])))
         return _jpeg(view.bgr[:, :ahead] if side == "left" else view.bgr[:, ahead:])
 
     async def _turned(self, job: int | None, going: Future, began: float) -> None:

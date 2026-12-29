@@ -11,7 +11,7 @@ points at somebody's feet: how far away a point of the floor is follows from how
 either. What lies less than 15 cm from his toes he does not see. tools/way_eval.py tries both in drawn rooms.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
-toes he sees only 25 cm to each side, further away more, and never what is behind him.
+toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from teddypi.core.client import BodyError
 from teddypi.motion.around import THERE_DEG, Turning, View, _jpeg, pixels, sight
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
-TILT = -35.0  # of his head, degrees: further down he would see 3 cm more, at the end of what his neck can do
+TILT = -16.0  # of his head, degrees; his camera sits lower still. So he sees the floor from 15 cm before his toes to 1.9 m
 TOES, HALF, MARK = 0.055, 0.10, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip; a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
 YELLOW, BLACK = (0, 255, 255), (0, 0, 0)

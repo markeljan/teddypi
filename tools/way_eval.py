@@ -103,7 +103,8 @@ def draw(room, tilt: float = way.TILT) -> np.ndarray:
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
                            rgba=[*room.ink, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
-    right_, down, _ = (neck.attitude(UPRIGHT) @ neck.axes(0.0, tilt)).T
+    lens = neck.Lens.load()
+    right_, down, _ = (neck.attitude(UPRIGHT) @ neck.axes(0.0, tilt) @ lens.seat).T
     world.add_camera(name="his", pos=seen_from(UPRIGHT, 0.0, tilt).tolist(), xyaxes=[*right_, *(-down)], fovy=WIDE)
     model = spec.compile()
     data = mj.MjData(model)
@@ -111,7 +112,7 @@ def draw(room, tilt: float = way.TILT) -> np.ndarray:
     with mj.Renderer(model, SIDE, SIDE) as renderer:
         renderer.update_scene(data, camera="his")
         straight = renderer.render()[:, :, ::-1]
-    rays = neck.Lens.load().rays(np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2))
+    rays = lens.rays(np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2)) @ lens.seat
     u, v = (rays[:, :2] / rays[:, 2:] * (SIDE / 2 / math.tan(math.radians(WIDE / 2))) + SIDE / 2 - 0.5).T
     return cv2.remap(straight, *(k.astype(np.float32).reshape(480, 640) for k in (u, v)), cv2.INTER_LINEAR)
 

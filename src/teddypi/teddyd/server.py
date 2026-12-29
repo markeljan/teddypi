@@ -863,7 +863,7 @@ class Teddyd:
         job, was = self.recent[-1]["id"] if self.recent else None, self.leash.at
         pushed = shaken and job == self.looked_after  # if he is somewhere else, he has not gone there himself
         self.looked, self.looked_after = now, job
-        head = frame.meta.get("head_deg") or {}
+        head = frame.meta.get("head_seen_deg") or frame.meta.get("head_deg") or {}
         try:
             at = self.places.look(picture, stood[0], head.get("pan") or 0.0, head.get("tilt") or 0.0,
                                   self.body.book.degrees(s.positions()), pushed)

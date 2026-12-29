@@ -9,8 +9,8 @@ import pytest
 from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.motion import around
-from teddypi.motion.around import View, pixels
-from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, NEAR_M, RIGHT, SPARE_CM, UP_DEG, come, go_back
+from teddypi.motion.around import LEVEL_DEG, View, pixels
+from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, NEAR_M, RIGHT, SPARE_CM, come, go_back
 from teddypi.motion.way import Free
 
 pytest.importorskip("cv2")
@@ -30,10 +30,14 @@ class Body:
 
     def look(self, tilt):
         self.head = tilt
+        bus.publish("looked", {"ok": True, "pan": 0.0, "tilt": tilt, "why": ""})
+        return {"pan": 0.0, "tilt": tilt}
 
     def state(self):
+        head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
+                "range_deg": {"pan": [-20, 20], "tilt": [-40, 25]}}
         return {"tether": {"ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
-                           "turned_deg": round(self.turned)}, "head": {"locked": {"pan": "switched off"}}}
+                           "turned_deg": round(self.turned)}, "head": head}
 
     def act(self, move, count, wait, hold_s):
         turned = self.turned + {"turn_left": 12, "turn_right": -12}.get(move, 0) * count
@@ -69,7 +73,8 @@ class Somebody:
 
 @pytest.fixture(autouse=True)
 def views(monkeypatch):
-    monkeypatch.setattr(around.Turning, "view", lambda self: View(BLANK, self.heading))
+    for sees in ("view", "_seen"):
+        monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading))
 
 
 @pytest.mark.parametrize("ahead, left", [(2.0, 0.0), (1.2, 0.8), (0.3, -1.5), (1.0, 0.1)])
@@ -78,7 +83,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
     body = Body()
     who = Somebody(body, ahead, left, guess)
     got = come(body, who)
-    assert got.there and got.why is None and got.person["distance_m"] <= NEAR_M and body.head == UP_DEG
+    assert got.there and got.why is None and got.person["distance_m"] <= NEAR_M and body.head == 25  # as far up as it goes
     assert NEAR_M / 1.35 - 0.05 < who.far() < NEAR_M / 0.75 + 0.01  # as good as his guess
     assert got.walked_cm > 0 and max(n for _, n in body.did) <= 5 and who.looks <= 12
     off = math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned
@@ -100,7 +105,8 @@ def test_nobody_says_how_far_so_he_comes_half_a_metre():
 def test_his_cable_ends_it_as_near_as_he_may():
     body = Body(cable_m=0.5)
     got = come(body, Somebody(body, 2.0, 0.0))
-    assert not got.there and "cables" in got.why and 0.44 < body.x <= 0.5 and got.person["distance_m"] > 1.4 and not body.head
+    assert not got.there and "cables" in got.why and 0.44 < body.x <= 0.5 and got.person["distance_m"] > 1.4
+    assert body.head == LEVEL_DEG  # with his head straight he would only see their feet
 
 
 def test_nobody_there_or_nobody_left_and_no_room():

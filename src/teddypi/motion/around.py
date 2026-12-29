@@ -2,16 +2,16 @@
 
     from teddypi.motion.around import STOPS, face, look_around, turn_by
     got = look_around(BodyClient())           # about 10 s: ahead, his head to the left, to the right, and back
-    got.wide                                  # all that in one picture (height x width x 3, BGR), 122 degrees wide
+    got.wide                                  # all that in one picture (height x width x 3, BGR), 195 degrees wide
     got.why                                   # why he saw less than that, or None
-    look_around(BodyClient(), STOPS)          # the same with his whole body: 26 s and some steps for 170 degrees
+    look_around(BodyClient(), STOPS)          # the same with his whole body: 26 s and some steps for 155 degrees
     turn_by(BodyClient(), 45)                 # 45 degrees to the left, 6 s
     face(BodyClient(), look)                  # to whoever is there; look(jpeg).people says where (companion/sight.py)
 
 The wide picture has a scale: 0 is where he looked when he began, and looks again now; "30 left" is what he faces after
 turning 30 degrees to the left, two counts of `turn_left`. Straight things stay upright in it, whatever he leaned.
 
-His neck may turn 80 degrees to each side, or as far as somebody lets him, in one turn that the camera checks
+His neck turns as far as somebody lets him, 80 degrees to each side since 2026-12-28, in one turn that the camera checks
 (motion/neck.py), and not at all while its servo is off or locked. Then, and for anything further to the side, he
 turns with his everyday moves, so everything that watches over them does here too: his cable, the stop, his balance.
 Whoever sends him somewhere else meanwhile, or stops him, ends it. Turns come out a little different every time; he
@@ -35,18 +35,20 @@ from teddypi.core.feed import Eye
 from teddypi.motion import neck
 from teddypi.motion.library import REPO_DATA_DIR
 
-GLANCES = (0, 16, -16)  # of his head, degrees, + = left: short of its limit
+GLANCE_DEG, SHORT_DEG = 60.0, 4.0  # to look around his head turns so far to each side, and never quite to where it has to end
 LOOK_S, THERE_DEG = 15.0, 3.0  # so long a look may take, and so close it has arrived
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
-SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees about 40 degrees to each side
+SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
+LEVEL_DEG = 15.0  # his head held so high, his camera looks straight ahead: it sits that far down on it (neck.Lens.seat).
+# With his head straight he sees no more than 6 degrees above the horizon, and of who stands before him only the feet
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 TRIES, MOST = 3, 4  # turns that may miss for one goal, and counts in one turn
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 UPRIGHT_DEG = 20.0  # leaning more than this he gets up before he looks
-PX_PER_DEG, UP_DEG, DOWN_DEG, SIDE_DEG = 6, 40, 35, 45  # of the wide picture; so far to a side his lens is good
-EDGE = 1.3  # further out than this (squared, in units of the focal length) the lens data is not to be trusted
+PX_PER_DEG, UP_DEG, DOWN_DEG = 6, 40, 40  # of the wide picture
+SIDE_DEG = 30  # so far to each side he sees at least (`sides`)
 SCALE_PX, INK, PAPER = 26, (40, 40, 40), (235, 235, 235)
 
 
@@ -96,9 +98,12 @@ class Turning:
         self.per_count = {way: measured(f"turn_{way}") for way in ("left", "right")}
         self._began, self._job, self._since = _now(body).heading, _now(body).job, time.monotonic()
         self._asked = time.time()
-        self.neck_turns = "pan" not in body.teddyd.state()["head"]["locked"]  # what is switched off counts as locked
+        head, high = body.teddyd.state()["head"], _now(body).head[1]
+        locked, (right, left) = head["locked"], head["range_deg"]["pan"]  # what is switched off counts as locked
+        self.neck_turns = "pan" not in locked
+        self.goes = (right + SHORT_DEG, left - SHORT_DEG) if self.neck_turns else (0.0, 0.0)  # his head, to the sides
         self._head: dict | None = None  # where he was last told to look, by this
-        self.level = max(0.0, _now(body).head[1])  # so high he holds his head to see people, degrees, + = up
+        self.level = high if "tilt" in locked else max(LEVEL_DEG, high)  # so high he holds his head to see people, + = up
         self._bent = 0.0  # until then he keeps his knees bent
 
     @property
@@ -113,6 +118,11 @@ class Turning:
     @property
     def tilt(self) -> float:
         return _now(self.body).head[1]
+
+    @property
+    def glances(self) -> tuple[float, float, float]:
+        """Of his head, to look around: ahead, to the left and to the right."""
+        return 0.0, min(GLANCE_DEG, self.goes[1]), max(-GLANCE_DEG, self.goes[0])
 
     def _still_mine(self) -> None:
         others = [e for e in bus.recent("moved", n=1, max_age_s=time.monotonic() - self._since)
@@ -182,7 +192,7 @@ class Turning:
 
     def straighten(self) -> None:
         """Somebody asked him to look aside a moment ago, or he has looked at the floor: who turns with his body looks
-        ahead, and as high as before."""
+        ahead, and so high that he sees people."""
         aside, low = abs(self.pan) > THERE_DEG, abs(self.tilt - self.level) > THERE_DEG
         if aside or low:
             with suppress(BodyError):
@@ -224,15 +234,17 @@ def look_around(body: BodyClient, stops: Sequence[float] = (), may_turn: Callabl
 
 
 def _by_head(turning: Turning, out: Around) -> Around:
+    was = turning.tilt
+    high = turning.level if turning.level - was > THERE_DEG else None  # None: his head stays as high as it is
     try:
         try:
             if (s := _now(turning.body)).busy or s.tilt > UPRIGHT_DEG:
                 turning.act("stand")
-            for pan in GLANCES:
-                out.views.append(turning.glance(pan))
+            for pan in turning.glances:
+                out.views.append(turning.glance(pan, high))
         except BodyError as e:
             out.why = str(e)
-        turning.glance(0.0)
+        turning.glance(0.0, None if high is None else was)
     except Ended as e:
         out.why = str(e)
     except BodyError as e:
@@ -256,7 +268,8 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
          may_turn: Callable[[], None] = lambda: None) -> Faced:
     """Turn to somebody, best to one who looks at him. look(jpeg) says who is in the picture: `.people`, each with "x"
     from 0, left, to 1, right, and perhaps "facing" and "distance_m". Nobody ahead: he looks to the left and to the
-    right, up to 40 s, and turns back when nobody is there. x: where in his picture he saw them a moment ago."""
+    right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
+    ahead again. x: where in his picture he saw them a moment ago."""
     return find(Turning(body, may_turn), look, x)
 
 
@@ -269,20 +282,30 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
             turning.act("stand")
         for stop in SEARCH if goal is None else ():
             try:
-                turning.to(stop)
+                view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
                 out.why = str(e)
                 continue
-            view = turning.view()
             if people := look(_jpeg(view)).people:
                 out.person = min(people, key=lambda p: (not p.get("facing"), p.get("distance_m") or 99.0))
                 out.found, out.why, goal = True, None, view.heading + bearing(out.person["x"], view)
                 break
+        turning.straighten()
         turning.to(goal or 0.0)
     except (BodyError, Ended) as e:
         out.why = str(e)
     out.turned_deg = round(turning.heading, 1)
     return out
+
+
+def _towards(turning: Turning, deg: float) -> View:
+    """What there is so far to his left, seen with his head turned there, or with all of him."""
+    if turning.neck_turns and turning.goes[0] <= deg <= turning.goes[1]:
+        with suppress(BodyError):  # his neck does not get there: then all of him
+            return turning.glance(deg)
+    turning.straighten()
+    turning.to(deg)
+    return turning.view()
 
 
 def _now(body: BodyClient):
@@ -307,13 +330,13 @@ def _jpeg(view: View) -> bytes:
 # ---- one picture of all ----------------------------------------------------------------------------------------------
 
 
-def _lens() -> tuple[np.ndarray, np.ndarray]:
-    data = np.load(REPO_DATA_DIR / "camera_calibration.npz")
-    return data["mtx_array"], data["dist_array"].ravel()
+def sides() -> tuple[float, float]:
+    """How far to the left and to the right of where his head points he sees, degrees."""
+    return bearing(0.0), -bearing(1.0)
 
 
 def _axes(view: View) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Where he looks (level), to the right of that, and up, in camera axes: x right, y down, z ahead."""
+    """Where he looks (level), to the right of that, and up, as his head has them: x right, y down, z ahead."""
     torso, (down, right, back), pan = neck.axes(view.pan, view.tilt).T, view.up, math.radians(view.pan)
     up = torso @ (-back, -right, -down)  # his torso's axes: ahead, left, up
     up = up / np.linalg.norm(up)
@@ -332,10 +355,8 @@ def bearing(x: float, view: View | None = None, y: float = 0.5) -> float:
 
 def sight(x: float, y: float, view: View) -> tuple[float, float]:
     """In which direction he sees that: `bearing`, and how many degrees above the horizon."""
-    import cv2
-
     ahead, aside, up = _axes(view)
-    ray = np.append(cv2.undistortPoints(np.array([[[x * 640, y * 480]]], np.float64), *_lens()).ravel(), 1.0)
+    ray = neck.Lens.load().rays([[x * 640, y * 480]])[0]
     level = math.hypot(ray @ ahead, ray @ aside)
     return -math.degrees(math.atan2(ray @ aside, ray @ ahead)), math.degrees(math.atan2(ray @ up, level))
 
@@ -347,16 +368,8 @@ def pixels(view: View, left_deg: np.ndarray, up_deg: np.ndarray) -> tuple[np.nda
     a, e = np.radians(left_deg - view.heading), np.radians(up_deg)
     d = (np.cos(e) * np.cos(a))[..., None] * ahead - (np.cos(e) * np.sin(a))[..., None] * aside
     d = d + np.sin(e)[..., None] * up
-    z = np.maximum(d[..., 2], 1e-3)
-    x, y = d[..., 0] / z, d[..., 1] / z
-    ((fx, _, cx), (_, fy, cy), _), (k1, k2, p1, p2, k3) = _lens()
-    r2 = x * x + y * y
-    bent = 1 + r2 * (k1 + r2 * (k2 + r2 * k3))
-    u = fx * (x * bent + 2 * p1 * x * y + p2 * (r2 + 2 * x * x)) + cx
-    v = fy * (y * bent + p1 * (r2 + 2 * y * y) + 2 * p2 * x * y) + cy
-    height, width = view.bgr.shape[:2]
-    seen = (d[..., 2] > 0.1) & (r2 < EDGE) & (u >= 0) & (u <= width - 1) & (v >= 0) & (v <= height - 1)
-    return u, v, seen
+    at, seen = neck.Lens.load().pixels(d.reshape(-1, 3))
+    return at[:, 0].reshape(a.shape), at[:, 1].reshape(a.shape), seen.reshape(a.shape)
 
 
 def wide(views: list[View]) -> np.ndarray:
@@ -364,7 +377,8 @@ def wide(views: list[View]) -> np.ndarray:
     more directly counts more."""
     import cv2
 
-    first, last = max(v.heading for v in views) + SIDE_DEG, min(v.heading for v in views) - SIDE_DEG
+    left, right = sides()
+    first, last = max(v.heading for v in views) + left, min(v.heading for v in views) - right
     left = np.arange(first, last, -1 / PX_PER_DEG)
     left_deg, up_deg = np.meshgrid(left, np.arange(UP_DEG, -DOWN_DEG, -1 / PX_PER_DEG))
     total, weight = np.zeros((*left_deg.shape, 3), np.float32), np.zeros(left_deg.shape, np.float32)

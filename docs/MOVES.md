@@ -661,16 +661,16 @@ and 24 December. For a longer pause he should still go to `rest`; `stand` brings
 
 ## Looking around
 
-`look_around(BodyClient())` takes a picture ahead, one with his head 16 degrees to the left and one 16 to the right, and
-looks ahead again: four of the neck's careful steps to each side, with a rest in between, about 10 seconds. No foot
-moves, so it works as he stands, kneels or sits; only when he lies he gets up first. The pictures become one, 122
-degrees wide, with a scale in degrees on top ("30 left" is what he faces after two counts of `turn_left`): his lens, his
-lean and how his head was turned are taken out, so upright things are upright and the horizon is a line. How far the
-head really turned he knows from the pictures themselves.
+`look_around(BodyClient())` takes a picture ahead, one with his head 60 degrees to the left and one 60 to the right (or as
+far as his neck may go), and looks ahead again: one turn each, about 10 seconds. No foot moves, so it works as he stands,
+kneels or sits; only when he lies he gets up first. The pictures become one, 195 degrees wide, with a scale in degrees on
+top ("30 left" is what he faces after two counts of `turn_left`): his lens, his lean and how his head was turned are taken
+out, so upright things are upright and the horizon is a line. How far the head really turned he knows from the pictures
+themselves.
 
 `look_around(BodyClient(), STOPS)` does it with his whole body, and so does the plain one while his neck may not turn
 (the servo is switched off, or the neck has locked it): ready, ahead, 40 degrees to the left, 40 to the right with the
-everyday turns, and back, 170 degrees in 32 to 34 seconds. He goes by his gyro and corrects until he is within 9
+everyday turns, and back, 155 degrees in 32 to 34 seconds. He goes by his gyro and corrects until he is within 9
 degrees; in the simulator he then stood within 4 degrees of where he had begun. Everything that watches over a turn does
 here too.
 
@@ -683,20 +683,22 @@ turn.
 
 `face(BodyClient(), look)` takes a picture and lets `look` say who is on it and where (the companion's eyes,
 `companion/sight.py`, 2 to 3 s). He turns to whoever looks at him, or else to the nearest. Nobody ahead: he looks 60
-degrees to the left, then to the right, which with what his lens shows covers 200 degrees, and turns back when nobody is
-there. Who knows already where in his picture somebody was gives `x` and saves the first look. In the simulator, with a
-person drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every time: after 3 s
-when they stood ahead, 10 to 23 s for 25 to 90 degrees to the left, 12 s for 20 and about 40 s for 60 and 90 to the
-right, because he looks to the left first, and 46 s for nobody.
+degrees to the left, then to the right, which with what his lens shows covers 195 degrees. His head does that alone, and
+his feet turn him only once he knows where they are; while his neck may not go so far, all of him looks, and turns back
+when nobody is there. Who knows already where in his picture somebody was gives `x` and saves the first look. In the
+simulator, with a person drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every
+time. Looking with all of him that took 10 to 23 s for 25 to 90 degrees to the left, about 40 s for 60 and 90 to the right,
+because he looks to the left first, and 46 s for nobody.
 
 `turn_by(BodyClient(), 90)` turns by so many degrees. Both go by the gyro and correct like `look_around`; a stop, a fall
 or another request ends them, also one that came while somebody was still looking at the picture. `bearing(x)` says how
-far to the left something is in his picture: his lens sees 91 degrees across, 22 to 24 for each quarter of the picture.
+far to the left something is in his picture: his lens sees 43 degrees to the left and 33 to the right,
+17 to 21 for each quarter of the picture.
 
 ## Coming, and going back
 
 `come(BodyClient(), look)` is "come here": he finds somebody like `face` and then looks down at the floor between them
-(`motion/way.py`): knees bent, head at -35 degrees. Over that picture he draws the edges of a strip as wide as he is, with
+(`motion/way.py`): knees bent, head at -16 degrees. Over that picture he draws the edges of a strip as wide as he is, with
 marks beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
 He walks up at most five steps at a time, stops 8 cm before whatever is in his way, and looks again after each walk. With
 their feet in the picture he knows how far away they are and keeps his head down until he is there; without them he goes

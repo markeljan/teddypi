@@ -26,7 +26,7 @@ def looks(lean=0.0, tilt=TILT, pan=0.0, light=150):
     return View(np.full((480, 640, 3), light, np.uint8), 30.0 + pan, up, tilt, pan), at
 
 
-@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": -38.0}, {"pan": 9.0}])
+@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": TILT - 3}, {"pan": 9.0}])
 def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     view, at = looks(**how)
     blue, _, red = np.moveaxis(drawn(view), 2, 0).astype(int)
@@ -38,14 +38,14 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     assert off.min(1).max() < 0.012 and set(off.argmin(1)) == set(range(len(LINES))) and (y < -way.HALF - way.MARK).any()
 
 
-@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": -38.0}, {"pan": 9.0}])
+@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": TILT - 3}, {"pan": 9.0}])
 def test_a_point_in_his_picture_is_a_place_on_the_floor(how):
     view, _ = looks(**how)
-    for ahead_m, left_m in ((0.3, 0.0), (0.7, 0.2), (1.3, -0.4), (2.2, 0.3)):
+    for ahead_m, left_m in ((0.3, 0.0), (0.7, 0.2), (1.25, -0.3), *[(1.8, 0.3)] * (not how)):
         x, y, seen = (float(k) for k in spot(view, ahead_m, left_m))
         assert seen and place(view, x / 640, y / 480) == pytest.approx(
             (math.hypot(ahead_m, left_m), math.degrees(math.atan2(left_m, ahead_m))), abs=0.02)
-    assert place(looks(tilt=0.0)[0], 0.5, 0.4) is None  # the wall
+    assert place(looks(tilt=0.0)[0], 0.5, 0.05) is None  # the wall
 
 
 class Him:
@@ -101,7 +101,7 @@ def test_he_knows_how_far_away_somebodys_feet_are_and_keeps_his_head_down():
         free = ahead(him, ask=lambda *_: said)
         assert free.cm == 80 and not free.somebody and free.feet == pytest.approx((1.24, -14.0), abs=0.15)
     assert him.did == ["bends", TILT, "bends", "looks"]
-    assert ahead(him, ask=lambda *_: said | {"feet_y": 0}).feet is None  # above the horizon
+    assert 1.8 < ahead(him, ask=lambda *_: said | {"feet_y": 0}).feet[0] < 2.3  # as far as he sees the floor
 
 
 def test_in_the_dark_he_lays_pictures_on_top_of_each_other_or_says_that_it_is_too_dark():

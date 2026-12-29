@@ -218,7 +218,9 @@ class Eyes:
         self.data = mj.MjData(self.model)
         self.renderer = mj.Renderer(self.model, SIDE, SIDE)
         self.ids = {self.model.body(t.name).id: n for n, t in enumerate(room.things)}
-        rays = neck.Lens.load().rays(np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2))
+        lens = neck.Lens.load()
+        self.seat = lens.seat  # the camera looks further down than his head points: drawn along its own axes
+        rays = lens.rays(np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2)) @ self.seat
         flat = rays[:, :2] / rays[:, 2:] * (SIDE / 2 / math.tan(math.radians(WIDE / 2))) + SIDE / 2 - 0.5
         self.bend = [k.astype(np.float32).reshape(480, 640) for k in flat.T]
         self.dice = np.random.default_rng(room.seed)
@@ -231,7 +233,7 @@ class Eyes:
         c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
         turned = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
         self.model.cam_pos[0] = np.array([x, y, 0]) + turned @ seen_from(UPRIGHT, pan, tilt)
-        right, down, ahead = (turned @ neck.attitude(UPRIGHT) @ neck.axes(pan, tilt)).T
+        right, down, ahead = (turned @ neck.attitude(UPRIGHT) @ neck.axes(pan, tilt) @ self.seat).T
         mj.mju_mat2Quat(self.model.cam_quat[0], np.stack([right, -down, -ahead], 1).ravel())
         mj.mj_forward(self.model, self.data)
         self.renderer.update_scene(self.data, camera="his")

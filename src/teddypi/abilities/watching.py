@@ -20,7 +20,7 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import Eye, Frame
 from teddypi.core.files import keep, kept
 from teddypi.mind.models import NoModel, decide
-from teddypi.motion.around import Ended
+from teddypi.motion.around import LEVEL_DEG, Ended
 
 log = logging.getLogger("teddypi.abilities.watching")
 SURE, TWICE = 0.8, 2  # so likely it has to be, and so many times in a row
@@ -28,7 +28,7 @@ LOOK_S, CALM_S = 1.0, 20.0  # between two looks of the model: when something cha
 SLOWLY = 5  # a model that takes long for its answer works on a plan with limits: it rests so many times as long
 LEVELS, SHARE = 20, 0.003  # what changes: this share of the picture by so many of 256 levels. A ball 9 cm wide, 1 m away
 MOVED_DEG = 4.0  # when his head or all of him has turned further than this, it is another picture
-ASIDE_DEG = 30.0  # so far beside the middle he still has it well in his picture without turning his neck
+ASIDE_DEG = 25.0  # so far beside the middle he still has it well in his picture without turning his neck
 MOST_MIN = 720
 TRIES = 5  # with no model that answers, then he owns up
 
@@ -103,7 +103,7 @@ def _face(where: str) -> None:
     try:
         if abs(eyes.off(seen)) > ASIDE_DEG / 2:
             eyes.to(eyes.heading + eyes.off(seen))
-        eyes.glance(0.0 if eyes.neck_turns else None, min(things.HIGH, max(things.LEVEL, seen.up)))
+        eyes.glance(0.0 if eyes.neck_turns else None, min(things.HIGH, max(things.LEVEL, seen.up + LEVEL_DEG)))
     except (BodyError, Ended) as e:
         if abs(eyes.off(seen)) > ASIDE_DEG:
             raise AbilityError(f"I see {seen.called}, but I can't turn to it: {e}") from e

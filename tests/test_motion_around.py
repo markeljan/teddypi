@@ -13,7 +13,7 @@ from conftest import until
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion import around, neck
-from teddypi.motion.around import GLANCES, NEAR_DEG, STOPS, View, bearing, face, look_around, pixels, turn_by, wide
+from teddypi.motion.around import LEVEL_DEG, NEAR_DEG, STOPS, View, bearing, face, look_around, pixels, turn_by, wide
 
 cv2 = pytest.importorskip("cv2")
 from test_camera_head import heads, watching  # noqa: E402, F401  (a fixture)
@@ -52,29 +52,28 @@ def test_he_knows_where_in_his_picture_a_direction_is(heading, forward, left, ti
     assert (up[2] > 0) == (forward > 0) and (up[1] > 0) == (left > 0)  # as his sensor says it (motion/balance.felt)
     heading += pan
     view = View(BLANK, heading, up, tilt, pan)
-    for to_left, above in ((heading, 0), (heading + 25, 10), (heading - 20, -8)):
+    for to_left, above in ((heading, tilt - 15), (heading + 25, tilt - 8), (heading - 20, tilt - 25)):  # his camera looks down
         a, e = math.radians(to_left), math.radians(above)
         there = np.array([math.cos(e) * math.sin(a), -math.cos(e) * math.cos(a), math.sin(e)])  # he began facing -y
         x, y, z = camera(tilt, pan) @ torso.T @ there
-        lens, bent = around._lens()
-        (want,), _ = cv2.projectPoints(np.array([[x, y, z]]), np.zeros(3), np.zeros(3), lens, bent)
+        lens, none = neck.Lens.load(), np.zeros(3)
+        (want,), _ = cv2.projectPoints(np.array([[x, y, z]]) @ lens.seat, none, none, lens.matrix, lens.distortion)
         u, v, seen = pixels(view, np.array(float(to_left)), np.array(float(above)))
         assert seen and (float(u), float(v)) == pytest.approx(tuple(want.ravel()), abs=0.5)
         assert heading + bearing(float(u) / 640, view, float(v) / 480) == pytest.approx(to_left, abs=0.2)
 
 
 def picture(heading, forward, left, tilt=0.0, pan=0.0):
-    """What he sees in a dark room with a red post straight ahead of where he began, a green one 50 degrees to the left
-    and a blue one 50 to the right, and a white line on the horizon."""
+    """What he sees in a dark room with a red post straight ahead of where he began, a green one 40 degrees to the left
+    and a blue one 40 to the right, and a white line on the horizon."""
     torso, up = body(heading, forward, left)
-    u, v = np.meshgrid(np.arange(640, dtype=np.float32), np.arange(480, dtype=np.float32))
-    flat = cv2.undistortPoints(np.stack([u, v], -1).reshape(-1, 1, 2), *around._lens()).reshape(480, 640, 2)
-    there = np.dstack([flat, np.ones((480, 640))]) @ camera(tilt, pan) @ torso.T
+    pixels = np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2)
+    there = neck.Lens.load().rays(pixels).reshape(480, 640, 3) @ camera(tilt, pan) @ torso.T
     a = np.degrees(np.arctan2(there[..., 0], -there[..., 1]))
     e = np.degrees(np.arctan2(there[..., 2], np.hypot(there[..., 0], there[..., 1])))
     bgr = BLANK.copy()
     bgr[np.abs(e) < 0.6] = 255
-    for deg, color in ((0, (0, 0, 255)), (50, (0, 255, 0)), (-50, (255, 0, 0))):
+    for deg, color in ((0, (0, 0, 255)), (40, (0, 255, 0)), (-40, (255, 0, 0))):
         bgr[np.abs(a - deg) < 1.5] = color
     return View(bgr, heading + pan, up, tilt, pan)
 
@@ -86,11 +85,11 @@ BY_HEAD = [(1, 5, 2, 4.0), (1, 4, 2, 4.0, 16.0), (0, 5, 1, 4.0, -16.0)]
 @pytest.mark.parametrize("stands, left", [(BY_BODY, 42), (BY_HEAD, 17)])
 def test_the_wide_picture_is_straight_and_its_scale_is_right(stands, left):
     out = wide([picture(*how) for how in stands])
-    column = lambda deg: round((left + around.SIDE_DEG - deg) * around.PX_PER_DEG)  # noqa: E731
+    column = lambda deg: round((left + around.sides()[0] - deg) * around.PX_PER_DEG)  # noqa: E731
     room = out[around.SCALE_PX:]
-    lines = np.flatnonzero((room[:, column(25)] > 200).all(-1))  # the horizon, halfway between two posts
+    lines = np.flatnonzero((room[:, column(20)] > 200).all(-1))  # the horizon, halfway between two posts
     assert 3 <= len(lines) <= 10
-    for deg, channel in ((0, 2), (50, 1), (-50, 0)):
+    for deg, channel in ((0, 2), (40, 1), (-40, 0)):
         for row in (lines[0] - 60, lines[-1] + 60):
             post = np.flatnonzero(room[row, :, channel] > 150)
             assert len(post) and abs(post.mean() - column(deg)) < 4
@@ -98,17 +97,29 @@ def test_the_wide_picture_is_straight_and_its_scale_is_right(stands, left):
 
 
 class Body:
-    """Turns, but never quite as far as it should. Its neck is switched off."""
+    """Turns, but never quite as far as it should. Its head can only nod."""
+
+    locked, goes = {"pan": "switched off"}, 20
 
     def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0):
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
         self.tilt, self.jobs, self.teddyd = tilt, 6, self
+        self.pan, self.high, self.why, self.looks, self.goal = 0.0, 0.0, "", [], {"pan": 0.0, "tilt": 0.0}
 
     def now(self):
-        return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(0.0, 0.0), job=0)
+        return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0)
 
     def state(self):
-        return {"head": {"locked": {"pan": "switched off"}}}
+        return {"head": {"locked": self.locked, "goal_deg": self.goal, "range_deg": {"pan": [-self.goes, self.goes]}}}
+
+    def look(self, pan=None, tilt=None):
+        self.looks.append((pan, tilt))
+        self.goal = {"pan": float(self.goal["pan"] if pan is None else pan),
+                     "tilt": float(self.goal["tilt"] if tilt is None else tilt)}
+        self.high, why = self.goal["tilt"], self.why if self.goal["pan"] < 0 else ""
+        self.pan = self.pan if why else self.goal["pan"]
+        bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why})
+        return dict(self.goal)
 
     def act(self, move, count, wait, hold_s):
         if move in self.refuse:
@@ -127,22 +138,19 @@ class Body:
 class Nodding(Body):
     """Its neck may turn. why: what the neck says when it is asked to look to the right."""
 
-    def __init__(self, why="", pan=0.0, **how):
+    locked = {}
+
+    def __init__(self, why="", pan=0.0, high=0.0, goes=20, **how):
         super().__init__(**how)
-        self.why, self.pan, self.looks, self.goal, self.busy = why, pan, [], pan, False
+        self.goes = goes
+        self.why, self.pan, self.high, self.goal, self.busy = why, pan, high, {"pan": pan, "tilt": high}, False
 
     def now(self):
-        return SimpleNamespace(**vars(super().now()) | {"head": (self.pan, 0.0), "busy": self.busy})
+        return SimpleNamespace(**vars(super().now()) | {"busy": self.busy})
 
-    def state(self):
-        return {"head": {"locked": {}, "goal_deg": {"pan": self.goal, "tilt": 0.0}}}
 
-    def look(self, pan):
-        self.looks.append(pan)
-        self.goal = pan
-        self.pan, why = (self.pan, self.why) if self.why and pan < 0 else (pan, "")
-        bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": 0.0, "why": why})
-        return {"pan": float(pan), "tilt": 0.0}
+GLANCES = (0, 16, -16)  # with a neck that goes 20 degrees to each side
+ROUND = [(pan, LEVEL_DEG) for pan in GLANCES]  # to look around he holds his head so high that he sees the room
 
 
 @pytest.fixture
@@ -154,27 +162,31 @@ def views(monkeypatch):
 def test_his_head_alone_looks_around_and_no_foot_moves(views):
     body = Nodding()
     got = look_around(body)
-    assert got.why is None and body.looks == [*GLANCES, 0.0] and not body.did and body.jobs == 6
+    assert got.why is None and body.looks == [*ROUND, (0.0, 0.0)] and not body.did and body.jobs == 6
     assert [v.heading for v in got.views] == [v.pan for v in got.views] == list(GLANCES)
     body = Nodding(tilt=88.0)
     assert look_around(body).why is None and body.jobs == 7 and not body.did  # lying he gets up first
     body = Nodding()
-    assert look_around(body, STOPS).why is None and body.did and not body.looks  # with all of him when asked for it
+    assert look_around(body, STOPS).why is None and body.did and body.looks == [(None, LEVEL_DEG)]  # with all of him
+    body = Nodding(high=20.0)
+    assert look_around(body).why is None and body.looks == [(pan, None) for pan in (*GLANCES, 0.0)]  # high enough
+    body = Nodding(high=20.0, goes=80)
+    assert look_around(body).why is None and body.looks == [(pan, None) for pan in (0, 60, -60, 0.0)]  # all that is ahead
 
 
 def test_he_shows_what_he_saw_when_his_neck_gives_up(views):
     body = Nodding(neck.RESTLESS)
     got = look_around(body)
-    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks == [*GLANCES, 0.0]
+    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks == [*ROUND, (0.0, 0.0)]
     body = Nodding("stopped")
     got = look_around(body)
-    assert "told to stop" in got.why and len(got.views) == 2 and body.looks == list(GLANCES)  # and he stays like that
+    assert "told to stop" in got.why and len(got.views) == 2 and body.looks == ROUND  # and he stays like that
 
 
 def test_he_faces_somebody_with_his_body_and_looks_ahead_again(views):
     body = Nodding(pan=16.0)  # he was asked to look to the left, and sees them in the middle of his picture
     got = face(body, lambda jpeg: 1 / 0, x=0.5)
-    assert got.found and abs(body.heading - 116) < NEAR_DEG and body.did and body.looks == [0.0]
+    assert got.found and abs(body.heading - 116) < NEAR_DEG and body.did and body.looks == [(0.0, LEVEL_DEG)]
 
 
 @pytest.fixture
@@ -196,7 +208,7 @@ def test_the_picture_he_makes_with_his_neck_is_the_room(in_a_room):
     assert pans == pytest.approx([0, 16, -16, 0], abs=1.2)  # in one go each
     assert not teddy.moves()
     room = cv2.cvtColor(got.wide, cv2.COLOR_BGR2GRAY)[around.SCALE_PX:]
-    first = max(v.heading for v in got.views) + around.SIDE_DEG
+    first = max(v.heading for v in got.views) + around.sides()[0]
     left = np.tile(first - np.arange(room.shape[1]) / around.PX_PER_DEG, (room.shape[0], 1)).astype(np.float32)
     off = []
     for top in np.arange(around.UP_DEG, 0, -1 / around.PX_PER_DEG):  # it begins where most of the width is seen
@@ -300,7 +312,7 @@ class Room:
     def __call__(self, jpeg):
         self.looks += 1
         assert jpeg.startswith(b"\xff\xd8")
-        off = {deg - (self.body.heading - 100): what for deg, what in self.people.items()}
+        off = {deg - (self.body.heading - 100) - self.body.pan: what for deg, what in self.people.items()}
         x = lambda deg: float(pixels(View(BLANK, 0.0), np.array(deg), np.array(0.0))[0]) / 640  # noqa: E731
         return SimpleNamespace(people=[what | {"x": x(deg)} for deg, what in off.items() if abs(deg) < 40])
 
@@ -313,6 +325,29 @@ def test_he_turns_to_whoever_is_there(views, where, looks):
     assert got.found and got.why is None and got.person["distance_m"] == 2.0 and room.looks == looks
     assert abs(body.heading - 100 - next(iter(room.people))) < NEAR_DEG
     assert got.turned_deg == pytest.approx(body.heading - 100, abs=0.1)
+
+
+@pytest.mark.parametrize("where, looks", [("l0", 1), ("l38", 1), ("l90", 2), ("r70", 3)])
+def test_with_a_neck_that_goes_so_far_he_finds_them_before_he_turns(views, where, looks):
+    body = Nodding(goes=80)
+    room = Room(body, **{where: {"facing": False, "distance_m": 2.0}})
+    where = next(iter(room.people))
+    got = face(body, room)
+    assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_DEG
+    assert len({way for way, _ in body.did}) <= 1  # straight to them, and nowhere else
+    assert [pan for pan, _ in body.looks] == [None, *(0, 60, -60)[:looks], *[0.0] * (looks > 1)]
+
+
+def test_nobody_is_there_and_no_foot_has_moved(views):
+    body = Nodding(goes=80)
+    got = face(body, Room(body))
+    assert not got.found and got.why is None and not body.did and body.pan == 0
+
+
+def test_when_his_neck_does_not_get_there_all_of_him_turns(views):
+    body = Nodding(goes=80, why=neck.RESTLESS)
+    room = Room(body, r60={"facing": False, "distance_m": 2.0})
+    assert face(body, room).found and abs(body.heading - 40) < NEAR_DEG
 
 
 def test_he_prefers_who_looks_at_him_and_then_who_is_near(views):

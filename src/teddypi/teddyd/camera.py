@@ -141,7 +141,8 @@ class Camera:
                       or started - 2 / self.fps < after.get("head_settled_at", 0))
             metadata = {"captured_monotonic_s": captured, "captured_epoch_s": epoch,
                         "capture_started_monotonic_s": started, "head_moving": moving,
-                        "head_deg": dict(after.get("head_deg", {})),
+                        "head_deg": dict(after.get("head_deg", {})),  # what it was told
+                        "head_seen_deg": after.get("seen_deg"),  # how far it went, as this camera saw it
                         "head_pose_known": after.get("head_pose_known", False),
                         "head_pose_basis": "commanded target; not encoder feedback",
                         "head_revision": after.get("head_revision"),

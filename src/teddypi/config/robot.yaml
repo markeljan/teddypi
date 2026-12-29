@@ -43,7 +43,9 @@ camera:
   device: /dev/video0       # icSpring UVC 32e6:9005, YUYV 640x480 only, <=30 fps
   width: 640
   height: 480
-  intrinsics: data/camera_calibration.npz   # fx 424.6 fy 425.6 cx 302.6 cy 276.3
+  # f 555.5, middle 356 192, and the camera looks 14.5 degrees further down than his head points: measured on him on
+  # 2026-12-28 with tools/neck_lens.py (the maker's numbers, f 425, were for another lens)
+  intrinsics: data/camera_calibration.npz
 
 audio:
   card: "USB PnP Audio Device"   # JMTek 0c76:161f, speaker + mic

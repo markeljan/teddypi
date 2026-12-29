@@ -92,7 +92,7 @@ def test_every_brain_can_see_the_whole_room(client, monkeypatch):
     monkeypatch.setattr(around, "look_around", lambda body: around.Around(views, "my cable is too short"))
     got = client.call_tool("see", {"eye": "around"})
     assert got["ok"] and got["jpeg"][:2] == b"\xff\xd8" and got["why"] == "my cable is too short"
-    assert got["shows"] == "the room from 86 degrees to the left to 45 to the right"
+    assert got["shows"] == "the room from 84 degrees to the left to 33 to the right"
     monkeypatch.setattr(around, "look_around", lambda body: around.Around([], "stand was cancelled"))
     assert client.call_tool("see", {"eye": "around"}) == {"ok": False, "why": "stand was cancelled"}
 

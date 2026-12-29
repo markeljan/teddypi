@@ -2065,7 +2065,7 @@ def test_to_look_aside_he_turns_his_head_alone(house, neck, monkeypatch):
     async def run():
         async with house() as h:
             sees, h.hub.looks_up = asyncio.create_task(camera()), True
-            for side, other, wide in (("left", "right", 420), ("right", "left", 455)):
+            for side, other, wide in (("left", "right", 504), ("right", "left", 440)):
                 async def aside(e, side=side):
                     got = (await e.calls("see", eye=side, question="What is there?"))["result"]
                     assert got["doing"] == f"looking to your {side}" and got["then"] == ["turn_back"]
@@ -2102,7 +2102,7 @@ def test_asked_to_look_at_somebody_his_head_finds_them(house, neck, monkeypatch)
                 got = await soon(lambda: [m["text"] for m in h.eleven.got[before:] if "<senses>You" in m.get("text", "")], 8)
                 return got[0].removeprefix("<senses>").removesuffix("</senses>")
             now = "You look at your human now."
-            assert await at_me([(0.9, False), (0.47, True)]) == now  # the one who looks at him
+            assert await at_me([(0.9, False), (0.56, True)]) == now  # the one who looks at him
             assert abs(neck[-1][0]) < 3
             assert await at_me([], [], [(0.35, True)]) == now  # on his right
             assert [round(pan) for pan, _ in neck[-3:-1]] == [16, -16] and -12 < neck[-1][0] < 0

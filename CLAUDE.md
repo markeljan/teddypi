@@ -72,7 +72,8 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
 - Buzzer: `AA 55 02` `<HHHH` freq, on_ms, off_ms, repeat. **off_ms=0 = stays on forever**; `Board.beep` clamps it, `Board.buzzer_off()` sends all zeros.
 - Head PWM: ch1 tilt (1500 centre, 1081 look-down), ch2 pan (1466 centre). Readback works.
 - Camera: UVC icSpring (`/dev/v4l/by-id/usb-icSpring_icspring_camera-video-index0`, usually `/dev/video0`), YUYV 640×480 only, ≤30 fps;
-  intrinsics in `data/camera_calibration.npz`. It dropped off USB once (2026-10-29) until the cable was reseated; teddyd retries every 3 s.
+  lens and seat in `data/camera_calibration.npz`, measured on him with `tools/neck_lens.py` (2026-12-28): it looks 14.5° further
+  down than his head points, and sees 43° to the left, 33° to the right. It dropped off USB once (2026-10-29) until the cable was reseated; teddyd retries every 3 s.
 - Audio: USB "PnP Audio Device" (JMTek 0c76:161f) speaker + mic. WonderEcho voice module on CH340 `/dev/ttyUSB0` (optional).
 - I2C-1 bus is empty (no sonar/ToF fitted). Pi GPIO25/23 are board keys, GPIO16/26 LEDs.
 - Power: EEPROM `PSU_MAX_CURRENT=5000`, `usb_max_current_enable=1` (robot board power).

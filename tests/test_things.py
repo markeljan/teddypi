@@ -109,7 +109,8 @@ def test_he_says_where_it_is_and_looks_at_it(he, tmp_path):
     got = things.find_thing("the red ball")
     _, off = him.room.far(him.room.things[0], him.at)
     assert got == {"found": "the red ball", "where": "18 degrees to my left", "how_far": "about 90 cm"}
-    assert abs(him.head["pan"] - off) < 2 and -25 < him.head["tilt"] < -10 and {m for m, _ in him.did} == {"look"}
+    assert abs(him.head["pan"] - off) < 2 and -5 < him.head["tilt"] < 0  # his camera sits 14.5 degrees further down on it
+    assert {m for m, _ in him.did} == {"look"}
     assert (tmp_path / "user/abilities/things/page/last_found.jpg").exists()
 
 
