@@ -15,7 +15,7 @@ shown and what it still has to confirm.
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 69 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
@@ -460,8 +460,11 @@ is the same move. Of each name the six newest stay, and those that somebody has 
 himself are none of them, though they are called alike. A dance that was made slower, bigger or the other way round has its
 tune, as slow as he is (`motion/tunes.py`).
 
-`peekaboo` hides his face behind both hands and opens them; `stretch` and `air_guitar` are what they are called. These and
-the other old ones do not flow yet.
+`peekaboo` hides his face behind both hands, peeks past them and throws them open. In `air_guitar` his right hand strokes in
+time with his knees, the left one goes from fret to fret, and one big stroke ends it. `punch_right` and `punch_left` begin
+like a boxer, hopping from foot to foot; in `flap_wings` his elbows come after his shoulders, as wings do; `kung_fu` has two
+punches in a low stance and ends with the fists together and a bow. The photo poses, and the oldest ones like `stretch`,
+stop at every pose.
 
 ## Picking something up
 

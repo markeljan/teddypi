@@ -85,7 +85,7 @@ docs/MOVES.md has every move, how it was made and how sure we are of it. Everyda
 (Motion Lab format, simulator degrees): `stand`, `rest`, `kneel` (both hands free, legs off), `sit_down`, `lie_down`,
 `lie_down_front`, a get-up from each of them, eight walks and turns (`walk_fast` is twice as quick), `brace` (he stands
 firm when a push is to be expected), 94 gestures (five waves, `bow`, `thank_you`, `shrug`, `high_five` and all else that
-people say with their hands, 69 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
+people say with their hands, 75 that flow from pose to pose with the whole body: `motion/flow.py`; `squat`, kicks,
 punches; `dance`, and `dance_disco`, `macarena`, `ymca` and `chicken_dance`, each to a tune of his own from
 `motion/tunes.py` ...), `push_ups`, 22 small ones for while he talks
 (`talk_*`), 13 poses for photos, `model`, which goes through six of them, `one_leg_left` / `one_leg_right` (he
