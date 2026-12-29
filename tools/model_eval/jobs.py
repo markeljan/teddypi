@@ -9,7 +9,7 @@ The first part of a route says which app it is (mind/agents.py): Codex, Claude C
 
 errands: somebody asks him for something that takes eyes and legs, in a drawn room (playroom.py, needs the simulator). The app
 gets his everyday tools for it and nothing else, no shell and no files. "own" is no app at all: his ability "go to it"
-(abilities/things.py), for which that model only points. Antigravity cannot use his tools.
+(abilities/things.py), for which that model only points, in twelve other rooms. Antigravity cannot use his tools.
 wishes: somebody asks for something that he can't do yet, or that he does wrong. The app gets a copy of his code and the guide of
 his workshop, as when he builds for real, and after.py looks at what has come of it. It has every right on the computer there,
 so this runs on Teddy (or in a container) and not on a Mac that somebody works on.
@@ -95,7 +95,7 @@ ERRANDS = {
     "what 2": Errand(206, "What is on the floor all around you, behind you too? Name everything with its colour.", named),
     "if 1": Errand(207, "If {0} is anywhere around you, wave. If it is not, take a bow.", lambda he, said: (_signs(he) == {"wave"}, "it is there")),
     "if 2": Errand(208, "If {1} is anywhere around you, wave. If it is not, take a bow.", lambda he, said: (_signs(he) == {"bow"}, "it is not there")),
-}
+} | {f"walk {n}": Errand(209 + n, "Walk over to {0} and stop right in front of it.", came) for n in range(1, 13)}  # these for "own"
 
 
 def errand(route: str, name: str) -> dict:
@@ -261,7 +261,7 @@ def run(what: str, folder: Path, routes: list[str], names: list[str], at_once: i
 
     def go(route: str) -> None:
         for name in names:
-            if (what, route, name) in done or route.startswith("own:") and not name.startswith("come"):
+            if (what, route, name) in done or route.startswith("own:") != name.startswith("walk"):
                 continue
             with places:
                 quiet()
@@ -317,7 +317,7 @@ def main() -> None:
     p.add_argument("what", choices=["errands", "wishes", "table"])
     p.add_argument("folder", type=Path)
     p.add_argument("routes", nargs="*")
-    p.add_argument("--only", default="", help="come, face, what, if; dice, weekday, wave: only the jobs that begin with one of these")
+    p.add_argument("--only", default="", help="come, face, what, if, walk; dice, weekday, wave: only what begins with one of these")
     p.add_argument("--at-once", type=int, default=2)
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
