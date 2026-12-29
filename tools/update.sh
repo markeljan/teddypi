@@ -4,15 +4,22 @@
 #
 #   tools/update.sh [branch or commit]      default: main. It ends with a check of every part and how to go back.
 #
+# What he has changed himself comes on top of the new version. What does not fit it waits on a branch own/..., and he brings
+# both together himself. A commit of main that is newer than all he has is main as far as that one, any other is exactly that
+# commit, as on the way back.
+#
 # New packages from apt and Homebridge are a matter for provision/provision.sh. From another computer, also when he does
 # not have this file yet:  ssh pi@teddypi.local bash -s < tools/update.sh
 set -euo pipefail
 
 told= # he will say how it went
 running() { systemctl is-active -q "$1"; }
+# whether commit $1 is GitHub's main and what he has changed himself (also when it is on its way there on a branch teddy/...),
+# and nothing of another branch that he tries out
+his_own() { [[ $(git rev-list "$1" --not origin/main) == $(git rev-list "$1" --not --exclude='origin/teddy/*' --remotes) ]]; }
 
 main() {
-  local want=${1:-main} before own loose= unit script to voice= parts=() well=0 files=provision/files
+  local want=${1:-main} branch= goal= before own loose= mine=() waits=() unit script to voice= parts=() well=0 files=provision/files
   local repo=${TEDDYPI_REPO:-/home/pi/teddypi}
   local was=${repo/teddypi/tonypi}
   if [[ $was != "$repo" && ! -L $was && -d $was ]]; then # he still has his old name
@@ -23,6 +30,8 @@ main() {
     sudo python3 "$was/tools/to_teddy.py" him || true # he was switched off in the middle of it
   fi
   cd "$repo"
+  # he was switched off while Git was at work: its locks from before that hold for nobody any more
+  find .git -name '*.lock' ! -newermt "@$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" -delete
   before=$(git rev-parse --short HEAD)
 
   if grep -qs teddypi-voice /proc/self/cgroup; then # his own brain runs this, and it would end with the voice below
@@ -56,35 +65,49 @@ PY
   git config --local user.name Teddy # what he commits becomes public, and his human's name and address do not belong there
   git config --local user.email teddy@robot.invalid
   git fetch -q origin
-  if [[ -n $(git log --oneline HEAD --not --branches --remotes) ]]; then # he has changed his own code while he was on no branch
-    loose=own/$before
-    git branch "$loose"
+  if [[ ! $(git branch --show-current) ]]; then # on no branch, since he was told a commit
+    if his_own HEAD && git merge-base --is-ancestor main HEAD; then
+      git switch -q -C main # it is his main all the same
+    elif [[ $(git rev-list -n 1 HEAD --not --exclude='own/*' --exclude='teddy/*' --branches --exclude='origin/teddy/*' --remotes) ]]; then
+      loose=$before # he has changed his own code there
+      git branch -f "own/$loose"
+    fi
   fi
   if git show-ref -q --verify "refs/remotes/origin/$want"; then
-    git switch -q "$want"
-    if [[ $loose ]] && git merge -q --ff-only "$loose" 2> /dev/null; then # as if he had been on this one
-      git branch -q -D "$loose"
-      loose=
-    fi
-    if ! git merge -q --ff-only "origin/$want" 2> /dev/null; then # he has changed his own code (skill self-upgrade)
+    branch=$want goal=origin/$want
+  elif git merge-base --is-ancestor "$want" origin/main 2> /dev/null && [[ $(git rev-list -n 1 "$want" --not HEAD main) ]]; then
+    branch=main goal=$want
+  fi
+  if [[ $branch ]]; then
+    git switch -q "$branch"
+    if ! git merge -q --ff-only "$goal" 2> /dev/null; then # he has changed his own code (skill self-upgrade)
       own=$(git rev-parse --short HEAD)
-      if git rebase -q "origin/$want" &> /dev/null; then
-        echo "His own changes, on top of the new version:"
-      else
-        git rebase --abort
-        git branch -f "own/$own"
-        git reset -q --hard "origin/$want"
-        echo "His own changes do not fit the new version. They wait on the branch own/$own:"
-      fi
-      git log --oneline "origin/$want..$own"
+      git branch -f "own/$own"
+      mine=("$own")
+      git reset -q --hard "$goal"
     fi
   else
     git switch -q --detach "$want"
   fi
-  if [[ $loose ]]; then
-    echo "His own changes wait on the branch $loose:"
+  if [[ $loose && $branch == main ]] && his_own "$loose"; then
+    mine+=("$loose")
+  elif [[ $loose ]]; then
+    echo "His own changes wait on the branch own/$loose:"
     git log --oneline "$loose" --not --remotes
   fi
+  for own in "${mine[@]}"; do
+    if git rebase -q "$branch" "$own" &> /dev/null; then
+      git switch -q -C "$branch"
+      git branch -q -D "own/$own"
+      echo "His own changes, on top of the new version:"
+    else
+      git rebase --abort
+      git switch -q "$branch"
+      waits+=("own/$own")
+      echo "His own changes do not fit the new version. They wait on the branch own/$own:"
+    fi
+    git log --oneline "$own" --not "$goal"
+  done
   uv sync -q --all-extras
   if [[ ! -f src/teddypi/__init__.py ]]; then # a version from before December 28, 2026, when all of him had another name
     local old
@@ -149,6 +172,9 @@ PY
   if [[ -f tools/health.py ]]; then
     .venv/bin/python tools/health.py --wait 90 ${TEDDYPI_TELL:+--tell} || well=1
     .venv/bin/teddy models || true # which model does which job, and what each one lacks
+  fi
+  if [[ $branch == main ]]; then
+    for own in "${waits[@]}"; do .venv/bin/python -m teddypi.workshop bring_back "$own" || true; done
   fi
   sync # what Python compiled when he started
   return $well

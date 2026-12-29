@@ -41,8 +41,8 @@ class Robot:
         (self.source / ".gitignore").write_text(".venv\n")
         self.commit(self.source, "first", walk="slow\n", talk="hello\n")
         self.git(root, "clone", "-q", str(self.source), str(self.his))
-        for name in ("python", "teddypi-sim"):
-            program(self.his / ".venv/bin" / name, "exit 0")
+        program(self.his / ".venv/bin/teddypi-sim", "exit 0")
+        program(self.his / ".venv/bin/python", f'[ "$2" != teddypi.workshop ] || echo "$3 $4" >> {root}/did')
 
     def git(self, where: Path, *args: str) -> str:
         got = subprocess.run(["git", "-C", str(where), *args], env=self.env, check=True, capture_output=True, text=True)
@@ -62,6 +62,16 @@ class Robot:
     def has(self, name: str) -> str:
         return (self.his / name).read_text()
 
+    def on(self) -> str:
+        return self.git(self.his, "branch", "--show-current")
+
+    def brings_back(self) -> list[str]:
+        """What he has set about to bring together with the new version by himself since the last look."""
+        did = self.root / "did"
+        got = did.read_text().split("\n")[:-1] if did.exists() else []
+        did.unlink(missing_ok=True)
+        return got
+
 
 @pytest.fixture
 def teddy(tmp_path):
@@ -75,7 +85,7 @@ def test_he_gets_the_new_version_and_the_way_back(teddy):
     code, said = teddy.update()
     assert code == 0 and teddy.has("walk") == "fast\n" and f"{first} -> {new}" in said and "own changes" not in said
     assert teddy.update(first)[0] == 0 and teddy.has("walk") == "slow\n"
-    assert teddy.update()[0] == 0 and teddy.has("walk") == "fast\n" and teddy.git(teddy.his, "branch", "--show-current") == "main"
+    assert teddy.update()[0] == 0 and teddy.has("walk") == "fast\n" and teddy.on() == "main"
 
 
 def test_what_he_changed_himself_stays_on_top_of_the_new_version(teddy):
@@ -84,7 +94,7 @@ def test_what_he_changed_himself_stays_on_top_of_the_new_version(teddy):
     code, said = teddy.update()
     assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n")
     assert "on top of the new version" in said and f"{own} live: says good morning" in said
-    teddy.git(teddy.source, "pull", "-q", str(teddy.his), "main")  # and once it is in everybody's version there is nothing to tell
+    teddy.git(teddy.source, "pull", "-q", str(teddy.his), "main")  # once it is in everybody's version there is nothing to tell
     assert "own changes" not in teddy.update()[1] and not teddy.git(teddy.his, "log", "origin/main..main")
 
 
@@ -94,25 +104,65 @@ def test_what_does_not_fit_the_new_version_waits_on_a_branch(teddy):
     code, said = teddy.update()
     assert code == 0 and teddy.has("walk") == "fast\n" and f"on the branch own/{own}" in said and "auto: walks slower" in said
     assert teddy.git(teddy.his, "show", f"own/{own}:walk") == "very slow" and not teddy.git(teddy.his, "status", "--porcelain")
-    assert teddy.update(own)[0] == 0 and teddy.has("walk") == "very slow\n"  # the way back
+    assert teddy.brings_back() == [f"bring_back own/{own}"]  # he brings both together himself
+    assert teddy.update(own)[0] == 0 and teddy.has("walk") == "very slow\n" and not teddy.brings_back()  # the way back
+
+
+def test_a_commit_is_main_as_far_as_that_one_when_it_is_newer(teddy):
+    """A version that somebody has tried goes to him by its commit, while main may go on. Nothing of his own stays behind."""
+    old = teddy.git(teddy.his, "rev-parse", "--short", "HEAD")
+    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    tried = teddy.commit(teddy.source, "faster", walk="fast\n")
+    teddy.commit(teddy.source, "faster still", walk="very fast\n")
+    code, said = teddy.update(tried)
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n") and f"{own} live: says" in said
+    assert teddy.git(teddy.his, "branch", "--format=%(refname:short)") == teddy.on() == "main"
+    assert teddy.update(old)[0] == 0 and (teddy.has("walk"), teddy.has("talk")) == ("slow\n", "hello\n")  # exactly that one
+    assert teddy.update()[0] == 0 and (teddy.has("walk"), teddy.has("talk")) == ("very fast\n", "good morning\n")
 
 
 def test_what_he_changed_while_a_commit_was_checked_out_is_not_left_behind(teddy):
-    """An update to a commit leaves him on no branch, as on 2026-12-24. The next one goes back to main."""
+    """An older commit, or one that an older tools/update.sh was told, leaves him on no branch."""
     old = teddy.git(teddy.his, "rev-parse", "--short", "HEAD")
-    assert teddy.update(teddy.commit(teddy.source, "faster", walk="fast\n"))[0] == 0
+    teddy.git(teddy.his, "switch", "-q", "--detach", old)
     own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
-    teddy.commit(teddy.source, "faster still", walk="very fast\n")
+    teddy.git(teddy.his, "push", "-q", "origin", f"{own}:refs/heads/teddy/good-morning")  # to be seen while it is tried
+    teddy.commit(teddy.source, "faster", walk="fast\n")
     code, said = teddy.update()
-    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("very fast\n", "good morning\n")
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("fast\n", "good morning\n")
     assert f"{own} live: says good morning" in said and teddy.git(teddy.his, "branch", "--format=%(refname:short)") == "main"
-    teddy.git(teddy.his, "reset", "-q", "--hard", "origin/main")
+    # and now his main has gone on already while he runs the old version once more, with something new of his own
     assert teddy.update(old)[0] == 0
-    own = teddy.commit(teddy.his, "auto: walks slower", walk="very slow\n")  # on the old version, and main has gone on
+    also = teddy.commit(teddy.his, "live: nods", nod="twice\n")
+    code, said = teddy.update()
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk"), teddy.has("nod")) == ("fast\n", "good morning\n", "twice\n")
+    assert f"{also} live: nods" in said and not teddy.brings_back()
+    assert teddy.update(old)[0] == 0
+    own = teddy.commit(teddy.his, "auto: walks slower", walk="very slow\n")
     for where in ("main", old):
         code, said = teddy.update(where)
         assert code == 0 and teddy.git(teddy.his, "show", f"own/{own}:walk") == "very slow", said
         assert (f"wait on the branch own/{own}" in said and "auto: walks slower" in said) == (where == "main")
+        assert teddy.brings_back() == ([f"bring_back own/{own}"] if where == "main" else [])
+
+
+def test_nothing_of_a_branch_that_he_tried_out_gets_into_his_main(teddy):
+    teddy.git(teddy.source, "switch", "-q", "-c", "claude/other-walk")
+    other = teddy.commit(teddy.source, "another walk", walk="on tiptoe\n")
+    teddy.git(teddy.source, "switch", "-q", "main")
+    assert teddy.update(other)[0] == 0 and teddy.has("walk") == "on tiptoe\n"
+    own = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    code, said = teddy.update()
+    assert code == 0 and (teddy.has("walk"), teddy.has("talk")) == ("slow\n", "hello\n") and not teddy.brings_back()
+    assert f"wait on the branch own/{own}" in said and "another walk" not in said
+
+
+def test_locks_that_git_left_when_he_was_switched_off(teddy):
+    lock = teddy.his / ".git/index.lock"
+    lock.touch()
+    assert teddy.update()[0] and lock.exists()  # somebody is at it just now
+    os.utime(lock, (0, 0))
+    assert teddy.update()[0] == 0 and not lock.exists()
 
 
 def test_switched_off_while_he_got_his_new_name(teddy):
@@ -122,7 +172,8 @@ def test_switched_off_while_he_got_his_new_name(teddy):
     teddy.commit(teddy.source, "his new name", **{"tools/to_teddy.py": "moves him\n"})
     teddy.git(teddy.his, "pull", "-q")
     teddy.his.rename(old)
-    program(teddy.root / "bin/python3", f'[ "$1 $2" = "{old}/tools/to_teddy.py him" ] && mv {old} {teddy.his} && ln -s {teddy.his} {old}')
+    moves_him = f"mv {old} {teddy.his} && ln -s {teddy.his} {old}"
+    program(teddy.root / "bin/python3", f'[ "$1 $2" = "{old}/tools/to_teddy.py him" ] && {moves_him}')
     for _ in range(2):  # and only once
         code, said = teddy.update()
         assert code == 0 and old.is_symlink(), said

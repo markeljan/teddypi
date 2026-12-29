@@ -238,8 +238,9 @@ No brain is needed for these and none can switch them off:
   a unit of its own, and when it is over he says how it went (`warn`, kind `update`). It needs no key to him, and works while
   ChatGPT refuses his sign-in, because the Claude that stands in has the tool too. Only when somebody asks for it.
 - **His own changes to his code** (docs/SELF.md) are commits on the `main` of his checkout, and ten minutes after they are at
-  work on GitHub's as well. `tools/update.sh` puts those that are not there yet on top of the new version. What does not fit
-  waits on a branch `own/<commit>`, and work that is not committed yet stops the update.
+  work on GitHub's as well. `tools/update.sh` puts those that are not there yet on top of the new version, also when it is told
+  a commit of main that is newer than all he has. What does not fit waits on a branch `own/<commit>`, and he sets about to
+  bring both together himself. An older commit is exactly that one, without them. Work that is not committed stops the update.
 - **Network port**: a Raspberry Pi 5's can stop sending from one moment to the next, with the link up and nothing in the
   log, and it stays like that ([7339](https://github.com/raspberrypi/linux/issues/7339),
   [7661](https://github.com/raspberrypi/linux/issues/7661)). `teddypi-net.service` (`provision/files/teddypi-net-check`,
