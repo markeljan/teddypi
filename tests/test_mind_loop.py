@@ -356,6 +356,7 @@ def test_at_eight_instead_does_not_wake_them_at_half_past_six_as_well():
 def test_one_alarm_for_one_time(monkeypatch):
     """ "Wake me at seven with a rooster" he noted for himself and for them, in one breath."""
     monkeypatch.setattr(tools, "_to_do", str)
+    monkeypatch.setattr(time, "time", datetime(2026, 12, 28, 23, 0).timestamp)  # between seven and half past they are on two days
 
     def ask(text, at="07:00", **more):
         return tools.call("remember", {"text": text, "say": "It is seven.", "remind_at": at, "wake": True, **more})
