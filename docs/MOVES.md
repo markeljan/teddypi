@@ -566,7 +566,9 @@ walks now in 8. The new walk is called `walk_forward_140`, which is 40 % longer 
 everyday move before he takes the first one. That takes some seconds, so he has tried whatever somebody is likely to say
 ("bigger", "slower", "a bit", "much") before anybody asks: one a minute, on idle time, and anew when an update has changed how he
 walks. The longest steps that pass take him 40 % further with each count, ahead and back. `walk_fast` and the side steps
-have the longest already, and turns stay as they are. "From now on" holds for the left and the right side together, and while
+have the longest already, and turns stay as they are. "Walk to me with long strides" works too: `come`, `go_back` and `go_to`
+take such steps instead of his usual ones (`walks={"walk_forward": "walk_forward_140"}`), and only the last bit of the way,
+too short for one of them, he goes as always. "From now on" holds for the left and the right side together, and while
 it does he looks for no better steps of that kind by himself. "Walk like before" ends it.
 
 `peekaboo` hides his face behind both hands, peeks past them and throws them open. In `air_guitar` his right hand strokes in

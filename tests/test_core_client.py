@@ -102,14 +102,16 @@ def test_every_brain_can_turn_him_call_him_and_send_him_back(client, monkeypatch
     somebody = {"facing": True, "x": 0.4, "distance_m": 1.3, "gesture": "beckoning"}
     monkeypatch.setattr(around, "turn_by", lambda body, deg, quick: (deg + (6.0 if quick else 4.0), None))
     monkeypatch.setattr(around, "face", lambda body, look, x, quick: around.Faced(True, 38.4, None, somebody))
-    monkeypatch.setattr(going, "come", lambda body, look, x, turn, ahead, quick: going.Went(False, 17.6, "my cables", somebody))
-    monkeypatch.setattr(going, "go_back", lambda body, quick: going.Went(True, 13.2))
-    monkeypatch.setattr(going, "go_to", lambda body, ahead, left, look, quick: going.Went(True, 100 * (ahead + left)))
+    monkeypatch.setattr(going, "come", lambda body, look, x, turn, ahead, quick, walks: going.Went(
+        False, 17.6, "my cables", somebody))
+    monkeypatch.setattr(going, "go_back", lambda body, quick, walks: going.Went(True, 13.2 + len(walks)))
+    monkeypatch.setattr(going, "go_to", lambda body, ahead, left, look, quick, walks: going.Went(True, 100 * (ahead + left)))
     assert client.turn(-90) == {"turned_deg": -86.0, "why": None}
     assert client.turn(90, quick=True)["turned_deg"] == 96
     assert client.face() == {"found": True, "turned_deg": 38, "why": None, "person": somebody}
     assert client.come() == {"there": False, "walked_cm": 18, "why": "my cables", "person": somebody}
     assert client.go_back() == {"there": True, "walked_cm": 13, "why": None, "person": None}
+    assert client.go_back(walks={"walk_backward": "walk_backward_140"})["walked_cm"] == 14
     assert client.go_to(0.3, -0.1) == {"there": True, "walked_cm": 20, "why": None, "person": None}
 
 

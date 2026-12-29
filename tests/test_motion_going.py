@@ -8,6 +8,8 @@ import pytest
 
 from teddypi.core import bus
 from teddypi.core.client import BodyError
+from teddypi.core.files import keep
+from teddypi.core.paths import user_dir
 from teddypi.motion import around
 from teddypi.motion.around import LEVEL_DEG, View, pixels
 from teddypi.motion.going import AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, SPOT_CM, come, go_back, go_to
@@ -16,6 +18,8 @@ from teddypi.motion.way import Free
 pytest.importorskip("cv2")
 BLANK = np.zeros((480, 640, 3), np.uint8)
 WAY = {AHEAD: (0.044, 0), BACK: (-0.03, 0), LEFT: (0, 0.022), RIGHT: (0, -0.022)}
+LONG = {AHEAD: "walk_forward_140", BACK: "walk_backward_140"}
+WAY |= {long: tuple(1.4 * m for m in WAY[move]) for move, long in LONG.items()}
 UP = 32  # so far his head goes up
 
 
@@ -285,6 +289,22 @@ def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for
     body.head, look = 27.0, body.look
     body.look = lambda tilt: looks.append((tilt, len(body.did))) or look(tilt)
     assert go_back(body).there and looks == [(LOW_DEG, 0), (27.0, len(body.did))]  # and up again when he is there
+
+
+def test_with_long_strides_but_the_last_bit_as_always():
+    for move, long in LONG.items():
+        travel = {"forward_m": 3 * WAY[long][0], "left_m": 0.0, "turn_deg": 0.0, "steps": 3}
+        keep(user_dir() / "moves" / f"{long}.json", {"gait": move, "verified": {"travel": travel}})
+    there, back, spot = Body(), Body(0.3, 0.1), Body()
+    assert come(there, Somebody(there, 2.0, 0.0), walks=LONG).there
+    *way, (last, count) = there.did
+    assert {move for move, _ in way} == {LONG[AHEAD]} and (last, count) == (AHEAD, 1)
+    assert go_back(back, walks=LONG).there
+    assert back.did[0] == (LONG[BACK], 5) and {move for move, _ in back.did[1:]} <= {LONG[BACK], BACK, RIGHT}
+    assert go_to(spot, 0.3, 0.0, lambda turning: Free(100 * (0.23 - spot.x), "a shoe"), walks=LONG).why  # he comes close to it
+    assert [move for move, _ in spot.did] == [LONG[AHEAD]] and 0.23 - spot.x < 0.17
+    short = Body(CLOSE_CM / 100 + 0.005)
+    assert go_back(short, walks=LONG).there and short.did == [(BACK, 1)]
 
 
 def test_on_a_floor_that_eats_half_of_every_step_he_takes_more_of_them():
