@@ -5,7 +5,7 @@
     got.wide                                  # all that in one picture (height x width x 3, BGR), 195 degrees wide
     got.why                                   # why he saw less than that, or None
     look_around(BodyClient(), STOPS)          # the same with his whole body: 26 s and some steps for 155 degrees
-    turn_by(BodyClient(), 45)                 # 45 degrees to the left, 6 s
+    turn_by(BodyClient(), 45)                 # 45 degrees to the left, 8 s; with quick=True 4 s
     face(BodyClient(), look)                  # to whoever is there; look(jpeg).people says where (companion/sight.py)
 
 The wide picture has a scale: 0 is where he looked when he began, and looks again now; "30 left" is what he faces after
@@ -42,7 +42,7 @@ STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = lef
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
-TRIES, MOST = 3, 4  # turns that may miss for one goal, and counts in one turn
+TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts in one turn and in a quick one
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
@@ -91,11 +91,14 @@ class Ended(Exception):
 
 class Turning:
     """Turns by his gyro, and looks. Degrees count from where he faced at the beginning, + = left. may_turn is asked
-    before every turn and raises BodyError when there is no room."""
+    before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), in half the time,
+    but his real carpet has not seen them yet."""
 
-    def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None) -> None:
+    def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool = False) -> None:
         self.body, self.may_turn = body, may_turn
-        self.per_count = {way: measured(f"turn_{way}") for way in ("left", "right")}
+        self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
+        self.per_count = {way: measured(move) for way, move in self.moves.items()}
+        self.most = MOST_QUICK if quick else MOST
         self._began, self._job, self._since = _now(body).heading, _now(body).job, time.monotonic()
         self._asked = time.time()
         head, high = body.teddyd.state()["head"], _now(body).head[1]
@@ -154,11 +157,11 @@ class Turning:
             way = "left" if off > 0 else "right"
             self.may_turn()
             count, was = max(1, round(abs(off) / self.per_count[way])), self.heading
-            self.act(f"turn_{way}", took := min(MOST, count))
+            self.act(self.moves[way], took := min(self.most, count))
             went = (self.heading - was) / took * (1 if off > 0 else -1)
             if went > SLIPS_DEG:
                 self.per_count[way] = went  # his carpet may be another one than in the simulator
-            left -= count <= MOST or went <= SLIPS_DEG  # a long way takes as many turns as it takes, if he gets on
+            left -= count <= self.most or went <= SLIPS_DEG  # a long way takes as many turns as it takes, if he gets on
             if went < 0:  # downhill on a slippery floor
                 break
         if abs(goal - self.heading) > 2 * NEAR_DEG:
@@ -257,10 +260,11 @@ def _by_head(turning: Turning, out: Around) -> Around:
     return out
 
 
-def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda: None) -> tuple[float, str | None]:
+def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda: None,
+            quick: bool = False) -> tuple[float, str | None]:
     """Turn by so many degrees, + = left, as closely as his steps allow (NEAR_DEG). How far he turned, and why not all
     of it, or None."""
-    turning, why = Turning(body, may_turn), None
+    turning, why = Turning(body, may_turn, quick), None
     try:
         turning.to(deg)
     except (BodyError, Ended) as e:
@@ -321,7 +325,7 @@ def _now(body: BodyClient):
 def measured(move: str) -> float:
     """How far one count of a walk (metres) or a turn (degrees) takes him in the simulator."""
     went = json.loads((REPO_DATA_DIR / "moves" / f"{move}.json").read_text())["verified"]["travel"]
-    far = abs(went["turn_deg"]) if move.startswith("turn") else math.hypot(went["forward_m"], went["left_m"])
+    far = abs(went["turn_deg"]) if move.startswith(("turn", "quick")) else math.hypot(went["forward_m"], went["left_m"])
     return far / went["steps"]
 
 

@@ -271,11 +271,12 @@ class BodyClient:
     # He goes on until he is there or something ends it: a stop, another request, a fall, his cables. "why" says what kept
     # him from it, or None (motion/around.py, motion/going.py).
 
-    def turn(self, deg: float) -> dict:
-        """On the spot, so many degrees by his gyro, + = left, right to about 9: some 9 s for 45. {"turned_deg", "why"}."""
+    def turn(self, deg: float, quick: bool = False) -> dict:
+        """On the spot, so many degrees by his gyro, + = left, right to about 9: some 9 s for 45, 4 with `quick`.
+        {"turned_deg", "why"}."""
         from teddypi.motion.around import turn_by
 
-        turned, why = turn_by(self, deg)
+        turned, why = turn_by(self, deg, quick=quick)
         return {"turned_deg": turned, "why": why}
 
     def face(self, x: float | None = None) -> dict:

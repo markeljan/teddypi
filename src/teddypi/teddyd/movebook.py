@@ -37,6 +37,7 @@ from teddypi.teddyd.stance import Stance
 log = logging.getLogger(__name__)
 SHIPPED = REPO_DATA_DIR / "moves"
 MAX_COUNT = 5  # steps of a walk, or whole moves, in one request
+MOST_ROUND = 12  # counts of a turn on the spot: half a turn in one piece, by his gyro all the way
 MOST_AGAIN = 10  # push-ups: what a move repeats of itself (`again`) goes on in one piece
 ARMS = (6, 7, 8, 14, 15, 16)
 READY = "ready"
@@ -407,6 +408,8 @@ class MoveBook:
 
     def most(self, name: str) -> int:
         """So often he does it at once."""
+        if self._row(name).get("gait", "").startswith(("turn", "quick")):
+            return MOST_ROUND
         return MOST_AGAIN if self.repeats(name) else MAX_COUNT
 
     def _tags(self, name: str) -> list[str]:

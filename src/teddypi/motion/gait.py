@@ -108,6 +108,57 @@ class Gait:
         return Gait(**{f.name: blend(f.name) for f in fields(self)})
 
 
+@dataclass(frozen=True)
+class Twists:
+    """The numbers of a quick turn (`Pivot`). Lengths in mm, angles in degrees, times in seconds."""
+
+    height: float = 193.1  # hip roll axis above the sole
+    out: float = 54.0  # sole centre from the middle of the body, except in the first and the last twist: his feet
+    # brush against each other when it is less
+    ahead: float = 7.1
+    lean: float = -0.11
+    most: float = 17.7  # so far does half a twist turn him at most
+    grip: float = 0.89  # the share of what his feet do that he is expected to turn; then he goes by what he feels
+    first_s: float = 0.31  # the first twist
+    twist_s: float = 0.36  # ... one in the middle
+    last_s: float = 0.28  # ... and the last
+    rise_at: float = 0.21  # so long after that one began he comes up into the stand
+    rise_s: float = 0.84  # ... in this time
+    calm: float = 8.3  # leaning further ahead or back than this, or about to, he waits before he lifts a foot
+    choose: float = 2.56  # leaning this far he steps to that side, ahead or back; else to the other than last time
+    shift_s: float = 0.12  # from the end of a twist until the foot comes up
+    swing_s: float = 0.39  # it is in the air
+    back_s: float = 0.23  # and then until the next twist
+    over_at: float = 0.02  # his weight begins to go over to the foot that stands, after the twist
+    over_s: float = 0.18  # ... and takes so long
+    home_at: float = -0.24  # then back to the middle, after the step
+    home_s: float = 0.4
+    sway: float = 0.68  # so far over the foot that stands, as a share of `out`
+    follow: float = 1.04  # that foot stands ahead or behind: his body goes along with this share of it
+    lift: float = 16.4  # foot clearance
+    push: float = 1.85  # the standing leg is this much longer in the middle of the step
+    hip_out: float = 6.7  # hip roll added on the standing side, against sagging
+    ankle_out: float = -0.04  # the same at the ankle
+    edge: float = 8.1  # both ankles roll outward by so much in the middle of a twist
+    arms: float = -7.7  # arm swing with a foot 40 mm ahead
+    arms_out: float = 7.0  # the rest as in `Gait`
+    roll_p: float = 0.038
+    roll_d: float = 0.029
+    pitch_p: float = -0.004
+    pitch_d: float = 0.018
+    ankle_share: float = 2.66
+    upright: float = 0.5
+    level: float = 0.7
+    level_share: float = 1.0
+    level_rate: float = 0.47
+    level_at: float = 0.31
+    side_level: float = 2.44
+
+    @property
+    def round_s(self) -> float:
+        return self.shift_s + self.swing_s + self.back_s
+
+
 # Found by trying some hundred sets of numbers in simulated worlds twice as uncertain as those of lab/worlds.py, with
 # the balance sensor he really has (docs/MOVES.md). In such worlds he falls in 5 of 100 walks and turns, in his usual
 # ones in 1 of 250. The ankles do the balancing, forward and back almost only against how fast he tips (pitch_d).
@@ -145,6 +196,8 @@ QUICK = Gait(period=0.546, height=194.1, out=54.7, ahead=10.3, lean=0.62, sway=2
              lift=12.9, swing=0.413, push=1.7, hip_out=4.4, ankle_out=-0.4, arms=14.8, roll_p=0.085, roll_d=0.038,
              pitch_p=-0.076, pitch_d=0.027, ankle_share=1.47, upright=0.5, level=0.7, level_share=1.0, level_rate=0.19,
              level_at=1.06, side_level=2.7, step_p=0.7, step_d=0.092, max_forward=130.0, slip=1.0)
+# ... and turning quickly, which takes no steps but between two twists of his feet (Pivot).
+TWISTS = Twists()
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
 # because his joints give way forward under load: like this the moves that begin here forgive 14 mm to either side. The
 # stand before was made for the weight in the CAD (body_model.FRONT_MM), with the hips 2.5 cm further forward: from
@@ -170,6 +223,11 @@ CATCH_MAX = 60.0  # mm
 STILL_DPS, STILL_S, SETTLE_S = 12.0, 0.15, 0.8  # he feels how he leans once he stood still this long; at most 0.8 s
 SINK_S, ARMS_OUT = 1.3, 15.0  # when he stands firm: so long he takes to bend his knees, degrees his arms go out
 TURN_AGAIN, TURN_TRIES = 7.0, 3  # so many degrees off at the end are worth 3 s of stepping again, and so often
+# The quick turn. Once he should have turned this far, what he feels counts as much as what he expected. At the end he
+# takes another round when more than so many times half a twist would be left, but no more than this many. And he aims so
+# many degrees further: in the last twist he comes up into the stand already, and it turns him less.
+TRUST_DEG, ONE_MORE, MORE_ROUNDS, FURTHER_DEG = 10.0, 1.35, 3, 5.0
+WAIT_S, TIPS_S = 0.6, 0.14  # he waits so long at most until he does not rock; in this time what he tips shows as a lean
 
 
 def _smooth(x: float) -> float:
@@ -291,10 +349,7 @@ class Walk:
         if self._felt and self._settling > 0 and not self._settled(dt):
             return self.pose()
         self.time += dt
-        if self._felt:
-            more = self.gait.level_rate * dt * (self.pitch - self.gait.level_at)
-            self.off_level = _clip(self.off_level + more, LEVEL_MAX)
-            self.off_side += dt / SIDE_S * (self._over(self.roll) - self.off_side)
+        self._level(dt)
         if self._rest > 0:
             self._rest -= dt
             return self.pose()
@@ -354,6 +409,13 @@ class Walk:
         self.off_level, self._settling = _clip(self.gait.level_share * (lean - self.gait.level), LEVEL_MAX), 0.0
         self.off_side = self._over(side)
         return True
+
+    def _level(self, dt: float) -> None:
+        """What he leans away from the usual all the time is taken off by the ankles and by moving over."""
+        if self._felt:
+            more = self.gait.level_rate * dt * (self.pitch - self.gait.level_at)
+            self.off_level = _clip(self.off_level + more, LEVEL_MAX)
+            self.off_side += dt / SIDE_S * (self._over(self.roll) - self.off_side)
 
     def _over(self, roll: float) -> float:
         return _clip(self.gait.side_level * roll, SIDE_MAX)
@@ -491,6 +553,157 @@ class Firm(Walk):
         return pose
 
 
+class Pivot(Walk):
+    """A quick turn on the spot, out of big twists. While both feet carry the same weight, one slides ahead and the
+    other back, and he turns between them, by up to 40 degrees in a third of a second. As soon as one of them carries
+    more than two thirds of him, the light one only slides along and he stays where he is. That is why the turn of
+    `Walk`, whose feet slide while his weight goes over, takes so many steps. After a twist one long step crosses his
+    feet over for the next one: the foot behind goes ahead of the other, or the one ahead goes behind it, by turns or to
+    where he leans. The first twist begins with his feet side by side, the last one brings them there."""
+
+    def __init__(self, heading: float, twists: Twists | None = None) -> None:
+        self.twists = t = twists or TWISTS
+        super().__init__(heading=heading, spin=SPIN.tuned(max_turn=2 * t.most / (t.round_s + t.twist_s)))
+
+    @property
+    def gait(self) -> Twists:
+        return self.twists
+
+    def _rock(self) -> None:
+        """He does not sway before a twist. How many rounds of a step and a twist it takes, and how far apart his feet
+        go first."""
+        off = abs(self.heading) + FURTHER_DEG
+        self.rounds = max(1, math.ceil(off / (2 * self.twists.most) - 1e-6))
+        self.most_rounds, self.grip = self.rounds + MORE_ROUNDS, self.twists.grip
+        self.apart = [self._apart(off / (2 * self.rounds), STAND.out)]  # mm from the middle, after every twist
+        self.ways: list[int] = []  # every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back
+        self.clock = self.waited = 0.0  # seconds without the ones he waited, and how long he waits now
+
+    def _apart(self, half: float, out: float) -> float:
+        """How far from the middle his feet have to go to turn him by `half` on the way there."""
+        t = self.twists
+        return out * math.tan(math.radians(min(ONE_MORE * t.most / t.grip, max(0.0, half) / self.grip)))
+
+    def _begins(self, n: int) -> float:
+        """When round n begins: the twist before it is over."""
+        return self.twists.first_s + n * (self.twists.round_s + self.twists.twist_s)
+
+    def _round(self) -> tuple[int, float]:
+        """The round he is in, and since when; below 0 in the first twist."""
+        n = math.floor((self.clock - self.twists.first_s) / (self.twists.round_s + self.twists.twist_s))
+        n = min(self.rounds - 1, max(0, n))
+        return n, self.clock - self._begins(n)
+
+    @property
+    def steps(self) -> bool:
+        first, other, *_ = self._feet()
+        return first[2] + other[2] > 1e-6
+
+    def finish(self) -> None:
+        """He ends with the round he is in, or with the next one when he twists already."""
+        n, since = self._round()
+        self.rounds, self.ending = min(self.rounds, n + 1 + (since > self.twists.round_s)), True
+
+    def step(self, state, dt: float) -> dict[str, float]:
+        self._feel(state)
+        if self._felt and self._settling > 0 and not self._settled(dt):
+            return self.pose()
+        self.time += dt
+        self._level(dt)
+        if self._waits(dt):
+            return self.pose()
+        self.clock += dt
+        self._plan()
+        t = self.twists
+        self.done = self.clock >= self._begins(self.rounds) - t.twist_s + max(t.last_s, t.rise_at + t.rise_s) - 1e-6
+        return self.pose()
+
+    def _tips(self) -> float:
+        """How far he leans ahead (+) or back, or is about to."""
+        return self.pitch - self.twists.level_at + TIPS_S * self.dpitch
+
+    def _waits(self, dt: float) -> bool:
+        """He would lift a foot now, but he rocks: then both stay down until that is over."""
+        since = self._round()[1]
+        lifts = since < self.twists.shift_s <= since + dt
+        rocks = lifts and abs(self._tips()) > self.twists.calm
+        self.waited = self.waited + dt if rocks and self.waited < WAIT_S else 0.0
+        return self.waited > 0
+
+    def _plan(self) -> None:
+        """After a twist he feels which way he leans, and so which foot steps. When it comes up he feels how far he has
+        come, and so how far apart his feet have to be for the twist that follows."""
+        t, n = self.twists, len(self.apart)
+        if len(self.ways) < min(n, self.rounds) and self.clock >= self._begins(len(self.ways)):
+            tips, last = self._tips(), self.ways[-1] if self.ways else -1
+            self.ways.append((1 if tips > 0 else -1) if abs(tips) > t.choose else -last)
+        if n > self.rounds or self.clock < self._begins(n - 1) + t.shift_s - FRAME_S:
+            return
+        got = math.copysign(1.0, self.heading) * (self.turned or 0.0)
+        if got < -WRONG_DEG:
+            self.finish()
+        should = sum((1 if i == 0 else 2) * math.degrees(math.atan(a / (t.out if i else STAND.out)))
+                     for i, a in enumerate(self.apart))
+        self.grip = min(1.0, max(0.35, (t.grip * TRUST_DEG + max(0.0, got)) / (TRUST_DEG + should)))
+        left = abs(self.heading) + FURTHER_DEG - got
+        if n == self.rounds < self.most_rounds and not self.ending and left > ONE_MORE * t.most:
+            self.rounds += 1
+        self.apart.append(self._apart(left / (2 * (self.rounds - n) + 1), t.out))
+
+    def _feet(self):
+        """[ahead, out, up, carrying] of the foot on the side he turns to, and of the other one. How far his weight is
+        over that other one (-1..1). How much of the turn's stance he has (0..1), how far he is in a twist (0..1)."""
+        t, (n, since) = self.twists, self._round()
+        if since < 0:  # the first twist
+            way = _smooth(self.clock / t.first_s)
+            a = way * self.apart[0]
+            return [a, STAND.out, 0.0, 0.0], [-a, STAND.out, 0.0, 0.0], 0.0, way, way
+        last, ahead = n == self.rounds - 1, self.ways[n] if n < len(self.ways) else 1
+        a, b = self.apart[n], (self.apart[n + 1] if n + 1 < len(self.apart) else self.apart[n])
+        down = t.shift_s + t.swing_s  # then the foot is on the floor again
+        air = min(1.0, max(0.0, 1 + (since - down) / t.swing_s))
+        up, went = math.sin(math.pi * air), _smooth(air)
+        over, home = _smooth((since - t.over_at) / t.over_s), _smooth((since - down - t.home_at) / t.home_s)
+        was, will = STAND.out if n == 0 else t.out, STAND.out if last else t.out
+        # From where his body was in the twist: one foot stands on the spot, the other one goes to the other side of it,
+        # and his body follows into the new middle between them.
+        body = ahead * (a * t.follow * over * (1 - home) + (a + b) * home)
+        stands = [ahead * a - body, was + home * (will - was), 0.0, up]
+        steps = [ahead * (2 * (a + b) * went - a) - body, was + went * (will - was), up, 0.0]
+        first, other = (stands, steps) if ahead > 0 else (steps, stands)
+        size, way = 1.0, 0.0
+        if (since := since - t.round_s) >= 0:
+            way = _smooth(since / (t.last_s if last else t.twist_s))
+            turned = way * (b if last else 2 * b)
+            first[0], other[0] = first[0] + turned, other[0] - turned
+            if last:
+                size = 1 - _smooth((since - t.rise_at) / t.rise_s)
+        return first, other, -ahead * over * (1 - home), size, way
+
+    def pose(self) -> dict[str, float]:
+        t, (first, other, over, k, way) = self.twists, self._feet()
+        begins = 1 if self.heading > 0 else -1  # the side that steps first
+        height, ahead, lean = ((1 - k) * getattr(STAND, x) + k * getattr(t, x) for x in ("height", "ahead", "lean"))
+        fix = k * _clip(t.pitch_p * (self.pitch - t.upright) + t.pitch_d * self.dpitch, 12.0)
+        sway = -self.off_side - _clip(t.roll_p * self.roll + t.roll_d * self.droll, 15.0)
+        body = k * sway - begins * over * t.sway * t.out  # + = to the left
+        edge, pose = t.edge * math.sin(math.pi * way), dict(STAND_ARMS)
+        for side, name in ((1, "left"), (-1, "right")):
+            at, out, up, press = first if side == begins else other
+            joints = leg(side, ahead + at, out - side * body, height + t.push * press - t.lift * up)
+            joints["hip_roll"] -= side * t.hip_out * press
+            joints["ankle_roll"] += side * (t.ankle_out * press + edge)
+            joints["hip_pitch"] += fix - lean
+            joints["ankle_pitch"] += _clip(fix * t.ankle_share + k * self.off_level, ANKLE_MAX)
+            pose |= {f"{name}_{j}": v for j, v in joints.items()}
+        arm = t.arms * first[0] / 40
+        pose["left_shoulder_pitch"] += arm
+        pose["right_shoulder_pitch"] += arm
+        pose["left_shoulder_roll"] += k * t.arms_out
+        pose["right_shoulder_roll"] -= k * t.arms_out
+        return pose
+
+
 # The everyday walks and the numbers each of them has. One count is a left and a right step, as in the original moves,
 # about 5 cm, or 15 degrees.
 MOVES = {
@@ -502,6 +715,8 @@ MOVES = {
     "step_in_place": lambda count, g=WALK: Walk(seconds=count * g.period, gait=g, spin=SPIN),
     "turn_left": lambda count, g=SPIN: Walk(heading=15 * count, spin=g),
     "turn_right": lambda count, g=SPIN: Walk(heading=-15 * count, spin=g),
+    "quick_left": lambda count, g=TWISTS: Pivot(15 * count, g),
+    "quick_right": lambda count, g=TWISTS: Pivot(-15 * count, g),
     "brace": lambda count, g=FIRM: Firm(seconds=5.0 * count, gait=g),
 }
 
@@ -513,9 +728,10 @@ def made(row: dict, count: int = 1) -> Walk:
         raise ValueError(f"no such walk: {name}. I know {', '.join(MOVES)}")
     if not (numbers := row.get("numbers")):
         return MOVES[name](count)
-    if wrong := [k for k, v in numbers.items() if k not in Gait.__annotations__ or type(v) not in (int, float)]:
+    usual = MOVES[name].__defaults__[0]
+    if wrong := [k for k, v in numbers.items() if k not in usual.__annotations__ or type(v) not in (int, float)]:
         raise ValueError(f"a walk has no {', '.join(sorted(wrong))}, or that is no number")
-    return MOVES[name](count, MOVES[name].__defaults__[0].tuned(**numbers))
+    return MOVES[name](count, replace(usual, **{k: float(v) for k, v in numbers.items()}))
 
 
 def stand() -> dict[str, float]:

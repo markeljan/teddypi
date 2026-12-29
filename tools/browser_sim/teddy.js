@@ -228,8 +228,7 @@ export class Walk {
     this.faced = [...this.faced, this.turned].slice(-Math.round(this.gait.period / dt));
     if (this.settling > 0 && !this.settled(dt)) return this.pose();
     this.time += dt;
-    this.offLevel = clip(this.offLevel + this.gait.level_rate * dt * (this.pitch - this.gait.level_at), this.g.LEVEL_MAX);
-    this.offSide += dt / this.g.SIDE_S * (this.over(this.roll) - this.offSide);
+    this.level(dt);
     if (this.rest > 0) { this.rest -= dt; return this.pose(); }
     this.course();
     const g = this.gait, rate = 2 * dt / g.period;  // full speed after half a step
@@ -290,6 +289,12 @@ export class Walk {
     this.offSide = this.over(side);
     this.settling = 0;
     return true;
+  }
+
+  level(dt) {  // what he leans away from the usual all the time is taken off by the ankles and by moving over
+    const more = this.gait.level_rate * dt * (this.pitch - this.gait.level_at);
+    this.offLevel = clip(this.offLevel + more, this.g.LEVEL_MAX);
+    this.offSide += dt / this.g.SIDE_S * (this.over(this.roll) - this.offSide);
   }
 
   over(roll) { return clip(this.gait.side_level * roll, this.g.SIDE_MAX); }
@@ -410,6 +415,122 @@ export class Firm extends Walk {
   pose() {
     const pose = super.pose(), out = Math.abs(this.placed.left[0] / this.firm.left[0]) * this.g.ARMS_OUT;
     pose.left_shoulder_roll += out; pose.right_shoulder_roll -= out;  // out of the way of his knees
+    return pose;
+  }
+}
+
+// A quick turn on the spot: a big twist on both feet, one long step, the next twist (motion/gait.py Pivot).
+export class Pivot extends Walk {
+  get gait() { return this.g.TWISTS; }
+
+  get roundS() { const t = this.gait; return t.shift_s + t.swing_s + t.back_s; }
+
+  rock() {
+    const t = this.gait, off = Math.abs(this.heading) + this.g.FURTHER_DEG;
+    this.rounds = Math.max(1, Math.ceil(off / (2 * t.most) - 1e-6));
+    this.mostRounds = this.rounds + this.g.MORE_ROUNDS; this.grip = t.grip;
+    this.apart = [this.setApart(off / (2 * this.rounds), this.g.STAND.out)];
+    this.ways = [];  // for every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back
+    this.clock = this.waited = 0;  // seconds without the ones he waited, and how long he waits now
+  }
+
+  setApart(half, out) {  // mm from the middle that his feet have to go to turn him by `half` degrees on the way there
+    const t = this.gait;
+    return out * Math.tan(Math.min(this.g.ONE_MORE * t.most / t.grip, Math.max(0, half) / this.grip) * RAD);
+  }
+
+  begins(n) { return this.gait.first_s + n * (this.roundS + this.gait.twist_s); }
+
+  get round() {  // the round he is in, and since when; below 0 in the first twist
+    const n = Math.floor((this.clock - this.gait.first_s) / (this.roundS + this.gait.twist_s));
+    const now = Math.min(this.rounds - 1, Math.max(0, n));
+    return [now, this.clock - this.begins(now)];
+  }
+
+  finish() {
+    const [n, since] = this.round;
+    this.rounds = Math.min(this.rounds, n + 1 + (since > this.roundS ? 1 : 0)); this.ending = true;
+  }
+
+  step(senses, dt) {
+    const t = this.gait;
+    this.feel(senses);
+    if (this.settling > 0 && !this.settled(dt)) return this.pose();
+    this.time += dt;
+    this.level(dt);
+    if (this.waits(dt)) return this.pose();
+    this.clock += dt;
+    this.plan();
+    this.done = this.clock >= this.begins(this.rounds) - t.twist_s + Math.max(t.last_s, t.rise_at + t.rise_s) - 1e-6;
+    return this.pose();
+  }
+
+  // How far he leans ahead (+) or back, or is about to.
+  get tips() { return this.pitch - this.gait.level_at + this.g.TIPS_S * this.dpitch; }
+
+  waits(dt) {  // he lifts no foot while he rocks
+    const t = this.gait, since = this.round[1], lifts = since < t.shift_s && t.shift_s <= since + dt;
+    this.waited = lifts && Math.abs(this.tips) > t.calm && this.waited < this.g.WAIT_S ? this.waited + dt : 0;
+    return this.waited > 0;
+  }
+
+  plan() {
+    const t = this.gait, n = this.apart.length, { TRUST_DEG, ONE_MORE, STAND } = this.g, steps = this.ways.length;
+    if (steps < Math.min(n, this.rounds) && this.clock >= this.begins(steps)) {
+      this.ways.push(Math.abs(this.tips) > t.choose ? (this.tips > 0 ? 1 : -1) : steps ? -this.ways[steps - 1] : 1);
+    }
+    if (n > this.rounds || this.clock < this.begins(n - 1) + t.shift_s - this.g.FRAME_S) return;
+    const got = (this.heading < 0 ? -1 : 1) * (this.turned || 0);
+    if (got < -this.g.WRONG_DEG) this.finish();
+    const angle = (a, i) => (i ? 2 : 1) * Math.atan(a / (i ? t.out : STAND.out)) / RAD;
+    const should = this.apart.reduce((sum, a, i) => sum + angle(a, i), 0);
+    this.grip = Math.min(1, Math.max(0.35, (t.grip * TRUST_DEG + Math.max(0, got)) / (TRUST_DEG + should)));
+    const left = Math.abs(this.heading) + this.g.FURTHER_DEG - got;
+    if (n === this.rounds && this.rounds < this.mostRounds && !this.ending && left > ONE_MORE * t.most) this.rounds++;
+    this.apart.push(this.setApart(left / (2 * (this.rounds - n) + 1), t.out));
+  }
+
+  // [ahead, out, up, carrying] of the foot on the side he turns to and of the other, his weight, the stance, the twist
+  feet() {
+    const t = this.gait, wide = this.g.STAND.out, [n, now] = this.round;
+    if (now < 0) {
+      const way = smooth(this.clock / t.first_s), a = way * this.apart[0];
+      return [[a, wide, 0, 0], [-a, wide, 0, 0], 0, way, way];
+    }
+    const last = n === this.rounds - 1, a = this.apart[n], b = this.apart[n + 1] ?? a, ahead = this.ways[n] || 1;
+    const down = t.shift_s + t.swing_s, air = Math.min(1, Math.max(0, 1 + (now - down) / t.swing_s));
+    const up = Math.sin(Math.PI * air), went = smooth(air), was = n ? t.out : wide, will = last ? wide : t.out;
+    const over = smooth((now - t.over_at) / t.over_s), home = smooth((now - down - t.home_at) / t.home_s);
+    const body = ahead * (a * t.follow * over * (1 - home) + (a + b) * home), side = -ahead * over * (1 - home);
+    const stands = [ahead * a - body, was + home * (will - was), 0, up];
+    const steps = [ahead * (2 * (a + b) * went - a) - body, was + went * (will - was), up, 0];
+    const [first, other] = ahead > 0 ? [stands, steps] : [steps, stands], since = now - this.roundS;
+    if (since < 0) return [first, other, side, 1, 0];
+    const way = smooth(since / (last ? t.last_s : t.twist_s)), turned = way * (last ? b : 2 * b);
+    first[0] += turned; other[0] -= turned;
+    return [first, other, side, last ? 1 - smooth((since - t.rise_at) / t.rise_s) : 1, way];
+  }
+
+  pose() {
+    const t = this.gait, { STAND, STAND_ARMS } = this.g, [first, other, over, k, way] = this.feet();
+    const begins = this.heading > 0 ? 1 : -1, between = (x) => (1 - k) * STAND[x] + k * t[x];
+    const fix = k * clip(t.pitch_p * (this.pitch - t.upright) + t.pitch_d * this.dpitch, 12);
+    const sway = -this.offSide - clip(t.roll_p * this.roll + t.roll_d * this.droll, 15);
+    const body = k * sway - begins * over * t.sway * t.out;  // + = to the left
+    const edge = t.edge * Math.sin(Math.PI * way), pose = { ...STAND_ARMS };
+    for (const [side, name] of [[1, "left"], [-1, "right"]]) {
+      const [at, out, up, press] = side === begins ? first : other;
+      const height = between("height") + t.push * press - t.lift * up;
+      const j = this.leg(side, between("ahead") + at, out - side * body, height);
+      pose[`${name}_hip_roll`] = j.hip_roll - side * t.hip_out * press;
+      pose[`${name}_hip_pitch`] = j.hip_pitch + fix - between("lean");
+      pose[`${name}_knee`] = j.knee;
+      pose[`${name}_ankle_pitch`] = j.ankle_pitch + clip(fix * t.ankle_share + k * this.offLevel, this.g.ANKLE_MAX);
+      pose[`${name}_ankle_roll`] = j.ankle_roll + side * (t.ankle_out * press + edge);
+    }
+    const arm = t.arms * first[0] / 40;
+    pose.left_shoulder_pitch += arm; pose.right_shoulder_pitch += arm;
+    pose.left_shoulder_roll += k * t.arms_out; pose.right_shoulder_roll -= k * t.arms_out;
     return pose;
   }
 }
@@ -632,7 +753,7 @@ export class Teddy {
   // One count is a left and a right step (motion/gait.py MOVES).
   walk(name, count) {
     const { heading, seconds, ...asked } = this.facts.gaits[name], much = { ...asked, heading: heading * count, seconds: seconds && seconds * count };
-    return new (asked.firm ? Firm : Walk)(this.facts.walk, much);
+    return new (asked.firm ? Firm : asked.twists ? Pivot : Walk)(this.facts.walk, much);
   }
 
   balanced(row) {

@@ -207,7 +207,7 @@ def test_everyday_walks_by_name(name):
     if name in ("step_in_place", "brace"):
         assert np.hypot(forward, left) < 60 and abs(turned) < 15
     else:  # backward is slow in this model, its servos are soft
-        got = {"walk": forward, "step": left, "turn": turned}[name.split("_")[0]]
+        got = {"walk": forward, "step": left, "turn": turned, "quick": turned}[name.split("_")[0]]
         assert got * (-1 if name.endswith(("backward", "right")) else 1) > 5
 
 
@@ -236,6 +236,62 @@ def test_he_stops_turning_when_his_feet_take_him_the_other_way(name, side):
         turned -= side * 4.5 * walk.steps * gait.FRAME_S
         walk.step(state | {"heading": turned}, gait.FRAME_S)
     assert walk.done and not walk._arrived and gait.WRONG_DEG < abs(turned) < 2 * gait.WRONG_DEG
+
+
+@needs_model
+@pytest.mark.parametrize("heading", [90, -90])
+def test_a_quick_turn_is_twice_as_quick(heading):
+    """Twelve seconds for a quarter turn were too slow."""
+    took = []
+    for walk in (gait.Walk(heading=heading), gait.Pivot(heading)):
+        body = Body(gait.stand())
+        moved = body.walk(walk, 40.0)
+        took.append(walk.time)
+        body.move(gait.stand(), 0.5)
+        assert walk.done and moved[2] == pytest.approx(heading, abs=12) and body.max_tilt < 18
+    assert took[1] < took[0] / 2
+
+
+def _twisting(walk, share, leans=lambda time: 0.0):
+    """A quick turn on a carpet that gives him this share of what his feet do. `leans`: how far forward, by the time."""
+    foot = lambda pose: math.sin(math.radians(pose["left_hip_pitch"] - pose["right_hip_pitch"]))  # noqa: E731
+
+    def state(turned):
+        lean = math.radians(leans(walk.time))
+        return {"up": (-math.cos(lean), 0, math.sin(lean)), "gyro": (0, 0, 0), "heading": turned}
+    turned, pose = 0.0, walk.start(state(0.0))
+    while not walk.done and walk.time < 60:
+        last, down = foot(pose), not walk.steps
+        pose = walk.step(state(turned), gait.FRAME_S)
+        turned -= share * 60 * (foot(pose) - last) * (down and not walk.steps)
+    return turned
+
+
+def test_a_quick_turn_goes_by_what_he_feels():
+    well, badly = gait.Pivot(90), gait.Pivot(90)
+    far, short = _twisting(well, 0.8), _twisting(badly, 0.4)
+    assert well.done and badly.done and far == pytest.approx(90, abs=15) and far > short > 45
+    assert well.rounds < badly.rounds <= math.ceil(90 / 2 / gait.TWISTS.most) + gait.MORE_ROUNDS
+    assert well.pose() == pytest.approx(gait.stand(), abs=0.5)
+
+
+def test_a_quick_turn_ends_early():
+    """When his feet take him the other way, and when the cables say so. His feet are side by side then."""
+    wrong, told = gait.Pivot(150), gait.Pivot(150)
+    assert _twisting(wrong, -0.5) < 0 and wrong.done and wrong.rounds == 1
+    told.start(None)
+    for _ in range(round((told.twists.first_s + told.twists.shift_s) / gait.FRAME_S)):
+        told.step(None, gait.FRAME_S)
+    told.finish()
+    while not told.done:
+        told.step(None, gait.FRAME_S)
+    assert told.rounds == 1 and told.time < 4 and told.pose() == pytest.approx(gait.stand(), abs=0.5)
+
+
+def test_he_lifts_no_foot_while_he_rocks():
+    still, rocks = gait.Pivot(45), gait.Pivot(45)
+    _twisting(still, 0.8), _twisting(rocks, 0.8, lambda t: 15 if 0.3 < t < 0.7 else 0)
+    assert 0.1 < rocks.time - rocks.clock < 2 * gait.WAIT_S + 0.1 and still.time == pytest.approx(still.clock)
 
 
 @needs_model

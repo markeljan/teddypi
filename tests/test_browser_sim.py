@@ -24,7 +24,7 @@ ASKED = [{"forward": 50, "seconds": 3.0}, {"forward": -32, "seconds": 2.0}, {"si
          {"heading": 40.0}, {"heading": -40.0}, {"turn": 12.0}, {"turn": 12.0, "forward": 20.0}]
 WALKS = """
 ({ numbers, played }) => played.map(([asked, senses]) => {
-  const walk = new (asked.firm ? page.Firm : page.Walk)(numbers, asked);
+  const walk = new (asked.firm ? page.Firm : asked.twists ? page.Pivot : page.Walk)(numbers, asked);
   return senses.map((s, i) => (i ? walk.step(s, numbers.FRAME_S) : walk.start(s)));
 })"""
 FEELS = """
@@ -101,6 +101,20 @@ def test_the_page_does_every_walk_as_he_does(name):
     mine = [walk.start(senses[0])] + [walk.step(s, gait.FRAME_S) for s in senses[1:]]
     there, = _in_the_page(WALKS, {"numbers": build.walking(), "played": [(build.gaits()[name], senses)]})
     assert walk.done and max(abs(here[k] - mine[0][k]) for here in mine for k in here) > 5
+    for i, (here, page) in enumerate(zip(mine, there, strict=True)):
+        assert page == pytest.approx(here, abs=1e-6), f"frame {i}"
+
+
+@pytest.mark.parametrize("heading", [130.0, -80.0])
+def test_the_page_twists_as_he_does(heading):
+    """A quick turn of several rounds, in which he rocks so much that he waits before a step."""
+    senses, walk = _senses(random.Random(8), heading, 20), gait.Pivot(heading)
+    lean = math.radians(15)
+    senses = [s | {"up": [-math.cos(lean), 0.0, math.sin(lean)]} if 10 < i < 25 else s for i, s in enumerate(senses)]
+    mine = [walk.start(senses[0])] + [walk.step(s, gait.FRAME_S) for s in senses[1:]]
+    assert walk.done and walk.rounds > 2 and set(walk.ways) == {1, -1} and walk.time > walk.clock + 0.1
+    asked = {"heading": heading, "twists": True}
+    there, = _in_the_page(WALKS, {"numbers": _build().walking(), "played": [(asked, senses)]})
     for i, (here, page) in enumerate(zip(mine, there, strict=True)):
         assert page == pytest.approx(here, abs=1e-6), f"frame {i}"
 

@@ -15,6 +15,7 @@ shown and what it still has to confirm.
 | `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Made from Hiwonder's moves, tuned in thousands of simulated falls |
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many |
+| `quick_left`, `quick_right` | `data/moves/`, steered by `motion/gait.py` `Pivot` | A quarter turn in half the time: a few big twists with one long step between them |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
 | 94 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
@@ -26,7 +27,7 @@ shown and what it still has to confirm.
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
-| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees |
+| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees, with `quick=True` in big twists |
 | Come, and go back | `motion/going.py` `come`, `go_back` | Turns to somebody, walks up and stops in front of them; or walks back to his place |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
@@ -289,7 +290,7 @@ still knows how the move will end.
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
 `teddypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
-he should: 59 to 63 of 64 for each of the eight. In 384 other worlds, the same ones for each (the middle one, and what
+he should: 59 to 63 of 64 for each of the ten. In 384 other worlds, the same ones for each (the middle one, and what
 two of three stay within; in eight of these worlds he cannot even stand):
 
 | | fell | went | turned | in |
@@ -302,8 +303,12 @@ two of three stay within; in eight of these worlds he cannot even stand):
 | `walk_fast`, five counts | 23 | 42 ± 18 cm | 2 ± 13 degrees | 7 s |
 | `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
 | `turn_right`, three counts | 8 | 4 ± 3 cm | 44 ± 5 degrees | 7 s |
-| `turn_left`, six counts | 10 | 8 ± 6 cm | 86 ± 6 degrees | 13 s |
-| `turn_right`, six counts | 13 | 7 ± 6 cm | 86 ± 7 degrees | 13 s |
+| `turn_left`, six counts | 7 | 7 ± 5 cm | 88 ± 6 degrees | 12 s |
+| `turn_right`, six counts | 8 | 7 ± 5 cm | 89 ± 6 degrees | 12 s |
+| `quick_left`, three counts | 8 | 4 ± 3 cm | 49 ± 5 degrees | 3 s |
+| `quick_right`, three counts | 8 | 4 ± 3 cm | 49 ± 5 degrees | 3 s |
+| `quick_left`, six counts | 12 | 7 ± 5 cm | 95 ± 6 degrees | 5 s |
+| `quick_right`, six counts | 15 | 7 ± 5 cm | 95 ± 6 degrees | 5 s |
 
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
 and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
@@ -317,6 +322,31 @@ in 1 of 376. How far he gets depends more on the carpet, too, and there is nothi
 **The foot in the air saves him** when he walks like that. The faster he tips forward, the further ahead it comes down,
 by 0.7 mm for every degree he leans and 0.09 for every degree a second (`step_p`, `step_d`). In the uncertain worlds he
 falls in 15 of 177 walks with it and in 25 without. The slow walk does not have it.
+
+**Turning twice as quickly** (`quick_left`, `quick_right`, since 29 December, not yet on the real carpet). Twelve seconds
+for a quarter turn are too slow. So several ways were tried in the simulator:
+
+- **Two feet on the floor turn him only while both carry the same weight.** Then one slides ahead, the other back, and
+  he turns between them. As soon as one carries more than two thirds of him, the light one slides along and he stays
+  where he is. Of what his feet do he turns about half to two thirds, however slippery the floor is, because his long
+  soles have to twist on it as well.
+- So the turn of `Walk`, whose feet slide 9 mm each way while his weight goes over, needs many steps. With the best
+  numbers for that way a quarter turn still took him 6.9 s.
+- `Pivot` does it in big twists: up to 45 mm each way with his weight in the middle, up to 40 degrees in a third of a
+  second. After each one his feet are far apart, one ahead and one behind, and have to change places for the next. That
+  takes **one long step**: the foot behind goes ahead of the other, or the one ahead goes behind it, by turns, so that
+  he stays on the spot. With two short steps, one for each foot, it took him half a second longer and he fell as often.
+- **He steps to where he leans** (`choose`), so that the step catches him, and lifts no foot while he rocks (`calm`).
+- After the last twist he comes up slowly (`rise_s`). When he straightened up at once, he tipped over backward.
+- After every twist his gyro tells him how far he has come, and so how far apart his feet go for the next one, or
+  whether it takes one more.
+- The numbers (`Twists`) come from a search over 36 of them at once, some 50,000 simulated turns, in three kinds of
+  worlds: the usual ones, those his own lab believes in after 115 real moves, and those that fit six of his real walks.
+  In 1536 fresh ones of all three kinds a quarter turn takes him 5.6 to 6.7 s and 45 degrees 3.4 to 4.5 s, on average he
+  comes within 5 degrees of what he was told, and he falls in 3 of 100. In the usual ones it is 4 of 100, twice as many as
+  with the slow turn.
+- **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
+  them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
 
 ## A cable on the floor
 

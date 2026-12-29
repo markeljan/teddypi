@@ -134,7 +134,7 @@ class Body:
         self.did.append((move, count))
         if len(self.did) == self.stop_at:
             return {"id": self.jobs, "state": "cancelled"}
-        self.heading += self.per_count * count * (1 if move == "turn_left" else -1)
+        self.heading += self.per_count * count * (1 if move.endswith("left") else -1)
         return {"id": self.jobs, "state": "done"}
 
 
@@ -296,6 +296,14 @@ def test_he_turns_as_far_as_he_is_told(deg, per_count):
     assert why is None and abs(turned - deg) < NEAR_DEG and body.heading == pytest.approx(100 + turned, abs=0.1)
     assert max(count for _, count in body.did) <= around.MOST  # in between somebody else has a say
     assert turn_by(body, 5) == (0, None)  # closer than he can turn
+
+
+@pytest.mark.parametrize("deg, move", [(90, "quick_left"), (-180, "quick_right")])
+def test_a_quick_turn_goes_in_one_piece(deg, move):
+    body = Body(16.0)
+    turned, why = turn_by(body, deg, quick=True)
+    assert why is None and abs(turned - deg) < NEAR_DEG
+    assert [name for name, _ in body.did] == [move] and around.MOST < body.did[0][1] <= around.MOST_QUICK
 
 
 def test_he_says_why_he_did_not_turn_all_the_way():

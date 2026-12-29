@@ -100,11 +100,12 @@ def test_every_brain_can_see_the_whole_room(client, monkeypatch):
 
 def test_every_brain_can_turn_him_call_him_and_send_him_back(client, monkeypatch):
     somebody = {"facing": True, "x": 0.4, "distance_m": 1.3, "gesture": "beckoning"}
-    monkeypatch.setattr(around, "turn_by", lambda body, deg: (deg + 4.0, None))
+    monkeypatch.setattr(around, "turn_by", lambda body, deg, quick: (deg + (6.0 if quick else 4.0), None))
     monkeypatch.setattr(around, "face", lambda body, look, x: around.Faced(True, 38.4, None, somebody))
     monkeypatch.setattr(going, "come", lambda body, look, x, turn, ahead: going.Went(False, 17.6, "my cables", somebody))
     monkeypatch.setattr(going, "go_back", lambda body: going.Went(True, 13.2))
     assert client.turn(-90) == {"turned_deg": -86.0, "why": None}
+    assert client.turn(90, quick=True)["turned_deg"] == 96
     assert client.face() == {"found": True, "turned_deg": 38, "why": None, "person": somebody}
     assert client.come() == {"there": False, "walked_cm": 18, "why": "my cables", "person": somebody}
     assert client.go_back() == {"there": True, "walked_cm": 13, "why": None, "person": None}
@@ -301,6 +302,7 @@ def test_ten_push_ups_are_ten_in_one_go(teddy):
         book.resolve("push_ups", 11)
     with pytest.raises(ValueError, match="from 1 to 5"):
         book.resolve("squat", 6)
+    assert book.most("walk_forward") == 5 and book.most("quick_left") == book.most("turn_right") == 12  # half a turn
     leash = teddy.d.leash
     leash.x = -0.35  # one push-up takes his feet back by 12 cm, and so do ten
     leash.check(older("push_ups"), 10)
