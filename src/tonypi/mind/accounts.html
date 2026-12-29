@@ -28,6 +28,8 @@ h3 { font-size:17px; font-weight:650; }
 .window i { display:block; height:100%; border-radius:4px; background:var(--mat); }
 .window.low i { background:var(--stop); }
 .wrong { color:var(--stop); }
+.top + .wrong { margin-top:4px; }
+.window + .wrong { margin-top:10px; }
 .do { margin-top:12px; padding-top:14px; border-top:1px solid var(--line); display:grid; gap:12px; justify-items:start; }
 .do p { color:var(--ink); }
 .code { font:650 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing:.06em; user-select:all; -webkit-user-select:all; }
@@ -92,7 +94,7 @@ function plan(a) {
   const busy = a.asks && ["starting", "waiting"].includes(a.asks.state), needed = a.sign_in || a.missing
   const button = a.asks && !busy && el("button", {className: needed ? "main" : "", textContent: a.missing || a.sign_in ? "Sign in" : "Sign in again",
     onclick: e => { e.target.disabled = true; send({account: a.account}) }})
-  const says = a.sign_in ? "The sign-in is not accepted any more." : a.missing ? `${a.missing}.`
+  const says = a.sign_in ? "The sign-in is not accepted any more." : a.missing ? `${a.missing[0].toUpperCase()}${a.missing.slice(1)}.`
     : a.windows.length ? "" : a.resting ? `Resting: ${a.resting}` : "Ready. How much is left shows after the next use."
   return el("li", {}, el("div", {className: "top"}, el("h3", {textContent: a.name}), button),
     says && el("p", {textContent: says, className: a.sign_in ? "wrong" : ""}),

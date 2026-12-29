@@ -145,7 +145,8 @@ Fall recovery/resume belongs in tonyd and cannot override a stop latch. No shell
 - Config: `~/.config/tonypi/codex-live/config.toml` = `provision/files/codex-live.config.toml`. Auth is shared from
   Hermes by `tools/share_chatgpt_login.py` (timer `tonypi-chatgpt-share`); Hermes stays installed only as the token
   refresher. Never `codex login/logout` there. When ChatGPT refuses the sign-in before its time, the voice runs it with
-  `--refused`, which has Hermes renew it at once.
+  `--refused`, which has Hermes renew it at once. When that is refused too, `tony login codex` makes a sign-in of Codex's own
+  (docs/MIND.md, "Signing in"): Codex renews that one by itself, and Hermes has nothing more to do.
 - Roll back a bad self-edit: `git log --oneline` (`live:`, `live-task:`, `auto:` commits), `git revert <sha>`, restart
   the service it touched. The memory is copied to `memory.bak.sqlite` every night before he sleeps on it.
 - Robot tests from Claude Code: hold `flock /run/lock/tonypi-robot.lock` (the learning runner refuses; the autonomy

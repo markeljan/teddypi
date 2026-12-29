@@ -160,16 +160,21 @@ before `tools/bench.py`** or anything else that opens the board.
 **docs/MIND.md** has the picture, the reasons and the measurements.
 - **Soul**: `soul.md` comes first in every prompt except GPT-Live's and is read again for each conversation. The character
   is there and nowhere else; `mind/roles/*.md` and `voice/prompts/*.md` only add what each role does.
-- **Models** (`src/tonypi/mind/models.py`): one list per job (`voice deep hard ask judge whom look point note sleep`), best
-  first. Subscriptions first (`claude -p`, `codex exec`), API keys for what has no plan. A route that fails rests and the
-  next one answers. Any part of Tony: `from tonypi.mind.models import ask`. `TONYPI_MODEL_<JOB>` replaces a list,
-  `tony models` shows what works. With an API key in its environment `claude -p` or `codex` bills the key, not the plan:
-  `models.py` takes it out.
+- **Models** (`src/tonypi/mind/models.py`): one list per job (`voice deep hard code ask judge whom look search point note
+  sleep`), best first. Subscriptions first (`claude -p`, `codex exec`), API keys for what has no plan. A route that fails rests
+  and the next one answers. Any part of Tony: `from tonypi.mind.models import ask, search`; a whole task for a coding agent:
+  `mind/agents.py`. `TONYPI_MODEL_<JOB>` replaces a list, `tony models` shows what works. With an API key in its environment
+  `claude -p` or `codex` bills the key, not the plan: `models.on_the_plan()` takes it out.
+- **What is left** (`mind/accounts.py`, `tony accounts`, page `/accounts` of the dashboard): how full the plans are, known to
+  all his programs; one that is used up rests until it starts again. An API key is used only within the free monthly credit that
+  the owner has named (`tony credit gemini 10`), and only through code that counts it (`models.paid()`, `accounts.spend`).
+  Signing in again (`mind/signin.py`): he begins it, his human opens a link and types a code (`tony login codex|claude|
+  antigravity`, MCP `sign_in`, or the page).
 - **Memory** (`src/tonypi/mind/memory.py`): one SQLite file, `~/.local/share/tonypi/brain/memory.sqlite`. Events are all
   that was heard, said, seen, felt and done; notes are what he knows, each with its source and how long it was true. A
   small model writes notes minutes after a talk, a big one tidies up at night, and none is asked when he remembers.
   `recall`, `remember`, `forget` in MCP and in every voice; the `tony` CLI (`memory recall remember forget history diary
-  goal inbox say autonomy models sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
+  goal inbox say autonomy models accounts credit login sleep`). Beside it goals.json, inbox, curriculum and the learning ledger (`brain/`).
   The repository is public: nothing about the owner goes into it, only into the memory.
 
 ## Voice (`tonypi-voice.service`, enabled at boot): his ears + mouth
@@ -212,8 +217,8 @@ every request (`clientManagedHandoffs:false`, bemTags), and the service bridges 
   the curriculum); owner speech ends it within 2 s.
 - **Learning**: docs/BODY_LEARNING.md. Acceptance checks: docs/ACCEPTANCE.md.
 What happened: `tony history` (talk, tasks, sessions), `journalctl -u tonypi-voice`. Typed: `{"op":"text"}` on
-voice.sock. Auth: Hermes stays installed only as the ChatGPT token refresher (`tools/share_chatgpt_login.py`); never
-`codex login/logout` in a tonypi CODEX_HOME.
+voice.sock. Auth: Hermes stays installed only as the ChatGPT token refresher (`tools/share_chatgpt_login.py`), until somebody
+signs him in with `tony login codex`, which Codex renews by itself. Never `codex login/logout` in a tonypi CODEX_HOME.
 
 ## Motion Lab (2026-12-10): sim-first self-made moves + dashboard
 `src/tonypi/lab/`, `tonypi-lab`, `tonypi-lab.service` (:8770 on the LAN; `tonypi-lab link` prints the address with its

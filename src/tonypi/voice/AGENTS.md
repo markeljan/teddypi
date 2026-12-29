@@ -56,4 +56,4 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
   own mic clears the stop latch, a worker result is spoken once, no relay of quiet [COMMENTARY].
 - Logs: `journalctl -u tonypi-voice`, `tony history` (all that was heard, said and done), `~/.local/share/tonypi/live/`.
 - Codex config: `~/.config/tonypi/codex-live/config.toml`, identical to `provision/files/codex-live.config.toml`.
-  Never run `codex login/logout`; auth is shared by `tools/share_chatgpt_login.py`.
+  Never run `codex login/logout`; auth is shared by `tools/share_chatgpt_login.py`, or made by `tony login codex`.

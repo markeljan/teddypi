@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -82,8 +83,8 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     # is this picture what I expected? A person is not waiting, being right matters
     "judge": "claude:claude-opus-5-6:medium, codex:gpt-6.2-sol:medium, gemini:gemini-4-neon, "
              "anthropic:claude-opus-5-6:medium",
-    # what do I see? Many times an hour and quickly, so the fastest good eyes go first
-    "look": "gemini:gemini-helium:low, codex:gpt-6-luna:low, claude:claude-haiku-5-5:low, "
+    # what do I see? Many times an hour and quickly, so the fastest good eyes go first (they are running already: `ready`)
+    "look": "claude:claude-sonnet-5-6:low, gemini:gemini-helium:low, codex:gpt-6-luna:low, "
             "anthropic:claude-haiku-5-5:low",
     # who was that said to? He waits for it with his answer, so it is held open for a whole conversation (`Open`)
     "whom": "claude:claude-opus-5-6:low",
@@ -99,6 +100,8 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
              "anthropic:claude-opus-5-6:medium",
 }.items()}
 EVEN = ("hard", "code", "judge", "note", "sleep")  # nobody waits for these, so what the plans have left decides who does it
+AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
+READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
 HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
 
 
@@ -249,8 +252,9 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
             why.append(f"{r}: {problem or 'no time left'}")
             continue
         t0 = time.monotonic()
+        run = _at_once if job in AT_ONCE and r.via == "claude" and not tools else RUNNERS[r.via]
         try:
-            answer = RUNNERS[r.via](r, prompt, system or PLAIN, schema, images, left, tools)
+            answer = run(r, prompt, system or PLAIN, schema, images, left, tools)
             if schema is not None and not isinstance(answer, dict):
                 raise ValueError("the answer is not a JSON object")
             health.ok(r, time.monotonic() - t0)
@@ -342,6 +346,84 @@ def _claude(r: Route, prompt: str, system: str, schema: dict | None, images: lis
         if d := _claude_end(text):
             return d.get("structured_output") if schema else d["result"]
     raise RuntimeError("it stopped without a result")
+
+
+class _Next:
+    """The `claude` for the next question. It answers one, so that no picture gets mixed up with the one before."""
+
+    waiting: dict[Route, "_Next"] = {}
+    lock = threading.Lock()
+
+    def __init__(self, r: Route) -> None:
+        self.dir = tempfile.TemporaryDirectory(prefix="ask-")
+        self.p = subprocess.Popen(_claude_cmd(r, PLAIN), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, cwd=self.dir.name, env=on_the_plan())
+        self.over = threading.Timer(READY_S, self.left_alone, (r,))
+        self.over.daemon = True
+        self.over.start()
+
+    def left_alone(self, r: Route) -> None:
+        with self.lock:
+            if self.waiting.get(r) is self:
+                self.close()
+                del self.waiting[r]
+
+    @classmethod
+    def take(cls, r: Route) -> "_Next":
+        with cls.lock:
+            c = cls.waiting.pop(r, None)
+        if c and c.p.poll() is not None:  # it has ended by itself
+            c.close()
+        return c if c and c.p.returncode is None else cls(r)
+
+    def ask(self, line: str, timeout: float) -> str:
+        self.over.cancel()
+        late = threading.Timer(timeout, self.p.kill)
+        late.start()
+        t0 = time.monotonic()
+        try:
+            self.p.stdin.write(line)
+            self.p.stdin.flush()
+            for out in self.p.stdout:
+                accounts.heard(out)
+                if d := _claude_end(out):
+                    return d["result"]
+            raise RuntimeError("it stopped without a result" if time.monotonic() - t0 < timeout else f"no answer in {timeout:.0f} s")
+        finally:
+            late.cancel()
+            self.close()
+
+    def close(self) -> None:
+        self.over.cancel()
+        self.p.kill()
+        self.p.wait()
+        self.p.stdout.close()
+        with contextlib.suppress(OSError):
+            self.p.stdin.close()
+        self.dir.cleanup()
+
+
+def ready(job: str = "look") -> None:
+    """Have the `claude` for the next question of this kind running, if one is to answer it: on the robot it takes longer to
+    start than to answer. Costs nothing but the memory."""
+    if not (r := pick(job)) or r.via != "claude":
+        return
+    with _Next.lock:
+        if c := _Next.waiting.get(r):
+            if c.p.poll() is None:
+                return
+            c.close()
+        _Next.waiting[r] = _Next(r)
+
+
+def _at_once(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
+    """Like _claude, by the one that is running already. It was not told what the answer has to look like, so the question says it."""
+    text = prompt if system == PLAIN else f"{system}\n\n{prompt}"
+    if schema:
+        text += f"\n\nAnswer with nothing but JSON that fits this schema: {json.dumps(schema)}"
+    said = _Next.take(r).ask(_claude_line(text, images), timeout)
+    threading.Thread(target=ready, daemon=True).start()
+    return json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said)) if schema else said
 
 
 class Open:

@@ -34,10 +34,10 @@ browser remembers it. "On your phone" shows the code to scan. The key is in `~/.
 On a Mac without the robot: `uv run tonypi-lab --no-robot serve`.
 
 **The chat** (`agent.py`; Opus 5.6, or Fable 5.2 from the menu) runs on the owner's Claude plan, through the Claude Code
-that comes with the Agent SDK, once that is signed in: `claude setup-token` on any computer with Claude Code gives a
-token for the Pi's `.env` (`CLAUDE_CODE_OAUTH_TOKEN=...`; restart `tonypi-lab`). Claude Code gets none of its own tools,
-only the lab's, which run in the lab's process. Without the sign-in, or when the plan's limit is reached before a message
-got anywhere, `ANTHROPIC_API_KEY` is used.
+that comes with the Agent SDK, once that is signed in: on the page `/accounts`, with `tony login claude`, or with a token from
+`claude setup-token` on any computer in the Pi's `.env` (`CLAUDE_CODE_OAUTH_TOKEN=...`; restart `tonypi-lab`). Claude Code gets
+none of its own tools, only the lab's, which run in the lab's process. Without the sign-in, or when the plan's limit is reached
+before a message got anywhere, `ANTHROPIC_API_KEY` is used, as long as its free credit lasts (`tony credit anthropic 100`).
 
 ## How it fits together
 

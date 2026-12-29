@@ -6,6 +6,7 @@ import os
 import signal
 import stat
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -115,6 +116,41 @@ def test_a_claude_that_stays_open_answers_one_question_after_the_other(tools, tm
         assert await one.p.wait() == -signal.SIGTERM and await two.p.wait() == 0
         assert not os.path.exists(where)
     asyncio.run(run())
+
+
+def test_the_next_one_is_running_before_he_looks(tools, tmp_path, monkeypatch):
+    monkeypatch.setenv("TONYPI_MODEL_LOOK", "claude:claude-haiku-5-5:low")
+    p, starts = tmp_path / "bin/claude", tmp_path / "starts"
+    p.write_text(f"""#!{sys.executable}
+import json, os, sys
+open({str(starts)!r}, "a").write("x")
+said = "".join(c.get("text", "+") for c in json.loads(sys.stdin.readline())["message"]["content"])
+answer = '```json\\n{{"fell": true}}\\n```' if "JSON that fits this schema" in said else f"{{said}} {{os.environ.get('ANTHROPIC_API_KEY')}}"
+print(json.dumps({{"type": "result", "subtype": "success", "result": answer}}), flush=True)
+sys.stdin.read()  # it stays until it is sent away
+""")
+
+    def until(what):
+        end = time.monotonic() + 5
+        while not what() and time.monotonic() < end:
+            time.sleep(0.01)
+        assert what()
+    models.ready("look")
+    models.ready("look")
+    until(lambda: starts.exists() and starts.read_text() == "x")  # one, and nobody has asked yet
+    r = models.pick("look")
+    first = models._Next.waiting[r]
+    assert models.ask("What is there?", images=[PNG], job="look") == "+What is there? None"  # the plan pays, not the key
+    assert first.p.returncode is not None and not os.path.exists(first.dir.name)
+    until(lambda: r in models._Next.waiting)  # and the next one is there again
+    assert models.ask("Did he fall?", schema=SCHEMA, job="look") == {"fell": True}
+    until(lambda: r in models._Next.waiting)
+    last = models._Next.waiting[r]
+    last.left_alone(r)
+    assert last.p.returncode is not None and not models._Next.waiting
+    assert models.ask("And now?", job="look").startswith("And now?")  # then it takes as long as the program needs to start
+    until(lambda: r in models._Next.waiting)
+    models._Next.waiting[r].left_alone(r)
 
 
 def test_a_job_can_be_left_undone(monkeypatch):

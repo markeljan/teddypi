@@ -141,27 +141,29 @@ background workers and his own goals (docs/BRAIN.md). If ChatGPT is out of reach
 answers. It has the web and the robot's own tools, but no shell, no workers and no memory of the thread, and he does not
 wander until ChatGPT is back. Whether ChatGPT still accepts his sign-in he asks every ten minutes, which costs nothing: when
 it does not, he has it renewed (the owner's yes, 2026-12-24; at most once an hour). When ChatGPT refuses that, too, he asks
-once to be signed in again, and until then Claude thinks from the first word on (`LiveBrain.watch_login`).
+once to be signed in again ("Signing in", below), and until then Claude thinks from the first word on (`LiveBrain.watch_login`).
 
 **Stop never depends on either.** The companion engine reads along and stops the body on the first words, with a latch.
 
 ## Which model does which job
 
 Subscriptions first: Claude through `claude -p` and ChatGPT through `codex exec`, on the owner's plans. API keys are
-for what has no plan to use (ElevenLabs, Google) and for the day a plan is out of reach. A route that fails rests for
-one, two, four minutes and so on, and the next one answers. `tony models` shows what works now and what is missing.
-`TONYPI_MODEL_<JOB>` replaces a list, for example `TONYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and `none` leaves
-the job undone.
+for what has no plan to use (ElevenLabs, Google) and for the day a plan is out of reach, and only within their free credit. A
+route that fails rests for one, two, four minutes and so on, and the next one answers. `tony models` shows what works now and
+what is missing. `TONYPI_MODEL_<JOB>` replaces a list, for example `TONYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
+`none` leaves the job undone.
 
 | Job | First choice | Then | Why |
 |---|---|---|---|
 | `voice` | ElevenLabs agent with `deepseek-v41-flash-1214` | the same with `gemini-helium`; without an ElevenLabs key `gpt-live-1.2` on the ChatGPT plan, `gemini-live-1` | only ElevenLabs has the Teddy voice made for him; of the models it offers, the quickest that is honest and picks the right tool (measured below) |
 | `deep` | `gpt-6.2-sol` low (Codex) | `claude-opus-5-6` low with the web and his own tools, `gemini-4-neon` with the web | persistent thread with tools, web and workers; flagship without being the dearest |
-| `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high | only when the deep half says so itself |
+| `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high, Antigravity with `gemini-4-neon` high | only when the deep half says so itself |
+| `code` | `gpt-6.2-sol` medium | `claude-opus-5-6` medium, Antigravity with `gemini-4-neon` medium | a whole task in a folder of its own (`mind/agents.py`) |
 | `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` | one question, one answer |
 | `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` | did the move look right? Nobody waits, being right matters |
 | `whom` | `claude-opus-5-6` low, held open (`models.Open`) | he goes by the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
-| `look` | `gemini-helium` low | `gpt-6-luna`, `claude-haiku-5-5` | what do I see? Many times an hour |
+| `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6-luna`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On a Mac 0.8 s, `claude-haiku-5-5` 0.9 s, `gpt-6-luna` 4.3 s through `codex exec` (three pictures, 2026-12-29); `gemini-helium` took 2.2 s on the robot. All were right about what was there |
+| `search` | `gpt-6-luna` low with the web | `claude-sonnet-5-6` low, `gemini-helium` | a quick question for the web. Of three tries `gpt-6-luna` found a basketball score every time, after 7.5 s, `claude-sonnet-5-6` too, after 8.6, `gpt-6.2-sol` after 13.3, and `claude-haiku-5-5` never, after 6.5 (2026-12-28) |
 | `point` | `gemini-robotics-er-2-preview` | `gemini-helium` | where exactly is it? Made for robots: points and boxes |
 | `note` | `claude-haiku-5-5` medium | `gpt-6-luna`, `gemini-helium` | what of this conversation is worth keeping |
 | `sleep` | `claude-opus-5-6` high | `gpt-6.2-sol`, `gemini-4-neon` | tidy the whole memory, once a night |
@@ -169,9 +171,44 @@ the job undone.
 Any part of Tony can use this:
 
 ```python
-from tonypi.mind.models import ask
+from tonypi.mind.models import ask, search
 ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge")   # -> {"fell": False, ...}
+search("Who won last night?")                                                     # two sentences and where they are from
+
+from tonypi.mind import agents                                                    # a coding agent, for as long as it takes
+done = agents.work("Make the wave slower and test it.", cwd=folder)               # -> done.ok, done.text, done.steps
+agents.work("Now the other hand.", cwd=folder, resume=done)
 ```
+
+### What is left
+
+`mind/accounts.py` keeps one file for all his programs about every plan and key (`tony accounts`, and the page `/accounts` on
+the dashboard). Finding out costs nothing: Claude Code says with each answer how full its windows are, and ChatGPT,
+Antigravity and ElevenLabs say it when they are asked.
+
+- **A plan that is used up** is left alone by all of them until the time that the provider has named, and the next one in
+  the list does the work. An agent in the middle of a task hands it on with what it has done so far; the files are there.
+- **When nobody waits** (`models.EVEN`: tasks, judging, notes, tidying up) the plan with the most to spare goes first: more
+  left than time until it starts again. The first in the list has a head start of a quarter of a window.
+- **A key costs money by the word**, so he uses one only within the free credit that the owner has told him of, `tony credit
+  gemini 10` for ten dollars a month, and what each answer has cost is counted. Nobody has told him: never. The free credits
+  that come with a plan have to be claimed on the provider's page first, and none of them is for `claude -p` or `codex`, which
+  use the plan itself: [Claude](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans),
+  [ChatGPT](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions),
+  [Google](https://aistudio.google.com/docs/google-ai-plans). What uses the Claude key itself, like the lab's chat without
+  a plan, gets its client from `models.paid()`, which counts too.
+- **Antigravity** does whole tasks only. Google allows its own unchanged command line tool for that, and forbids using it as
+  a way to the bare model.
+
+### Signing in
+
+What he can do himself he does: ChatGPT's sign-in is renewed without anybody (docs/BRAIN.md). When a provider turns him down
+all the same, or a sign-in ends within three days, all his programs know at once, and he asks, once a day. He begins a new one
+himself (`mind/signin.py`), and his human opens a link and types a code. Any of these starts it: "sign in to ChatGPT" (the
+deep half and the Claude that stands in for it have the tool `sign_in`), the button on `/accounts`, `tony login codex`,
+`claude` or `antigravity`. The provider's own program does it and waits for a quarter of an hour. If it is missing, it is
+installed first. ChatGPT shows him a code that he can say aloud; Claude and Google show one at the end that somebody has to
+paste on the page. No password ever comes to him.
 
 ## The voice
 
