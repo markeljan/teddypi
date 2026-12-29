@@ -39,7 +39,7 @@ NAMES = {"claude": "Claude", "codex": "ChatGPT", "antigravity": "Antigravity", "
          "anthropic": "Claude's API", "openai": "OpenAI's API", "gemini": "Google's API", "eleven": "ElevenLabs"}
 # Dollars for a million tokens, read and written, as of 2026-12-28. The dearest is for what is not in the list
 USD = {"claude-fable": (8, 40), "claude-opus": (4, 20), "gemini-4-neon": (3, 15), "claude-sonnet": (2, 10),
-       "gemini-robotics": (2, 10), "gemini": (1.5, 7.5), "claude-haiku": (0.1, 0.5)}
+       "gemini-robotics": (2, 10), "gemini-decision": (0.1, 0), "gemini": (1.5, 7.5), "claude-haiku": (0.1, 0.5)}
 SEARCH_USD = 0.014  # one look at Google by a Gemini model
 PI_ENDS = "2027-01-09"  # the last day of Google's trial of its plan in other programs, unless it goes on with it
 FULL = 0.995  # of a window: nothing more to be had

@@ -1,0 +1,177 @@
+"""He finds what somebody names, points at it and walks up to it (abilities/things.py), in the room of tools/model_eval/playroom.py. The
+models here see everything right: what they look at is told by how bright the picture is."""
+
+import importlib.util
+import math
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from teddypi.abilities import AbilityError, things
+from teddypi.core.client import BodyError
+from teddypi.motion import around, neck, way
+from teddypi.motion.around import View, pixels
+
+spec = importlib.util.spec_from_file_location("playroom", Path(__file__).parents[1] / "tools/model_eval/playroom.py")
+playroom = sys.modules["playroom"] = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(playroom)
+
+
+class Eyes:
+    """No picture is drawn. Its brightness is the number of the place from where he looked."""
+
+    def __init__(self):
+        self.seen = []
+
+    def see(self, at, pan=0.0, tilt=0.0, light=1.0, names=True):
+        self.seen.append((at, pan, tilt))
+        return np.full((480, 640, 3), 70 + 3 * ((len(self.seen) - 1) % 60), np.uint8), None
+
+    def of(self, jpeg):
+        level = np.median(cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR))
+        n = round((level - 70) / 3)
+        return self.seen[max(k for k in range(len(self.seen)) if k % 60 == n)]
+
+
+class He(playroom.He):
+    """And two models that know the room."""
+
+    def __init__(self, *what, start=(0.0, 0.0, 0.0), **more):
+        room = playroom.Room(1)
+        room.start, room.things = start, [playroom.Thing(name, "", "", x, y, 0.0, half) for name, x, y, half in what]
+        super().__init__(room, Eyes(), **more)
+        self.asked = {"point": 0, "look": 0}
+
+    def _view(self, jpeg):
+        at, pan, tilt = self.eyes.of(jpeg)
+        return at, View(np.zeros((480, 640, 3), np.uint8), pan, playroom.UPRIGHT, tilt, pan)
+
+    def points(self, prompt, jpeg):
+        self.asked["point"] += 1
+        at, view = self._view(jpeg)
+        out = {"found": False, "called": "", "y": 0, "x": 0, "floor_y": -1, "floor_x": -1}
+        for t in self.room.things:
+            if f"is this: {t.name}?" in prompt:
+                far, off = self.room.far(t, at)
+                u, v, seen = pixels(view, np.array(off), np.array(-math.degrees(math.atan2(0.28, far))))
+                if seen:
+                    out |= {"found": True, "called": t.name, "x": round(u / 0.64), "y": round(v / 0.48)}
+                    near = far - t.half
+                    fu, fv, there = way.spot(view, [near * math.cos(math.radians(off))], [near * math.sin(math.radians(off))])
+                    if there[0]:
+                        out |= {"floor_x": round(fu[0] / 0.64), "floor_y": round(fv[0] / 0.48)}
+        return out
+
+    def looks(self, prompt, jpeg):
+        self.asked["look"] += 1
+        (x, y, heading), _ = self._view(jpeg)
+        c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+        for cm in range(80):
+            for left in (-0.1, -0.05, 0.0, 0.05, 0.1):
+                ahead = way.TOES + cm / 100
+                px, py = x + ahead * c - left * s, y + ahead * s + left * c
+                for t in self.room.things:
+                    if math.hypot(px - t.x, py - t.y) < t.half:
+                        return {"clear": True, "what": t.name, "free_cm": cm, "somebody": False, "feet_x": -1, "feet_y": -1}
+        return {"clear": True, "what": "", "free_cm": 80, "somebody": False, "feet_x": -1, "feet_y": -1}
+
+
+@pytest.fixture
+def he(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setattr(around, "QUIET_S", 0)
+
+    them = []
+
+    def make(*what, **more):
+        if them:
+            them.pop().close()
+        them.append(him := He(*what, **more))
+        monkeypatch.setattr(things, "BodyClient", lambda: him)
+        monkeypatch.setattr(things, "_ask", him.points)
+        monkeypatch.setattr(way, "_ask", him.looks)
+        return him
+    yield make
+    them.pop().close()
+
+
+BALL = ("the red ball", 0.9, 0.3, 0.045)
+
+
+def test_he_says_where_it_is_and_looks_at_it(he, tmp_path):
+    him = he(BALL)
+    got = things.find_thing("the red ball")
+    _, off = him.room.far(him.room.things[0], him.at)
+    assert got == {"found": "the red ball", "where": "18 degrees to my left", "how_far": "about 90 cm"}
+    assert abs(him.head["pan"] - off) < 2 and -25 < him.head["tilt"] < -10 and {m for m, _ in him.did} == {"look"}
+    assert (tmp_path / "user/abilities/things/page/last_found.jpg").exists()
+
+
+@pytest.mark.parametrize("x, y", [(-0.8, 0.5), (-0.7, -0.6), (0.1, 0.9), (0.6, 0.55)])
+def test_what_is_beside_or_behind_him_he_finds_by_turning(he, x, y):
+    him = he(("the plant", x, y, 0.1))
+    got = things.find_thing("the plant")
+    _, off = him.room.far(him.room.things[0], him.at)
+    assert got["found"] == "the plant" and abs(him.head["pan"] - off) < 16  # and then he looks at it
+    assert any(m.startswith("turn_") for m, _ in him.did)
+
+
+def test_what_is_not_there_he_does_not_find(he):
+    him = he(("the blue ball", 0.8, 0.0, 0.045))
+    with pytest.raises(AbilityError, match="don't see the red ball"):
+        things.find_thing("the red ball")
+    assert 3 <= him.asked["point"] <= 12 and abs(him.head["pan"]) < 1  # he looks ahead again
+
+
+def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):
+    him = he(BALL)
+    assert things.point_at_thing("the red ball")["pointed"] and him.did[-1] == ("point_forward_left", 1)
+    monkeypatch.setitem(neck.RANGE, "pan", (-60.0, 60.0))  # his neck goes that far, once he has tried it
+    him = he(("the door", 0.1, -1.2, 0.1))
+    things.point_at_thing("the door")
+    assert him.did[-1] == ("point_right", 1) and not any(m.startswith("turn_") for m, _ in him.did)
+    him = he(("the door", 1.0, -0.9, 0.1))
+    things.point_at_thing("the door")
+    assert him.did[-1][0].startswith("point_forward_") and ("turn_right", 3) in him.did
+
+
+@pytest.mark.parametrize("x, y", [(0.9, 0.3), (1.4, -0.8), (-0.6, 0.7), (0.45, 0.0)])
+def test_he_walks_up_to_it_and_stops_before_it(he, x, y):
+    him = he(("the red ball", x, y, 0.045))
+    got = things.go_to_thing("the red ball")
+    far, off = him.room.far(him.room.things[0], him.at)
+    assert got["there"] == "the red ball" and 0.2 < far < 0.42 and abs(off) < 25 and not him.bumps
+    assert got["walked_cm"] > 0 and max(n for m, n in him.did if m == "walk_forward") <= 5
+
+
+def test_he_goes_around_what_stands_in_between(he):
+    him = he(("the red ball", 1.3, 0.0, 0.045), ("the box", 0.6, 0.02, 0.08))
+    got = things.go_to_thing("the red ball")
+    far, _ = him.room.far(him.room.things[0], him.at)
+    assert got["there"] and far < 0.42 and not him.bumps and any(m.startswith("turn_") for m, _ in him.did)
+
+
+def test_what_nobody_can_pass_ends_it(he, monkeypatch):
+    him = he(BALL)
+    monkeypatch.setattr(way, "_ask", lambda prompt, jpeg: him.looks(prompt, jpeg) | {"free_cm": 12, "what": "a black cable"})
+    with pytest.raises(AbilityError, match="a black cable is in my way"):
+        things.go_to_thing("the red ball")
+    assert not any(m == "walk_forward" for m, _ in him.did)
+
+
+def test_nobody_can_tell_and_somebody_says_stop(he, monkeypatch):
+    he(BALL)
+
+    def nobody(prompt, jpeg):
+        raise BodyError("I can't tell what I see right now: no model")
+    monkeypatch.setattr(things, "_ask", nobody)
+    with pytest.raises(BodyError, match="can't tell"):
+        things.find_thing("the red ball")
+    he(("the blue ball", 0.8, 0.0, 0.045))
+    monkeypatch.setattr(things, "stopped", lambda: True)
+    with pytest.raises(AbilityError, match="stopped"):
+        things.find_thing("the red ball")

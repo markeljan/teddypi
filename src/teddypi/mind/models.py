@@ -4,6 +4,7 @@
 
     ask("Say goodnight.")                                                         # -> "Goodnight."
     ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge")   # -> {"fell": False, ...}
+    decide("From his camera, now.", {"open": "Is the door open?"}, [jpeg])        # -> {"open": 0.97}, in a fifth of a second
 
 Every job has a list of routes, best first. Subscriptions come first: Claude through `claude -p` and ChatGPT through
 `codex exec`, on the owner's plans. An API key costs money by the word, so it is used only within the free credit that the
@@ -20,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import functools
 import json
 import logging
 import os
@@ -100,6 +102,9 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     "search": "codex:gpt-6-luna:low, claude:claude-sonnet-5-6:low, antigravity:gemini-helium:low, gemini:gemini-helium:low",
     # where exactly is it? Points and boxes
     "point": "gemini:gemini-robotics-er-2-preview:low, gemini:gemini-helium:low",
+    # yes or no, or which of these? A probability for each question and not a word, so it is there in a fifth of a second and
+    # costs next to nothing (`decide`): for what he watches for all the time
+    "decide": "gemini:gemini-decision-2, claude:claude-haiku-5-5:low, codex:gpt-6-luna:low",
     # what was worth remembering: small, often, in the background
     "note": "claude:claude-haiku-5-5:medium, codex:gpt-6-luna:medium, antigravity:gemini-helium:medium, gemini:gemini-helium, "
             "anthropic:claude-haiku-5-5:medium",
@@ -112,6 +117,7 @@ PUBLIC = ("hard", "code", "search")  # his code and questions for the web. All e
 GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
 AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
+SHARP = "medium"  # how closely `decide` looks at a picture: low (266 tokens), medium (540), high (1064), ultra_high
 HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
 
 
@@ -274,19 +280,44 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
     every property required, additionalProperties false). `images` are JPEG or PNG bytes. With `tools` it may look things
     up on the web, and Claude has the robot's own tools too: that takes its time. "web": only the web. Blocks, so call it
     from a thread. Raises NoModel when no route answers within `timeout` seconds."""
-    images, why, deadline = list(images), [], time.monotonic() + timeout
+    images = list(images)
+
+    def one(r: Route, left: float):
+        run = _at_once if job in AT_ONCE and r.via == "claude" and not tools else RUNNERS[r.via]
+        answer = run(r, prompt, system or PLAIN, schema, images, left, tools)
+        if schema is not None and not isinstance(answer, dict):
+            raise ValueError("the answer is not a JSON object")
+        return answer
+    return _first(job, timeout, one)
+
+
+def decide(about: str, questions: dict[str, str | dict[str, str]], images: Iterable[bytes] = (), job: str = "decide",
+           timeout: float = 10) -> dict[str, float | dict[str, float]]:
+    """How likely is it? Several questions at once about the same text and pictures, answered without a word:
+
+        decide("Somebody says: What time is it?", {"for_him": "Is that said to the robot?",
+                                                   "mood": {"calm": "speaks quietly", "cross": "is annoyed"}})
+        # -> {"for_him": 0.96, "mood": {"calm": 0.9, "cross": 0.1}}
+
+    A question in words gets the probability of yes, 0 to 1; a dict of options (what each of them means) one for each, which
+    together are 1. Blocks and raises like `ask`."""
+    images = list(images)
+    return _first(job, timeout, lambda r, left: (_decision if r.model.startswith("gemini-decision") else _guess)(
+        r, about, questions, images, left))
+
+
+def _first(job: str, timeout: float, one: Callable[[Route, float], object]):
+    """What the first route says that can: `one(route, seconds left)`."""
+    why, deadline = [], time.monotonic() + timeout
     for r in order(job):
         problem = missing(r.via) or health.resting(r) or ("" if r.via in RUNNERS else "it does not answer single questions")
         left = deadline - time.monotonic()
-        if problem or left < 2:
+        if problem or left < min(2, timeout / 2):
             why.append(f"{r}: {problem or 'no time left'}")
             continue
         t0 = time.monotonic()
-        run = _at_once if job in AT_ONCE and r.via == "claude" and not tools else RUNNERS[r.via]
         try:
-            answer = run(r, prompt, system or PLAIN, schema, images, left, tools)
-            if schema is not None and not isinstance(answer, dict):
-                raise ValueError("the answer is not a JSON object")
+            answer = one(r, left)
             health.ok(r, time.monotonic() - t0)
             return answer
         except Refused as e:
@@ -619,6 +650,49 @@ def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: lis
     if not got.text:
         raise Refused(str(got.candidates and got.candidates[0].finish_reason or got.prompt_feedback))
     return json.loads(got.text) if schema else got.text.strip()
+
+
+def _decision(r: Route, about: str, questions: dict, images: list[bytes], timeout: float) -> dict:
+    """Google's model for that: it does not write, so there is nothing to wait for."""
+    client = _decider(os.environ["GEMINI_API_KEY"])
+    got = client.decisions.create(
+        model=r.model, timeout=timeout,
+        input=[{"type": "text", "text": about}, *({"type": "image", "data": base64.b64encode(i).decode(), "mime_type": _mime(i),
+                                                   "resolution": r.effort or SHARP} for i in images)],
+        questions={name: {"type": "noul", "instructions": q} if isinstance(q, str) else
+                   {"type": "choice", "instructions": "Which of these fits best?", "criteria": q} for name, q in questions.items()})
+    if got.usage:
+        accounts.spend("gemini", r.model, got.usage.total_input_tokens or 0, 0)
+    if not got.answers:
+        raise Refused(str(got.prompt_feedback))
+    return {name: a.noul if a.type == "noul" else a.probabilities for name, a in got.answers.items()}
+
+
+@functools.lru_cache(maxsize=1)
+def _decider(key: str):
+    """The line to it stays open: making a new one would take as long as the answer."""
+    from google import genai
+
+    return genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+
+
+def _guess(r: Route, about: str, questions: dict, images: list[bytes], timeout: float) -> dict:
+    """The same from a model that writes its answer: how likely it finds each, in percent."""
+    percent = {"type": "integer", "description": "how likely that is, 0 to 100"}
+    shape = {name: percent | {"description": f"how likely the answer is yes, 0 to 100: {q}"} if isinstance(q, str) else {
+        "type": "object", "additionalProperties": False, "required": list(q),
+        "properties": {k: percent | {"description": f"how likely it is this one, 0 to 100: {v}"} for k, v in q.items()}}
+        for name, q in questions.items()}
+    said = RUNNERS[r.via](r, about, PLAIN, {"type": "object", "additionalProperties": False, "required": list(shape),
+                                            "properties": shape}, images, timeout, False)
+    out = {}
+    for name, q in questions.items():
+        if isinstance(q, str):
+            out[name] = min(100, max(0, said[name])) / 100
+        else:
+            total = sum(said[name].values()) or 1
+            out[name] = {k: v / total for k, v in said[name].items()}
+    return out
 
 
 def _anthropic(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):

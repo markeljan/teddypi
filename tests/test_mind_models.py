@@ -325,6 +325,32 @@ def test_pick_skips_what_is_missing(tools):
     assert models.pick("voice") is None
 
 
+def test_yes_or_no_in_a_moment_and_from_who_has_to_write_it(tools, monkeypatch):
+    asked = {}
+    questions = {"fell": "Did he fall?", "where": {"floor": "he lies on the floor", "chair": "he sits on the chair"}}
+
+    def create(**request):
+        asked.update(request)
+        return SimpleNamespace(usage=SimpleNamespace(total_input_tokens=1_000_000), prompt_feedback=None, answers={
+            "fell": SimpleNamespace(type="noul", noul=0.97),
+            "where": SimpleNamespace(type="choice", probabilities={"floor": 0.9, "chair": 0.1})})
+    monkeypatch.setattr(models, "_decider", lambda key: SimpleNamespace(decisions=SimpleNamespace(create=create)))
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    accounts.allow("gemini", 1)
+    assert models.decide("His camera.", questions, [PNG]) == {"fell": 0.97, "where": {"floor": 0.9, "chair": 0.1}}
+    assert asked["questions"]["fell"] == {"type": "noul", "instructions": "Did he fall?"}
+    assert asked["questions"]["where"]["criteria"] == questions["where"] and asked["input"][0]["text"] == "His camera."
+    assert (asked["input"][1]["type"], asked["input"][1]["mime_type"]) == ("image", "image/png")
+    assert accounts.left("gemini") == pytest.approx(0.9)  # a million tokens read, and nothing written
+
+    monkeypatch.delenv("GEMINI_API_KEY")
+    seen = []
+    monkeypatch.setitem(models.RUNNERS, "claude", lambda r, prompt, system, schema, images, timeout, tools:
+                        seen.append(schema) or {"fell": 4, "where": {"floor": 60, "chair": 20}})
+    assert models.decide("His camera.", questions) == {"fell": 0.04, "where": {"floor": 0.75, "chair": 0.25}}
+    assert "Did he fall?" in seen[0]["properties"]["fell"]["description"] and seen[0]["required"] == ["fell", "where"]
+
+
 def test_every_job_has_a_subscription_or_needs_a_key():
     for job, routes in models.JOBS.items():
         assert routes and all(r.via in ("claude", "codex", "antigravity", "pi", "gemini", "anthropic", "eleven") for r in routes)

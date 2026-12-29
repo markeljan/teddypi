@@ -1,0 +1,386 @@
+"""A drawn room with things in it whose names and places are known, seen through Teddy's own lens, and a Teddy who walks,
+turns and looks in it. For tools that try out his eyes and his mind (model_eval.py, errand_eval.py): nothing here is real.
+
+    room = Room(3)                                   # the same number gives the same room
+    eyes = Eyes(room)                                # needs the simulator (docs/MOTION_LAB.md)
+    picture, what = eyes.see((0, 0, 0), tilt=-15)    # 640 x 480 as his camera has it; which thing each pixel shows
+    he = He(room)                                    # a BodyClient whose body is in that room
+    he.act("walk_forward", 3, wait=True); he.turn(45); he.look_around()
+
+Room coordinates: metres, x and y on the floor, headings in degrees, + = to the left. He is not simulated here: a step takes
+him as far as it takes him in the simulator on average, give or take a tenth, and what stands in his way ends it.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+import random
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+from teddypi.core import bus
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.feed import BodyState, EyeWriter
+from teddypi.core.paths import run_dir
+from teddypi.lab.sim import ensure_gl
+from teddypi.motion import neck
+from teddypi.motion.around import measured
+from teddypi.teddyd.place import seen_from
+
+UPRIGHT = (-1.0, 0.0, 0.0)
+SIDE, WIDE = 1280, 106.0  # pixels and degrees of the straight picture that his lens then bends
+WALLS, CARPET = 1.9, 1.3  # metres from the middle
+HIS_HALF = 0.09  # he is so wide, to each side
+COLOURS = {"red": (0.80, 0.07, 0.07), "blue": (0.06, 0.18, 0.75), "green": (0.07, 0.50, 0.15), "yellow": (0.93, 0.78, 0.05),
+           "orange": (0.95, 0.42, 0.03), "white": (0.93, 0.93, 0.91), "black": (0.05, 0.05, 0.06), "purple": (0.42, 0.12, 0.60)}
+BROWN, GREY, WOOD, LEAF = (0.62, 0.45, 0.28), (0.55, 0.56, 0.58), (0.45, 0.28, 0.14), (0.13, 0.42, 0.12)
+SMALL, BIG = ("ball", "cube", "cup", "bottle", "book", "toy car", "slipper"), ("cardboard box", "plant", "chair", "lamp", "bin")
+WAYS = {"walk_forward": (1, 0), "walk_fast": (1, 0), "walk_backward": (-1, 0), "step_left": (0, 1), "step_right": (0, -1)}
+
+
+@dataclass
+class Thing:
+    name: str  # "the red ball"
+    kind: str
+    colour: str  # "" = it has the colour that such a thing has
+    x: float
+    y: float
+    turned: float  # radians
+    half: float  # so far it reaches from its middle, metres
+    parts: list = field(default_factory=list)  # (type, size, place, turn about x y z, colour) of each piece
+
+
+def _parts(kind: str, rgb: tuple) -> tuple[float, list]:
+    """How far such a thing reaches, and what it is made of: x and y from its middle, z from the floor."""
+    dark = tuple(0.55 * c for c in rgb)
+    match kind:
+        case "ball":
+            return 0.045, [("sphere", (0.045,), (0, 0, 0.045), (0, 0, 0), rgb)]
+        case "cube":
+            return 0.05, [("box", (0.033, 0.033, 0.033), (0, 0, 0.033), (0, 0, 0), rgb)]
+        case "cup":
+            handle = [("capsule", (0.006, 0.014), (0.05, 0, z), (0, math.pi / 2, 0), rgb) for z in (0.03, 0.075)]
+            return 0.06, [("cylinder", (0.038, 0.05), (0, 0, 0.05), (0, 0, 0), rgb),
+                          ("cylinder", (0.033, 0.0005), (0, 0, 0.1005), (0, 0, 0), (0.18, 0.10, 0.05)), *handle,
+                          ("capsule", (0.006, 0.022), (0.064, 0, 0.0525), (0, 0, 0), rgb)]
+        case "bottle":
+            return 0.035, [("cylinder", (0.033, 0.08), (0, 0, 0.08), (0, 0, 0), rgb),
+                           ("ellipsoid", (0.033, 0.033, 0.03), (0, 0, 0.16), (0, 0, 0), rgb),
+                           ("cylinder", (0.012, 0.02), (0, 0, 0.2), (0, 0, 0), rgb),
+                           ("cylinder", (0.014, 0.009), (0, 0, 0.225), (0, 0, 0), (0.9, 0.9, 0.9))]
+        case "book":
+            return 0.12, [("box", (0.075, 0.105, 0.002), (0, 0, 0.002), (0, 0, 0), rgb),
+                          ("box", (0.072, 0.101, 0.012), (0.001, 0, 0.016), (0, 0, 0), (0.93, 0.91, 0.85)),
+                          ("box", (0.075, 0.105, 0.002), (0, 0, 0.03), (0, 0, 0), rgb),
+                          ("box", (0.045, 0.012, 0.0004), (0, 0.03, 0.0324), (0, 0, 0), (0.95, 0.93, 0.85))]
+        case "toy car":
+            wheels = [("cylinder", (0.016, 0.007), (x, y, 0.016), (math.pi / 2, 0, 0), (0.05, 0.05, 0.05))
+                      for x in (-0.042, 0.042) for y in (-0.033, 0.033)]
+            return 0.08, [("box", (0.075, 0.032, 0.016), (0, 0, 0.032), (0, 0, 0), rgb),
+                          ("box", (0.036, 0.027, 0.014), (-0.008, 0, 0.061), (0, 0, 0), (0.55, 0.72, 0.85)),
+                          ("box", (0.034, 0.028, 0.003), (-0.008, 0, 0.077), (0, 0, 0), rgb), *wheels]
+        case "slipper":
+            return 0.13, [("box", (0.12, 0.042, 0.009), (0, 0, 0.009), (0, 0, 0), dark),
+                          ("ellipsoid", (0.07, 0.044, 0.045), (0.055, 0, 0.018), (0, 0, 0), rgb)]
+        case "cardboard box":
+            return 0.17, [("box", (0.13, 0.10, 0.09), (0, 0, 0.09), (0, 0, 0), BROWN),
+                          ("box", (0.1305, 0.018, 0.0906), (0, 0, 0.0905), (0, 0, 0), (0.78, 0.66, 0.47))]
+        case "plant":
+            leaves = [("ellipsoid", (0.10, 0.022, 0.012), (0.075 * math.cos(a), 0.075 * math.sin(a), 0.21 + 0.03 * (n % 3)),
+                       (0, -0.7, a), LEAF) for n, a in enumerate(np.linspace(0, 2 * math.pi, 10)[:-1])]
+            return 0.15, [("cylinder", (0.06, 0.06), (0, 0, 0.06), (0, 0, 0), (0.70, 0.33, 0.20)),
+                          ("cylinder", (0.065, 0.01), (0, 0, 0.12), (0, 0, 0), (0.66, 0.30, 0.18)),
+                          ("ellipsoid", (0.05, 0.05, 0.10), (0, 0, 0.2), (0, 0, 0), LEAF), *leaves]
+        case "chair":
+            legs = [("cylinder", (0.014, 0.22), (x, y, 0.22), (0, 0, 0), WOOD) for x in (-0.18, 0.18) for y in (-0.18, 0.18)]
+            back = [("cylinder", (0.014, 0.23), (-0.18, y, 0.67), (0, 0, 0), WOOD) for y in (-0.18, 0.18)]
+            return 0.28, [*legs, *back, ("box", (0.21, 0.21, 0.012), (0, 0, 0.45), (0, 0, 0), WOOD),
+                          ("box", (0.01, 0.2, 0.05), (-0.18, 0, 0.8), (0, 0, 0), WOOD)]
+        case "lamp":
+            return 0.12, [("cylinder", (0.11, 0.01), (0, 0, 0.01), (0, 0, 0), (0.1, 0.1, 0.1)),
+                          ("cylinder", (0.01, 0.55), (0, 0, 0.55), (0, 0, 0), (0.1, 0.1, 0.1)),
+                          ("cylinder", (0.13, 0.1), (0, 0, 1.15), (0, 0, 0), (0.96, 0.9, 0.72))]
+        case "bin":
+            return 0.12, [("cylinder", (0.11, 0.14), (0, 0, 0.14), (0, 0, 0), GREY),
+                          ("cylinder", (0.10, 0.0005), (0, 0, 0.2805), (0, 0, 0), (0.08, 0.08, 0.08))]
+    raise ValueError(kind)
+
+
+def called(kind: str, colour: str) -> str:
+    return f"the {colour} {kind}".replace("  ", " ")
+
+
+class Room:
+    """He begins at `start`. Every small thing has a twin in colour or shape somewhere, so that half a look is not enough."""
+
+    def __init__(self, seed: int, things: int = 6) -> None:
+        self.seed, dice = seed, random.Random(seed)
+        self.start = (dice.uniform(-0.3, 0.3), dice.uniform(-0.3, 0.3), dice.uniform(-180, 180))
+        shapes, inks = dice.sample(SMALL, 3), dice.sample(list(COLOURS), 3)
+        pairs = [(shapes[0], inks[0]), (shapes[0], inks[1]), (shapes[1], inks[0]), (shapes[1], inks[2]), (shapes[2], inks[1])]
+        big = dice.sample(BIG, 3)
+        wanted = [*pairs[:max(2, things - 2)], *((kind, "") for kind in big[:2 if things > 3 else 1])]
+        self.absent = [called(shapes[2], inks[0]), called(shapes[0], inks[2]), called(big[2], "")]  # near misses, and one that is none
+        self.things: list[Thing] = []
+        for kind, colour in wanted:
+            half, parts = _parts(kind, COLOURS.get(colour, GREY))
+            for _ in range(400):
+                far = dice.uniform(0.45, 1.25) if kind in SMALL else dice.uniform(0.85, 1.45)
+                way = dice.uniform(-math.pi, math.pi)
+                x, y = self.start[0] + far * math.cos(way), self.start[1] + far * math.sin(way)
+                if max(abs(x), abs(y)) < WALLS - 0.1 - half and all(
+                        math.hypot(x - t.x, y - t.y) > half + t.half + 0.12 for t in self.things):
+                    self.things.append(Thing(called(kind, colour), kind, colour, x, y, dice.uniform(0, 2 * math.pi), half, parts))
+                    break
+        self.wall = dice.choice(((0.80, 0.79, 0.75), (0.72, 0.78, 0.80), (0.84, 0.78, 0.68)))
+        self.door = dice.choice("nesw")
+
+    def named(self, name: str) -> Thing:
+        return next(t for t in self.things if t.name == name)
+
+    def far(self, thing: Thing, at: tuple[float, float, float]) -> tuple[float, float]:
+        """From somebody there to the thing's middle: metres, and degrees to the left of where they look."""
+        x, y = thing.x - at[0], thing.y - at[1]
+        return math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
+
+    def blocked(self, x: float, y: float) -> Thing | str | None:
+        """What he would stand on, or walk into, with his middle there."""
+        for t in self.things:
+            if math.hypot(x - t.x, y - t.y) < t.half + HIS_HALF - 0.02:
+                return t
+        return "the wall" if max(abs(x), abs(y)) > WALLS - HIS_HALF else None
+
+
+class Eyes:
+    """His camera in the drawn room."""
+
+    def __init__(self, room: Room) -> None:
+        import mujoco as mj
+
+        ensure_gl()
+        self.mj, self.room = mj, room
+        spec, types = mj.MjSpec(), {n: getattr(mj.mjtGeom, f"mjGEOM_{n.upper()}") for n in
+                                    ("sphere", "box", "capsule", "cylinder", "ellipsoid", "plane")}
+        spec.visual.global_.offwidth = spec.visual.global_.offheight = SIDE
+        spec.visual.headlight.diffuse, spec.visual.headlight.ambient, spec.visual.map.znear = [0.25] * 3, [0.3] * 3, 0.005
+        spec.visual.quality.shadowsize = 4096
+        world, noise, off = spec.worldbody, np.random.default_rng(room.seed), {"contype": 0, "conaffinity": 0}
+        for name, rgb, grain in (("carpet", (150, 143, 134), 16), ("wood", (124, 88, 56), 6)):
+            texture = np.clip(np.array(rgb) + noise.normal(0, grain, (256, 256, 1)), 0, 255)
+            if name == "wood":
+                texture[::32] *= 0.72  # planks
+            spec.add_texture(name=name, type=mj.mjtTexture.mjTEXTURE_2D, width=256, height=256, nchannel=3,
+                             data=np.broadcast_to(texture, (256, 256, 3)).astype(np.uint8).ravel().tolist())
+            spec.add_material(name=name, texrepeat=[3, 3], texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = name
+        world.add_geom(type=types["plane"], size=[6, 6, 0.1], material="wood", pos=[0, 0, -0.001])
+        world.add_geom(type=types["box"], size=[CARPET, CARPET, 0.0005], material="carpet", **off)
+        turn = {"n": 0.0, "e": math.pi / 2, "s": math.pi, "w": -math.pi / 2}
+        for side, a in turn.items():
+            frame = world.add_body(name=f"wall_{side}", quat=[math.cos(a / 2), 0, 0, math.sin(a / 2)])
+            frame.add_geom(type=types["box"], size=[0.02, WALLS + 0.02, 1.25], pos=[WALLS + 0.02, 0, 1.25], rgba=[*room.wall, 1], **off)
+            frame.add_geom(type=types["box"], size=[0.008, WALLS, 0.04], pos=[WALLS - 0.008, 0, 0.04], rgba=[0.93, 0.93, 0.92, 1], **off)
+            if side == room.door:
+                frame.add_geom(type=types["box"], size=[0.012, 0.42, 1.0], pos=[WALLS - 0.012, 0.5, 1.0], rgba=[0.9, 0.88, 0.83, 1], **off)
+                frame.add_geom(type=types["sphere"], size=[0.025, 0, 0], pos=[WALLS - 0.05, 0.17, 1.0], rgba=[0.6, 0.55, 0.4, 1], **off)
+            else:
+                frame.add_geom(type=types["box"], size=[0.008, 0.3, 0.22], pos=[WALLS - 0.008, -0.4, 1.5],
+                               rgba=[*noise.uniform(0.2, 0.7, 3), 1], **off)
+        for t in room.things:
+            body = world.add_body(name=t.name, pos=[t.x, t.y, 0.0005], quat=[math.cos(t.turned / 2), 0, 0, math.sin(t.turned / 2)])
+            for kind, size, at, (rx, ry, rz), rgb in t.parts:
+                quat, q = np.zeros(4), np.zeros(4)
+                mj.mju_euler2Quat(quat, np.array([rx, 0, 0]), "xyz")
+                for euler in ([0, ry, 0], [0, 0, rz]):
+                    mj.mju_euler2Quat(q, np.array(euler, float), "xyz")
+                    out = np.zeros(4)
+                    mj.mju_mulQuat(out, q, quat)
+                    quat = out
+                body.add_geom(type=types[kind], size=[*size, *[0] * (3 - len(size))], pos=list(at), quat=quat.tolist(),
+                              rgba=[*rgb, 1], **off)
+        world.add_light(pos=[0.7, 0.9, 2.3], dir=[-0.25, -0.35, -1], diffuse=[0.5] * 3, castshadow=True)
+        world.add_light(pos=[-1.0, -0.6, 2.3], dir=[0.3, 0.2, -1], diffuse=[0.22] * 3, castshadow=False)
+        world.add_camera(name="his", pos=[0, 0, 0.3], fovy=WIDE)
+        self.model = spec.compile()
+        self.data = mj.MjData(self.model)
+        self.renderer = mj.Renderer(self.model, SIDE, SIDE)
+        self.ids = {self.model.body(t.name).id: n for n, t in enumerate(room.things)}
+        rays = neck.Lens.load().rays(np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2))
+        flat = rays[:, :2] / rays[:, 2:] * (SIDE / 2 / math.tan(math.radians(WIDE / 2))) + SIDE / 2 - 0.5
+        self.bend = [k.astype(np.float32).reshape(480, 640) for k in flat.T]
+        self.dice = np.random.default_rng(room.seed)
+
+    def see(self, at: tuple[float, float, float], pan: float = 0.0, tilt: float = 0.0, light: float = 1.0,
+            names: bool = True) -> tuple[np.ndarray, np.ndarray | None]:
+        """From his eyes when he stands there: the picture (BGR), and for each pixel the number of the thing in `room.things`
+        that it shows, or -1."""
+        mj, (x, y, heading) = self.mj, at
+        c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+        turned = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        self.model.cam_pos[0] = np.array([x, y, 0]) + turned @ seen_from(UPRIGHT, pan, tilt)
+        right, down, ahead = (turned @ neck.attitude(UPRIGHT) @ neck.axes(pan, tilt)).T
+        mj.mju_mat2Quat(self.model.cam_quat[0], np.stack([right, -down, -ahead], 1).ravel())
+        mj.mj_forward(self.model, self.data)
+        self.renderer.update_scene(self.data, camera="his")
+        straight = self.renderer.render()[:, :, ::-1].astype(np.float32)
+        picture = cv2.remap(straight, *self.bend, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        picture = np.clip(light * picture + self.dice.normal(0, 4.0, picture.shape), 0, 255).astype(np.uint8)
+        if not names:
+            return picture, None
+        self.renderer.enable_segmentation_rendering()
+        what, kind = np.moveaxis(self.renderer.render(), 2, 0)
+        self.renderer.disable_segmentation_rendering()
+        body = np.where(kind == mj.mjtObj.mjOBJ_GEOM, self.model.geom_bodyid[what], 0)
+        which = np.full(body.shape, -1, np.int16)
+        for number, n in self.ids.items():
+            which[body == number] = n
+        return picture, cv2.remap(which, *self.bend, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=-1)
+
+    def close(self) -> None:
+        self.renderer.close()
+
+
+class _Teddyd:
+    """What his body program would answer."""
+
+    def __init__(self, he: He) -> None:
+        self.he, self.jobs, self.last = he, itertools.count(1), None
+
+    def call(self, op: str, timeout: float = 10.0, **more) -> dict:
+        he = self.he
+        match op:
+            case "act":
+                self.last = he._do(more["move"], more.get("count") or 1, next(self.jobs))
+                return {"job": self.last}
+            case "head":
+                return {"head_deg": he._look(more.get("pan_deg"), more.get("tilt_deg"))}
+            case "state":
+                return {"state": he._state()}
+            case "job":
+                return {"job": self.last}
+            case "stop":
+                he.did.append(("stop", 1))
+            case "moves":
+                return {"moves": [{"name": n, "description": "", "ok": True, "ms": 2000} for n in he.can]}
+            case "snapshot":
+                path = run_dir() / "snap.jpg"
+                path.write_bytes(cv2.imencode(".jpg", he.sees(), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes())
+                return {"path": str(path), "head_deg": dict(he.head)}
+        return {}
+
+    def state(self, fresh: bool = False) -> dict:
+        return self.call("state")["state"]
+
+    def head(self, pan_deg: float = 0.0, tilt_deg: float = 0.0, ms: int = 0, stays: bool = False) -> dict:
+        return self.call("head", pan_deg=pan_deg, tilt_deg=tilt_deg)["head_deg"]
+
+    def snapshot(self) -> dict:
+        return self.call("snapshot")
+
+    def job(self, job_id: int | None = None) -> dict:
+        if self.last is None:
+            raise BodyError("nothing done yet")
+        return self.last
+
+    def stop(self, latch: bool = False) -> None:
+        self.call("stop")
+
+    def unlatch(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+class He(BodyClient):
+    """Teddy in that room, for whatever works with a BodyClient. What he did is in `did`, where he is in `at`, how long his
+    body would have been busy with it in `body_s`, what he walked into in `bumps`."""
+
+    def __init__(self, room: Room, eyes: Eyes | None = None, light: float = 1.0) -> None:
+        super().__init__()
+        self._drawer = ThreadPoolExecutor(1)  # what draws belongs to the thread that has made it
+        self.room, self.eyes, self.light = room, eyes or self._drawer.submit(Eyes, room).result(), light
+        self.teddyd = _Teddyd(self)
+        self.at, self.head = room.start, {"pan": 0.0, "tilt": 0.0}
+        self.did: list[tuple[str, int]] = []
+        self.bumps: list[str] = []
+        self.body_s, self.dice = 0.0, random.Random(room.seed)
+        self.can = ["walk_forward", "walk_backward", "step_left", "step_right", "turn_left", "turn_right", "stand", "ready", "wave",
+                    "point_left", "point_right", "point_forward_left", "point_forward_right", "bow", "clap", "arms_up"]
+        self._picture, self._over = self.sees(), threading.Event()
+        self._films = threading.Thread(target=self._camera, daemon=True)
+        self._films.start()
+
+    def close(self) -> None:
+        self._over.set()
+        self._films.join()
+        self._drawer.shutdown()
+
+    def now(self) -> BodyState:
+        return BodyState(t=time.time(), mono=time.monotonic(), heading=self.at[2], place=(self.at[0], self.at[1], self.at[2]),
+                         head=(self.head["pan"], self.head["tilt"]), battery_mv=12000, temps=(35,) * 16, joint_age=(0.0,) * 16)
+
+    def sees(self) -> np.ndarray:
+        return self._drawer.submit(self.eyes.see, self.at, self.head["pan"], self.head["tilt"], self.light, False).result()[0]
+
+    def _camera(self) -> None:
+        """The newest picture again and again, where everything that wants to see looks for it."""
+        writer = EyeWriter("head", 640, 480)
+        while not self._over.wait(0.03):
+            writer.write(self._picture, meta={"head_deg": self.head})
+        writer.close()
+
+    def _state(self) -> dict:
+        return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
+                "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
+                "head": {"locked": {}, "goal_deg": dict(self.head), "range_deg": {"pan": [-35, 35], "tilt": [-40, 25]}},
+                "tether": {"on": False}}
+
+    def _look(self, pan: float | None, tilt: float | None) -> dict:
+        for axis, deg, (low, high) in (("pan", pan, (-60, 60)), ("tilt", tilt, (-40, 25))):
+            if deg is not None:
+                self.head[axis] = round(min(high, max(low, float(deg))), 1)
+        self.body_s += 0.8
+        self.did.append(("look", 1))
+        self._picture = self.sees()
+        bus.publish("looked", {**self.head, "why": ""})
+        return dict(self.head)
+
+    def _do(self, move: str, count: int, job: int) -> dict:
+        if move not in self.can:
+            raise BodyError(f"unknown move {move}")
+        self.did.append((move, count))
+        x, y, heading = self.at
+        went, turned, hit = [0.0, 0.0], 0.0, None
+        if move in WAYS:
+            each = measured(move)
+            for _ in range(20 * count):
+                heading += self.dice.uniform(-0.25, 0.25)
+                step = each / 20 * self.dice.uniform(0.85, 1.1)
+                a, (ahead, left) = math.radians(heading), WAYS[move]
+                nx = x + step * (ahead * math.cos(a) - left * math.sin(a))
+                ny = y + step * (ahead * math.sin(a) + left * math.cos(a))
+                if (there := self.room.blocked(nx, ny)) and not self.room.blocked(x, y):
+                    hit = there if isinstance(there, str) else there.name
+                    self.bumps.append(hit)
+                    break
+                x, y, went = nx, ny, [went[0] + 100 * step * ahead, went[1] + 100 * step * left]
+            self.body_s += 0.6 * count + 1.2
+        elif move.startswith("turn_"):
+            turned = measured(move) * count * self.dice.uniform(0.85, 1.12) * (1 if move == "turn_left" else -1)
+            self.body_s += 0.9 * count + 1.2
+        else:
+            self.body_s += 3.0
+        self.at = (x, y, heading + turned)
+        self._picture = self.sees()
+        out = {"id": job, "skill": move, "state": "done", "said": "", "went_cm": [round(v, 1) for v in went],
+               "yaw_deg": round(self.at[2] - heading + turned if move in WAYS else turned, 1), "seconds": 0.0, "max_tilt_deg": 5.0}
+        if hit:
+            out["note"] = f"stopped: {hit} is in the way"
+        bus.publish("moved", {"move": move, "job": job, "result": "done"})
+        return out
