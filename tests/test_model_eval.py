@@ -69,17 +69,18 @@ def test_a_room_is_the_same_each_time_and_he_can_walk_up_to_what_is_in_it():
     assert jobs.came(he, "")[0] and jobs.faced(he, "")[0]
 
 
-def test_on_the_live_line_a_new_picture_follows_everything_that_he_does():
+def test_on_the_live_line_a_new_picture_follows_everything_that_he_does(monkeypatch):
     says = types.LiveServerMessage(server_content=types.LiveServerContent(
         model_turn=types.Content(parts=[types.Part(text="I am there.")]), turn_complete=True),
         usage_metadata=types.UsageMetadata(prompt_token_count=900, response_token_count=5))
+    silent = types.LiveServerMessage(server_content=types.LiveServerContent(turn_complete=True))
     calls = types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[
         types.FunctionCall(id="1", name="turn", args={"to": "left"}), types.FunctionCall(id="2", name="fly", args={})]))
-    sent, turns, paid = [], [[calls], [says]], []
+    sent, turns, paid, steps = [], [[calls, silent], [None], [says]], [], []
 
     class Line:
         async def send_client_content(self, turns, turn_complete):
-            sent.append(("asks", turns.parts[1].text))
+            sent.append(("asks", turns.parts[-1].text))
 
         async def send_realtime_input(self, video):
             sent.append(("sees", video.data))
@@ -89,6 +90,8 @@ def test_on_the_live_line_a_new_picture_follows_everything_that_he_does():
 
         async def receive(self):
             for m in turns.pop(0):
+                if m is None:
+                    await asyncio.sleep(60)
                 yield m
 
     class Client:
@@ -107,9 +110,11 @@ def test_on_the_live_line_a_new_picture_follows_everything_that_he_does():
     async def sees():
         return b"picture %d" % len(sent)
 
-    streaming.EACH_S = 0
-    said, steps = asyncio.run(streaming.errand(Client(), "m", "You are Teddy.", "Turn left.", [("turn", "Turn.", {"type": "object"})], do,
-                                               sees, lambda *tokens: paid.append(tokens)))
+    monkeypatch.setattr(streaming, "EACH_S", 0)
+    monkeypatch.setattr(streaming, "SILENT_S", 0.05)
+    said = asyncio.run(streaming.errand(Client(), "m", "You are Teddy.", "Turn left.", [("turn", "Turn.", {"type": "object"})], do,
+                                        sees, lambda *tokens: paid.append(tokens), steps))
     assert said == "I am there." and steps == ['turn {"to": "left"}', "fly {}"] and paid == [(900, 5)]
     assert sent == [("asks", "Turn left."), ("sees", b"picture 1"), ("sees", b"picture 2"),
-                    ("hears", [("1", {"result": "turned"}), ("2", {"error": "unknown move fly"})])]
+                    ("hears", [("1", {"result": "turned"}), ("2", {"error": "unknown move fly"})]),
+                    ("asks", streaming.REMINDER), ("asks", streaming.REMINDER)]  # it ended without a word, then it said nothing

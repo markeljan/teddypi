@@ -11,23 +11,26 @@ import base64
 import json
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 
 from google.genai import types
 
 SEES = " After everything that you do the newest picture from your eyes comes to you by itself. You don't have to ask for one."
 EACH_S = 1.0  # Google takes one picture a second
 STEPS = 60  # of one errand
+SILENT_S, REMINDERS = 15.0, 3  # nothing for so long, or a turn that ends without a word: it is reminded, at most so often in a row
+REMINDER = "Go on. Or if you are done, or can't do it, say how it went."
 
 
 async def errand(client, model: str, system: str, task: str, tools: list[tuple[str, str, dict]], do: Callable[[str, dict], Awaitable],
-                 sees: Callable[[], Awaitable[bytes]], spent: Callable[[int, int], None]) -> tuple[str, list[str]]:
-    """What he says at the end, and what he has done. tools: name, what it does, its arguments as a JSON schema. do(name, args)
-    gives the words and the pictures that the tool answers with."""
+                 sees: Callable[[], Awaitable[bytes]], spent: Callable[[int, int], None], steps: list[str]) -> str:
+    """What he says at the end; what he has done comes into `steps`. tools: name, what it does, its arguments as a JSON schema.
+    do(name, args) gives the words and the pictures that the tool answers with."""
     offered = [types.FunctionDeclaration(name=name, description=about, parameters_json_schema=schema, behavior=types.Behavior.BLOCKING)
                for name, about, schema in tools]
     config = types.LiveConnectConfig(response_modalities=[types.Modality.TEXT], system_instruction=system + SEES,
                                      tools=[types.Tool(function_declarations=offered)])
-    said, steps, shown = "", [], 0.0
+    said, shown, reminders = "", 0.0, 0
     async with client.aio.live.connect(model=model, config=config) as line:
 
         async def show(jpeg: bytes) -> None:
@@ -39,13 +42,19 @@ async def errand(client, model: str, system: str, task: str, tools: list[tuple[s
         await line.send_client_content(turns=types.Content(role="user", parts=[
             types.Part(inline_data=types.Blob(data=await sees(), mime_type="image/jpeg")), types.Part(text=task)]), turn_complete=True)
         shown = time.monotonic()
+        async def turn():
+            """What comes, until it has nothing more to say or to do."""
+            comes = aiter(line.receive())
+            with suppress(StopAsyncIteration, TimeoutError):
+                while True:
+                    yield await asyncio.wait_for(anext(comes), SILENT_S)
+
         while len(steps) < STEPS:
-            called = False
-            async for m in line.receive():  # until it has nothing more to say or to do
+            async for m in turn():
                 if used := m.usage_metadata:
                     spent(used.prompt_token_count or 0, (used.response_token_count or 0) + (used.thoughts_token_count or 0))
                 if m.tool_call:
-                    called, said, answers = True, "", []
+                    said, answers, reminders = "", [], 0
                     for c in m.tool_call.function_calls or []:
                         steps.append(f"{c.name} {json.dumps(c.args or {})}")
                         try:
@@ -59,9 +68,11 @@ async def errand(client, model: str, system: str, task: str, tools: list[tuple[s
                     await line.send_tool_response(function_responses=answers)
                 elif m.server_content and m.server_content.model_turn:
                     said += "".join(p.text or "" for p in m.server_content.model_turn.parts or [] if not p.thought)
-            if said.strip() or not called:
+            if said.strip() or reminders == REMINDERS:
                 break
-    return said.strip(), steps
+            reminders += 1  # it often ends its turn after a look, and then each would wait for the other until Google hangs up
+            await line.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=REMINDER)]), turn_complete=True)
+    return said.strip()
 
 
 def his(server) -> Callable[[str, dict], Awaitable]:

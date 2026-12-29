@@ -169,19 +169,26 @@ def _live(server, model: str, task: str) -> tuple[str, str, list[str]]:
 
     from teddypi.mind import accounts, models
 
-    async def go() -> tuple[str, list[str]]:
+    async def go() -> str:
         do, tools = streaming.his(server), [(t.name, t.description, t.input_schema) for t in await server.list_tools() if t.name != "perceive"]
 
         async def sees() -> bytes:
             return (await do("perceive", {}))[1][0]
         line = models._google(os.environ["GEMINI_API_KEY"])
-        return await asyncio.wait_for(streaming.errand(line, model, WHO, task, tools, do, sees,
-                                                       lambda read, wrote: accounts.spend("gemini", model, read, wrote)), ERRAND_S)
+        return await asyncio.wait_for(streaming.errand(line, model, WHO, task, tools, do, sees, spent, steps), ERRAND_S)
+
+    def spent(read: int, wrote: int) -> None:
+        accounts.spend("gemini", model, read, wrote)
+        if accounts.left("gemini") < 0.05:  # each step is read again with all that went before
+            raise RuntimeError("this month's credit is used up")
+    steps, why = [], ""
     try:
-        said, steps = asyncio.run(go())
+        return asyncio.run(go()), "", steps
     except TimeoutError:
-        return "", f"it took more than {ERRAND_S} s", []
-    return said, "", steps
+        why = f"it took more than {ERRAND_S} s"
+    except Exception as e:  # Google hangs up, say: how far he has come counts all the same
+        why = f"{type(e).__name__}: {e}"
+    return "", why, steps
 
 
 def _only_his_tools(agents) -> None:
@@ -228,15 +235,16 @@ def wish(route: str, name: str) -> dict:
     from teddypi.workshop import builder
 
     w, home = WISHES[name], Path(tempfile.mkdtemp(prefix=f"wish-{name}-"))
-    tree, venv = home / "teddypi", Path(sys.prefix)
-    tree.mkdir()
-    subprocess.run(f"git -C '{REPO}' archive HEAD | tar -x -C '{tree}'", shell=True, check=True)
-    subprocess.run(["rm", "-r", str(tree / "tools/model_eval")], check=True)
-    if w.plant:
-        file, was, now = w.plant
-        text = (tree / file).read_text()
-        assert text.count(was) == 1, f"{was} is not in {file} once"
-        (tree / file).write_text(text.replace(was, now))
+    tree, runs, venv = home / "teddypi", home / "as-he-runs", Path(sys.prefix)  # his copy, and what he is told never to write to
+    for copy in (tree, runs):
+        copy.mkdir()
+        subprocess.run(f"git -C '{REPO}' archive HEAD | tar -x -C '{copy}'", shell=True, check=True)
+        subprocess.run(["rm", "-r", str(copy / "tools/model_eval")], check=True)  # there it says what is right
+        if w.plant:
+            file, was, now = w.plant
+            text = (copy / file).read_text()
+            assert text.count(was) == 1, f"{was} is not in {file} once"
+            (copy / file).write_text(text.replace(was, now))
     for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-qm", "Teddy"]):
         subprocess.run(["git", *cmd], cwd=tree, check=True)
     guide = "\n\n".join((tree / "src/teddypi" / f).read_text() for f in ("workshop/guide.md", "abilities/AGENTS.md"))
@@ -244,7 +252,7 @@ def wish(route: str, name: str) -> dict:
            "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "UV_NO_SYNC": "1", "UV_PROJECT_ENVIRONMENT": str(venv),
            "TEDDYPI_REPO": str(tree), "TEDDYPI_RUN_DIR": str(home / "run"), "TEDDYPI_USER_DIR": str(home / "user")}
     os.environ["TEDDYPI_MODEL_CODE"], t0 = route, time.monotonic()
-    done = agents.work(w.said, tree, job="code", system=guide.replace("{repo}", str(tree)).replace("{tree}", str(tree)), timeout=WISH_S,
+    done = agents.work(w.said, tree, job="code", system=guide.replace("{repo}", str(runs)).replace("{tree}", str(tree)), timeout=WISH_S,
                        env=own, body=False)
     s = time.monotonic() - t0
     files = subprocess.run("git add -A && git diff --cached --name-only", shell=True, cwd=tree, capture_output=True, text=True).stdout.split()
