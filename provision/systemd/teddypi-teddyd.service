@@ -9,7 +9,8 @@ User=pi
 RuntimeDirectory=teddypi
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
-Environment=PYTHONUNBUFFERED=1
+# one core for the pictures: four are hardly quicker, and the loop that holds him upright needs one at any moment
+Environment=PYTHONUNBUFFERED=1 OPENCV_FOR_THREADS_NUM=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 ExecStart=/home/pi/teddypi/.venv/bin/teddyd
 Restart=on-failure
 # the body (safety, stop) is the last thing to kill under memory pressure
