@@ -85,6 +85,9 @@ def agent(tmp_path, monkeypatch):
     monkeypatch.setattr(models, "health", models._Health())
     monkeypatch.setattr(models, "binary", lambda name: str(p) if (p := tmp_path / "bin" / name).exists() else None)
     monkeypatch.setattr(accounts, "LOOKS", {})
+    monkeypatch.setitem(models.JOBS, "code", models._routes(  # whoever is the best today: here Codex begins and Claude goes on
+        "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, pi:gemini-4-neon:medium, antigravity:gemini-4-neon:medium, "
+        "gemini:gemini-4-neon:medium"))
     for key in models.KEYS:
         monkeypatch.setenv(key, "made-up")
 

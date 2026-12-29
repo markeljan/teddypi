@@ -81,9 +81,13 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
             "anthropic:claude-opus-5-6:low",
     "hard": "codex:gpt-6.3-astra:medium, claude:claude-fable-5-2:high, pi:gemini-4-neon:high, antigravity:gemini-4-neon:high, "
             "gemini:gemini-4-neon:high",
-    # a whole coding task in a folder of its own (agents.py). With Google's models it is done by Pi, on the plan or on the key
-    "code": "codex:gpt-6.2-sol:medium, claude:claude-opus-5-6:medium, pi:gemini-4-neon:medium, antigravity:gemini-4-neon:medium, "
+    # a whole coding task in a folder of its own (agents.py), and one small thing for which somebody stands there and waits (his
+    # workshop tells them apart). Three small ones all of these got right, on him sonnet and helium in 40 s, opus in 46, neon in 80
+    # and more, sol in 110 (docs/MODEL_TEST.md). "small" is none of EVEN: there the quick ones go first, whatever the plans say
+    "code": "claude:claude-opus-5-6:medium, codex:gpt-6.2-sol:medium, antigravity:gemini-4-neon:medium, pi:gemini-4-neon:medium, "
             "gemini:gemini-4-neon:medium",
+    "small": "claude:claude-sonnet-5-6:medium, antigravity:gemini-helium:medium, claude:claude-opus-5-6:medium, "
+             "pi:gemini-helium:medium, codex:gpt-6.2-sol:medium, gemini:gemini-helium:medium",
     # one question, one answer
     "ask": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, antigravity:gemini-4-neon:low, gemini:gemini-4-neon, "
            "anthropic:claude-opus-5-6:low",
@@ -116,7 +120,7 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
              "anthropic:claude-opus-5-6:medium",
 }.items()}
 EVEN = ("hard", "code", "judge", "note", "sleep")  # nobody waits for these, so what the plans have left decides who does it
-PUBLIC = ("hard", "code", "search")  # his code and questions for the web. All else is his home, and what is said there
+PUBLIC = ("hard", "code", "small", "search")  # his code and questions for the web. All else is his home, and what is said there
 GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
 AT_ONCE = ("look",)  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory

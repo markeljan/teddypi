@@ -88,13 +88,13 @@ def test_one_model_may_be_used_up_alone():
 
 def test_the_plan_with_the_most_to_spare_gets_the_work_that_nobody_waits_for(monkeypatch):
     vias = lambda job: [r.via for r in models.order(job)]  # noqa: E731
-    assert vias("code") == ["codex", "claude", "pi", "antigravity", "gemini"]  # nothing known: as it is written there
-    codex_says(80, 100)  # four fifths gone, and more than half of the week to go
-    claude_says(0.24, 60)
-    assert [accounts.spare(plan) for plan in ("codex", "claude")] == pytest.approx([0.2 - 100 / 168, 0.76 - 60 / 168], abs=1e-4)
-    assert vias("code") == ["claude", "codex", "pi", "antigravity", "gemini"]
-    assert vias("deep")[0] == "codex" and vias("ask")[0] == "claude"  # somebody waits: the best first, as long as there is any
-    assert vias("sleep") == ["claude", "codex", "gemini", "anthropic"]  # a key comes after every plan
+    assert vias("code") == ["claude", "codex", "antigravity", "pi", "gemini"]  # nothing known: as it is written there
+    claude_says(0.8, 100)  # four fifths gone, and more than half of the week to go
+    codex_says(24, 60)
+    assert [accounts.spare(plan) for plan in ("claude", "codex")] == pytest.approx([0.2 - 100 / 168, 0.76 - 60 / 168], abs=1e-4)
+    assert vias("code") == ["codex", "claude", "antigravity", "pi", "gemini"]
+    assert vias("deep")[0] == "codex" and vias("small")[0] == "claude"  # somebody waits: the best first, as long as there is any
+    assert vias("sleep") == ["codex", "claude", "gemini", "anthropic"]  # a key comes after every plan
     monkeypatch.setenv("TEDDYPI_MODEL_CODE", "codex:gpt-6.2-sol:high, claude:claude-opus-5-6")
     assert vias("code") == ["codex", "claude"]  # what the owner has chosen stays
 

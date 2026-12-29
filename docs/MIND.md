@@ -164,28 +164,31 @@ Subscriptions first: Claude through `claude -p`, ChatGPT through `codex exec` an
 Pi, on the owner's plans. API keys are for what has no plan to use (ElevenLabs, pointing at things) and for the day the plans are
 out of reach, and only within their free credit. A route that fails rests for one, two, four minutes and so on, and the next
 one answers. `teddy models` shows what works now and what is missing. `TEDDYPI_MODEL_<JOB>` replaces a list, for example `TEDDYPI_MODEL_DEEP=claude:claude-opus-5-6:medium`, and
-`none` leaves the job undone.
+`none` leaves the job undone. Who does what follows from a test in which ten models got the same questions: [MODEL_TEST.md](MODEL_TEST.md).
 
 | Job | First choice | Then | Why |
 |---|---|---|---|
 | `voice` | ElevenLabs agent with `deepseek-v41-flash-1214` | the same with `gemini-helium`; without an ElevenLabs key `gpt-live-1.2` on the ChatGPT plan, `gemini-live-1` | only ElevenLabs has the Teddy voice made for him; of the models it offers, the quickest that is honest and picks the right tool (measured below) |
 | `deep` | `gpt-6.2-sol` low (Codex) | `claude-opus-5-6` low with the web and his own tools, Antigravity or the key with `gemini-4-neon` and the web | persistent thread with tools, web and workers; flagship without being the dearest |
 | `hard` | `gpt-6.3-astra` medium | `claude-fable-5-2` high, Pi, Antigravity or the key with `gemini-4-neon` high | only when the deep half says so itself |
-| `code` | `gpt-6.2-sol` medium | `claude-opus-5-6` medium, `gemini-4-neon` medium with Pi on the plan, Antigravity, then Pi on the key | a whole task in a folder of its own (`mind/agents.py`) |
+| `code` | `claude-opus-5-6` medium | `gpt-6.2-sol` medium, `gemini-4-neon` medium with Antigravity, with Pi on the plan, then on the key | a whole task in a folder of its own (`mind/agents.py`). Opus was right as often as sol in less than half the time |
+| `small` | `claude-sonnet-5-6` medium | `gemini-helium` medium with Antigravity, `claude-opus-5-6`, `gemini-helium` with Pi, `gpt-6.2-sol` | the same for one small thing, for which somebody stands there and waits. His workshop tells them apart (docs/SELF.md). Three such wishes took 38 s each on the robot, with sol 111 s, and both got them right |
 | `ask` | `claude-opus-5-6` low | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | one question, one answer |
 | `judge` | `claude-opus-5-6` medium | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | did the move look right? Nobody waits, being right matters |
 | `whom` | `claude-opus-5-6` low, held open (`models.Open`) | he goes by the engine's cues | who was that said to? Asked several times a minute while people talk, and he waits for it (measured below) |
-| `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6-luna`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On the robot 1.1 s, `claude-haiku-5-5` 1.2 s, `gemini-helium` 2.2 s, `gpt-6-luna` 5.1 s, and all were right about what was there. Before he walks up to somebody it also says how far the floor is free, and there the best eyes count, not the quickest: in 24 drawn rooms (`tools/way_eval.py`, 2026-12-28) `claude-sonnet-5-6` was off by 1 cm at most in nine of ten and overlooked nothing, `gemini-helium` by up to 20 cm, and it missed a cable once |
-| `search` | `gpt-6-luna` low with the web | `claude-sonnet-5-6` low, `gemini-helium` with Antigravity or the key | a quick question for the web. Of three tries `gpt-6-luna` found a basketball score every time, after 7.5 s, `claude-sonnet-5-6` too, after 8.6, `gpt-6.2-sol` after 13.3, and `claude-haiku-5-5` never, after 6.5; Antigravity 3 times of 4, after 6 to 7 (on a Mac, 2026-12-28; on the robot the first took 9.8 s) |
-| `point` | `gemini-robotics-er-2-preview` | `gemini-helium` | where exactly is it? Made for robots: points and boxes |
+| `look` | `claude-sonnet-5-6` low, running before he looks | `gemini-helium`, `gpt-6.2-sol`, `claude-haiku-5-5` on the key | what do I see? Many times an hour. On the robot 1.1 s, `claude-haiku-5-5` 1.2 s, `gemini-helium` 2.2 s, `gpt-6-luna` 5.1 s, and all were right about what was there. Before he walks up to somebody it also says how far the floor is free, and there the best eyes count, not the quickest: in 24 drawn rooms (`tools/way_eval.py`, 2026-12-28) `claude-sonnet-5-6` was off by 1 cm at most in nine of ten and overlooked nothing, `gemini-helium` by up to 20 cm, and it missed a cable once. `gpt-6-luna` said "free" in 6 rooms of 20 where it was not, so it no longer stands in |
+| `search` | `claude-sonnet-5-6` low with the web | `gemini-helium` with Antigravity, `gpt-6-luna` low, `gemini-helium` with the key | a quick question for the web. On the robot, the same six questions each: Antigravity 6.8 s, `claude-haiku-5-5` 7.3 s, `claude-sonnet-5-6` 7.7 s, `gpt-6-luna` 8.4 s and one date wrong. In an older test `claude-haiku-5-5` never found a basketball score, Antigravity 3 times of 4, `claude-sonnet-5-6` always. `gemini-helium` with the key takes 3.1 s |
+| `point` | `gemini-robotics-er-2-preview` without thinking | `gemini-helium`, `claude-sonnet-5-6`, `gpt-6.2-sol` | where exactly is it? Made for robots, and right as often as the big ones in half their time: 1 s. For everything else that he sees it is not the best. He finds things with it, points at them and walks up to them (`abilities/things.py`) |
+| `decide` | `gemini-decision-2` | `claude-haiku-5-5`, `gpt-6.2-sol` | yes or no, or which of these? It writes nothing and only says how likely each answer is, so it takes 0.6 s with a picture and 0.1 s without, and a thousand answers cost 12 cents. He watches for something with it (`abilities/watching.py`) |
 | `note` | `claude-haiku-5-5` medium | `gpt-6-luna`, `gemini-helium` with Antigravity or the key | what of this conversation is worth keeping |
 | `sleep` | `claude-opus-5-6` high | `gpt-6.2-sol`, `gemini-4-neon` with Antigravity or the key | tidy the whole memory, once a night |
 
 Any part of Teddy can use this:
 
 ```python
-from teddypi.mind.models import ask, search
+from teddypi.mind.models import ask, decide, search
 ask("Did he fall?", images=[jpeg], schema={"type": "object", ...}, job="judge")   # -> {"fell": False, ...}
+decide("What Teddy sees.", {"open": "Is the door open?"}, [jpeg])                 # -> {"open": 0.97}
 search("Who won last night?")                                                     # two sentences and where they are from
 
 from teddypi.mind import agents                                                    # a coding agent, for as long as it takes
@@ -225,7 +228,8 @@ Antigravity and ElevenLabs say it when they are asked.
   says how big that is or how much is left; when it is used up, Pi says when it starts again. The route is `pi`, for whole tasks
   only: to use the plan as a way to the model for something else can close it. Google may always read what goes there, so there it
   is as with Antigravity, and it gets none of the robot's tools. The same program does the whole tasks on Google's key,
-  `gemini`, with the robot's tools: each answer is counted, and it is stopped when the free credit is used up. Any model of
+  `gemini`, with the robot's tools (each as a tool of its own, `"exposure": "direct"`: behind Pi's usual one for scripts
+  the model for robots gets his pictures as letters and sees nothing). Each answer is counted, and it is stopped when the free credit is used up. Any model of
   Google's works like that, for example `TEDDYPI_MODEL_CODE=gemini:gemini-robotics-er-2-preview:low`. It has no web search, and
   asks `teddy search`.
 

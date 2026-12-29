@@ -1,0 +1,168 @@
+# Which model is best at what
+
+Measured on December 28 and 29, 2026 with `tools/model_eval/`: ten models got the same questions, of which the answers are
+known, and the four apps in which he works got the same whole jobs. What followed for him is in `JOBS` of
+`src/teddypi/mind/models.py` and in the table of [MIND.md](MIND.md#which-model-does-which-job). [MODELS.md](MODELS.md) is
+about something else, the small models that run on the robot itself.
+
+## What came out
+
+| What he does | Best | Why not another one |
+|---|---|---|
+| finds a thing in his picture (`point`) | `gemini-robotics-er-2-preview` without thinking | as often right as the big ones, in 1 s instead of 2 to 5 |
+| looks at the floor before he walks, looks at people (`look`) | `claude-sonnet-5-6` low | right every time and the quickest of those that are. The robotics model overlooks a cable in one picture of three |
+| watches for something ("tell me when the light goes on", `decide`) | `gemini-decision-2` | right every time in 0.6 s, and 30 times cheaper than a model that writes |
+| tells whether a move has worked (`judge`) | `claude-opus-5-6`, `gpt-6.2-sol` or `gemini-4-neon` | nearly the same; more thinking did not help any of them |
+| goes to a thing, turns to it, says what is around him (a whole job, with his tools) | Claude Code with `claude-sonnet-5-6` | 9 of 9 like Opus and Codex, in half the time and fewer steps |
+| walks up to a thing with his own ability, `go_to_thing` | the robotics model points, `claude-sonnet-5-6` reads the floor | 12 of 12, like `gemini-helium` and `claude-opus-5-6`, which take longer for each look |
+| builds something small into himself while somebody waits (`small`) | Claude Code with `claude-sonnet-5-6` | everybody got everything right. `gemini-helium` is as quick, but left a test broken, and `gpt-6.2-sol` took three times as long |
+
+## One question, one answer
+
+Right answers in percent, and after how many seconds half of the answers were there. (!3) = three mistakes that would hurt: he
+walks on where a cable lies, goes to the wrong thing, or raises a false alarm.
+
+**What he sees**
+
+| | floor (20) | people (23) | find (48) | alike (30) | photo (45) |
+|---|---|---|---|---|---|
+| `claude-sonnet-5-6` low | 100 · 2.8 s | 100 · 1.2 s | 100 · 2.1 s | 97 · 1.9 s (!1) | 87 · 2.1 s (!1) |
+| `claude-opus-5-6` low | 100 · 2.5 s | 100 · 1.3 s | 100 · 2.3 s | 100 · 2.2 s | 89 · 2.3 s (!1) |
+| `claude-haiku-5-5` low | 89 · 3.9 s (!1) | 91 · 0.8 s (!2) | 94 · 2.1 s (!3) | | 76 · 2.5 s (!8) |
+| `gpt-6.2-sol` low | 95 · 4.7 s | 100 · 4.5 s | 100 · 4.0 s | 97 · 3.9 s (!1) | 91 · 4.1 s (!2) |
+| `gpt-6-luna` low | 55 · 6.9 s (!6) | 91 · 4.4 s (!2) | 65 · 3.6 s (!17) | | 87 · 3.6 s (!6) |
+| `gemini-robotics-er-2-preview` minimal | | | 100 · 0.8 s | 100 · 1.1 s | 89 · 1.2 s (!2) |
+| `gemini-robotics-er-2-preview` low | 75 · 2.6 s (!4) | 87 · 1.6 s (!3) | 100 · 1.2 s | | 82 · 1.5 s |
+| `gemini-helium` low | 95 · 3.3 s | 100 · 2.6 s | 100 · 2.3 s | 100 · 2.2 s | 93 · 2.3 s |
+| `gemini-4-neon` low | | | 100 · 4.7 s | | 91 · 5.2 s (!1) |
+| `gemini-3.5-flash-lite` low | 70 · 0.9 s (!6) | 87 · 1.3 s (!3) | 96 · 1.1 s (!2) | | |
+
+- **floor**: how many centimetres before his feet are free, in rooms drawn like the one that he lives in, with cables and
+  boxes (`tools/way_eval.py`). Right is up to 10 cm off.
+- **people**: is that person facing him? Photographs.
+- **find**: where is the red cup, and where does it stand on the floor? Drawn rooms (`playroom.py`); every third question is
+  about something that is not there.
+- **alike**: what he looks for is somewhere else, and in the picture is another thing of its colour or another one of its kind.
+- **photo**: like *find*, with 15 kinds of things in photographs of real rooms.
+
+**What he makes of it**
+
+| | watch (40) | move (20) | desk (12) | whom (60) | note (4) | search (6) |
+|---|---|---|---|---|---|---|
+| `gemini-decision-2` | 100 · 0.6 s | 98 · 0.7 s (!1), with *high* 100 · 1.0 s | | 97 · 0.1 s (!1) | | |
+| `claude-sonnet-5-6` low | 100 · 1.9 s | 95 · 3.5 s (!2) | 70 · 15 s (!2) | 97 · 1.1 s | 100 · 3.6 s | 100 · 5.9 s |
+| `claude-opus-5-6` low | 100 · 1.8 s | 98 · 5.4 s (!1) | 78 · 16 s | 95 · 1.2 s | | |
+| `claude-haiku-5-5` low | 88 · 1.5 s | | | 83 · 1.4 s (!2) | 100 · 4.8 s | 100 · 5.3 s |
+| `gpt-6.2-sol` low | 100 · 3.6 s | 98 · 5.9 s (!1) | 77 · 10 s (!1) | | | |
+| `gpt-6-luna` low | 80 · 3.0 s (!6) | | | | 95 · 6.3 s | 100 · 6.9 s |
+| `gemini-robotics-er-2-preview` low | 92 · 1.4 s (!3) | 92 · 2.3 s (!2) | 37 · 3.7 s (!10) | | | |
+| `gemini-helium` low | 100 · 2.1 s | 100 · 3.9 s | 62 · 5.6 s (!2) | 98 · 1.5 s | 94 · 2.3 s | 100 · 3.1 s |
+| `gemini-4-neon` low | | 100 · 15.6 s (medium) | 78 · 13 s (!1) | | | |
+| `gemini-3.5-flash-lite` low | 98 · 1.1 s (!1) | | | | 95 · 1.1 s | |
+
+- **watch**: has it happened? A light that goes on, somebody at the door, a thing that is gone. An answer counts as yes from 0.8 on.
+- **move**: five pictures of a move of his in the simulator. Did he do what he was told, and did he fall?
+- **desk**: the picture of the camera on the desk. Which way does he face, and how much room has he on each side?
+- **whom**: 60 made-up lines from a room with people. Was the last one said to him?
+- **note**: what of a conversation is worth keeping, and nothing that was only a joke or is over.
+- **search**: a question for the web, with an answer that cannot be known by heart. Asked by Teddy himself they all take longer:
+  `gemini-helium` 6.8 s through Antigravity and 3.1 s with the key, `claude-haiku-5-5` 7.3 s, `claude-sonnet-5-6` 7.7 s,
+  `gpt-6-luna` 8.4 s and once wrong.
+
+## Whole jobs, with an app around the model
+
+The app is what gives a model hands: it offers it tools, passes on what they answer, and goes on until the job is done. **Errands**
+(9): "walk over to the red cup and stop right in front of it", "what is on the floor all around you, behind you too?", in a drawn room
+with his everyday tools and nothing else. Seconds and steps are the middle ones of all errands; how long his body moves is reckoned.
+
+| App and model | right | thinks | moves | steps |
+|---|---|---|---|---|
+| Claude Code, `claude-sonnet-5-6` low | 9 of 9 | 12 s | 31 s | 11 |
+| Claude Code, `claude-opus-5-6` low | 9 of 9 | 22 s | 36 s | 20 |
+| Codex, `gpt-6.2-sol` low | 9 of 9 | 29 s | 55 s | 21 |
+| Pi, `gemini-helium` low | 8 of 9 | 36 s | 31 s | 7 |
+| Claude Code, `claude-haiku-5-5` low | 3 of 9 | 11 s | 19 s | 14 |
+| Codex, `gpt-6-luna` low | 3 of 9 | 20 s | 22 s | 8 |
+| Pi, `gemini-4-neon` low | 1 of 1 | 85 s | 33 s | 14 |
+| Pi, `gemini-robotics-er-2-preview` low | 1 of 1 | 53 s | 64 s | 21 |
+| Google's open line, `gemini-robotics-er-2-streaming-preview` | 0 of 2 | 41 s, 59 s | | 20, 23 |
+
+The robotics model can lead a whole errand, but it takes many small steps, and since each step is read again with all that went before,
+one errand costs four times as much as with `gemini-helium` and more than a hundred of its looks. It is an eye, not a head. The one for
+[robots in motion](https://ai.google.dev/gemini-api/docs/robotics-streaming) (`streaming.py`) gets a new picture after everything that
+he does. It turned to and fro, was still 41 and 56 cm away from the red cube when its two tries ended, and often stopped without a word until
+it was asked to go on.
+
+**Walks** (12): his own ability `go_to_thing` does the same without an app. A model only points, `claude-sonnet-5-6` reads the
+floor, and the code does the rest.
+
+| Points | right | thinks | moves |
+|---|---|---|---|
+| `gemini-robotics-er-2-preview` minimal | 12 of 12 | 31 s | 31 s |
+| `gemini-helium` low | 12 of 12 | 31 s | 31 s |
+| `claude-opus-5-6` low | 12 of 12 | 24 s | 31 s |
+| `claude-sonnet-5-6` low | 11 of 12 | 24 s | 31 s |
+| `gpt-6.2-sol` low | 9 of 12 | 32 s | 31 s |
+
+The first two were timed on Teddy, the others on a Mac, which is quicker with everything around the model. Where `gpt-6.2-sol` went
+wrong he walked up to something that only looked alike, to the red slipper, and called it the red cup. That is why there is the set
+*alike*. In the 23 pictures that had led it astray the robotics model, `gemini-helium` and both Claudes were never fooled.
+
+**Wishes** (3): something is to be built into him, as his workshop does it, each time in a fresh copy of his code on Teddy himself, one
+after the other. Dice that remember what has come most often; a mistake in the reminders, planted there; a new greeting that has to hold
+in the simulator. All seven got all three right.
+
+| App and model, all of them medium | dice | mistake | greeting | on average |
+|---|---|---|---|---|
+| Antigravity, `gemini-helium` | 30 s | 31 s | 48 s | 37 s |
+| Claude Code, `claude-sonnet-5-6` | 16 s | 35 s | 64 s | 38 s |
+| Pi, `gemini-helium` | 20 s | 37 s | 62 s | 40 s |
+| Claude Code, `claude-opus-5-6` | 42 s | 22 s | 73 s | 46 s |
+| Antigravity, `gemini-4-neon` | 51 s | 53 s | 134 s | 80 s |
+| Codex, `gpt-6.2-sol` | 87 s | 73 s | 172 s | 111 s |
+| Pi, `gemini-4-neon` | 70 s | 64 s | 232 s | 122 s |
+
+One of his tests names every greeting that he knows. Only the two in Claude Code found that by themselves and added the new one, the other
+five left it broken, which his workshop would have told them. The model decides more than the app: `gemini-helium` is equally quick in Pi
+and in Antigravity, `gemini-4-neon` took half as long again in Pi. Pi needs less than half of Antigravity's memory (112 MB instead of 233
+with `gemini-helium`, 133 instead of 372 with `gemini-4-neon`).
+
+These wishes were small. For those with several parts the order stays with the stronger models (`code`), and `gemini-decision-2` says
+which kind a wish is: within 0.1 s, and of 30 it took no big one for small and three small ones for big.
+
+## What else was found
+
+- **Google's previews answer only at `v1beta`.** The library asks at `v1` unless told otherwise, and there the robotics model does
+  not exist. It had stood first in the list since December 22 and had never answered.
+- **Pi hides the tools of a server behind one tool for scripts** ([codemode](https://docs.earendil.com/pi/latest/mcp.md)). The big
+  models pass on a picture out of their script, the robotics model passes on the raw answer and gets each picture as 40,000
+  letters: it saw nothing, and an errand cost three times as much. With `"exposure": "direct"` (`agents._pi`) it sees.
+- **More thinking did not help with pictures.** The robotics model points as well with *minimal* as with *low*, and `claude-opus-5-6`
+  judges moves as well with *low* as with *medium*, at a third of the price.
+- **Google's own way to ask for a point** (`[{"point": [y, x], "label": ...}]`, set `native`) is no better than his form: 46 of 48
+  with the robotics model and 47 of 47 with `gemini-helium`.
+
+## How far to trust this
+
+- The sets are small: one question is 2 to 8 percent. Models that are less than 5 percent apart are equally good here.
+- Most pictures are drawn. They are like his own in size, height and light, but a real room is fuller, and they show 1.28 times more
+  to each side than he really sees: his lens was measured anew the same night, after the questions had been asked. The photographs come
+  from [COCO](https://cocodataset.org), which every one of these models may have seen when it was trained.
+- Each question was asked once, and so was each wish: 5 or 10 seconds between two of them mean nothing. Google's models were timed on Teddy, the others on a Mac in the same house, through the plan's
+  own program (`claude`, `codex`), as he does it.
+- Six photographs of *people* had a wrong answer in COCO's own notes and were looked at one by one, and one room of *floor* has two
+  right answers. Both were put right when several good models agreed against the key, so it was the best models that profited.
+- No robot was moved for any of this.
+
+## Again
+
+```bash
+uv run python tools/model_eval/run.py draw /tmp/q --coco ~/coco     # the questions; without --coco no photographs
+uv run python tools/model_eval/run.py ask /tmp/q claude:claude-sonnet-5-6:low codex:gpt-6.2-sol:low@find,alike
+uv run python tools/model_eval/jobs.py errands /tmp/q claude:claude-sonnet-5-6:low codex:gpt-6.2-sol:low
+uv run python tools/model_eval/run.py table /tmp/q; uv run python tools/model_eval/jobs.py table /tmp/q
+```
+
+A new model needs its name in a route, `via:model:effort`, and nothing else. Google's key is on Teddy alone, so `on_him.sh` asks its
+models there, gently, and waits as long as somebody talks with him. All of it cost $1.82 for `gemini-helium` (462 questions). A new task needs a
+function in `questions.py` that yields questions with their answers, and one that says what is right.
