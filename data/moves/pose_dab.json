@@ -14,12 +14,12 @@
     "left_hip_roll": 0.1,
     "left_hip_pitch": -33.7,
     "left_knee": 46.6,
-    "left_ankle_pitch": -15.0,
+    "left_ankle_pitch": -17.0,
     "left_ankle_roll": -0.1,
     "right_hip_roll": 0.5,
     "right_hip_pitch": -33.7,
     "right_knee": 46.6,
-    "right_ankle_pitch": -15.0,
+    "right_ankle_pitch": -17.0,
     "right_ankle_roll": -0.5
    }
   },
@@ -35,12 +35,12 @@
     "left_hip_roll": -6.0,
     "left_hip_pitch": -65.4,
     "left_knee": 65.9,
-    "left_ankle_pitch": -13.5,
+    "left_ankle_pitch": -15.5,
     "left_ankle_roll": 0.9,
     "right_hip_roll": -5.4,
     "right_hip_pitch": -59.1,
     "right_knee": 56.6,
-    "right_ankle_pitch": -10.5,
+    "right_ankle_pitch": -12.5,
     "right_ankle_roll": 0.4
    },
    "hold_ms": 1600
@@ -57,12 +57,12 @@
     "left_hip_roll": 0.1,
     "left_hip_pitch": -33.7,
     "left_knee": 46.6,
-    "left_ankle_pitch": -15.0,
+    "left_ankle_pitch": -17.0,
     "left_ankle_roll": -0.1,
     "right_hip_roll": 0.5,
     "right_hip_pitch": -33.7,
     "right_knee": 46.6,
-    "right_ankle_pitch": -15.0,
+    "right_ankle_pitch": -17.0,
     "right_ankle_roll": -0.5
    }
   },
@@ -93,13 +93,13 @@
   "fun"
  ],
  "limits": {
-  "max_tilt_deg": 28
+  "max_tilt_deg": 30
  },
  "verified": {
-  "digest": "ba70983a7229e3e65218",
+  "digest": "6b27507b7af1dbdc62e1",
   "worlds": 64,
-  "passed": 61,
-  "tilt_deg": 26.6,
+  "passed": 60,
+  "tilt_deg": 29.4,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

@@ -2,6 +2,9 @@
  "name": "laugh",
  "description": "hold the belly and shake with laughter",
  "flow": true,
+ "limits": {
+  "max_tilt_deg": 22
+ },
  "keyframes": [
   {
    "ms": 500,
@@ -20,12 +23,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -43.5,
     "left_knee": 50.4,
-    "left_ankle_pitch": -12.9,
+    "left_ankle_pitch": -14.9,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -43.5,
     "right_knee": 50.4,
-    "right_ankle_pitch": -12.9,
+    "right_ankle_pitch": -14.9,
     "right_ankle_roll": -0.2
    }
   },
@@ -52,12 +55,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -45.8,
     "left_knee": 64.1,
-    "left_ankle_pitch": -20.9,
+    "left_ankle_pitch": -22.9,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -45.8,
     "right_knee": 64.1,
-    "right_ankle_pitch": -20.9,
+    "right_ankle_pitch": -22.9,
     "right_ankle_roll": -0.2
    }
   },
@@ -73,12 +76,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -26.1,
     "left_knee": 42.6,
-    "left_ankle_pitch": -14.8,
+    "left_ankle_pitch": -16.8,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -26.1,
     "right_knee": 42.6,
-    "right_ankle_pitch": -14.8,
+    "right_ankle_pitch": -16.8,
     "right_ankle_roll": -0.2
    }
   },
@@ -94,12 +97,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -34.8,
     "left_knee": 67.3,
-    "left_ankle_pitch": -27.9,
+    "left_ankle_pitch": -29.9,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -34.8,
     "right_knee": 67.3,
-    "right_ankle_pitch": -27.9,
+    "right_ankle_pitch": -29.9,
     "right_ankle_roll": -0.2
    }
   },
@@ -109,12 +112,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -28.5,
     "left_knee": 57.4,
-    "left_ankle_pitch": -23.9,
+    "left_ankle_pitch": -25.9,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -28.5,
     "right_knee": 57.4,
-    "right_ankle_pitch": -23.9,
+    "right_ankle_pitch": -25.9,
     "right_ankle_roll": -0.2
    }
   },
@@ -130,12 +133,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -22.4,
     "left_knee": 44.7,
-    "left_ankle_pitch": -17.8,
+    "left_ankle_pitch": -19.8,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -22.4,
     "right_knee": 44.7,
-    "right_ankle_pitch": -17.8,
+    "right_ankle_pitch": -19.8,
     "right_ankle_roll": -0.2
    }
   },
@@ -151,12 +154,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -40.5,
     "left_knee": 65.2,
-    "left_ankle_pitch": -24.0,
+    "left_ankle_pitch": -26.0,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -40.5,
     "right_knee": 65.2,
-    "right_ankle_pitch": -24.0,
+    "right_ankle_pitch": -26.0,
     "right_ankle_roll": -0.2
    }
   },
@@ -172,12 +175,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -35.3,
     "left_knee": 40.6,
-    "left_ankle_pitch": -9.7,
+    "left_ankle_pitch": -11.7,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -35.3,
     "right_knee": 40.6,
-    "right_ankle_pitch": -9.7,
+    "right_ankle_pitch": -11.7,
     "right_ankle_roll": -0.2
    }
   },
@@ -193,12 +196,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -53.6,
     "left_knee": 63.6,
-    "left_ankle_pitch": -17.0,
+    "left_ankle_pitch": -19.0,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -53.6,
     "right_knee": 63.6,
-    "right_ankle_pitch": -17.0,
+    "right_ankle_pitch": -19.0,
     "right_ankle_roll": -0.2
    }
   },
@@ -214,12 +217,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -37.6,
     "left_knee": 40.6,
-    "left_ankle_pitch": -8.7,
+    "left_ankle_pitch": -10.7,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -37.6,
     "right_knee": 40.6,
-    "right_ankle_pitch": -8.7,
+    "right_ankle_pitch": -10.7,
     "right_ankle_roll": -0.2
    }
   },
@@ -235,12 +238,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -46.2,
     "left_knee": 64.0,
-    "left_ankle_pitch": -20.5,
+    "left_ankle_pitch": -22.5,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -46.2,
     "right_knee": 64.0,
-    "right_ankle_pitch": -20.5,
+    "right_ankle_pitch": -22.5,
     "right_ankle_roll": -0.2
    }
   },
@@ -256,12 +259,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -29.1,
     "left_knee": 41.5,
-    "left_ankle_pitch": -12.9,
+    "left_ankle_pitch": -14.9,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -29.1,
     "right_knee": 41.5,
-    "right_ankle_pitch": -12.9,
+    "right_ankle_pitch": -14.9,
     "right_ankle_roll": -0.2
    }
   },
@@ -271,12 +274,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -28.4,
     "left_knee": 41.9,
-    "left_ankle_pitch": -13.4,
+    "left_ankle_pitch": -15.4,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -28.4,
     "right_knee": 41.9,
-    "right_ankle_pitch": -13.4,
+    "right_ankle_pitch": -15.4,
     "right_ankle_roll": -0.2
    }
   },
@@ -329,10 +332,10 @@
   "feeling"
  ],
  "verified": {
-  "digest": "93396a46bfa50edceabb",
+  "digest": "06db316a675cb8e4ea64",
   "worlds": 64,
-  "passed": 61,
-  "tilt_deg": 18.1,
+  "passed": 60,
+  "tilt_deg": 20.1,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

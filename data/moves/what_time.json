@@ -28,12 +28,12 @@
     "left_hip_roll": -2.3,
     "left_hip_pitch": -53.3,
     "left_knee": 51.4,
-    "left_ankle_pitch": -8.1,
+    "left_ankle_pitch": -10.1,
     "left_ankle_roll": 0.3,
     "right_hip_roll": -1.9,
     "right_hip_pitch": -50.4,
     "right_knee": 46.1,
-    "right_ankle_pitch": -5.7,
+    "right_ankle_pitch": -7.7,
     "right_ankle_roll": -0.2
    }
   },
@@ -91,12 +91,12 @@
     "left_hip_roll": -2.8,
     "left_hip_pitch": -53.3,
     "left_knee": 51.4,
-    "left_ankle_pitch": -8.2,
+    "left_ankle_pitch": -10.2,
     "left_ankle_roll": 0.7,
     "right_hip_roll": -2.3,
     "right_hip_pitch": -50.4,
     "right_knee": 46.1,
-    "right_ankle_pitch": -5.7,
+    "right_ankle_pitch": -7.7,
     "right_ankle_roll": 0.3
    }
   },
@@ -131,12 +131,12 @@
     "left_hip_roll": -1.7,
     "left_hip_pitch": -27.7,
     "left_knee": 41.3,
-    "left_ankle_pitch": -13.6,
+    "left_ankle_pitch": -15.6,
     "left_ankle_roll": 0.4,
     "right_hip_roll": -1.3,
     "right_hip_pitch": -25.6,
     "right_knee": 37.3,
-    "right_ankle_pitch": -11.6,
+    "right_ankle_pitch": -13.6,
     "right_ankle_roll": 0.0
    }
   },
@@ -157,12 +157,12 @@
     "left_hip_roll": -0.7,
     "left_hip_pitch": -29.1,
     "left_knee": 43.8,
-    "left_ankle_pitch": -14.7,
+    "left_ankle_pitch": -16.7,
     "left_ankle_roll": 0.3,
     "right_hip_roll": -0.3,
     "right_hip_pitch": -28.5,
     "right_knee": 42.6,
-    "right_ankle_pitch": -14.1,
+    "right_ankle_pitch": -16.1,
     "right_ankle_roll": -0.1
    }
   },
@@ -196,10 +196,10 @@
   "feeling"
  ],
  "verified": {
-  "digest": "707818401e848fd88fa0",
+  "digest": "4913902825e7f603afef",
   "worlds": 64,
-  "passed": 62,
-  "tilt_deg": 22.8,
+  "passed": 61,
+  "tilt_deg": 21.2,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

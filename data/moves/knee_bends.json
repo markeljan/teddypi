@@ -12,7 +12,7 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -28.3,
     "left_knee": 48.6,
-    "left_ankle_pitch": -20.2,
+    "left_ankle_pitch": -22.2,
     "left_ankle_roll": 0.2
    },
    "hold_ms": 1500
@@ -27,7 +27,7 @@
     "left_hip_roll": 0.1,
     "left_hip_pitch": -58.0,
     "left_knee": 93.7,
-    "left_ankle_pitch": -35.8,
+    "left_ankle_pitch": -37.8,
     "left_ankle_roll": -0.1
    },
    "hold_ms": 2000
@@ -40,7 +40,7 @@
     "left_hip_roll": 0.0,
     "left_hip_pitch": -70.0,
     "left_knee": 111.8,
-    "left_ankle_pitch": -41.8,
+    "left_ankle_pitch": -43.8,
     "left_ankle_roll": -0.0
    },
    "hold_ms": 2000
@@ -53,7 +53,7 @@
     "left_hip_roll": -0.0,
     "left_hip_pitch": -82.4,
     "left_knee": 127.9,
-    "left_ankle_pitch": -45.5,
+    "left_ankle_pitch": -47.5,
     "left_ankle_roll": 0.0
    },
    "hold_ms": 2000
@@ -66,7 +66,7 @@
     "left_hip_roll": 0.0,
     "left_hip_pitch": -70.0,
     "left_knee": 111.8,
-    "left_ankle_pitch": -41.8,
+    "left_ankle_pitch": -43.8,
     "left_ankle_roll": -0.0
    },
    "hold_ms": 2000
@@ -79,7 +79,7 @@
     "left_hip_roll": 0.1,
     "left_hip_pitch": -58.0,
     "left_knee": 93.7,
-    "left_ankle_pitch": -35.8,
+    "left_ankle_pitch": -37.8,
     "left_ankle_roll": -0.1
    },
    "hold_ms": 2000
@@ -105,7 +105,7 @@
   "legs"
  ],
  "verified": {
-  "digest": "243e604e46489efdd444",
+  "digest": "faeb231a27643d3503e5",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 11.6,

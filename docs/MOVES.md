@@ -442,10 +442,26 @@ late, now it is 10.
 do 270 degrees a second, so what a dancer does within one beat he sometimes begins half a beat earlier. The letters are for
 whoever stands in front of him. The Macarena, the longest one, turns him by less than 3.5 degrees in 9 of 10 worlds.
 
-They hold in 60 to 63 of 64 random worlds, `fist_bump` in 59: in one to three of these 64 he cannot even stand. The kicks
-are the only ones on one foot: he shifts his weight over the standing foot, swings the other one back and forward, and
-puts it down again. Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64. `kung_fu` (59)
-and `dance_disco` (58) hold in fewer, because a servo is at its limit there for more than a quarter of a second.
+They hold in 59 to 63 of 64 random worlds: in one to three of these 64 he cannot even stand. The kicks are the only ones
+on one foot: he shifts his weight over the standing foot, swings the other one back and forward, and puts it down again.
+Meanwhile he leans up to 22 degrees; the file allows 28. They hold in 60 and 61 of 64. `dance_disco` holds in 58, because a
+servo is at its limit there for more than a quarter of a second.
+
+**If they fall, they fall backward**, in the moment when he straightens up. In the typical world that hardly ever happens.
+But his real joints give way more, and his weight sits about 5 mm further back: his own lab believes that after 115 real
+moves, and six real walks say so, too. In worlds like that `thank_you` fell in 30 of 96, `yes_fist` in 27, `kung_fu` in 19
+and `dance` in 12. What helps is weight further ahead. So in 25 moves both ankles lean him 2 degrees further forward (`ymca`
+and `chicken_dance` 1.5), from the first dip on. They still begin and end in the stand and take as long as before. Only
+`goodbye` and `talk_lean_in` stay like that until he is upright again, 0.4 seconds more, and `thank_you` rises a third of a
+second later. `thank_you` and `kung_fu` would have bowed too deep: there his hips bend 2 or 3 degrees less and his ankles
+lean 3 or 4. `rest`, the squat, sits further ahead as well. These 26 in fresh worlds, 832 tries in each kind:
+
+| falls | typical worlds | as his own lab believes | as his real walks were |
+|---|---|---|---|
+| before | 1 | 24 | 56 |
+| now | 3 | 6 | 1 |
+
+`reach_down_left` and `reach_down_right` gain nothing by it (10 of 288): they squat low within a second.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
@@ -689,7 +705,9 @@ and told again (`teddyd/motor.py`).
 
 `stand` with the motors off needs friction in the gears to stay up: with 0.25 N·m he stays standing in 31 of 32 random
 worlds, with 0.2 in 26, with 0.15 in 17, and about as often in Hiwonder's stand and in the one that somebody gave him by
-hand (`stand_tall`). The low squat of `rest` needs less: with 0.15 N·m he stays up in 31, with 0.1 in 21. The real Teddy
+hand (`stand_tall`). The low squat of `rest` needs less: with 0.15 N·m he stays up in 59 of 64 worlds as his own lab
+believes them, and in 44 of 64 typical ones; it sits a little further ahead since 29 December, before it was the other way
+round (47 and 58). His real gears rub with about 0.4, and from 0.25 on he stays up in all but one to three of the 64. The real Teddy
 stood limp for hours in Hiwonder's stand, in which his hips are 7 mm further in front, and after each of the moves of 23
 and 24 December. For a longer pause he should still go to `rest`; `stand` brings him back up from there.
 

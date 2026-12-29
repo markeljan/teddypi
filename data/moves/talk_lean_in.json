@@ -2,6 +2,9 @@
  "name": "talk_lean_in",
  "description": "talking: leaning in a little, both hands low",
  "flow": true,
+ "limits": {
+  "max_tilt_deg": 22
+ },
  "keyframes": [
   {
    "ms": 300,
@@ -21,12 +24,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -46.3,
     "left_knee": 52.9,
-    "left_ankle_pitch": -13.5,
+    "left_ankle_pitch": -15.5,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -46.3,
     "right_knee": 52.9,
-    "right_ankle_pitch": -13.5,
+    "right_ankle_pitch": -15.5,
     "right_ankle_roll": -0.2
    }
   },
@@ -55,12 +58,12 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -48.7,
     "left_knee": 54.6,
-    "left_ankle_pitch": -13.5,
+    "left_ankle_pitch": -15.5,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -48.7,
     "right_knee": 54.6,
-    "right_ankle_pitch": -13.5,
+    "right_ankle_pitch": -15.5,
     "right_ankle_roll": -0.2
    }
   },
@@ -84,12 +87,27 @@
     "left_hip_roll": -0.2,
     "left_hip_pitch": -28.3,
     "left_knee": 48.6,
-    "left_ankle_pitch": -20.2,
+    "left_ankle_pitch": -22.2,
     "left_ankle_roll": 0.2,
     "right_hip_roll": 0.2,
     "right_hip_pitch": -28.3,
     "right_knee": 48.6,
-    "right_ankle_pitch": -20.2,
+    "right_ankle_pitch": -22.2,
+    "right_ankle_roll": -0.2
+   }
+  },
+  {
+   "ms": 400,
+   "pose": {
+    "left_hip_roll": -0.2,
+    "left_hip_pitch": -28.34,
+    "left_knee": 48.55,
+    "left_ankle_pitch": -20.21,
+    "left_ankle_roll": 0.2,
+    "right_hip_roll": 0.2,
+    "right_hip_pitch": -28.34,
+    "right_knee": 48.55,
+    "right_ankle_pitch": -20.21,
     "right_ankle_roll": -0.2
    }
   }
@@ -98,10 +116,10 @@
   "talk"
  ],
  "verified": {
-  "digest": "2f7ae0f7eefed4d5088f",
+  "digest": "6a7c71626baacc35d1d3",
   "worlds": 64,
-  "passed": 62,
-  "tilt_deg": 19.8,
+  "passed": 60,
+  "tilt_deg": 20.6,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

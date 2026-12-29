@@ -15,12 +15,12 @@
     "left_hip_roll": 7.4,
     "left_hip_pitch": -23.0,
     "left_knee": 43.6,
-    "left_ankle_pitch": -20.6,
+    "left_ankle_pitch": -22.6,
     "left_ankle_roll": -5.4,
     "right_hip_roll": 8.0,
     "right_hip_pitch": -24.3,
     "right_knee": 49.2,
-    "right_ankle_pitch": -24.8,
+    "right_ankle_pitch": -26.8,
     "right_ankle_roll": -6.0
    }
   },
@@ -36,12 +36,12 @@
     "left_hip_roll": 16.0,
     "left_hip_pitch": -18.9,
     "left_knee": 37.9,
-    "left_ankle_pitch": -19.0,
+    "left_ankle_pitch": -21.0,
     "left_ankle_roll": -12.0,
     "right_hip_roll": 16.7,
     "right_hip_pitch": -21.6,
     "right_knee": 49.0,
-    "right_ankle_pitch": -27.4,
+    "right_ankle_pitch": -29.4,
     "right_ankle_roll": -12.7
    }
   },
@@ -57,12 +57,12 @@
     "left_hip_roll": 16.0,
     "left_hip_pitch": -20.8,
     "left_knee": 37.3,
-    "left_ankle_pitch": -16.4,
+    "left_ankle_pitch": -18.4,
     "left_ankle_roll": -12.0,
     "right_hip_roll": 17.4,
     "right_hip_pitch": -36.3,
     "right_knee": 68.4,
-    "right_ankle_pitch": -15.6,
+    "right_ankle_pitch": -17.6,
     "right_ankle_roll": -13.9
    },
    "hold_ms": 2000
@@ -79,12 +79,12 @@
     "left_hip_roll": 16.0,
     "left_hip_pitch": -18.9,
     "left_knee": 37.9,
-    "left_ankle_pitch": -19.0,
+    "left_ankle_pitch": -21.0,
     "left_ankle_roll": -12.0,
     "right_hip_roll": 16.7,
     "right_hip_pitch": -21.6,
     "right_knee": 49.0,
-    "right_ankle_pitch": -27.4,
+    "right_ankle_pitch": -29.4,
     "right_ankle_roll": -12.7
    }
   },
@@ -100,12 +100,12 @@
     "left_hip_roll": 7.4,
     "left_hip_pitch": -23.0,
     "left_knee": 43.6,
-    "left_ankle_pitch": -20.6,
+    "left_ankle_pitch": -22.6,
     "left_ankle_roll": -5.4,
     "right_hip_roll": 8.0,
     "right_hip_pitch": -24.3,
     "right_knee": 49.2,
-    "right_ankle_pitch": -24.8,
+    "right_ankle_pitch": -26.8,
     "right_ankle_roll": -6.0
    }
   },
@@ -135,10 +135,10 @@
   "pose"
  ],
  "verified": {
-  "digest": "e833afc3b0632f02171d",
+  "digest": "5958e658a5605aa833c1",
   "worlds": 64,
-  "passed": 62,
-  "tilt_deg": 11.6,
+  "passed": 60,
+  "tilt_deg": 13.1,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }

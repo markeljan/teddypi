@@ -8,12 +8,12 @@
     "left_hip_roll": -0.4,
     "left_hip_pitch": -47.1,
     "left_knee": 80.9,
-    "left_ankle_pitch": -33.8,
+    "left_ankle_pitch": -35.8,
     "left_ankle_roll": 0.4,
     "right_hip_roll": -0.0,
     "right_hip_pitch": -47.1,
     "right_knee": 80.9,
-    "right_ankle_pitch": -33.8,
+    "right_ankle_pitch": -35.8,
     "right_ankle_roll": 0.0,
     "left_shoulder_pitch": -35.0,
     "right_shoulder_pitch": -60.0,
@@ -50,10 +50,10 @@
   "pose"
  ],
  "verified": {
-  "digest": "64197d15578ebda16789",
+  "digest": "d7b4962cf83ab17e6ff4",
   "worlds": 64,
-  "passed": 63,
-  "tilt_deg": 12.3,
+  "passed": 62,
+  "tilt_deg": 13.1,
   "t": "2026-12-29",
   "simulator": "7a761289ff"
  }
