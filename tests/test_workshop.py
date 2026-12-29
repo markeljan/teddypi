@@ -835,10 +835,11 @@ def test_what_is_different_has_a_name(teddy):
     was = teddy.git("rev-parse", "HEAD")
     code, talks = (teddy.his / neck).read_text(), (teddy.his / bus_py).read_text()
     listed = (teddy.his / builder.LISTED).read_text()
-    now = teddy.commit("more", **{neck: code + "\nLONGER = 3\n\n\ndef stretch():\n    return LONGER\n", bus_py: "# another comment\n" + talks,
+    now = teddy.commit("more", **{neck: code + "\nLONGER = 3\n\n\ndef stretch():\n    return LONGER\n",
+                                  bus_py: '# another comment\n"""Other words."""' + talks.split('"""', 2)[2],
                                   builder.LISTED: listed.replace("  usual: ", "  usual:  ").replace("neck sideways:", "neck to the side:")})
     assert builder.new_names([[was, now]]) == {"LONGER", "stretch", "neck sideways", "neck to the side"}
-    assert set(builder.new_in([[was, now]])) == {neck, builder.LISTED}  # nothing starts anew for a comment
+    assert set(builder.new_in([[was, now]])) == {neck, builder.LISTED}  # nothing starts anew for words about it
 
 
 def test_a_branch_by_a_few_words(teddy):

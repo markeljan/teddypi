@@ -759,9 +759,12 @@ def files_of(changes: list[list[str]]) -> list[str]:
 
 
 def new_in(changes: list[list[str]]) -> list[str]:
-    """The same, but a file in which only a comment is another one: nothing has to start anew for that."""
+    """The same, but a file in which only words about it are others, a comment or what it says at its top: nothing starts anew for that."""
     def does(commit: str, file: str) -> str:
-        return ast.dump(ast.parse(git("show", f"{commit}:{file}", check=False)))
+        tree = ast.parse(text := git("show", f"{commit}:{file}", check=False))
+        if ast.get_docstring(tree) is not None and "__doc__" not in text:
+            del tree.body[0]
+        return ast.dump(tree)
 
     out = []
     for before, after in changes:

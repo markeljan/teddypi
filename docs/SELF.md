@@ -120,7 +120,7 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    others those that name what is different now (`tests_about`, `speaking_of`), and a second turn of the agent for what they find
    and for whatever else speaks of it as it was before: papers, other tests, a comment. A test that fails without the change too, or
    passes when nothing else runs beside it, is nobody's fault. That goes to work the same way, his voice only when no conversation is
-   open, and nothing starts anew for a comment. A new word on it, or "take it back", ends that at once. For whoever takes it back
+   open, and nothing starts anew for words in the code. A new word on it, or "take it back", ends that at once. For whoever takes it back
    it is one thing with the change.
 6. **Ten minutes after it went to work it is on GitHub's main**, if that is through and nobody has taken it back. No pull request,
    nobody reviews it. Until then its branch is there, to be looked at. When main has changed in the same places meanwhile, an agent
