@@ -309,8 +309,9 @@ class ElevenTalk(Talk):
 
     async def _open(self, prompt: str) -> None:
         self.go(self.whom.open())
-        self.ws = await connect(await self.account.address(), open_timeout=5, ping_interval=2, ping_timeout=4,
-                                max_size=None, compression=None)  # a dead line is noticed while they still wait for him
+        # a dead line is noticed while they still wait for him. With 10 s for closing it, as usual, it took 14 (2026-12-29)
+        self.ws = await connect(await self.account.address(), open_timeout=5, ping_interval=2, ping_timeout=4, close_timeout=1,
+                                max_size=None, compression=None)
         await self._send(type="conversation_initiation_client_data",
                          conversation_config_override={"agent": {"prompt": {"prompt": prompt}}})
         while (m := json.loads(await self.ws.recv())).get("type") != "conversation_initiation_metadata":
