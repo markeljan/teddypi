@@ -226,7 +226,7 @@ class Emulator:
         self.mute: set[int] = set()  # servos that do not answer
         self.gyro_zero = [-1.05, 2.8, -0.37]  # what it says at rest, degrees/s; Tony's drift by several as he warms up
         self.acc_z0 = ACC_Z0  # g
-        self.head = {1: 1500, 2: 1500}
+        self._head = {1: (1500, 1500, 0.0, 0.0), 2: (1500, 1500, 0.0, 0.0)}  # from which pulse to which, since when, how long
         self.log: collections.deque[tuple[float, str, object]] = collections.deque(maxlen=20_000)
         self._fd, self._slave = pty.openpty()
         tty.setraw(self._slave)
@@ -325,10 +325,18 @@ class Emulator:
     def _pwm(self, at: float, p: bytes) -> None:
         if p[0] == PwmCmd.MOVE:
             pulses = {p[4 + 3 * k]: struct.unpack_from("<H", p, 5 + 3 * k)[0] for k in range(p[3])}
-            self.head.update(pulses)
+            took = int.from_bytes(p[1:3], "little") / 1000
+            self._head |= {ch: (self.head[ch], pulse, at, took) for ch, pulse in pulses.items()}
             self.log.append((at, "head", pulses))
         elif p[0] == PwmCmd.READ_POSITION:
-            self._write(Func.PWM_SERVO, struct.pack("<BBH", p[1], p[0], self.head.get(p[1], 1500)))
+            self._write(Func.PWM_SERVO, struct.pack("<BBH", p[1], p[0], round(self.head.get(p[1], 1500))))
+
+    @property
+    def head(self) -> dict[int, float]:
+        """The pulse that each servo of the head has now: the board takes its time from one to the next."""
+        now = time.monotonic()
+        return {ch: was + (to - was) * min(1.0, max(0.0, now - since) / took) if took else to
+                for ch, (was, to, since, took) in self._head.items()}
 
     def _servo_bus(self, arrived: float, p: bytes, now: float) -> None:
         """One command on the servo bus. It is busy as long as the bytes take, so commands queue up like on Tony."""

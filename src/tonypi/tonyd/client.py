@@ -169,7 +169,7 @@ class TonydClient:
     def state(self, fresh: bool = False) -> dict:
         return self.call("state", fresh=fresh)["state"]
 
-    def head(self, pan_deg: float = 0.0, tilt_deg: float = 0.0, ms: int = 400, stays: bool = False) -> dict:
+    def head(self, pan_deg: float = 0.0, tilt_deg: float = 0.0, ms: int = 0, stays: bool = False) -> dict:
         """stays: somebody asked him to look there. A glance to the side is over after 8 s."""
         return self.call("head", pan_deg=pan_deg, tilt_deg=tilt_deg, ms=ms, stays=stays)["head_deg"]
 

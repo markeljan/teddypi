@@ -180,7 +180,7 @@ def test_he_faces_somebody_with_his_body_and_looks_ahead_again(views):
 @pytest.fixture
 def in_a_room(watching, monkeypatch):  # noqa: F811
     """The real daemon and the real neck; the camera sees a painted room."""
-    for name, quicker in (("STEP_MS", 60), ("SETTLE_S", 0.12), ("REST_S", 0.2)):
+    for name, quicker in (("MS_PER_DEG", 5), ("SETTLE_S", 0.12), ("REST_S", 0.2)):
         monkeypatch.setattr(neck, name, quicker)
     client = BodyClient(str(watching.d.run_dir / "tonyd.sock"))
     until(client.now)
@@ -193,7 +193,7 @@ def test_the_picture_he_makes_with_his_neck_is_the_room(in_a_room):
     got = look_around(client)
     assert got.why is None and [v.pan for v in got.views] == pytest.approx(GLANCES, abs=1.2)
     pans = [(us[2] - neck.CENTRE_US["pan"]) / neck.US_PER_DEG for us in heads(tony) if 2 in us]
-    assert max(map(abs, pans)) < 17 and max(map(abs, np.diff([0, *pans]))) < neck.STEP_DEG + 0.1 and abs(pans[-1]) < 1.2
+    assert pans == pytest.approx([0, 16, -16, 0], abs=1.2)  # in one go each
     assert not tony.moves()
     room = cv2.cvtColor(got.wide, cv2.COLOR_BGR2GRAY)[around.SCALE_PX:]
     first = max(v.heading for v in got.views) + around.SIDE_DEG

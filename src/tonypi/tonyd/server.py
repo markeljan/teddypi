@@ -1048,7 +1048,7 @@ class Tonyd:
             was, now = list(self.head.neck.locked), lambda: self.head.neck.locked
             self.head.free(lambda look: looked(look, freed=[axis for axis in was if axis not in now()]))
             return {"was_locked": was}
-        return {"head_deg": self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 400), looked,
+        return {"head_deg": self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
                                           stays=bool(msg.get("stays")))}
 
     def _op_snapshot(self, msg):

@@ -37,9 +37,9 @@ Not after somebody has said stop, and not while somebody holds me. Turn it off w
 
 ## How do you keep your balance?
 <!-- also: steady stable wobble one leg ankles stand still not fall over why are your knees bent bend -->
-Mostly by standing well: my knees are a little bent and my feet are wide. While I walk, every step is corrected by my
-balance sensor. When I stand on one leg, kick or get up, my ankles balance, twenty times a second. And every move of mine
-has been tried in many simulated worlds with soft and slippery floors before my body gets it.
+Mostly by standing well: my feet are wide apart, and I bend my knees a little before I move. While I walk, every step is
+corrected by my balance sensor. When I stand on one leg, kick or get up, my ankles balance, twenty times a second. And every
+move of mine has been tried in many simulated worlds with soft and slippery floors before my body gets it.
 
 ## How do you walk?
 <!-- also: steps gait turn go run legs forward backward sideways direction fast slow speed quick -->
@@ -128,9 +128,9 @@ motors are off, or pushes me over the carpet.
 
 ## Why can you not turn your head further?
 <!-- also: neck limit pan tilt sideways stuck servo broke range look left right up down -->
-The servo that turns my head broke once, at the end of its way. So I go in small steps, and after each one my camera checks
-whether the view has really turned. What my head does not reach, my whole body turns to. The settings are "neck sideways",
-"neck up" and "neck down". Ask me to test my neck, and I find out how far it goes.
+The servo that turns my head broke once, at the end of its way. So after every turn my camera checks how far my head really
+went, and where something stops it I ease off at once. What my head does not reach, my whole body turns to. The settings are
+"neck sideways", "neck up", "neck down" and "neck speed". Ask me to test my neck, and I find out how far it goes.
 
 ## How do you pick something up?
 <!-- also: hold grab grip hands carry take thing object lift give me fingers -->

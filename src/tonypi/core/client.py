@@ -193,7 +193,7 @@ class BodyClient:
         self.tonyd.unlatch()
 
     def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False) -> dict:
-        """Turn the head there in careful small steps; None leaves an axis alone. Returns the angles it goes to. A glance
+        """Turn the head there, checked by its camera; None leaves an axis alone. Returns the angles it goes to. A glance
         to the side is over after 8 s; stays: somebody asked for it, so he looks there for a minute."""
         return self.tonyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays)["head_deg"]
 

@@ -109,7 +109,7 @@ def test_one_timed_target_per_axis():
     head = Head()
     got = make(head).aim(17, -10)
     assert got.ok and got.seen and (got.pan, got.tilt) == pytest.approx((17, -10), abs=1.2)
-    assert [(s[2], s[3]) for s in head.sent] == [(400, (1,)), (400, (2,))]
+    assert [(s[2], s[3]) for s in head.sent] == [(neck.MS_PER_DEG * neck.LEAST_DEG, channel) for channel in ((1,), (2,))]
 
 
 def test_one_pan_target_even_from_cold_and_with_fast_setting(monkeypatch):
@@ -131,11 +131,68 @@ def test_wide_pan_respects_known_limit_and_slows_down():
     assert head.sent[0][2] >= 900
 
 
+def test_from_one_side_to_the_other_he_looks_ahead_for_a_moment():
+    """The first and the last picture have nothing in common then, so nobody could tell how far it was."""
+    head = Head()
+    n = make(head)
+    n.range["pan"] = (-60, 60)
+    assert n.aim(-60, 0).ok
+    began, sent = head.t, len(head.sent)
+    got = n.aim(60, 0)
+    assert got.ok and got.seen and not n.locked and head.pan == pytest.approx(60, abs=0.1)
+    assert [s[0] for s in head.sent[sent:]] == pytest.approx([0, 60], abs=0.1)
+    assert head.t - began < neck.REST_S + 2 * (0.9 + neck.SETTLE_S) + 0.3
+
+
 def test_the_estimate_follows_the_camera_not_the_command():
     head = Head(gain=0.7)
     got = make(head).aim(12, 0)
-    assert not got.ok and got.seen and len(head.sent) == 1
-    assert head.pan == pytest.approx(8.4, abs=0.1) and got.pan == pytest.approx(head.pan, abs=0.5)
+    assert not got.ok and got.seen and got.steps[0]["got"] == pytest.approx(8.4, abs=0.5)
+    assert got.pan == pytest.approx(head.pan, abs=0.5)
+
+
+def test_at_the_end_of_his_neck_he_eases_off(tmp_path):
+    """Somebody lets him look 60 degrees aside, and the servo ends at 44. It must not push on there: it broke like that once."""
+    head = Head(end=44.0)
+    n = make(head, tmp_path)
+    n.range["pan"] = (-60, 60)
+    got = n.aim(-60, 0)
+    assert not got.ok and got.seen and "no further than 40 degrees to the right" in got.why and not n.locked
+    assert head.told["pan"] == head.pan == pytest.approx(-40, abs=1.5) and len(head.sent) == 2
+    assert n.state()["range_deg"]["pan"] == [round(got.pan), 60]
+    assert n.aim(0, 0).ok
+    sent = len(head.sent)
+    assert n.aim(-60, 0).ok and min(s[0] for s in head.sent[sent:]) > -44  # now he knows it
+    n._limit()  # somebody sets another limit
+    assert n.range == neck.RANGE
+
+
+def test_a_servo_that_stays_at_its_end_is_locked(tmp_path):
+    head = Head()
+    n = make(head, tmp_path)
+    n.range["pan"] = (-60, 60)
+    assert n.aim(-50, 0).ok
+    send, head.end = head.send, 0.0
+    n._send = lambda ms, pulses: (send(ms, pulses), setattr(head, "pan", -50.0))
+    got = n.aim(0, 0)
+    assert not got.ok and "stuck" in got.why and "pan" in n.locked and head.told["pan"] == pytest.approx(-50, abs=0.1)
+
+
+def test_a_mistaken_camera_is_not_the_end_of_his_neck(tmp_path):
+    for wrong in (-24.0, -1.0):
+        head = Head()
+        n = make(head, tmp_path)
+        n.range["pan"], between, told = (-60, 60), n._between, []
+
+        def mistaken(a, b, axis="", step=0.0):
+            told.append(step)
+            return ("", {"pan": wrong, "tilt": 0.0}) if told.count(-40) == 1 and step == -40 else between(a, b, axis, step)
+
+        n._between = mistaken
+        n.holds["pan"] = True
+        got = n.aim(-40, 0)
+        assert got.ok and got.seen and not n.locked and n.range["pan"] == (-60, 60)
+        assert got.pan == pytest.approx(-40, abs=1) and head.pan == pytest.approx(-40, abs=0.1)
 
 
 def test_a_runaway_is_locked_and_the_lock_survives_a_restart(tmp_path):
@@ -199,10 +256,10 @@ def test_where_he_sees_too_little_he_locks_nothing(world, fault):
     """A plain wall, or a room that is as good as dark: what stays the same there is the grain and the rim of the lens."""
     head = dim(Head(fault, world=world), 0.5 if world.min() == world.max() else 0.02)
     n = make(head)
-    for pan, tilt in ((0, -30), (15, 0), (-15, 0)):
+    for pan, tilt, why in ((0, -30, neck.UNSURE), (15, -30, neck.TOO_LITTLE), (-15, -30, neck.TOO_LITTLE)):
         got = n.aim(pan, tilt)
-        assert not got.ok and got.why == neck.UNSURE and len(got.steps) <= 1
-    assert not n.locked
+        assert not got.ok and got.why == why and len(got.steps) <= 1
+    assert not n.locked and all(neck.CHANNEL["pan"] not in s[3] for s in head.sent)
 
 
 def test_being_carried_somewhere_else_is_not_a_runaway(tmp_path):
@@ -253,6 +310,10 @@ def test_a_head_that_hung_down_without_power_is_not_a_runaway(tmp_path):
     n = make(head, tmp_path)
     got = n.aim(0, 4)
     assert got.ok and not n.locked and got.tilt == pytest.approx(4, abs=0.5) and head.tilt == pytest.approx(4, abs=0.5)
+    low = Head()
+    low.tilt = -30.0  # there it is where it is told to go: no servo that is stuck
+    n = make(low, tmp_path)
+    assert n.aim(0, -32).ok and not n.locked and low.tilt == pytest.approx(-32, abs=0.5)
 
 
 def test_a_push_during_a_nod_does_not_count_as_the_neck():
@@ -268,7 +329,7 @@ def test_a_stuck_servo_is_not_pushed_harder():
     head = Head("stuck")
     got = make(head).aim(30, 0)
     assert not got.ok and "stuck" in got.why
-    assert len(head.sent) == 1 and head.sent[0][0] == pytest.approx(20, abs=0.1)
+    assert [s[0] for s in head.sent] == pytest.approx([20, 0, 20, 0], abs=0.1)  # the first may have been limp till then
 
 
 def test_a_small_step_back_that_gets_lost_in_the_gears_is_no_broken_servo(tmp_path):
@@ -338,7 +399,7 @@ def test_a_glance_to_the_other_side_counts_anew():
 def test_plain_view_means_no_pan():
     head = Head(world=np.full_like(ROOM, 100))
     got = make(head).aim(30, 0)
-    assert not got.ok and not got.seen and "camera" in got.why
+    assert not got.ok and not got.seen and got.why == neck.TOO_LITTLE
     assert not head.sent
 
 

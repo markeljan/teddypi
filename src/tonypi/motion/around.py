@@ -11,7 +11,7 @@
 The wide picture has a scale: 0 is where he looked when he began, and looks again now; "30 left" is what he faces after
 turning 30 degrees to the left, two counts of `turn_left`. Straight things stay upright in it, whatever he leaned.
 
-His neck may turn 20 degrees to each side, or as far as he has found out, in small steps that the camera checks
+His neck may turn 20 degrees to each side, or as far as somebody lets him, in one turn that the camera checks
 (motion/neck.py), and not at all while its servo is off or locked. Then, and for anything further to the side, he
 turns with his everyday moves, so everything that watches over them does here too: his cable, the stop, his balance.
 Whoever sends him somewhere else meanwhile, or stops him, ends it. Turns come out a little different every time; he
@@ -35,7 +35,7 @@ from tonypi.core.feed import Eye
 from tonypi.motion import neck
 from tonypi.motion.library import REPO_DATA_DIR
 
-GLANCES = (0, 16, -16)  # of his head, degrees, + = left: four of its small steps to each side, short of its limit
+GLANCES = (0, 16, -16)  # of his head, degrees, + = left: short of its limit
 LOOK_S, THERE_DEG = 15.0, 3.0  # so long a look may take, and so close it has arrived
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees about 40 degrees to each side
@@ -176,6 +176,7 @@ class Turning:
         if "stop" in (why := end.data["why"]):  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
         if any(abs(end.data[axis] - deg) > THERE_DEG for axis, deg in asked.items()):
+            self._head = None  # it stays where it got to
             raise BodyError(why)
         return self._seen()
 

@@ -135,7 +135,7 @@ before `tools/bench.py`** or anything else that opens the board.
   off. `stand` is how he stands around: the same, or the **stance** somebody gave him with their hands and "stand like this"
   (`tonyd/stance.py`, `stance.json` in the user dir, op `stance`). He goes into it after every move, before the motors go off.
 - Head: tilt −40..25 (+ = up), pan ±20 (+ = left) until he has tried how far it goes (`tools/neck_range.py`), and
-  **off without `TONYPI_PAN=1`** (its servo ran into its stop once). Looks go in small steps that the camera checks.
+  **off without `TONYPI_PAN=1`** (its servo ran into its stop once). A look is one smooth turn that the camera checks.
   The camera (30 fps, `TONYPI_CAMERA_FPS`) goes to shared memory; `snapshot` writes `/run/tonypi/snap-NNNNNN.jpg`.
   Startup does not move the head. See `docs/CAMERA_HEAD.md`. Camera unplugged / back → `warn`.
 - **Tether** (charging cable): the board reports only voltage, so it's a setting (`tether.json` in the user dir, default

@@ -128,7 +128,7 @@ from tonypi.motion import neck
 overlay.follow(sys.argv[1])
 print("ready", flush=True)
 for line in sys.stdin:
-    print(neck.RANGE["pan"], neck.STEP_MS, flush=True)
+    print(neck.RANGE["pan"], neck.MS_PER_DEG, flush=True)
 """
 
 
@@ -146,15 +146,15 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
 
     first = start("voice")
     try:
-        assert sees(first) == "(-20.0, 20.0) 220"
+        assert sees(first) == "(-20.0, 20.0) 15"
         settings.change("neck sideways", 30)
-        settings.change("neck speed", 300)
-        assert sees(first) == "(-30.0, 30.0) 300"
+        settings.change("neck speed", 30)
+        assert sees(first) == "(-30.0, 30.0) 30"
         second = start("mcp")
         try:
-            assert sees(second) == "(-30.0, 30.0) 300"
+            assert sees(second) == "(-30.0, 30.0) 30"
             settings.undo("neck sideways")
-            assert sees(first) == sees(second) == "(-20.0, 20.0) 300"
+            assert sees(first) == sees(second) == "(-20.0, 20.0) 30"
         finally:
             second.kill()
     finally:
@@ -183,25 +183,25 @@ def test_who_took_it_over_has_it_and_who_made_something_of_it_says_so(tmp_path, 
 
 def test_a_value_he_cannot_start_with_goes_again(monkeypatch):
     warned = bus.subscribe("warn")
-    settings.change("neck speed", 300)
+    settings.change("neck speed", 30)
     monkeypatch.setattr(overlay, "_unit", lambda: "tonypi-tonyd")
     for _ in range(overlay.TRIES):
         overlay._give_up("tonypi.motion.neck")
-        assert settings.find()[0]["value"] == 300
+        assert settings.find()[0]["value"] == 30
     overlay._give_up("tonypi.motion.neck")
     assert not settings.find() and "neck speed" in warned.get(1).data["text"]
     warned.close()
 
 
 def test_with_a_value_that_holds_he_may_start_as_often_as_he_likes(monkeypatch):
-    settings.change("neck speed", 300)
+    settings.change("neck speed", 30)
     monkeypatch.setattr(overlay, "_unit", lambda: "tonypi-tonyd")
     from tonypi.motion import neck  # noqa: F401 - this program has it
 
     overlay._lasts()
     for _ in range(5):
         overlay._give_up("tonypi.motion.neck")
-    assert settings.find()[0]["value"] == 300
+    assert settings.find()[0]["value"] == 30
 
 
 def test_none_of_the_named_ones_needs_a_new_start():

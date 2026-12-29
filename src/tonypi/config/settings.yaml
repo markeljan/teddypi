@@ -56,12 +56,12 @@ head may turn:
   also: neck turning pan sideways allowed
 
 neck speed:
-  says: How long each small step of the head takes. Less is quicker.
-  at: "motion.neck:STEP_MS"
+  says: How long the head takes for each degree that it turns. Less is quicker.
+  at: "motion.neck:MS_PER_DEG"
   unit: milliseconds
-  usual: [120, 600]
-  most: [60, 2000]
-  risk: If my head goes that quickly I can't see in time that it is stuck.
+  usual: [8, 40]
+  most: [3, 200]
+  risk: If my head goes that quickly it hits hard whatever is in its way, also the end of my neck.
   show: look_left
   also: head quick slow fast look
 

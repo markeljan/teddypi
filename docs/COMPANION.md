@@ -243,8 +243,8 @@ with the last frame.
   which a look has shown nobody, or after half an hour without such a look. Whoever is there when the program starts,
   whoever is talking to him, and legs under a desk that move again after a while, are no arrival. Two minutes after he
   last saw somebody and nothing has moved since, he looks once more whether they are still there.
-- **Somebody talks to him:** after the first words that may be for him he looks up at them (20 degrees, in the neck's
-  small checked steps), and ahead again when the conversation is over. He does it once, not while his body is busy, held,
+- **Somebody talks to him:** after the first words that may be for him he looks up at them (20 degrees, checked by his
+  camera), and ahead again when the conversation is over. He does it once, not while his body is busy, held,
   lying or stopped, and a head that was turned for something else stays where it is (`Hub.look_up`).
 - **Waving, pointing or beckoning:** the voice wakes and gets a notice.
 - **A dark frame:** "Everything went dark", but not while he moves or lies on the floor.

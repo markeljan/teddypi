@@ -370,11 +370,13 @@ def test_a_stop_prevents_any_followup_after_a_timed_turn(watching):
     d, c = watching.d, watching.c
     c.head(30, 0)
     until(lambda: heads(watching))
+    time.sleep(0.15)
     c.stop()
-    time.sleep(0.05)
-    sent = len(heads(watching))
+    time.sleep(0.1)
+    sent, at = len(heads(watching)), watching.board.head[2]
+    assert sent == 2 and 1 < (at - CENTRE_US["pan"]) / US_PER_DEG < 15  # it stays where it was by then
     time.sleep(0.5)
-    assert len(heads(watching)) == sent and d.head.neck.angle["pan"] < 25
+    assert len(heads(watching)) == sent and watching.board.head[2] == at and d.head.neck.angle["pan"] < 15
 
 
 def test_only_the_asked_axis_moves_once(watching):
