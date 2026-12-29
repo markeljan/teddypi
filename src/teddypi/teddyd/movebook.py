@@ -43,7 +43,9 @@ ARMS = (6, 7, 8, 14, 15, 16)
 READY = "ready"
 SOON_MS, THERE_MS = 100, 40  # that close to the stand, and to his stance, is in it
 LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a few degrees
-PACE, GENTLY = 16, 25  # ms per degree into the stand and into his stance; the arms are twice as fast
+# ms per degree of the legs and of the arms: into the stand, and into his stance. Out of the squat his knees take 2 s like
+# that. In 1.3 s he sat down backwards in 31 of 182 simulated tries where his servos give way most, in 1.8 s in none.
+PACE, GENTLY = (21, 8), (25, 12.5)
 LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
 FRESH_S = 0.1  # with an older reading his arms seem to be behind, as if something were between his hands
 
@@ -151,9 +153,10 @@ class MoveBook:
         c, frames = self._frames(row["move"], now if here else standing())
         if not here and which == IDS and self._flows(name) and self.in_stance():
             return Motion(name, self._out_and_back(c["frames_deg"], now))
-        first = [] if here else self._to_stand(which).frames
-        return Motion(name, [Frame(f.ms, {i: p for i, p in f.pos.items() if i in which} | legs)
-                             for f in first + frames[:steering(c)[0]]])
+        frames = ([] if here else self._to_stand(which).frames) + frames[:steering(c)[0]]
+        if name == "stand":  # out of the squat his knees have further to go than the file gives them time for
+            frames = max(frames, self._to_stand(which).frames, key=lambda way: sum(f.ms for f in way))
+        return Motion(name, [Frame(f.ms, {i: p for i, p in f.pos.items() if i in which} | legs) for f in frames])
 
     def _out_and_back(self, frames: list[dict], now: dict[int, float]) -> list[Frame]:
         """A gesture of all of him out of his stance: whatever he stands away from the stand fades out as it begins, and
@@ -231,18 +234,18 @@ class MoveBook:
         return out
 
     def _to_stand(self, which: tuple[int, ...] = IDS) -> Motion:
-        """Into the pose walks and moves begin in (these joints of it), at the pace of the checked `stand` move, the
-        arms twice as fast. No frames when he is close: his weight bends the joints a few degrees, and the next frame
-        makes up for that."""
+        """Into the pose walks and moves begin in (these joints of it), the arms quicker than the legs. No frames when
+        he is close: his weight bends the joints a few degrees, and the next frame makes up for that."""
         from teddypi.lab.moves import standing
 
         now, goal = ({i: deg for i, deg in pose.items() if i in which} for pose in (self._now(), standing()))
         return Motion("stand", self._way(now, goal, PACE))
 
-    def _way(self, now: dict[int, float], goal: dict[int, float], pace: float, soon_ms: float = SOON_MS) -> list[Frame]:
+    def _way(self, now: dict[int, float], goal: dict[int, float], pace: tuple[float, float],
+             soon_ms: float = SOON_MS) -> list[Frame]:
         from teddypi.lab.moves import eased
 
-        ms = max(abs(goal[i] - now[i]) * (pace / 2 if i in ARMS else pace) for i in goal)
+        ms = max(abs(goal[i] - now[i]) * pace[i in ARMS] for i in goal)
         return [Frame(t, self._counts(pose)) for t, pose in eased(now, goal, round(ms))] if ms > soon_ms else []
 
     # ---- his stance -------------------------------------------------------------------------------------------------

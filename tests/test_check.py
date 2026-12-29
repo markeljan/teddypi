@@ -10,8 +10,8 @@ from test_lab import needs_model
 from teddypi.lab import things
 from teddypi.lab.calibration import Calibration
 from teddypi.lab.check import ITS_WAY, _its_way, check, from_recording, get_ups, on_his_body, parts, simulator
-from teddypi.lab.moves import (MoveError, compile_move, counted, ends, file_digest, move_digest, read_file, standing,
-                                validate)
+from teddypi.lab.moves import (MoveError, compile_move, counted, ends, file_digest, full_pose, move_digest, read_file,
+                               standing, validate)
 from teddypi.lab.physics import SIDS
 from teddypi.lab.worlds import FIELDS, Belief, sample
 from teddypi.motion import gait
@@ -152,6 +152,27 @@ def test_a_recording_in_servo_counts_can_become_an_everyday_move(world, tmp_path
     assert frames[-1].pos == stand | {8: stand[8] - 6}  # and back into the stand
     with pytest.raises(FileExistsError):
         from_recording("reach", studio)
+
+
+@pytest.mark.parametrize("move", ["stand", "wave_right"])
+def test_out_of_the_squat_he_takes_two_seconds_to_straighten_his_knees(tmp_path, move):
+    """In 1.3 s he sat down backwards where his servos give way most, in 31 of 182 simulated tries, in 1.8 s in none.
+    What only his arms have to do goes on as quickly as before."""
+    cal, moves, now = Calibration(), REPO_DATA_DIR / "moves", {}
+    stand = {s: cal.to_pulse(s, deg) for s, deg in standing().items()}
+    book = MoveBook(Studio(tmp_path), lambda: {"raw": now, "held": now})
+
+    def takes_ms(pose):
+        now.update(stand | {s: cal.to_pulse(s, deg) for s, deg in pose.items()})
+        t = 0
+        for f in book.resolve(move)[0].make().frames:
+            t += f.ms
+            if f.pos == stand:
+                return t
+
+    assert 1900 <= takes_ms(full_pose(read_file(moves / "rest.json")["move"])) <= 2000
+    if move == "stand":
+        assert 1290 <= takes_ms({16: 60}) <= 1310
 
 
 @needs_model
