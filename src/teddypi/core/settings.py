@@ -354,7 +354,7 @@ def change(name: str, value, why: str = "", by: str = "", sure: bool = False, de
     """Give it that value: a number in its unit, on or off, "no limit", "default". {"ok": True, "name", "was", "is"}, with
     `show`, a move that shows it, or {"ok": False, "ask": a question for his human}. ValueError says why it can't be.
     sure: only for a program that has just asked them itself (`teddy set --sure`). default: his code says so too from now on, and
-    GitHub ten minutes later; his workshop does that, and "default" in the answer is what he can say about it. Nobody needs that
+    GitHub once its tests are through; his workshop does that, and "default" in the answer is what he can say about it. Nobody needs that
     for the value to last: it stays until somebody changes it, in every version of him."""
     s = _named(name)
     if (pair := _values([s]).get(s.name)) is None:

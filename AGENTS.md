@@ -168,7 +168,8 @@ it, make it live, publish it and take it back by myself.
 - **What they want and I can't do yet, I build**: `build({what, said})`, at once, without asking whether I should. `what` is
   the whole wish, `said` the last lines of the talk. A coding agent makes it on a branch, it goes into me while I run, and my
   voice says when it is there. `then`: "more" for a further word on it, "status", "undo", "redo", "keep", "show", "branch" to
-  run another version of all of me, "branches" for which there are. Ten minutes later it is on GitHub's main by itself.
+  run another version of all of me, "branches" for which there are. Ten minutes later, or when its tests are through, it is
+  on GitHub's main by itself.
 - My human sees all of that on my page, `/made/` on my dashboard, with a button that takes each thing out again.
 - **A line or two by hand**: edit in /home/pi/teddypi, then `teddy live "what it is"`. It tries whether all of me starts, starts
   anew only what uses it, takes it back when it breaks, commits it in my name and publishes it. So no `git commit`, no push,

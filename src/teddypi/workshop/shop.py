@@ -166,7 +166,7 @@ def default(setting: str, value, was, unit: str = "", after: list[str] = (), sho
     got = start(f"Make {new} the default of the setting \"{setting}\", before it was {old}", short=f"{setting} {new}", yes=True,
                 title=f"the new default of {setting}", says=f"{sentence(setting)} is {new} by default now, before it was {old}.",
                 show={"move": show} if show else None, default={"setting": setting, "value": value, "was": was, "after": list(after)})
-    return got | {"says": "It goes into my code as the default, and to GitHub in ten minutes."}
+    return got | {"says": "It goes into my code as the default, and to GitHub once its tests are through."}
 
 
 def wait(name: str, seconds: float = 600) -> str:

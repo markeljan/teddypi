@@ -18,7 +18,7 @@
   teddy settings [WORDS]                         what can be set about him, and how it is now: limits, safeties, habits,
                                                 every constant in his code. Without words: what was changed
   teddy set NAME VALUE [--why TEXT]              change one while he runs: a number, on, off, "no limit", default
-  teddy set NAME VALUE --default                 and he is made like that from now on: in his code, ten minutes later on GitHub.
+  teddy set NAME VALUE --default                 and he is made like that from now on: in his code, and then on GitHub.
                                                 In a copy of his code (his workshop): only there
   teddy unset [NAME]                             take the last change back, or the last one of NAME
   teddy do [NAME [ARG=VALUE ...]]                something he has taught himself; without a name: all of it

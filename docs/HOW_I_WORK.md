@@ -180,7 +180,8 @@ Tell me what I should be able to do. I make a copy of my code, and a coding agen
 Code, Pi or Antigravity. I check that it starts and that what protects me still works, put it into my running code when
 nobody needs me, and tell you. While you try it I run all other tests and put right what else speaks of it. If it breaks me, I
 am as I was before within seconds.
-Ten minutes later it is public on GitHub. Only what is about my joints' protection or how I stop I ask about first.
+Ten minutes later, or when all its tests are through, it is public on GitHub. Only what is about my joints' protection or
+how I stop I ask about first.
 
 ## Where can I see what you have built?
 <!-- also: page phone list history changes undo button take it out put it back map gallery picture show dashboard look at website -->
