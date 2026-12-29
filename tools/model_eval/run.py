@@ -47,6 +47,9 @@ def rows(path: Path) -> list[dict]:
 
 
 def draw(folder: Path, sets: list[str], coco: Path | None) -> None:
+    from teddypi.lab.sim import ensure_gl
+
+    ensure_gl()  # before anything imports mujoco
     import questions
 
     questions.COCO = coco

@@ -169,9 +169,9 @@ class Eyes:
     """His camera in the drawn room."""
 
     def __init__(self, room: Room) -> None:
+        ensure_gl()  # before mujoco: it chooses its way to draw when it is imported
         import mujoco as mj
 
-        ensure_gl()
         self.mj, self.room = mj, room
         spec, types = mj.MjSpec(), {n: getattr(mj.mjtGeom, f"mjGEOM_{n.upper()}") for n in
                                     ("sphere", "box", "capsule", "cylinder", "ellipsoid", "plane")}
