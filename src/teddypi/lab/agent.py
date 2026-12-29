@@ -1,6 +1,7 @@
 """Claude in the lab: a chat (text, images, voice transcripts) whose tools author, simulate, refine, save and -
-when the owner has armed the body - run moves on Teddy. The tools run in this process, so every body call goes through
-the Lab's gate and the dashboard's "body armed" switch, never around them.
+run moves on Teddy. The tools run in this process, so every body call goes through the Lab's gate, never around it. Asking for
+a move here switches the dashboard's "Body armed" on, where everybody sees it; once a human has switched it off by hand, only a
+human switches it on again.
 
 Whoever writes here writes to Teddy. So beside the lab's tools the chat has those that all his minds have (mcp_server.py):
 his settings, his workshop, what he has taught himself, his memory, the home. What is typed counts as said to him.
@@ -38,7 +39,7 @@ READS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]  # of Claude Code's ow
 LINES = 12  # of this chat that go along with a wish into his workshop
 # Of the tools that all his minds have: what the lab has in more detail, and what moves him
 NOT_HERE = {"status", "lab_moves", "lab_try", "lab_save", "lab_run", "lab_dream"}
-MOVES_HIM = {"move", "turn", "go", "posture", "get_up", "gesture", "look_around", "lab_practise"}
+MOVES_HIM = {"move", "turn", "go", "posture", "get_up", "gesture", "look_around", "lab_practise", "change_move"}
 
 SYSTEM = """{soul}
 
@@ -83,8 +84,9 @@ The rule that keeps you safe
 1. simulate_move first, always. The MuJoCo gate checks tilt, support margin, ground and self contact, servo torque,
    speed, final pose and travel. Read the failed checks and fix the move; iterate until it passes.
 2. Only a passed simulation can run on the body (run_simulation, or try_move with execute=true, which simulates
-   from Teddy's measured pose and runs only on a pass). If the body is not armed, say so and stop at the simulation:
-   the owner arms the body from the dashboard, for whatever moves you. Never claim a move ran if it did not.
+   from Teddy's measured pose and runs only on a pass). What your human asks you to do or to show, you do on your body at
+   once, that is their word for it; what they only want designed or tried out stays in the simulator. Never claim a move
+   ran if it did not.
 3. stop is always available and always wins. You never clear a stop latch.
 4. Save moves that work (save_move simulates again, standing; mirror_move makes the other side). Use refine_move to
    tune a draft numerically toward an objective (reach, height, stability, travel, turn), and dream to let him look
@@ -96,7 +98,7 @@ move loosely ("wave with the left hand", "do a little dance"); design it, simula
 
 TOOLS = [
     {"name": "lab_status", "description": "Robot connection, posture, battery, temperatures, stop latch, measured "
-     "joint angles, calibration completeness, whether the body is armed.", "input_schema": {"type": "object", "properties": {}}},
+     "joint angles, calibration completeness, whether you may move your body from here.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_joints", "description": "The 16 joints: names, sides, mirror rules, directions and calibrated "
      "limits in degrees.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_moves", "description": "Saved moves in the lab library with their sim status and body trials.",
@@ -109,11 +111,11 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "move": {"type": "object"}, "name": {"type": "string"}, "start": {"type": "string"},
          "render": {"type": "boolean"}}}},
-    {"name": "run_simulation", "description": "Run a PASSED simulation report on Teddy's body (needs the body armed; "
+    {"name": "run_simulation", "description": "Run a PASSED simulation report on Teddy's body ("
      "re-checks pose drift, battery, temperature, stop latch first). Returns the body result and sim-to-real gaps.",
      "input_schema": {"type": "object", "properties": {"report_id": {"type": "string"}}, "required": ["report_id"]}},
-    {"name": "try_move", "description": "Temporary move: simulate from Teddy's current pose and, if execute=true, the "
-     "body is armed and the simulation passes, run it immediately. Not saved.",
+    {"name": "try_move", "description": "Temporary move: simulate from Teddy's current pose and, if execute=true and "
+     "the simulation passes, run it immediately. Not saved.",
      "input_schema": {"type": "object", "properties": {"move": {"type": "object"}, "name": {"type": "string"},
                                                        "execute": {"type": "boolean"}}}},
     {"name": "save_move", "description": "Save a move to the library (it must pass the simulation, standing).",
@@ -141,7 +143,7 @@ TOOLS = [
     {"name": "say", "description": "Speak through Teddy's speaker.", "input_schema": {
         "type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
     {"name": "run_skill", "description": "Run one of Teddy's verified library skills through teddyd (stand, wave, bow, "
-     "walk_forward, get_up, ...; needs the body armed).", "input_schema": {"type": "object", "properties": {
+     "walk_forward, get_up, ...).", "input_schema": {"type": "object", "properties": {
          "skill": {"type": "string"}, "count": {"type": "integer"}}, "required": ["skill"]}},
     {"name": "stop", "description": "Stop Teddy now (latched until the owner clears it).",
      "input_schema": {"type": "object", "properties": {}}},
@@ -167,7 +169,8 @@ class LabAgent:
     def __init__(self, lab, model: str = MODEL, effort: str = "medium", client=None) -> None:
         self.lab, self.model, self.effort = lab, model, effort
         self._client = client  # an API client to use whatever is signed in (tests)
-        self.body_armed = False
+        self.body_armed = False  # "Body armed" in the header of the dashboard
+        self.held_back = False  # somebody has switched that off by hand
         self.busy = threading.Lock()
         self.reset()
 
@@ -190,14 +193,23 @@ class LabAgent:
 
     # ---- tools ------------------------------------------------------------------------------------------------------
 
-    def _need_armed(self) -> None:
+    def arm(self, on: bool, by_hand: bool = True) -> None:
+        """May he move his body from this page?"""
+        self.body_armed, self.held_back = on, by_hand and not on
+        self.lab.emit("armed", armed=on)
+
+    def _may_move(self) -> None:
+        """Somebody asks for it in the chat, and that is their word for it."""
+        if self.held_back:
+            raise PermissionError('your human has switched "Body armed" off at the top of this page, so your body keeps still '
+                                  "until they switch it on again (the simulator still works)")
         if not self.body_armed:
-            raise PermissionError("the body is not armed; the owner arms it from the dashboard (simulation still works)")
+            self.arm(True, by_hand=False)
 
     def call_tool(self, name: str, args: dict) -> list:
         lab = self.lab
         if name == "lab_status":
-            return _text(lab.status() | {"body_armed": self.body_armed})
+            return _text(lab.status() | {"may_move_my_body": not self.held_back})
         if name == "list_joints":
             return _text(lab.joints())
         if name == "list_moves":
@@ -210,12 +222,12 @@ class LabAgent:
             images = out.pop("images_b64", [])
             return _text(out) + [_image(i) for i in images]
         if name == "run_simulation":
-            self._need_armed()
+            self._may_move()
             return _text(lab.run_report(args["report_id"]))
         if name == "try_move":
             execute = bool(args.get("execute"))
             if execute:
-                self._need_armed()
+                self._may_move()
             return _text(lab.try_move(args.get("move"), args.get("name"), execute=execute))
         if name == "save_move":
             return _text(lab.save_move(args["move"], note=args.get("note", "")))
@@ -246,7 +258,7 @@ class LabAgent:
             lab.robot.say(args["text"])
             return _text({"said": args["text"]})
         if name == "run_skill":
-            self._need_armed()
+            self._may_move()
             return _text(lab.robot.run_skill(args["skill"], int(args.get("count", 1))))
         if name == "stop":
             return _text(lab.stop())
@@ -255,13 +267,13 @@ class LabAgent:
         raise ValueError(f"unknown tool {name}")
 
     def _shared(self, name: str, args: dict) -> list:
-        """One of the tools that all his minds have. What moves him needs the switch, like everything in here."""
+        """One of the tools that all his minds have. For what moves him the switch counts, like for everything in here."""
         from teddypi import mcp_server as his
 
-        if name == "change_move" and not self.body_armed:
+        if name == "change_move" and self.held_back:
             args = args | {"show": False}  # he has it all the same
         elif self._moves_him(name, args):
-            self._need_armed()
+            self._may_move()
         if name == "build" and not args.get("said"):
             args = args | {"said": "\n".join(self.lines)}
         got = asyncio.run(his.mcp.call_tool(name, args))

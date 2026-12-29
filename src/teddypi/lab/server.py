@@ -255,8 +255,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def api_arm(request):
         b = await body(request)
-        agent.body_armed = bool(b.get("armed"))
-        lab.emit("armed", armed=agent.body_armed)
+        agent.arm(bool(b.get("armed")))
         return ok({"body_armed": agent.body_armed})
 
     async def api_stop(request):

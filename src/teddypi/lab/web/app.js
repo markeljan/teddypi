@@ -75,6 +75,7 @@ function handleEvent(e) {
   if (e.event === "learn") learnProgress(e);
   if (e.event === "learn_done") learnDone(e);
   if (e.event === "body" && e.phase === "refused") toast(`body refused: ${e.error}`, "error");
+  if (e.event === "armed") $("arm").checked = e.armed;
   if (e.event === "calibration") refreshCal();
 }
 

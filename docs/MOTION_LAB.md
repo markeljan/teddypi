@@ -37,7 +37,8 @@ On a Mac without the robot: `uv run teddypi-lab --no-robot serve`.
 (`mcp_server.py`), so whoever asks him there for another stand, a limit, something new or what he remembers gets it there: his
 settings change at once, `build` begins in his workshop, and what comes of it appears in the chat (docs/SELF.md). It reads his
 code, and the web. What is typed counts as said to him (event `heard`, his memory), so a typed yes is the answer to a question of
-his. What moves him needs "Body armed".
+his. Asking him for a move there switches "Body armed" on by itself. Once somebody has switched it off by hand he keeps still
+until somebody switches it on again.
 
 It (Opus 5.6, or Fable 5.2 from the menu) runs on the owner's Claude plan, through the Claude Code
 that comes with the Agent SDK, once that is signed in: on the page `/accounts`, with `teddy login claude`, or with a token from
@@ -169,7 +170,7 @@ Every save changes the calibration digest, which invalidates older simulation re
 | Caller | Simulate | Save | Run on the body |
 | --- | --- | --- | --- |
 | Dashboard (owner) | yes | yes (must pass standing) | when "Body armed" is on; always through the gate |
-| Dashboard chat (Teddy himself) | yes | yes | only when the owner armed the body |
+| Dashboard chat (Teddy himself) | yes | yes | when asked for it, through the gate; not once "Body armed" was switched off by hand |
 | Teddy's brains (MCP `lab_*`, or `BodyClient.act` with the name of a move he made up) | yes | yes | yes, through the gate; hidden in no-body sessions |
 | The dreamer | yes | yes (90 % of 64 likely worlds) | never by itself |
 | Practising (`lab_practise`, Teddy live, `teddypi-lab practise`) | yes | no, it gives moves up | yes, through the gate, when somebody asks for it |

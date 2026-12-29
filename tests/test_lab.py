@@ -772,6 +772,7 @@ class FakeClaude:
 
 @needs_model
 def test_agent_tool_loop_and_body_arming(tmp_path, world):
+    """Asking for a move in the chat is the word for it, but whoever switches his body off on the page has the last word."""
     from teddypi.lab.agent import LabAgent
     from teddypi.lab.service import Lab
 
@@ -781,16 +782,18 @@ def test_agent_tool_loop_and_body_arming(tmp_path, world):
     script = [_Resp([_Block(type="text", text="Simulating."),
                      _Block(type="tool_use", id="t1", name="simulate_move", input={"move": ARM_UP}),
                      _Block(type="tool_use", id="t2", name="try_move", input={"move": ARM_UP, "execute": True})], "tool_use"),
-              _Resp([_Block(type="text", text="It passed; arm the body to run it.")], "end_turn")]
+              _Resp([_Block(type="text", text="It passed; you have switched my body off.")], "end_turn")]
     client = FakeClaude(script)
     agent = LabAgent(lab, client=client)
-    events = []
+    events, shown = [], []
+    lab.listeners.append(lambda e: shown.append(e["armed"]) if e["event"] == "armed" else None)
+    agent.arm(False)  # by hand
     reply = agent.chat("raise your left arm", on_event=events.append)
     assert reply.startswith("It passed")
     results = client.requests[1]["messages"][-1]["content"]
     assert not results[0]["is_error"] and json.loads(results[0]["content"][0]["text"])["passed"]
-    assert results[1]["is_error"] and "not armed" in results[1]["content"][0]["text"]
-    assert not robot.played
+    assert results[1]["is_error"] and 'switched "Body armed" off' in results[1]["content"][0]["text"]
+    assert not robot.played and not agent.body_armed
     assert client.requests[0]["model"] == "claude-opus-5-6" and client.requests[0]["fallbacks"] == "default"
 
     # a call in a reply that was cut off is not run; a refused message does not stay in the way of the next one
@@ -801,6 +804,12 @@ def test_agent_tool_loop_and_body_arming(tmp_path, world):
     assert agent.chat("stop") == "(declined)" and len(agent.messages) == said and not robot.state_["stop_latched"]
     assert agent.chat("again", on_event=events.append) == "Done." and len(agent.messages) == said + 2
     assert events[-2] == {"event": "chat", "role": "note", "text": "Looking at the joints."}
+
+    agent.held_back = False  # nobody has touched the switch
+    client.script = [_Resp([_Block(type="tool_use", id="t4", name="try_move", input={"move": ARM_UP, "execute": True})],
+                           "tool_use"), _Resp([_Block(type="text", text="My arm is up.")], "end_turn")]
+    agent.chat("raise your left arm")
+    assert robot.played and agent.body_armed and shown == [False, True]  # and the page shows that he may move now
 
 
 @needs_model
@@ -881,6 +890,7 @@ def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
 
     class Lab:
         library = Library(tmp_path)
+        emit = staticmethod(lambda event, **data: None)
 
     def uses(*calls):
         return _Resp([_Block(type="tool_use", id=f"t{i}", name=name, input=given) for i, (name, given) in enumerate(calls)],
@@ -921,7 +931,7 @@ def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
     first, then = (client.requests[n]["messages"][-1]["content"] for n in (-2, -1))
     assert "I stand upright now." in first[0]["text"] and first[1]["text"] == "Good." and len(then) == 1  # told once
 
-    # what moves him needs the switch, and what changes a move of his does not
+    # with his body switched off by hand he changes a move of his all the same, he only does not show it
     monkeypatch.setattr(mcp_server.body, "vary", lambda *a: {"move": "wave_2"})
     monkeypatch.setattr(mcp_server, "_execute", lambda *a: {"state": "done"})
     monkeypatch.setattr(module.abilities, "known", lambda: [{"name": "purr", "moves": False}, {"name": "go_to_thing", "moves": True}])
@@ -929,10 +939,11 @@ def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
     slower, there = ("change_move", {"name": "wave", "tempo": 0.7, "usually": True}), ("ability", {"name": "go_to_thing"})
     calls = [slower, there, ("ability", {"name": "purr"}), ("gesture", {"name": "bow"})]
     client.script = [uses(*calls), says("Slower."), uses(*calls), says("Slower.")]
+    agent.arm(False)
     agent.chat("Wave slower from now on.")
     new, went, purred, bowed = answers()
-    assert new == {"move": "wave_2"} and purred["says"] == "purr" and "not armed" in went and "not armed" in bowed
-    agent.body_armed = True
+    assert new == {"move": "wave_2"} and purred["says"] == "purr" and "switched" in went and "switched" in bowed
+    agent.arm(True)
     agent.chat("Now?")
     new, went, purred, bowed = answers()
     assert new["job"] == {"state": "done"} and went["says"] == "go_to_thing" and bowed == {"state": "done"}
