@@ -509,6 +509,8 @@ def _antigravity(r: Route, prompt: str, system: str, schema: dict | None, images
     """Google's own agent, by the way in that it has for other programs (agentclientprotocol.com): it is there in half a
     second, and pictures come along with the question. It has to ask before it does anything but search (`_may`), and when
     the answer is no it stops without a word, so it is told beforehand."""
+    if tools == "web" and "://" in prompt:
+        raise Refused("it can search the web, but not open a page of it")
     servers = [{"type": "http", "name": name, "url": url, "headers": []} for name, url in SERVERS.items() if tools is True]
     with _slot(timeout), tempfile.TemporaryDirectory(prefix="ask-") as d, tempfile.TemporaryFile("w+") as err:
         p = subprocess.Popen([binary("agy"), "acp", "--disable-telemetry"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -570,15 +572,14 @@ def _antigravity(r: Route, prompt: str, system: str, schema: dict | None, images
 
 
 ALONE = ("You have no shell and no files here: answer from what you know and what you see.",
-         "You have no shell and no files here. To read a page of the web use your tool for that, not curl.")
+         "You have no shell and no files here. You can search the web, but not open a page by its address.")
 
 
 def _may(wanted: dict, tools: bool | str) -> bool:
-    """A page of the web, and the robot's own tools, if the question came with them. No shell and no files."""
-    if wanted.get("name") == "call_mcp_tool":
-        tool = wanted.get("rawInput") or {}
-        return tools is True and f"mcp__{tool.get('ServerName')}__{tool.get('ToolName')}" not in NOT_HIS.split(",")
-    return bool(tools) and wanted.get("kind") in ("search", "fetch")
+    """The robot's own tools, if the question came with them. No shell and no files."""
+    tool = wanted.get("rawInput") or {}
+    return tools is True and wanted.get("name") == "call_mcp_tool" and (
+        f"mcp__{tool.get('ServerName')}__{tool.get('ToolName')}" not in NOT_HIS.split(","))
 
 
 def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):

@@ -115,10 +115,8 @@ for line in sys.stdin:
         may(1, "run_command", "execute", CommandLine="date")
     elif "method" in d:
         say(id=d["id"], result={})
-    elif len(log["answers"]) == 1:
-        may(2, "search_web", "search", query="does he stand")
-    elif len(log["answers"]) == 2:
-        may(3, "call_mcp_tool", "execute", ServerName="tonypi", ToolName="status", Arguments={})
+    elif len(log["answers"]) < 3:
+        may(2, "call_mcp_tool", "execute", ServerName="tonypi", ToolName=("status", "say")[len(log["answers"]) - 1], Arguments={})
     else:
         for piece in ('```json\\n{"fell": ', 'true}\\n```') if "schema" in text else ("No, he ", "stands."):
             words(piece)
@@ -140,7 +138,9 @@ def test_antigravity_answers_too(tools, tmp_path, monkeypatch):
     ran = tools("agy")
     assert ran["key"] is None and ran["session/new"]["mcpServers"] == []  # the plan pays, not the key
     assert ran["session/set_config_option"] == {"sessionId": "s-1", "configId": "model", "value": "gemini-helium-low"}
-    assert [a["optionId"] for a in ran["answers"]] == ["no", "yes", "no"]  # the web, but no shell and nothing of the robot's
+    assert [a["optionId"] for a in ran["answers"]] == ["no", "no", "no"]  # no shell, and nothing of the robot's
+    with pytest.raises(models.NoModel, match="not open a page"):
+        models.search("What does https://example.com say?")
     with pytest.raises(models.NoModel) as e:  # his home is nothing for Google to learn from
         models.ask("Did he fall?", images=[PNG], schema=SCHEMA, job="judge")
     assert "antigravity" not in str(e.value)
@@ -150,6 +150,10 @@ def test_antigravity_answers_too(tools, tmp_path, monkeypatch):
     assert [c["type"] for c in ran["session/prompt"]["prompt"]] == ["image", "text"]
     said = ran["session/prompt"]["prompt"][1]["text"]
     assert said.startswith("You watch a robot.\n\nYou have no shell") and "\n\nDid he fall?\n\n" in said
+    assert models.ask("Does he stand?", job="deep", tools=True) == "No, he stands."
+    ran = tools("agy")
+    assert "tonypi" in [x["name"] for x in ran["session/new"]["mcpServers"]]
+    assert [a["optionId"] for a in ran["answers"]] == ["no", "yes", "no"]  # his own tools, but he doesn't talk through it
     (tmp_path / "agy.down").touch()
     with pytest.raises(models.NoModel, match="Individual quota reached"):
         models.search("Does he stand?")
