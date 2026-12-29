@@ -346,14 +346,19 @@ def test_forgetting_too_much_asks_first(m):
 
 def test_a_file_from_before_reminders_came_again(m):
     m.note("Call the dentist", kind="promise", due=NOW + H, now=NOW)
-    for column in ("every", "wake", "skip"):
+    for column in ("every", "wake", "skip", "does"):
         m.db.execute(f"ALTER TABLE notes DROP COLUMN {column}")
     m.db.execute("PRAGMA user_version = 1")
     m.close()
     assert [(n["text"], n["every"]) for n in m.notes()] == [("Call the dentist", "")]
     m.note("Water the plants", kind="promise", due=NOW + H, every="week", now=NOW)
     m.kept(m.notes()[1], NOW + H + 1)
-    assert m.notes()[1]["due"] == NOW + H + 7 * 86400 and m.db.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert m.notes()[1]["due"] == NOW + H + 7 * 86400 and m.db.execute("PRAGMA user_version").fetchone()[0] == 3
+    m.db.execute("ALTER TABLE notes DROP COLUMN does")  # until he did something himself at that time
+    m.db.execute("PRAGMA user_version = 2")
+    m.close()
+    m.note("Play the rain", kind="promise", due=NOW + H, does="rain seconds=600", now=NOW)
+    assert [n["does"] for n in m.notes()] == ["", "", "rain seconds=600"]
 
 
 def test_due_promises(m):

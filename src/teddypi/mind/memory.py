@@ -41,7 +41,7 @@ TALK = ("heard", "said")
 MANY_MOVES = 6  # in the time asked about: then they are told as one memory
 SIGHTS = 5  # so many of the last ones are in front of a conversation
 _FALLS = "kind = 'fell' OR kind = 'felt' AND text LIKE 'Got up again%'"
-VERSION = 2
+VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE events (
@@ -56,7 +56,7 @@ CREATE TABLE notes (
   weight INTEGER NOT NULL DEFAULT 3, source TEXT NOT NULL DEFAULT 'self', t REAL NOT NULL, made REAL NOT NULL,
   until REAL, due REAL, say TEXT NOT NULL DEFAULT '', used REAL NOT NULL, uses INTEGER NOT NULL DEFAULT 0,
   was TEXT NOT NULL DEFAULT '', evidence TEXT NOT NULL DEFAULT '', every TEXT NOT NULL DEFAULT '',
-  wake INTEGER NOT NULL DEFAULT 0, skip TEXT NOT NULL DEFAULT '');
+  wake INTEGER NOT NULL DEFAULT 0, skip TEXT NOT NULL DEFAULT '', does TEXT NOT NULL DEFAULT '');
 CREATE INDEX notes_now ON notes(kind) WHERE until IS NULL;
 CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE VIRTUAL TABLE events_fts USING fts5(text, content='events', content_rowid='id',
@@ -223,6 +223,8 @@ class Memory:
                 con.execute("ALTER TABLE notes ADD COLUMN every TEXT NOT NULL DEFAULT ''")
                 con.execute("ALTER TABLE notes ADD COLUMN wake INTEGER NOT NULL DEFAULT 0")
                 con.execute("ALTER TABLE notes ADD COLUMN skip TEXT NOT NULL DEFAULT ''")
+            if version in (1, 2):  # until 2026-12-29 he only said something then
+                con.execute("ALTER TABLE notes ADD COLUMN does TEXT NOT NULL DEFAULT ''")
             elif not version:
                 for line in _SCHEMA.splitlines():
                     statement += line + "\n"
@@ -326,20 +328,21 @@ class Memory:
 
     def note(self, text: str, kind: str = "fact", about: str = "human", keys: str = "", weight: int = 3,
              source: str = "owner", t: float | None = None, due: float | None = None, say: str = "", every: str = "",
-             wake: bool = False, replaces: Iterable[int] = (), evidence: Iterable[int] = (), now: float | None = None) -> int:
+             wake: bool = False, does: str = "", replaces: Iterable[int] = (), evidence: Iterable[int] = (),
+             now: float | None = None) -> int:
         """Keep one line. If he knows it already the old note is confirmed instead; `replaces` ends the notes that are
         no longer true (they stay findable as the past). every: a promise that comes again (when.often), wake: one that is to
-        wake somebody. Returns the note's id."""
+        wake somebody, does: what he does then (`Hub.does`). Returns the note's id."""
         text = clean(text, NOTE_MAX)
         if not text:
             raise ValueError("nothing to remember")
         now = time.time() if now is None else now
         kind = kind if kind in KINDS else "fact"
         about, replaces = subject(about), [int(i) for i in replaces]
-        every = when.often(every) if due else ""
+        every, does = (when.often(every), does) if due else ("", "")
         with self.writing() as db:
             for r in db.execute("SELECT id, text, evidence FROM notes WHERE until IS NULL AND kind = ? AND about = ? "
-                                "AND due IS ? AND every = ?", (kind, about, due, every)):
+                                "AND due IS ? AND every = ? AND does = ?", (kind, about, due, every, does)):
                 if r["id"] not in replaces and kind != "day" and alike(text, r["text"]) >= 0.85:
                     db.execute("UPDATE notes SET used = ?, uses = uses + 1, weight = max(weight, ?), evidence = ? "
                                "WHERE id = ?", (now, weight, _join({*_ids(r["evidence"]), *evidence}), r["id"]))
@@ -347,10 +350,10 @@ class Memory:
                     return r["id"]
             nid = db.execute(
                 "INSERT INTO notes (kind, about, text, keys, weight, source, t, made, due, say, used, was, evidence, every, "
-                "wake) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "wake, does) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (kind, about, text, clean(keys, 200), min(5, max(1, int(weight))),
                  source if source in SOURCES else "self", now if t is None else t, now, due, clean(say, NOTE_MAX), now,
-                 _join(replaces), _join(evidence), every, bool(due and wake))).lastrowid
+                 _join(replaces), _join(evidence), every, bool(due and wake), does)).lastrowid
             self.end(replaces, now if t is None else t)
             return nid
 
@@ -731,7 +734,7 @@ def _join(ids: Iterable[int]) -> str:
 
 def _note(r: sqlite3.Row) -> dict:
     return {"id": f"n{r['id']}", **{k: r[k] for k in ("kind", "about", "text", "keys", "weight", "source", "t", "until",
-                                                       "due", "say", "every", "wake", "skip", "used", "uses")},
+                                                       "due", "say", "every", "wake", "skip", "does", "used", "uses")},
             "was": _ids(r["was"]), "evidence": _ids(r["evidence"])}
 
 
@@ -749,7 +752,8 @@ def strength(n: dict, now: float) -> float:
 
 
 def _again(promise: dict) -> str:
-    return (f", every {promise['every']}" if promise["every"] else "") + (", to wake them" if promise["wake"] else "")
+    return (f", every {promise['every']}" if promise["every"] else "") + (", to wake them" if promise["wake"] else "") + (
+        f", and you do `{promise['does']}` by yourself" if promise["does"] else "")
 
 
 def _line(n: dict, now: float) -> str:

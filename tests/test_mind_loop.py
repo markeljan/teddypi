@@ -6,6 +6,7 @@ import re
 import subprocess
 import time
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -167,9 +168,9 @@ def test_timers_are_set_changed_and_called_off():
     memory().event("heard", "set a timer for three minutes, for the tea")
     assert "remind them in 3 minutes, once." in (got := ask(remind_at="3 minutes")) and "n1" in got
     assert 170 < memory().notes()[0]["due"] - time.time() <= 180
-    assert "in 90 minutes, at " in ask(remind_at="1 hour and 30 minutes", changes="n1")
+    assert re.search("in 90 minutes, (today |tomorrow )?at ", ask(remind_at="1 hour and 30 minutes", changes="n1"))
     assert [n["id"] for n in memory().notes()] == ["n2"]  # one, not two
-    assert "[n2] reminder, due in 90 minutes, at " in tools.call("recall", {"query": "tea"})
+    assert "[n2] reminder, due in 90 minutes, " in tools.call("recall", {"query": "tea"})
     assert tools.call("forget", {"what": "n2", "sure": True}) == "Called off: The tea is ready. Tell them."
     assert not memory().notes() and memory().events(("heard",))  # what was said around it stays
     assert "reminder, over: The tea is ready." in tools.call("recall", {"query": "tea"})
@@ -183,6 +184,30 @@ def test_timers_are_set_changed_and_called_off():
     assert 7190 < memory().notes()[-1]["due"] - time.time() <= 7200
     for wrong in ("soon", "10", "tomorrow at 8", "1 month"):
         assert ask(remind_at=wrong).startswith("Not noted"), wrong
+
+
+def test_what_he_is_to_do_at_a_time(monkeypatch):
+    def ask(**args):
+        return tools.call("remember", args)
+
+    monkeypatch.setattr("teddypi.abilities.known", lambda: [{"name": "rain"}])
+    monkeypatch.setattr("teddypi.core.client.BodyClient", lambda: SimpleNamespace(
+        moves=lambda: [{"name": n} for n in ("bow", "push_ups", "dance", "turn_left")]))
+    got = ask(text="Sam wants the rain every evening at ten.", remind_at="22:00", every="day", do="rain(seconds=600)")
+    assert got.startswith("Noted as n1. You will do `rain seconds=600` by yourself ") and "every day from then on" in got
+    assert ", every day, and you do `rain seconds=600` by yourself)" in memory().working()
+    due = memory().notes()[0]["due"]
+    assert "do `bow` by yourself" in ask(changes="n1", do="Bow.")  # and its time stays
+    n = memory().notes()[0]
+    assert (n["id"], n["does"], n["due"], n["every"], len(memory().notes())) == ("n2", "bow", due, "day", 1)
+    ask(changes="n2", remind_at="22:30")  # only this once, and nor does he forget what he is to do
+    assert [(n["does"], n["every"]) for n in memory().notes()] == [("bow", "day"), ("bow", "")]
+    assert "wake them with `play_lullaby` " in ask(remind_at="07:00", wake=True, do="play lullaby")
+    for do, does in (("push ups 10", "push_ups 10"), ("a dance", "dance"), ("turn_left 90", ""), ("play_nothing", "")):
+        got = ask(remind_at="10 minutes", do=do)
+        assert (f"do `{does}` by yourself in 10 minutes, once" in got) if does else "`build`, with the time in" in got, do
+    assert ask(do="bow", text="Bow.") == "Not noted: give the time as remind_at too."
+    assert ask(remind_at="17:00", text="Call the dentist.").startswith("Not noted yet, you have left out `say`")
 
 
 def test_a_timer_that_runs_is_changed_without_sums():

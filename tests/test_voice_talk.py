@@ -49,8 +49,8 @@ from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDS, CANNOT, CHANGES_OVER, COUNTS,
-    COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS,
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER,
+    COUNTS, COUNTS_NOT, DID, FINISH, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS,
     IS_SET, JUST_COUNT, LEARNING, LOOK_FIRST, NOT_HIS_HEAD, NOT_IN_HANDS, NOT_TWICE, NUMBERS, PROMISE, READY, REST,
     REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
     SHOWS_IT, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING,
@@ -77,8 +77,8 @@ async def soon(cond, timeout: float = 3.0):
     raise AssertionError("it did not happen in time")
 
 
-def promise(say: str, every: str = "", wake: bool = False, late: float = 0) -> dict:
-    return {"id": say, "text": "", "say": say, "every": every, "wake": wake, "due": time.time() - late,
+def promise(say: str, every: str = "", wake: bool = False, late: float = 0, does: str = "") -> dict:
+    return {"id": say, "text": "", "say": say, "every": every, "wake": wake, "does": does, "due": time.time() - late,
             "t": time.time() - 3600}
 
 
@@ -2756,8 +2756,13 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
     def keep_it():
         asked.append(("keep",))
         raise ValueError("nobody has answered yet: Shall I use it?")
+
+    def more(what, name):
+        if name == "purr":
+            raise ValueError("I have built nothing called purr, but whistle")
+        return shop("more", "Good, I build it like that.")(what, name)
     monkeypatch.setattr(talk, "workshop", SimpleNamespace(
-        start=shop("start", {"name": "whistle", "says": "I am on it."}), more=shop("more", "Good, I build it like that."),
+        start=shop("start", {"name": "whistle", "says": "I am on it."}), more=more,
         status=shop("status", "I have been at work on my whistle for two minutes."),
         undo=undo, redo=shop("redo", "I put it back in."), branch=shop("branch", {"name": "b", "says": "I change over."}),
         branches=lambda: "I run main. Beside main there are 2.", keep=keep_it))
@@ -2784,12 +2789,15 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
                 assert got["result"] == {"ok": True, "says": "I am on it.", "now": BUILDS}
                 assert "two minutes" in (await e.calls("build", about_it="how_far"))["result"]["you_work_on"]
                 assert (await e.calls("build", about_it="more", what="louder"))["result"]["ok"]
+                # once is enough, and something else his deeper mind gets all the same
+                assert (await e.calls("think", task="Whistle a tune."))["result"] == {"ok": True, "now": BUILDING_IT}
+                assert (await e.calls("think", task="Who invented the flute?"))["result"].get("now") != BUILDING_IT
                 await e.speaks("I am building it.", 0.4)
             await ask(h, "Then teach yourself to whistle.", builds)
-            (_, what, lately), *more = asked
+            (_, what, lately), *then = asked
             assert what == "whistle a tune"
             assert "They: Then teach yourself to whistle." in lately and "You: No. Not yet." in lately
-            assert more == [("status",), ("more", "louder")]
+            assert then == [("status",), ("more", "louder", "")]
             await soon(lambda: "I am building it." in said())
             await ask(h, "Can you whistle now?", lambda e: e.speaks("Not yet. I am still building it.", 0.4))
             await soon(lambda: "Not yet. I am still building it." in said())
@@ -2838,6 +2846,11 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             assert there["result"]["there_are"].startswith("I run main.")
             back = await ask(h, "No, put it back in.", lambda e: e.calls("build", about_it="redo"))
             assert back["result"] == {"ok": True, "says": "I put it back in.", "now": SAID} and asked[-1] == ("redo", "")
+            h.hub.live.talk.taught = {"whistle": {}, "purr": {}}
+            await ask(h, "Your whistle should be louder.", lambda e: e.calls("build", about_it="more", what="louder"))
+            assert asked[-1] == ("more", "louder", "whistle")  # the one that they name
+            await ask(h, "And the purr deeper.", lambda e: e.calls("build", about_it="more"))
+            assert asked[-1][:2] == ("start", "And the purr deeper.")  # one that he has not built here
             for given in ({"what": "other ears"}, {}):
                 over = await ask(h, "Now that branch.", lambda e, given=given: e.calls("build", about_it="branch", **given))
                 assert over["result"] == {"ok": True, "says": "I change over.", "now": CHANGES_OVER}
@@ -4581,6 +4594,42 @@ def test_a_reminder_that_nobody_seems_to_hear(house, monkeypatch):
                 monkeypatch.setattr("teddypi.voice.service.DAY", day)  # only to somebody who is up
                 noticed[0] = up
                 assert await asked(0.2, "2 hours") and len(h.eleven.read_out) == said and not hub.calls
+    asyncio.run(run())
+
+
+def test_what_he_has_promised_to_do_he_does_by_himself(house, monkeypatch):
+    """ "Bow at five", "play the rain every evening at ten"."""
+    did, plays = [], []
+
+    async def run():
+        async with house() as h:
+            hub, moving = h.hub, bus.subscribe("moving", on_event=lambda ev: did.append(ev.data["move"]))
+            monkeypatch.setattr(abilities, "known", lambda: [{"name": "rain", "says": "Rain falls."}])
+            monkeypatch.setattr(abilities, "do", lambda name, given, wait_s: plays.append((name, given)) or {"ok": True})
+            monkeypatch.setattr(hub.engine, "someone_near", lambda s: False)
+
+            async def at_its_time(does, say="", **more):
+                return await asyncio.to_thread(hub.remind, promise(say, does=does, **more))
+            assert await at_its_time("rain seconds=600", "It is ten. Here is your rain.")  # once, whoever is there
+            assert plays == [("rain", {"seconds": "600"})] and h.eleven.read_out == ["It is ten. Here is your rain."]
+            assert "`rain seconds=600`, as promised. You have begun it by yourself" in hub.lately()
+            assert await at_its_time("bow") and len(h.eleven.read_out) == 1  # without a word
+            await soon(lambda: did == ["bow"])
+            await soon(lambda: hub.body_now().busy)
+            await soon(lambda: not hub.body_now().busy, 12)
+            assert not await at_its_time("rain", late=3700) and len(plays) == 1  # nobody wants it any more
+            monkeypatch.setattr("teddypi.voice.service.DAY", ())
+            assert await at_its_time("rain", every="2 hours") and len(plays) == 1  # nobody is up
+            assert not await at_its_time("play_lullaby", "It is seven.", wake=True)  # he calls until they stir
+            assert hub.sound[2] == '"Brahms\' lullaby"' and h.eleven.read_out[-1] == "It is seven."
+            hub._end_sound()
+            await asyncio.sleep(1)  # until what he hears is no longer said over his music
+            await ask(h, "Teddy, hello.", lambda e: e.speaks("Good evening."))
+            hub.stop_body("a test")  # latched: his body does nothing then, and he knows it
+            assert await at_its_time("bow") and did == ["bow"]
+            assert (await soon(lambda: [m for m in h.eleven.got if "It did not work: " in m.get("text", "")]))[0]["type"] == (
+                "user_message")
+            moving.close()
     asyncio.run(run())
 
 

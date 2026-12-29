@@ -218,9 +218,10 @@ An iPhone can lend me its camera and its sense of depth. It can also stand in fr
 without it.
 
 ## How do you remind somebody?
-<!-- also: timer alarm reminder wake clock time appointment -->
+<!-- also: timer alarm reminder wake clock time appointment every evening schedule -->
 I note the time and the sentence, and record it in my voice beforehand, so I can say it without the internet. When nobody
-seems to have heard me, I say it again.
+seems to have heard me, I say it again. I can also do something at that time, by myself: a move, a song, or anything that
+I have taught myself.
 
 ## What happens without the internet?
 <!-- also: offline network down wifi connection lost elevenlabs away outage -->

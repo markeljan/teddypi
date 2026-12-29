@@ -192,8 +192,8 @@ def cmd_remember(args) -> int:
     text = " ".join(args.text)
     if args.at:
         said = tools.call("remember", {"text": text, "about": args.about or "human", "remind_at": args.at,
-                                       "say": args.say or text,
-                                       "every": args.every, "wake": args.wake})
+                                       "say": args.say or ("" if args.do else text),
+                                       "every": args.every, "wake": args.wake, "do": args.do})
         print(said)
         return int(not said.startswith("Noted"))
     kind, about, source = KINDS[args.kind]
@@ -335,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--at", default="", help="reminder: \"18:30\", \"tomorrow 08:00\", 2026-12-31T18:00, or \"10 minutes\"")
     r.add_argument("--every", default="", help="a reminder that comes again: day, weekday, week or \"2 hours\"")
     r.add_argument("--say", default="", help="reminder: the sentence to say then")
+    r.add_argument("--do", default="", help="what he does then by himself: a move, a song, or an ability and what it takes")
     r.add_argument("text", nargs="+")
     r.add_argument("--wake", action="store_true", help="an alarm: he calls until somebody answers")
     f = sub.add_parser("forget", help="delete memories for good")

@@ -22,6 +22,8 @@ MANY = 8  # more memories than that go only when somebody has said yes to it
 SURE_S = 600  # so long he may go on with a deletion after he has been shown what would go ...
 READ_S = 0.2  # ... and not before he can have read that: he makes several calls at once
 ASKED_S = 30  # what was heard so long ago may be what he is asked to do now
+NOTHING_LIKE_IT = ("Not noted: {!r} is none of your moves and songs, nor have you taught it yourself. Anything else that you "
+                   "are to do at a certain time you `build`, with the time in `what`.")
 _ID = re.compile(r"\b[ne]\d+\b")
 _RINGS = re.compile(r"\b(timers?|alarms?|reminders?)\b", re.I)
 _SHOT = re.compile(r"\b(pictures?|photos?|photographs?|videos?|films?|clips?|shots?|snapshots?)\b", re.I)
@@ -45,27 +47,60 @@ def recall(query: str, **_) -> str:
     return "\n".join(tell(h) for h in hits) or "Nothing more in your notes. What your instructions say still holds."
 
 
+def _to_do(do: str) -> str:
+    """ "push ups", "rain(seconds=600)": the name of a move, a song or something that he has taught himself, and what it takes,
+    as `Hub.does` needs it. Nothing if he has nothing of that name."""
+    from teddypi import abilities
+    from teddypi.core.client import BodyClient, BodyError
+    from teddypi.voice.songs import SONGS
+
+    words = re.sub(r"^(?:an?|the)\s", "", do.replace("(", " ").strip(" .`)"), flags=re.I).split()
+    own = {a["name"] for a in abilities.known()}
+    try:
+        can = {m["name"] for m in BodyClient().moves()} | {"play_tune", *(f"play_{song}" for song in SONGS)}
+    except (BodyError, OSError):  # whether he can he will see then
+        return " ".join(words)
+    for n in range(len(words), 0, -1):
+        name, rest = "_".join(words[:n]).lower().strip("`,:"), " ".join(words[n:])
+        if name in own:
+            return f"{name} {rest}".strip()
+        if name in can - {"turn_left", "turn_right"}:  # the number of these is not how often
+            return " ".join([name, *re.findall(r"\d+", rest)[:1]])
+    return ""
+
+
 def remember(text: str = "", about: str = "human", remind_at: str = "", say: str = "", every: str = "",
-             wake: bool | None = None, changes: str = "", **_) -> str:
+             wake: bool | None = None, do: str = "", changes: str = "", **_) -> str:
     m, now, ids = memory(), time.time(), _ID.findall(changes)  # "n5 2 more minutes" was for n5
     was = next((n for n in m.notes(current=False) if n["id"] in ids), None)
     old = was if was and not was["until"] else None
-    due = since = None
+    due = since = timer = None
+    does = do and _to_do(do)
+    if do and not does:
+        return NOTHING_LIKE_IT.format(do)
     if every and not (every := when.often(every)):
         return "Not noted: every is day, weekday, week or a length like 2 hours. For two days of the week set two reminders."
-    if every and not remind_at:
+    if does and old and old["due"] and not remind_at:  # "and take a bow with it": the rest stays as it is
+        due, text, say, every = old["due"], text or old["text"], say or old["say"], every or old["every"]
+        wake = old["wake"] if wake is None else wake
+    elif every and not remind_at:
         if every in when.EVERY:
             return "Not noted: give the first time as remind_at too."
         remind_at = f"{when.step(every):.0f} seconds"
+    elif does and not remind_at:
+        return "Not noted: give the time as remind_at too."
     if was and was["due"] and remind_at:  # "two more minutes" often comes with nothing else: that stays as it was
         wake = was["wake"] if wake is None and (old or not text) else wake
+        does = does or (not text or related(text, was["text"])) and was["does"] or ""
         text, say = text or when.timeless(was["text"]), say or when.timeless(was["say"])
     if wake and remind_at:
         say = say or "Time to get up."
+    if does and not (say or text):
+        text = f"To do: {does}"
     if say and remind_at and not text:  # that says it as well: with "Your eggs are done." he left it out, 2 of 12 times
         text = f'{"Alarm" if wake else "Timer" if when.length(remind_at) else "Reminder"}: "{say}"'
     if left_out := [what for what, given in (("`text`, what it is about", text),
-                                             ("`say`, the one short sentence you will say then", say or not remind_at))
+                                             ("`say`, the one short sentence you will say then", say or does or not remind_at))
                     if not given]:  # without `say` he would read out the note
         return f"Not noted yet, you have left out {' and '.join(left_out)}. Call `remember` again with it."
     heard = m.events(("heard",), since=now - 300, n=2)
@@ -100,13 +135,14 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
     if stays and not timer and when.step(old["every"]) >= 86400 and when.comes_on(due, old["due"], old["every"]):
         old = m.leave_out(old, due)  # "tomorrow at eight": and not at half past six as well
     n = m.note(text, "promise" if due else "fact", about, weight=4, source="owner", t=since, due=due, say=say, every=every,
-               wake=bool(wake), replaces=[int(old["id"][1:])] if fits and not stays else [],
+               wake=bool(wake), does=does, replaces=[int(old["id"][1:])] if fits and not stays else [],
                evidence=[int(e["id"][1:]) for e in heard])
     if not due:
         return f"Noted. [n{n}]" + ("" if fits or not changes else f" But {changes} is " + (
             f"about something else: {old['text']}" if old else "none of your memories") + " Nothing else has changed.")
     in_all = f", {when.left(due, since)} in all" if since and now - since > 5 else ""
-    got = [f"Noted as n{n}{in_all}. You will {'wake' if wake else 'remind'} them {when.spoken(due, now)}, " + (
+    will = f"wake them{f' with `{does}`' if does else ''}" if wake else f"do `{does}` by yourself" if does else "remind them"
+    got = [f"Noted as n{n}{in_all}. You will {will} {when.spoken(due, now)}, " + (
         f"and every {every} from then on" + (", at night only if they are up" if when.step(every) < 43200 else "")
         if every else "once") + (": you call, louder each time, until they answer." if wake else ".")]
     # said at half past twelve at night: he repeated "noon tomorrow", and had first thought of the day after
@@ -259,6 +295,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
                                        "done.\"), without how long it took: that may change."},
           "every": {**_S, "description": "Only for a reminder that is to come again and again: \"day\", \"weekday\", "
                                          "\"week\", or a length like \"2 hours\"."},
+          "do": {**_S, "description": "Only when they want you to do something at that time, and not only to say it: the name "
+                                      "of one of your moves or songs, or of something that you have taught yourself, with "
+                                      "how often, or what it takes (\"wave 3\", \"rain seconds=600\"). You do it by yourself "
+                                      "then, without asking."},
           "wake": {"type": "boolean", "description": "true only for an alarm that is to wake them: then you call until they "
                                                      "answer."},
           "changes": {**_S, "description": "The id (n12) of a memory this corrects, if you saw one. For a reminder give its "
@@ -311,8 +351,8 @@ def register(mcp) -> tuple[str, ...]:
         return call("recall", {"query": query})
 
     def _remember(text: str = "", about: str = "human", remind_at: str = "", say: str = "", every: str = "",
-                  wake: bool | None = None, changes: str = "") -> str:
-        return call("remember", dict(text=text, about=about, remind_at=remind_at, say=say, every=every, wake=wake,
+                  wake: bool | None = None, do: str = "", changes: str = "") -> str:
+        return call("remember", dict(text=text, about=about, remind_at=remind_at, say=say, every=every, wake=wake, do=do,
                                      changes=changes))
 
     def _forget(what: str, sure: bool = False, day: str = "") -> str:

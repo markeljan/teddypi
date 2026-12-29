@@ -571,6 +571,13 @@ that a new one has to be set (`talk.has_rung`). Without that he said "Go on, the
 of 4 times. What he is to say within a week he records as soon as the conversation is over (`eleven.recorded`), so no reminder
 needs the internet when its time comes.
 
+What he is to do then stands in the same note (`does`): one of his moves or songs, or something that he has taught
+himself, with what it takes ("rain seconds=600"). "Do that every evening at ten" had become a reminder that asks at ten
+whether he shall, 3 of 3 times (2026-12-29). `Hub.does` begins it by itself, once, whoever is there, and needs neither a
+conversation nor a model for it. A "stop" while he announces it counts, and while a stop holds his body it does not move.
+An hour late, after he has been switched off, he leaves it. "Wake me with a song" plays between his calls. What is neither
+a move, a song nor an ability is refused when he notes it, and he builds it.
+
 **Nothing goes for good at the first call.** Asked what he knew, the model tidied up among his notes, unasked, twice in 75
 answers. So `forget` first shows what would go, and deletes it when it is called again, but not at once: a model that makes
 two calls in one breath has not read the answer to the first. More than 8 memories need somebody's word in between.

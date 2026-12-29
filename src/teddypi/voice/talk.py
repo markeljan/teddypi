@@ -37,7 +37,7 @@ from teddypi.core.feed import BodyState
 from teddypi.home import desk
 from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
-from teddypi.mind.memory import memory, working_memory
+from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import Tool
 from teddypi.motion import neck, usual
 from teddypi.motion.around import GLANCES, NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels
@@ -216,6 +216,8 @@ VIDEO_S = 3, 60  # a video through his own eyes: at least and at most
 PAGE = "on your page, under Pictures and clips"  # the lab's dashboard, /desk/
 NOT_YET = f"not taken yet, it will be {PAGE}"  # he has to turn first, or the desk camera to open
 SAID = "If you have already said something about it, end your turn without another word."
+# "Play the sound of rain" he gave to his workshop, and in the same breath to his deeper mind, 1 of 3 times (2026-12-29)
+BUILDING_IT = "You are building just that already. " + SAID
 SEEN_LATER = "What you see comes to you by itself, without another call. " + SAID
 # In 2 of 9 conversations he began to do such things without a word, and then he did so each time: 3 to 18 s of silence
 # (2026-12-25)
@@ -540,6 +542,13 @@ def has_rung(text: str, wake: bool) -> str:
             f'set a new one with `remember`{how} before you say a word, or nobody {does} them.')
 
 
+def has_done(does: str, say: str, why: str) -> str:
+    """What he was to do at this time, he has begun by himself, or could not."""
+    return (f'At {time.strftime("%H:%M")} you were to do `{does}`, as promised. ' + (
+        f"It did not work: {why}." if why else "You have begun it by yourself, so do not do it again.") +
+        f' You said: "{say}"' * bool(say))
+
+
 def move_of(step: str) -> str:
     """The move of a row, without how often. Nothing for what is not a move: "say something nice"."""
     name, _, number = step.partition(" ")
@@ -817,6 +826,7 @@ class Talk:
         self.owed: set[str] = set()  # calls that he answers when it is over
         self.quit_t = self.called_t = NEVER  # when he has stopped himself, and when he last asked for a tool
         self.set_t = self.built_t = NEVER  # when he has last changed a setting, or built something
+        self.building = ""  # the wish that went into his workshop last
         self.felt = ""  # what his hands have told him last, since his last move began
         self.sent_back = ""  # the words after which he has been told to take it first
         self.knows_how_long = False  # he can hold something, and has said so
@@ -1221,6 +1231,8 @@ class Talk:
                     result, self.sent_back = TAKE_FIRST, self.request
                 elif name == "think" and (sets := self._sets_it_further()):
                     result = {"ok": False, "why": ITS_END, "now": sets}
+                elif name == "think" and "build" in self.used and alike(self.building, str(args.get("task"))) >= 0.5:
+                    result = {"ok": True, "now": BUILDING_IT}
                 else:
                     result = (NOT_FINISHED if name in ("settings", "build") and BROKEN_OFF.search(self.request)
                               else await self.brain.think(str(args.get("task") or "")) if name == "think"
@@ -1550,13 +1562,26 @@ class Talk:
             elif about_it == "branch":
                 says = (await asyncio.to_thread(workshop.branch, what or "main"))["says"]
             else:
-                says = await asyncio.to_thread(workshop.more, what or self.request) if about_it else (
-                    await asyncio.to_thread(lambda: workshop.start(what, self._said_lately())))["says"]
+                says = await asyncio.to_thread(self._more if about_it else self._starts, what)
         except ValueError as e:
             return {"ok": False, "why": str(e).replace("name=", "what=")}
         self.built_t = time.monotonic()
         return {"ok": True, "says": says, "now": {"keep": SAID, "undo": SAID, "redo": SAID, "branch": CHANGES_OVER}.get(
             about_it, BUILDS)}
+
+    def _starts(self, what: str) -> str:
+        self.building = what
+        return workshop.start(what, self._said_lately())["says"]
+
+    def _more(self, what: str) -> str:
+        """ "It should be softer" is about what he is building or has built last, or about the one that they name. If there is
+        nothing of that kind it is a new wish: "Play the sound of rain" was "more" to him, and he gave up, 1 of 3 times
+        (2026-12-29)."""
+        words = set(re.findall(r"[a-z0-9]+", self.request.lower()))
+        for name in [n for n in self.taught if set(n.split("_")) <= words] or [""]:
+            with suppress(ValueError):
+                return workshop.more(what or self.request, name)
+        return self._starts(what or self.request)
 
     def _said_lately(self) -> str:
         """So that nothing they want gets lost on the way into his workshop."""

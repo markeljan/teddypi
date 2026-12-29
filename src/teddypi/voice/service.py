@@ -38,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from teddypi import local_models, switch
+from teddypi import abilities, local_models, switch
 from teddypi.brain import live_dir, store
 from teddypi.companion import CompanionEngine
 from teddypi.companion.attention import (
@@ -53,7 +53,7 @@ from teddypi.companion.attention import (
 from teddypi.companion.engine import EARLY_S
 from teddypi.companion.sight import look
 from teddypi.core import bus, overlay
-from teddypi.core.client import LabClient
+from teddypi.core.client import BodyClient, LabClient
 from teddypi.core.feed import BodyFeed, BodyState, Eye
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
@@ -77,7 +77,7 @@ from teddypi.voice.audio import (
     resample,
 )
 from teddypi.voice.live import SHUT_OUT, LiveBrain
-from teddypi.voice.talk import has_rung, part_of
+from teddypi.voice.talk import ABILITY_S, SONG, TUNE, has_done, has_rung, part_of, values
 
 log = logging.getLogger("teddypi.voice")
 
@@ -570,8 +570,13 @@ class Hub:
         the mind asks him to. What comes again within the day he says once, and at night only to somebody who is up. Whom he
         is to wake he calls three times as often, and louder, until they do something: seeing them is no sign of that."""
         text, wake, which = promise["say"] or promise["text"], promise["wake"], promise["id"]
-        if 0 < when.step(promise["every"]) < 86400:
-            return time.localtime().tm_hour not in DAY and not self.engine.someone_near(UP_S) or self._call(text)
+        often, does = 0 < when.step(promise["every"]) < 86400, promise["does"]
+        if often and time.localtime().tm_hour not in DAY and not self.engine.someone_near(UP_S):
+            return True
+        if does and not wake:
+            return self._keeps(does, promise["say"], time.time() - promise["due"])
+        if often:
+            return self._call(text)
         now, (calls, said_t) = time.monotonic(), self.calls.get(which, (0, NEVER))
         if now - said_t > 3600:  # that was yesterday's
             calls = 0
@@ -590,10 +595,44 @@ class Hub:
             self.calls.pop(which, None)
         else:
             self.calls[which] = calls + 1, time.monotonic()
+        if does and not (self.sound or (s := self.body_now()) and s.busy):  # "wake me with a song", and not twice at once
+            self.does(does)
         self.rang = time.monotonic(), has_rung(text, wake)
         if self.live.talk:
             self._loop.call_soon_threadsafe(self.notice, self.rang[1], True)
         return here
+
+    def _keeps(self, does: str, say: str, late_s: float) -> bool:
+        """ "Play the rain every evening at ten", "dance at five": he does it then, once, whoever is there. An hour late nobody
+        wants it any more."""
+        if late_s > 3600:
+            return False
+        began = time.monotonic()
+        if say:
+            self._call(say)
+        if self.last_stop_t > began:
+            return True
+        why = self.does(does)
+        self.rang = time.monotonic(), has_done(does, say, why)
+        if self.live.talk:
+            self._loop.call_soon_threadsafe(self.notice, self.rang[1], not why)
+        return True
+
+    def does(self, what: str) -> str:
+        """Begin something without a conversation, from another thread: a move, a song, or what he has taught himself, and what
+        it takes ("rain seconds=600"). Why it does not work, or nothing."""
+        name, _, how = what.partition(" ")
+        try:
+            if name == TUNE or name in SONG:
+                got = {"ok": self.play_music(SONG.get(name, ""))[0] > 0, "why": "nobody would hear a \"stop\" beside it"}
+            elif any(a["name"] == name for a in abilities.known()):
+                got = abilities.do(name, values(how), wait_s=ABILITY_S)
+            else:
+                got = BodyClient().call_tool("act", {"move": name, "count": int(how or 1)})
+        except (abilities.AbilityError, OSError, ValueError) as e:
+            got = {"ok": False, "why": str(e)}
+        log.info("by himself: %s: %s", what, got)
+        return "" if got["ok"] else str(got["why"])
 
     def _call(self, text: str, percent: float = 0, or_else: str = "") -> bool:
         """Say it, from another thread, and at least this loud, or else what he has recorded. Without a voice not every two
