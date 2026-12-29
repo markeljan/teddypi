@@ -24,7 +24,7 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   the head goes back to the last good position and shows whether it still follows (`_judge`). If not, if the same happens
   again, or if a whole turn goes nowhere where it always has, that axis is locked until the owner has looked at it and says
   that it is free (`free`; `neck.json` survives a restart). Where he sees too little to know, he does not turn it aside and
-  locks nothing;
+  locks nothing. Up and down it counts as done there, as far as it has always gone;
 - the head may turn only so far one way before it has to rest, and it does not stay turned far to one side. Up and down,
   where the servo has never made trouble, it goes without a rest, and in the dark too;
 - how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 80 degrees hold. And
@@ -743,6 +743,8 @@ class Neck:
                 blind += 1
                 self.seen = False
                 self.angle[axis] += self.least[axis] * step  # all we have is the command
+                if not stepped and axis == "tilt" and not self._beyond(axis, step):
+                    return True  # up and down it has always followed as far as this
                 if not stepped or blind > BLIND_STEPS:
                     out.why = UNSURE
                     return False

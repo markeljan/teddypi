@@ -354,12 +354,14 @@ def test_in_the_dark_he_sees_from_the_whole_picture_what_his_head_does(light):
 @pytest.mark.parametrize("fault", [None, "stuck", "runaway"])
 @pytest.mark.parametrize("world", [room(3, 0), room(3, 40)])
 def test_where_he_sees_too_little_he_locks_nothing(world, fault):
-    """A plain wall, or a room that is as good as dark: what stays the same there is the grain and the rim of the lens."""
+    """A plain wall, or a room that is as good as dark: what stays the same there is the grain and the rim of the lens. Up and
+    down it goes all the same, and he does not say that he has seen it."""
     head = dim(Head(fault, world=world), 0.5 if world.min() == world.max() else 0.02)
     n = make(head)
-    for pan, tilt, why in ((0, -30, neck.UNSURE), (15, -30, neck.TOO_LITTLE), (-15, -30, neck.TOO_LITTLE)):
-        got = n.aim(pan, tilt)
-        assert not got.ok and got.why == why and len(got.steps) <= 1
+    for pan, why in ((0, ""), (15, neck.TOO_LITTLE), (-15, neck.TOO_LITTLE)):
+        got = n.aim(pan, -30)
+        assert got.ok != bool(why) and got.why == why and not got.seen and len(got.steps) <= 1
+        assert got.tilt == pytest.approx(-27, abs=1) and head.tilt == pytest.approx(-30, abs=1)
     assert not n.locked and all(neck.CHANNEL["pan"] not in s[3] for s in head.sent)
 
 
