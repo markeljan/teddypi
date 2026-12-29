@@ -71,14 +71,14 @@ what kept him. Back at his place he is told that he can walk again as far as his
 he went on saying that it did, 5 of 7 times (2026-12-25). Turns go by degrees, as many steps as it takes ("turn left by 90
 degrees"). One that is to be quick is another move, `quick_left`, in half the time (docs/MOVES.md), and so is `walk_fast`.
 Asked for a quick turn he had called the plain one (2026-12-28). So the code reads the pace from their words
-(`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it. "And back" is as quick, without a
-word of pace. "Come here, quick" and "turn to me, quickly" make his turns on the way as quick, but he has one pace for
-walking there, and says so. When nobody says how, he turns quickly too since 2026-12-29, as long as that works on his floor
-(`motion.around.turns_quickly`). The setting "quick turns" switches it off, and "slowly" always counts.
-For what is on his left or right his head turns there, 16 degrees are enough for a lens that sees 45 to each side, takes a
-picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck may not turn, all of him
-does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where he looked at
-first.
+(`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it, or he just goes on and says that
+this is as quick as he goes. "And back" is as quick or as slow, without a word of pace. "Come here, quick" and "turn to
+me, quickly" make his turns on the way as quick, but he has one pace for walking there, and says so. When nobody says how,
+he turns quickly too since 2026-12-29, as long as that works on his floor (`motion.around.turns_quickly`). The setting
+"quick turns" switches it off, and "slowly" always counts. For what is on his left or right his head turns there, 16
+degrees are enough for a lens that sees 45 to each side, takes a picture and turns back while the model looks at it (the
+eyes `left` and `right`). While his neck may not turn, all of him does all of this, by 40 degrees; asked for the other
+side before he is back, he still reckons from where he looked at first.
 
 His head goes 80 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
 docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the
@@ -99,12 +99,13 @@ milliseconds that it takes for a degree he made ten times more, 2 of 6 times.
 
 His body tells nobody when a look or a nod is over, so the voice waits for it itself, and "look left, then wave" gets to
 the wave. Some models make two calls of that instead of one: what he begins in one answer comes one after the other, and
-only new words overtake it. When one of them goes wrong, his body goes on with the next one at once, and he only tells
-what happened: asked whether it still made sense, he dropped the wave after a squat that his hot knee refused, in 7 of 22
-answers, and since then none of 36 moves (2026-12-24). If he then asks for that move all the same (4 of 16 times), it is
-not done twice. A turn or a walk after one that went wrong would lead somewhere else. It is left out, and `act` refuses it
-until somebody says something to him (told no more than that, he began the walk by himself 3 of 8 times). After a stop
-nothing goes on, nor when he lies on the floor and cannot get up.
+only new words overtake it. What is to come "and then" goes to the end, even when he has asked for it first ("Whistle, and
+then take a bow" began with the bow, 2026-12-29). When one of them goes wrong, his body goes on with the next one at once,
+and he only tells what happened: asked whether it still made sense, he dropped the wave after a squat that his hot knee
+refused, in 7 of 22 answers, and since then none of 36 moves (2026-12-24). If he then asks for that move all the same (4
+of 16 times), it is not done twice. A turn or a walk after one that went wrong would lead somewhere else. It is left out,
+and `act` refuses it until somebody says something to him (told no more than that, he began the walk by himself 3 of 8
+times). After a stop nothing goes on, nor when he lies on the floor and cannot get up.
 
 What his body gives up before it has begun, because of a hot joint for example, is the answer to the call, and he speaks of
 it in the same breath as of the rest. On his feet `get_up` is refused as well: asked how he was while he walked, he made up
@@ -394,7 +395,11 @@ address is what goes on the page, and Google wants the whole of it again after s
   (`sounds.GESTURES`), made once and played along.
 - **How he works.** Asked how or why he does something, `settings` answers from docs/HOW_I_WORK.md (`mind/myself.py`), in
   10 to 70 ms and with the settings that belong to it. The questions that it knows stand in the tool: 16 of 16 answers
-  were right, the first sound after 0.55 s.
+  were right, the first sound after 0.55 s. What visitors ask he does not look up, he makes it up: he was "about a year"
+  old and "Claude Opus", and said that nothing he hears leaves the house (2026-12-29). So that stands in his prompt: his
+  age and his models (`mind/soul.py`), his size and his maker (`soul.md`), and where sound, words and pictures go
+  (`roles/voice.md`). Since then his age was right 8 of 8 times and his models 5 of 5, and none of 14 answers said that it
+  all stays in the house.
 - **"A bit slower, and with the other hand."** `act` takes `how`, in their words. `voice/changes.py` makes numbers of them
   without a model, `BodyClient.vary` makes the move in a second or two (docs/MOVES.md), and he does it while he says so.
   He is told the name of the new move, so "always like that" is one call of `settings` ("usual wave", or any other

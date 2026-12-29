@@ -51,9 +51,9 @@ from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT,
-    CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD,
-    HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO,
+    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AT_HIS_BEST, AT_IT, AT_THAT, BEGUN, BROKEN, BUILDING_IT,
+    BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DID, ENOUGH, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL,
+    HEARD, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LOOK_FIRST, MADE_SO,
     NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, READY, REST,
     REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S, SET_OR_BUILD,
     SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS, UNDONE, UNSEEN, WAITING, WHICH,
@@ -1027,10 +1027,11 @@ def test_a_question_for_the_web_he_answers_himself(house, monkeypatch):
 
 
 def test_quickly_he_goes_another_way(house, monkeypatch):
-    went, faces, goes_on, now = [], [10.0], threading.Event(), BodyClient.now
+    went, faces, goes_on, now, anyway = [], [10.0], threading.Event(), BodyClient.now, [False]
+    monkeypatch.setattr(talk, "turns_quickly", lambda: anyway[0])
     goes_on.set()
 
-    def turn(body, deg, quick=False):
+    def turn(body, deg, quick=None):
         went.append((deg, quick))
         if quick:
             goes_on.set()
@@ -1048,7 +1049,7 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             got = await goes("Do a quick turn to your left, please.", move="turn_left", count=90)
             assert got["doing"] == "turning left quickly" and "to turn that quickly" in got["now"] and "but" not in got
             got = await goes("Faster!", move="turn_left", count=90, how="faster")
-            assert got["but"] == ONE_WAY  # that is as quick as he turns
+            assert got["but"] == AT_HIS_BEST
             got = await goes("Slower than that.", move="quick_left", count=90, how="slower")
             assert got["doing"] == "turning left" and "but" not in got
             await goes("No, do that quicker.", move="turn_left", how="quicker")
@@ -1058,9 +1059,10 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await goes("Turn right, there is no rush.", move="turn_right", count=45)
             await goes("Wave quickly, and then turn left.", move="wave", then=["turn_left 60"])
             await goes("Wave, and then hurry up and turn around.", move="wave", then=["turn_left 180", "say something nice"])
+            await soon(lambda: len(went) == 6, 5)  # between two of a row he does nothing for a moment
             assert went == [(90, True), (90, True), (90, False), (-45, False), (60, False), (180, True)]
-            got = (await ask(h, "Walk one step forward, quickly.", lambda e: e.calls("act", move="walk_forward", count=1,
-                                                                                    how="quickly")))["result"]
+            got = (await ask(h, "Walk one step forward, a bit faster.", lambda e: e.calls(
+                "act", move="walk_forward", count=1, how="faster")))["result"]
             assert got["doing"] == "walk_fast" and "but" not in got
 
             assert not await asyncio.to_thread(h.hub.does, "quick_right 180") and went[-1] == (-180, True)  # at five o'clock
@@ -1070,8 +1072,25 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await ask(h, "Turn to the right.", lambda e: e.calls("act", move="turn_right", count=90))
             faces[0], n = -20.0, len(h.eleven.got)  # after 30 degrees of it
             got = await goes("Faster!", move="turn_right", count=90, how="faster")
-            assert got["doing"] == "turning right quickly" and went[-2:] == [(-90, False), (-60, True)]
+            assert got["doing"] == "turning right quickly" and went[-2:] == [(-90, None), (-60, True)]
             await soon(lambda: "You have turned 90 degrees to the right, quickly." in str(h.eleven.got[n:]), 5)
+
+            anyway[0], faces[0] = True, 10.0  # and when he turns quickly without being told to
+            h.hub.live.talk.pace = talk.Pace()
+            goes_on.clear()
+            await ask(h, "Turn left, and then wave.", lambda e: e.calls("act", move="turn_left", count=90, then=["wave"]))
+            faces[0], n = 40.0, len(went)
+            got = (await ask(h, "Faster!", lambda e: e.calls("act", move="turn_left", count=90, how="faster")))["result"]
+            assert (got["doing"], got["then"], got["but"]) == ("turning left", ["wave"], AT_HIS_BEST) and len(went) == n
+            faces[0] = 10.0
+            goes_on.set()  # he has just gone on
+            await soon(lambda: not h.hub.live.talk.row[1], 8)
+            got = await goes("And now a bit slower.", move="turn_right", count=90, how="slower")
+            assert went[n:] == [(-90, False)] and "but" not in got and got["doing"] == "turning right"
+            await goes("And back.", move="turn_left", count=90)
+            got = await goes("Even slower.", move="turn_left", count=90, how="even slower")
+            assert went[n + 1:] == [(90, False), (90, False)] and got["but"] == ONE_WAY
+            anyway[0] = False
             monkeypatch.setattr(BodyClient, "turn", lambda *_: {"turned_deg": 0, "why": "my cable is too short"})
             assert await asyncio.to_thread(h.hub.does, "turn_left") == "You have not turned: my cable is too short"
 
@@ -1099,6 +1118,13 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await ask(h, "Teddy, come here.", lambda e: e.calls("act", move="walk_to_human"))
             got = await goes("Faster!", move="walk_fast", count=2)  # not two steps straight ahead
             assert got["doing"] == "walking to your human" and ways == [("come", None), ("come", True)]
+            anyway[0] = True
+            goes_on.clear()
+            await ask(h, "Teddy, come over here.", lambda e: e.calls("act", move="walk_to_human"))
+            got = (await ask(h, "Quicker!", lambda e: e.calls("act", move="walk_fast", count=2)))["result"]
+            assert (got["doing"], got["but"], ways[2:]) == ("walking to your human", AT_HIS_BEST, [("come", None)])
+            goes_on.set()
+            await soon(lambda: not h.hub.live.talk.row[1], 8)
     asyncio.run(run())
 
 
@@ -2956,6 +2982,12 @@ def test_he_does_not_only_say_that_he_looks(house):
     for text in ("I will look after you", "I am looking forward to it", "I'll see you in the morning", "Let me be",
                  "I am looking at you", "You are looking good", "I will try", "I will try again when you ask me to"):
         assert not PROMISE.search(text), text
+    for text in ("I can go and look for it, if you like.", "If you want, I can look for it.",
+                 "I could build that, if you tell me to."):
+        assert talk.offer(text), text
+    for text in ("I could look, if you turned the lights off.", "I can go there once you put me down.",
+                 "I can try, if you hold me."):
+        assert not talk.offer(text), text  # they would have to do something first
     for text in ("Put it between my hands.", "My hands are up. Put it between them.", "What is it? My hands are ready."):
         assert READY.search(text), text
     for text in ("No. A hot pan would hurt my hands.", "My hands do not close.", "It would go through my hands."):
@@ -3195,11 +3227,15 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
                     ("Where is the sofa?", "I can't say, I have no map yet. Say the word, and I'll look around."))):
                 await ask(h, words, lambda e, says=says: e.speaks(says, 0.4))
                 await soon(lambda n=n: len(told("have asked you for it already")) > n + 2, 6)
+            noes = len(told("you cannot do that"))
             for words, says in (("How deep do you bow?", "Thirty degrees. Shall I make it more?"),
-                                ("Where is Oslo?", "In Norway. I can look up the way there.")):
+                                ("Where is Oslo?", "In Norway. I can look up the way there."),
+                                ("How fast can you walk?", "Slowly. The faster walk is not yet something I do."),
+                                ("Can you do the dishes?", "No. My hands do not close.")):
                 await ask(h, words, lambda e, says=says: e.speaks(says, 0.4))
                 await asyncio.sleep(1.5)
             assert len(told("have asked you for it already")) == 4
+            assert noes and len(told("you cannot do that")) == noes  # neither of these two is one that a program could change
     asyncio.run(run())
 
 
@@ -3290,6 +3326,7 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             got = await ask(h, "Roll a die.", does("roll", given="sides=8"))
             prompt = h.eleven.prompt
             assert "- `roll` (sides): Roll a die." in prompt and "- `fail`: Never works." in prompt
+            assert "which talks, is the model " in prompt and "the deep half is gpt-6.2-sol (ChatGPT) or claude-" in prompt
             assert got["came_of_it"] == "It is a 8." and "Tell them" in got["now"]
             got = await ask(h, "Roll a sword.", does("sword"))
             assert not got["ok"] and "hum, roll" in got["why"] and "`build`" in got["why"]
@@ -3367,6 +3404,23 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             await asyncio.sleep(0.3)  # nothing comes after a stop, no bow and no word
             assert did.count("bow") == 3 and not h.hub.live.talk.row[1]
             assert [m["type"] for m in told("That was my new song.")] == ["user_message"] * 2 + ["contextual_update"]
+            async def bow_first(e):  # and the other one only when the bow waits for the end of his sentence
+                assert (await e.calls("act", move="bow", after=True))["result"]["doing"] == talk.SAYING
+                got = await e.calls("ability", name="hum", given="2")
+                await e.speaks("Humming, and then the bow.", 0.5)
+                return got["result"]
+            bows = did.count("bow")
+            assert (await ask(h, "Hum something, and take a bow after it.", bow_first))["then"] == ["hum", "bow"]
+            await soon(lambda: t.at_work)
+            assert t.row[1:] == ("hum", ["bow"]) and did.count("bow") == bows
+            await soon(lambda: did.count("bow") > bows, 5)
+            await soon(lambda: not (h.hub.body_now().busy or t.row[1] or t.at_work), 12)
+
+            async def and_says(e):  # his model put that between the two, and nobody had asked for it
+                return (await e.calls("act", move="bow", then=["say something"]))["result"]
+            assert "then" not in await ask(h, "Another bow, and then hum.", and_says)
+            await soon(lambda: did.count("bow") > bows + 1, 5)
+            await soon(lambda: not (h.hub.body_now().busy or t.row[1]), 12)
             await ask(h, "Now the other one.", does("fail"))
             assert "no string" in (await soon(lambda: told("fail did not work")))[0]["text"]
             bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
@@ -3562,6 +3616,8 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
             assert (await sets("How much of your plans is left?", about="plans"))["is_left"].startswith("Claude has half")
             got = await sets("How do you know that you are falling?", about="falling")  # and how he works
             assert "fall" in got["how_you_work"] and not got["how_you_work"].startswith("[") and got["now"] == IN_HIS_WORDS
+            got = await sets("Which model are you?", about="which model")  # and not the first setting that has one in it
+            assert "quick half" in got["how_you_work"] and got["now"] == IN_HIS_WORDS
             got = await sets("Where is your neck set?", about="neck limit")
             assert "how_you_work" not in got and got["now"] == IS_SET
             assert (await sets("Turn your head quicker, please.", about="neck limit"))["now"] == SET_OR_BUILD

@@ -40,7 +40,7 @@ from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import WHICH_TOWN, Tool, for_the_web
 from teddypi.motion import neck, usual
-from teddypi.motion.around import NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels, sides
+from teddypi.motion.around import NEAR_DEG, QUIET_S, SIDE_DEG, Ended, Turning, bearing, pixels, sides, turns_quickly
 from teddypi.motion.gait import WALK
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
@@ -178,7 +178,9 @@ A_QUESTION = re.compile(r"\?|^\W*(?:(?:teddy|tony|and|so|please)\W+)*(?:what|how
 # "Get up quicker after a fall": he looked it up, and that there was no setting for it was the end of it, 3 of 4 times
 SET_OR_BUILD = ("If they want something otherwise, do it now: `settings` once more, with `to`, or `build` when none of these "
                 "can do it. Else tell them the one that they mean, in one short sentence.")
-HOW_HE_WORKS = re.compile(r"\b(?:why|explain|how (?:do|does|did|come|are)|what (?:are|do|else|happens|makes))\b", re.I)
+# "Which model are you?" "Claude, an Opus model": so the first of his settings says that has a model in it (2026-12-29)
+HOW_HE_WORKS = re.compile(r"\b(?:why|explain|how (?:do|does|did|come|are)|what (?:are|do|else|happens|makes)"
+                          r"|(?:which|what) (?:\w+ )?(?:models?|ai|llm|brain|mind))\b", re.I)
 IN_HIS_WORDS = "Answer what they have asked from that, in a sentence or two of your own."
 WHICH = ("Nothing has changed yet. Call `settings` again with the exact name of the one they mean. If it is none of these, "
          "`build` it.")
@@ -249,6 +251,7 @@ NO_FURTHER = "It is no different from before: your joints go no further than tha
 NO_WAY = ("in a moment you can make a move slower, quicker, bigger or smaller, go to and fro so many times, or take the other "
           "hand. If another move of yours is like that, `act` with it, and if none is, `build` it")
 ONE_WAY = "this one you can do only as you always do. Tell them so"
+AT_HIS_BEST = "that is as quick as you go. Tell them so"
 SAME_DEG = 2.0  # nobody sees a difference
 ASIDE_S = 120  # after so long, where he looks is ahead
 REFUSED_S = 0.15  # so soon his body says that it may not
@@ -294,12 +297,19 @@ UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as
                         re.I)  # "Tell me, and I'll look."
 WILL_BUILD = re.compile(r"\bi(?:['’]ll| will|(?:['’]m| am) going to) (?:build|work on|teach myself|put that in)\b", re.I)
 # "Can you whistle?" was a plain no, 10 of 14 times, although a program can (2026-12-28). So he is told once
-WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|recall|guess|imagine|believe|be|still)\b)"
+WISH = re.compile(r"\b(?:can|could|will) you\b(?! (?:see|hear|feel|remember|recall|guess|imagine|believe|be|still"
+                  r"|keep a secret)\b)"
                   r"|\bwould you\b(?! (?:like|mind|rather|prefer|say|ever|be)\b)|\byou (?:should|could|ought to)\b"
                   r"|\bteach yourself\b|\blearn (?:to|how)\b|\bi(?:['’]d| would)? (?:wish|want|like) you\b"
                   r"|\bdo you know how\b", re.I)
+# "How fast can you walk?" is none: told that he had said no, he said that he has it built, and had not (2026-12-29)
+ASKS_HOW = re.compile(r"\b(?:how|what|which|where|when|why|who)\b(?! (?:about|if)\b)[^.!?,;]*\b(?:can|could|will|would) you\b",
+                      re.I)
 CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not| not)\b|\b(?:don['’]t|do not) (?:know how|have)\b"
                     r"|\bi (?:could|can) (?:try|learn|build)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
+# "Can you do the dishes?" "No. My hands don't close." And 7 to 10 s later his no once more, 2 of 2 times (2026-12-29)
+BY_NATURE = re.compile(r"\bhands (?:that )?(?:do not|don['’]t) close\b|\bno (?:wings|nose|mouth|stomach|fingers)\b"
+                       r"|\btoo (?:heavy|small|hot)\b|\bcan(?:['’]?t|not) (?:lift|carry)\b", re.I)
 # ... unless it is in work: "Not yet. I am still building it."
 IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
 NOT_NO = ("<senses>You have said that you cannot do that. If it is only a limit that is set for you, change it now with "
@@ -311,7 +321,11 @@ OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me 
                     r"i(?:['’]ll| will)) (?:(?:just|quickly) )?(?:try|build|change|work on|teach myself|make|set|test"
                     r"|(?P<goes>go (?:and|over|to|there|closer|look)|walk|find|search|map|point"
                     r"|look(?! (?:after|at you|forward|into|up|(?:it|that|this) up)\b)))\b", re.I)
-SOUGHT = re.compile(r"\bwhere(?:['’]s| is| are)\b|\b(?:do|can) you see\b|\bfind\b", re.I)
+# "Can you see in the dark?" "I could look, if you turned the lights off." So he was told to do it now, and waved (2026-12-29)
+THEY_FIRST = re.compile(r"\b(?:if|when|once|after|as soon as|unless) you\b(?!(?: would|['’]d)? (?:like|want|wish|prefer|ask"
+                        r"|say (?:so|the word)|tell me to|(?:do not|don['’]t) mind)\b)", re.I)
+SOUGHT = re.compile(r"\bwhere(?:['’]s| is| are)\b|\b(?:do|can) you see\b(?! (?:in the dark|at night|well|far|without)\b)"
+                    r"|\bfind\b", re.I)
 A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:you|we|i)\b)|\bfind (?!out\b)|\blook for\b"
                      r"|(?<!what )(?<!who )(?<!which )\b(?:do|can) you see (?!(?:any|some)(?:body|one|thing)\b|(?:me|us|it"
                      r"|that|this|now|well|from|in|what|who|how|if|whether)\b)", re.I)
@@ -603,6 +617,14 @@ NOT_IN_A_DREAM = (". A daydream only changes what you can do already, so `build`
 DREAM_S = 360  # he thinks about a new move for a minute, about a dance for five at most, and then looks what holds up
 GO_ONS = 6  # so often for one story: whatever else he says is over when it is over, and more he would have to make up
 MAKERS_NOTE = re.compile(r"\s*(\((?:[^()]|\([^()]*\))*\)|;.*|\.$)")  # in a move's description, not for him
+
+
+def offer(text: str) -> re.Match | None:
+    """What he could do now, if they said so, and not what they would have to do something for first."""
+    for part in re.split(r"(?<=[.!?…])\s+", text):
+        if (m := OFFERS.search(part)) and not THEY_FIRST.search(part):
+            return m
+    return None
 
 
 def clock() -> str:
@@ -906,6 +928,16 @@ class Repeats:
         return self.move.startswith(STEPS)
 
 
+@dataclass
+class Pace:
+    """How he has just turned or walked."""
+    turns: bool = False  # or he walks
+    quick: bool = False
+    wanted: bool | None = None  # quickly or slowly, when they have said how
+    moves: Iterable[str] = ()  # the quick ones among his moves
+    t: float = NEVER
+
+
 class Talk:
     """One conversation. Subclasses give it a wire: _open, _close, _send_audio, _tell, _answer, say."""
 
@@ -925,6 +957,7 @@ class Talk:
         self.jobs: set[int] = set()  # moves this conversation started
         self.refused: set[int] = set()  # ... and those that his body gave up at once
         self.row: tuple[int | None, str, list[str]] = (None, "", [])  # the move he is doing: job, name, what comes after it
+        self.comes_after: list[str] = []  # what he has asked for as "and then", with nothing yet that it could come after
         self.asking: list[str] = []  # moves his body is just being asked for: their numbers are not known yet
         self.repeats: Repeats | None = None  # how far he is with the move that he does more than once
         self.aloud = False  # ... and he counts them
@@ -998,8 +1031,9 @@ class Talk:
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
         self.learns = {*TAKES, *LEARNING}  # what he is still learning, as far as his body has told
         self.owned_up: set[str] = set()  # ... and what he has said so of: turning, walking ...
-        self.was_quick: tuple[set[str], float] = set(), NEVER  # the quick ones of his last turns or walks, and when
+        self.pace = Pace()  # of what he has just begun
         self.hurries: bool | None = None  # whether they want it quickly or slowly, if they have said so
+        self.at_his_best = False  # ... and he has just been as quick as he can be
         self.last_turn = "", 0, 0.0, NEVER  # what he was doing, so many degrees, + = left, which way he faces then, and when
         self.astray = False  # he has left out a walk or a turn, and nobody has said anything to him since
         self._tasks: set[asyncio.Task] = set()
@@ -1075,7 +1109,9 @@ class Talk:
     def prompt(self, why: str = "") -> str:
         """What hardly changes comes first: providers keep the beginning of a prompt in a cache."""
         self.clock_t = time.monotonic()
-        now = " ".join(filter(None, [clock(), when.calendar(), self.body.context(), memory().lately(), self.hub.lately()]))
+        now = " ".join(filter(None, [
+            clock(), when.calendar(), soul.age(), soul.minds(self.route), self.body.context(), memory().lately(),
+            self.hub.lately()]))
         know = working_memory(MEMORY_CHARS, ids=True, own=LESSONS)
         with suppress(BodyError, OSError):
             self.learns = learning(self.body.moves())
@@ -1353,7 +1389,8 @@ class Talk:
         if not (text.rstrip().endswith("?") or self.used & {"remember", "forget"}) and (
                 left := memory_tools.day_off(self.request)):
             return left.join(STILL_SET)
-        offers, wish, orders = OFFERS.search(text), WISH.search(self.request), not A_QUESTION.search(self.request)
+        offers, orders = offer(text), not A_QUESTION.search(self.request)
+        wish = WISH.search(self.request) and not ASKS_HOW.search(self.request)
         if offers and offers["goes"] and not self.called and (orders or SOUGHT.search(self.request)):
             return OFFERED
         if (wish or orders) and "stop" not in self.used and IS_QUIET.search(last) and self._plays():
@@ -1361,7 +1398,9 @@ class Talk:
         wish = wish or orders and ("settings" in self.used or offers)
         if not wish or self.used - {"recall", "feel", "settings"} or IN_WORK.search(text) or RISKY.search(self.request):
             return ""
-        return NOT_NO if CANNOT.search(text) else OFFERED if offers and not self.called else ""
+        if CANNOT.search(text):
+            return "" if BY_NATURE.search(text) else NOT_NO
+        return OFFERED if offers and not self.called else ""
 
     def _plays(self) -> bool:
         """Is there music, a metronome or rain?"""
@@ -1483,7 +1522,9 @@ class Talk:
                 return {"ok": False, "why": NOT_TAUGHT.format(", ".join(self.taught) or "nothing yet")}
             name, args = "act", {"move": f"{own} {args.get('given') or ''}".strip() if own in self.taught else own}
         if name == "act":
-            steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s] or [""]
+            # "Shrug, and then roll a die": between them he was to "say something", and the die came 13 s later (2026-12-29)
+            steps = [str(s) for s in (args.get("move"), *(args.get("then") or [])) if s and (
+                s != "say something" or TO_SAY.search(self.request))] or [""]
             move, *then = [spelled(s, POINTS) or s for s in self._gives(steps, bool(args.get("after")))]
             if COME not in (move, *then) and UP_TO_ME.search(self.request) and not TO_HIS_PLACE.search(self.request):
                 move, *then = [COME if s == HOME else s for s in (move, *then)]
@@ -1531,6 +1572,7 @@ class Talk:
                 not SIGHT.search(t))]
             then = [s for s in then if s not in now]
             film, after = bool(args.get("film")), bool(args.get("after"))
+            doing, waiting = self.row[1], self.row[2] if self.row[1] == SAYING and self.row[2] is self.comes_after else []
             learns = {n.split("_")[0]: TO_DO.get(n) or n.replace("_", " ") for s in (move, *then)
                       if (n := (spelled(s, self.learns) or "").partition(" ")[0])}
             new, counts = learns.keys() - self.owned_up, bool(args.get("aloud")) and any(map(COUNTING.search, self.they_said))
@@ -1538,6 +1580,12 @@ class Talk:
             waits = counts and (bool(new) or move.startswith(STEPS))
             got = self._act(move, int(args.get("count") or 0), then, after or self.began and not film, film, counts,
                             (after or waits) and not self.began)
+            if after and not doing and self.row[1] == SAYING:
+                self.comes_after = self.row[2]
+            elif waiting and not after and self.row[1] == SAYING and self.row[2][:len(waiting)] == waiting:
+                # "Whistle, and then take a bow": he asked for the bow first, and 0.8 s later for the whistle (2026-12-29)
+                self.row = (*self.row[:2], self.row[2][len(waiting):] + waiting)
+                got["then"] = together(self.row[2])
             if got["ok"]:  # on his way he may have to take the same steps once more
                 self.has_seen = self.has_seen and not self._wants_more(move)
                 self._goes_on_to(move, *then)
@@ -1557,7 +1605,7 @@ class Talk:
             if got["ok"] and move in HANDS and self.row[1] == move:
                 got["now"] = f"{HANDS[move]} {got['now']}"
             if got["ok"] and as_ever:
-                got["but"] = ONE_WAY
+                got["but"] = got.get("but", AT_HIS_BEST if self.at_his_best else ONE_WAY)
             if got["ok"] and now and self.n_said < LONG:
                 got["now"] = f"{got['now'].removesuffix(SAID).removesuffix(AND_THEN)} {SAY_NOW.format(', '.join(now))}".strip()
             return got
@@ -2229,26 +2277,33 @@ class Talk:
 
     def _at_their_pace(self, steps: list[str], how: str) -> tuple[list[str], str]:
         """"Turn left quickly", "a quick ninety", "faster": there is another way to go for that, and "and back" after it is as
-        quick. Nothing is left of `how` then, unless he has just gone that way and they want it quicker still."""
-        names, now, (was, t) = [move_of(s) for s in steps], time.monotonic(), self.was_quick
+        quick. Nothing is left of `how` then, unless he has just gone that way and they want it quicker still. When nobody says
+        how, he turns quickly by himself, where that works (motion/around.py)."""
+        names, last, self.at_his_best = [move_of(s) for s in steps], self.pace, False
         if not (goes := {*names} & {*QUICK, *QUICK.values(), *QUICKLY}):
             return steps, how
         others = stems(" ".join({*names} - goes))  # "wave quickly, and then turn left"
         there = ", ".join(part for part in re.split(PARTS, self.request) if not stems(part) & others)
-        pace, lately = names[0] in goes and quicker(how) or quicker(there), now - t < LATELY_S
+        pace, first = names[0] in goes and quicker(how) or quicker(there), next(i for i, m in enumerate(names) if m in goes)
+        turns = names[first] in {*QUICKLY, *TURNS}
+        lately, by_himself = last.turns == turns and time.monotonic() - last.t < LATELY_S, turns and turns_quickly()
         self.hurries = pace > 1 if pace else None
+        self.at_his_best = bool(self.hurries) and lately and last.quick
         if goes <= QUICKLY.keys():
-            self.was_quick = set(), NEVER
+            self.pace = Pace(turns, bool(self.hurries) or by_himself and self.hurries is None, t=time.monotonic())
             return steps, "" if pace and names[0] in goes else how
         ways = {quick: go for go, quick in QUICK.items()} if 0 < pace < 1 else {
-            go: quick for go, quick in QUICK.items() if pace or lately and any(quick[:4] == w[:4] for w in was)}
+            go: quick for go, quick in QUICK.items() if pace or lately and any(quick[:4] == w[:4] for w in last.moves)}
         able = {m["name"] for m in self.body.moves() if m.get("ok")} if ways else set()
         steps = [s.replace(n, ways[n], 1) if ways.get(n) in able else s for s, n in zip(steps, names)]
-        quick = {move_of(s) for s in steps} & {*QUICK.values()}
-        self.was_quick = quick, now
+        if lately and last.wanted is False and not pace and goes <= TURNS.keys():
+            self.hurries = False  # "Slowly, please." "And back."
+        moves = {move_of(s) for s in steps} & {*QUICK.values()}
+        quick = move_of(steps[first]) in moves or by_himself and self.hurries is not False
+        self.pace = Pace(turns, quick, self.hurries, moves, time.monotonic())
         if pace and names[0] in goes:
-            still = lately and bool(quick) == bool(was) and STILL.search(there)
-            how = how or "at another pace" if still or bool(quick) != (pace > 1) else ""
+            still = lately and quick == last.quick and STILL.search(there)
+            how = how or "at another pace" if still or quick != (pace > 1) else ""
         return steps, how
 
     def _is_that_anyway(self, move: str, how: str) -> bool:
@@ -2458,20 +2513,32 @@ class Talk:
     def _turn(self, move: str, count: int, then: list[str]) -> dict:
         """To somebody, to his place, or by so many degrees."""
         if go := {FACE: self._to_human, COME: self._up_to_human, HOME: self._to_his_place, BACK: self._back}.get(move):
+            if self.at_his_best and self.row[1] == ALL_OF_HIM[move] != TURNS[BACK]:
+                return self._goes_on_so(then)
             hurries = {} if self.hurries is None or move == BACK else {"quick": self.hurries}
             return self._turns(ALL_OF_HIM[move], then, partial(go, **hurries))
         (doing, was, end, t), now, s = self.last_turn, time.monotonic(), self.body.now()
         (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
-        if not count and side in doing and doing != TURNS[move] and now - t < LATELY_S:
+        if not count and side in doing and (doing != TURNS[move] or self.at_his_best) and now - t < LATELY_S:
             count = abs(was)  # "No, quicker than that"
         off = degrees(count) * (1 if side == "left" else -1)
-        if s and self.row[1] == doing != TURNS[move] and (off == was or abs(off) == 180 == abs(was)) and (end - at) * was > 0:
+        if s and self.row[1] == doing and (doing != TURNS[move] or self.at_his_best) and (
+                off == was or abs(off) == 180 == abs(was)) and (end - at) * was > 0:
+            if self.at_his_best:
+                return self._goes_on_so(then)
             off, came = end - at, was - (end - at)  # "Faster!", while he turns: what is left of it
+            then = [*self.row[2], *(s for s in then if s not in self.row[2])]
         elif abs(off) == 180 and side not in self.request.lower() and (cable := self.body.teddyd.state()["tether"])["on"]:
             off = -180 if cable["turned_deg"] > 0 else 180  # both sides are the same, but for his cable
         move = f"{pace}_{'left' if off > 0 else 'right'}"
         self.last_turn = TURNS[move], round(came + off), at + off, now
         return self._turns(TURNS[move], then, partial(turned, self.body, move, abs(off), came, self.hurries is False))
+
+    def _goes_on_so(self, then: list[str]) -> dict:
+        """ "Faster!", and he is quick already. Begun anew it would only take longer."""
+        job, doing, to_come = self.row
+        self.row = job, doing, [*to_come, *(s for s in then if s not in to_come)]
+        return begun(doing, self.row[2], but=AT_HIS_BEST)
 
     def _turns(self, doing: str, then: list[str], turn: Callable[[], tuple[bool, str]], **more) -> dict:
         """He begins something that takes as many turns as it takes. turn: whether he got there, and what he notices. His

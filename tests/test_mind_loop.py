@@ -12,7 +12,7 @@ import pytest
 
 from teddypi.brain import store
 from teddypi.core import bus
-from teddypi.mind import legacy, pictures, soul, tools, when
+from teddypi.mind import legacy, models, pictures, soul, tools, when
 from teddypi.mind.loop import Mind, describe
 from teddypi.mind.memory import memory
 from teddypi.mind.models import NoModel
@@ -775,6 +775,13 @@ def test_soul_comes_first(tmp_path, monkeypatch):
     (tmp_path / "me.md").write_text("You are a lamp.")
     monkeypatch.setenv("TEDDYPI_SOUL", str(tmp_path / "me.md"))
     assert soul.prompt("voice").startswith("You are a lamp.")
+    ages = {day: soul.age(time.mktime(time.strptime(day, "%Y-%m-%d"))) for day in ("2026-12-29", "2029-01-01", "1970-01-05")}
+    assert list(ages.values()) == ["You are 2 months old: on 28 October 2026 you woke up for the first time.",
+                                   "You are 2 years old: on 28 October 2026 you woke up for the first time.", ""]
+    says, deep = soul.minds(models.Route("eleven", "some-model")), models.routes("deep")
+    assert "talks, is the model some-model (ElevenLabs)" in says and says.endswith(f" or {deep[1].model} (Claude).")
+    monkeypatch.setenv("TEDDYPI_MODEL_DEEP", "none")
+    assert soul.minds(models.Route("else", "some-model")).endswith("some-model (else), the deep half is off.")
 
 
 # ---- the old files --------------------------------------------------------------------------------------------------
