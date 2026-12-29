@@ -104,7 +104,7 @@ def _change(account: str) -> Iterator[dict]:
 
 def windows(account: str, model: str = "") -> dict[str, dict]:
     """Those that are running and count for this model. One whose time is over is empty again."""
-    now = time.time()
+    now, model = time.time(), model or ("gemini" if account == "antigravity" else "")  # there he uses only Google's own
     return {name: w for name, w in known().get(account, {}).get("windows", {}).items()
             if w["until"] > now and (" of " not in name or name.rsplit(" ", 1)[1].lower() in model)}
 

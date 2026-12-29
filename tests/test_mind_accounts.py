@@ -123,6 +123,11 @@ def test_antigravity_has_two_groups(tmp_path, monkeypatch):
     accounts.look("antigravity")
     assert "the week of Gemini is used up" in accounts.resting("antigravity", "gemini-4-neon")
     assert not accounts.resting("antigravity", "claude-opus-5-5")
+    assert accounts.says("antigravity").startswith("Antigravity is used up until")
+    said["command"]["data"]["groups"][0]["buckets"][0]["remaining_fraction"] = 0.98
+    agy.write_text(f"#!{sys.executable}\nprint({json.dumps(json.dumps(said))})")
+    accounts._look_antigravity()
+    assert accounts.says("antigravity").startswith("Antigravity has 98% of the week of Gemini left until")
     agy.unlink()
     accounts.look("antigravity")  # it has just told him
 
