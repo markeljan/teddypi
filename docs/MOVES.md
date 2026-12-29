@@ -370,8 +370,9 @@ simulator:
   same 1152 worlds he fell 38 times with this one and 42 times with that.
 - **So he turns when nobody says how**, since 29 December, 6 am: whoever asks him to turn, to look at them or to come has
   called for `BodyClient.turn`, and that takes the big twists. He watches them himself (`motion/around.py`): when they
-  throw him or get him nowhere, he does the rest of that turn step by step, and after the second time in a row every turn for an hour (`quick_turns.json` in the user dir). Then he tries
-  again. "Slowly" is always step by step, and the setting "quick turns" switches the twists off.
+  throw him or get him nowhere, he does the rest of that turn step by step, and after the second time in a row every turn
+  for an hour (`quick_turns.json` in the user dir). Then he tries again. "Slowly" is always step by step, and the setting
+  "quick turns" switches the twists off.
 - **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
   them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
 
@@ -986,7 +987,8 @@ degrees at most and stayed within 4 cm.
 degrees to the right), five push-ups and up again with the first try, five seconds on each leg, `dance`, `kick_right`, one
 count of `turn_right` with the new numbers (13 of 14 degrees) and `pick_up` twice. No fall.
 
-**The same day, 2:51 to 2:57 pm, the quick turns**, six of them, alone. No fall. His gyro and the carpet agreed within 3 degrees:
+**The same day, 2:51 to 2:57 pm, the quick turns**, six of them, alone. No fall. His gyro and the carpet agreed within 3
+degrees:
 
 | | turned (degrees) | his twin had said | seconds | leaned at most |
 |---|---|---|---|---|
