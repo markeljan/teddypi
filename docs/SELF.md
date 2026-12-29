@@ -110,7 +110,9 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    which places in his papers and code speak of the wish (`mind/myself.py`). It cannot reach what runs: what moves him it tries on a
    simulated Teddy, what sees in a drawn room (`tools/model_eval/playroom.py`). It makes what does it, and nothing else: no tests, no
    papers.
-2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked? And where it is about what
+2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked? Does a name or an argument
+   stand somewhere that is not there (`slips.py`, 0.2 s)? No start shows that, and an agent leaves it in what it changes after its last
+   try: his second map of the room turned him all around and then broke, because of one line. And where it is about what
    protects him: do the tests with the mark `first` pass (he stops and stays stopped, lets go when he is hot or falls, his neck is
    locked when it does not follow)? 40 tests, some ten seconds, all other tests come later.
 3. **Into his running code.** Only the programs that use the changed files start anew (each program tells which modules it has

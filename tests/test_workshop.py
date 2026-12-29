@@ -15,7 +15,7 @@ import pytest
 from teddypi import workshop
 from teddypi.core import bus, settings
 from teddypi.mind import agents, models
-from teddypi.workshop import builder, parts, shop
+from teddypi.workshop import builder, parts, shop, slips
 
 HERE = Path(__file__).parents[1]
 WHISTLE = '''"""Whistling."""
@@ -27,7 +27,53 @@ def whistle(tune: str = "happy") -> str:
     """Whistle a tune."""
     return f"a {tune} one"
 '''
+SLIPS = '''"""What breaks once he gets there stands before a "!", all else is as it may be."""
+import json
+import cv2
+from teddypi.core import bus
+from teddypi.core.client import BodyClient
+
+
+def look(him: BodyClient, far: float) -> str:
+    fast, why = far < 1, ""
+    if fast:
+        name = "a"
+    try:
+        him.look(tilt=far)
+        lost = False
+    except RuntimeError as e:
+        why, over, lost = str(e), True, True
+    cv2.nothing_of_this_is_known()
+    him.lok()  # !
+    json.dumpz({})  # !
+    bus.publsh("x")  # !
+    _round(far, 2)  # !
+    return (name if fast else why) + str(lost) + str(over)  # !
+
+
+def _round(far: float) -> float:
+    try:
+        from teddypi.core import not_there_yet
+    except ImportError:
+        not_there_yet = None
+    try:
+        return round(far)
+    except ValueError:
+        kept = 0
+    return kept or not_there_yet or _helper(far)  # !
+
+
+class Walk:
+    def on(self) -> None:
+        from teddypi.core.client import BodyKlient  # !
+        self.further()  # !
+        if hasattr(self, "when_there"):
+            self.when_there()
+'''
 SAYS = {"ok": True, "title": "my whistle", "commit": "Whistles", "says": "I can whistle now.", "show": {"ability": "whistle"}}
+
+
+looks = pytest.mark.skipif(not Path(sys.executable).with_name("ty").exists(), reason="ty is not here: uv sync")
 
 
 class World:
@@ -166,6 +212,34 @@ def test_what_does_not_work_goes_back_to_the_agent(teddy):
     workshop.start("whistle")
     assert teddy.built.get(20).data["ok"]
     assert "cannot import name 'abillity'" in teddy.told[1][0] and teddy.told[1][1]["resume"].session == "s1"
+
+
+@looks
+def test_a_slip_that_no_start_shows_is_found_before_anybody_gets_there(teddy):
+    """His map of the room turned him all around, and then there was none: `ended` was there only when something had gone wrong."""
+    bad = WHISTLE.replace("    return", "    try:\n        tune = tune.strip()\n    except ValueError:\n        ended = True\n"
+                                        "    if ended:\n        return \"\"\n    return")
+    teddy.agent(({"src/teddypi/abilities/whistle.py": bad}, SAYS),
+                ({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS | {"tried": "whistled it once, and it was a happy one"}))
+    workshop.start("whistle")
+    assert teddy.built.get(20).data["ok"]
+    assert "whistle.py:12: `ended` is set in an `except` alone" in teddy.told[1][0]
+    assert "whistled it once" in workshop.status()
+
+
+@looks
+def test_what_breaks_only_when_he_gets_there(tmp_path):
+    (tmp_path / "src/teddypi/core").mkdir(parents=True)
+    for name in ("core/client.py", "core/bus.py"):
+        shutil.copy(HERE / "src/teddypi" / name, tmp_path / "src/teddypi" / name)
+    (tmp_path / "src/teddypi/walk.py").write_text(SLIPS)
+    found = {int(line) for line in re.findall(r"^src/teddypi/walk\.py:(\d+): ", slips.find(tmp_path, ["src/teddypi/walk.py"]), re.M)}
+    assert found == {n for n, line in enumerate(SLIPS.splitlines(), 1) if line.endswith("# !")}
+
+
+@looks
+def test_nothing_of_him_breaks_when_he_gets_there():
+    assert slips.find(HERE, [str(f.relative_to(HERE)) for f in (HERE / "src/teddypi").rglob("*.py")]) == ""
 
 
 def test_after_three_tries_he_says_so_and_is_as_he_was(teddy):

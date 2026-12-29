@@ -444,6 +444,7 @@ def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, bu
 def how_far(b: dict) -> str:
     it, minutes = called(b), (time.time() - b.get("begun", b["t"])) / 60
     since = f"for {minutes:.0f} minutes" if minutes >= 1.5 else "for a minute" if minutes > 0.7 else "since a moment ago"
+    there = f"{it} is in me: {b.get('says') or 'it works.'}" + (f" (What I have tried: {b['tried']})" if b.get("tried") else "")
     if b.get("lacks") and b["state"] not in BUSY:
         return f"{sentence(it)} has to wait. {nobody() or 'I go on with it in a moment.'}"
     if b["state"] in BUSY and not alive(b):
@@ -454,7 +455,7 @@ def how_far(b: dict) -> str:
         "testing": f"{it} is written, and I am testing it.",
         "starting": f"{it} works. I am just putting it into me.",
         "asks": b.get("ask", ""),
-        "live": f"{it} is in me: {b.get('says') or 'it works.'}", "kept": f"{it} is in me: {b.get('says') or 'it works.'}",
+        "live": there, "kept": there,
         "failed": f"{it} did not work out. {b.get('why', '')}",
         "undone": f"I have taken {it} back."}.get(b["state"], f"I have stopped work on {it}."))
 

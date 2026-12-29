@@ -27,7 +27,9 @@ tests that fail since then. (An ability needs no second turn: nothing else speak
    (he does no move that has not been checked).
 
 ## How
-- Try what you have written once for real, as far as that goes here: run it, look at what comes out.
+- Try what you have written for real, as far as that goes here: run it, look at what comes out. **After your last change run the whole
+  of it once more**, from beginning to end as they will use it: the mistake sits in what you changed last, and an import shows nothing.
+- A replace in a script of yours is silent when it finds nothing: `assert text.count(old) == 1` before each.
 - **He tests by himself what you hand him**: whether all of it starts and what protects him in the seconds before it goes to work, and
   every other test that is about it while they try it already. What fails comes back to you. So run no test files to be sure and
   no long rounds (`tools/endurance.py`), whatever an `AGENTS.md` or a skill asks for: that is for people at a computer. In your second
@@ -39,7 +41,8 @@ tests that fail since then. (An ability needs no second turn: nothing else speak
   senses and memory, to read: `env -u TEDDYPI_RUN_DIR -u TEDDYPI_USER_DIR python ...`. Nothing you do may move him, speak aloud
   or open the camera on the desk.
 - What moves him you try on a simulated one: `python -m teddypi.teddyd.server --sim &` in your shell, and a second later
-  `BodyClient()` there is his own body program with a body in the simulator (without a camera). End it when you are through.
+  `BodyClient()` there is his own body program with a body in the simulator (without a camera). What you leave running he ends when
+  you are through. Never end a program by its name (`pkill`): what runs him has the same names.
 - What uses his eyes you try in a drawn room, not with pictures of theirs: `python tools/model_eval/playroom.py 3 &`. A few seconds
   later it says what stands where, and then `BodyClient()`, `Eye("head")` and `look_around` in your shell are a Teddy who stands,
   looks, turns and walks in that room, through his own lens, every step over at once. `ask` shows the pictures to his real models.
@@ -71,6 +74,7 @@ Your last message is one JSON object and nothing else:
  "title": "what he calls it: \"my whistle\", \"the map of the room\"",
  "commit": "one line for the public history, about the thing and not about the person",
  "says": "what he says now: one or two short sentences, in the first person, that tell them what he can do and how to get it",
+ "tried": "what you ran after your last change, and what came out: \"mapped two drawn rooms, nothing more than 10 cm off\"",
  "show": {"ability": "whistle", "given": {"tune": "happy"}}}
 `show` is what shows it at once: an ability with its arguments, {"move": "NAME"}, or null when there is nothing to see or it would
 disturb. If it can't be done: {"ok": false, "title": "...", "why": "one sentence he can say: what is missing, and what would help"}.

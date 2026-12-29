@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -46,6 +47,11 @@ def run(*cmd: str, cwd: Path | None = None, timeout: float = 120, check: bool = 
     if check and p.returncode:
         raise RuntimeError(f"{' '.join(cmd[:3])}: " + ((p.stderr.strip() or p.stdout.strip())[-1500:] or f"exit code {p.returncode}"))
     return p.stdout.strip()
+
+
+def python() -> str:
+    """The one that has all that he needs."""
+    return str(venv) if (venv := REPO / ".venv/bin/python").exists() else sys.executable
 
 
 def systemctl(*args: str, check: bool = True) -> str:

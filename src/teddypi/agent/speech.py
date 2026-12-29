@@ -211,7 +211,7 @@ class Listener:
     on_wake() is called when the wake phrase is heard, on_command(text) with the transcript ("" if nothing heard).
     """
 
-    def __init__(self, speaker: Speaker, on_wake: Callable[[], None], on_command: Callable[[str], None],
+    def __init__(self, speaker: Speaker, on_wake: Callable[[], None], on_command: Callable[..., None],
                  kws_threshold: float = 0.1, kws_score: float = 2.5,
                  mode: str = VOICE_MODE, on_state: Callable[[str], None] | None = None) -> None:
         import sherpa_onnx

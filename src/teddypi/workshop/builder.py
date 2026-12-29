@@ -1,7 +1,7 @@
 """The work on one build, in a process of its own: `python -m teddypi.workshop run NAME` (shop.py starts it).
 
     a copy of his code, on a branch  ->  a coding agent builds it there (mind/agents.py: Codex, Claude Code ...)
-    ->  a quick look: does all of it start? And does what protects him still work?
+    ->  a quick look: does all of it start, is every name there (slips.py)? And does what protects him still work?
     ->  into his running code; the programs that use it start anew when nobody needs them; do they stay up?
     ->  he says that it is there, and whoever wanted it can try it
     ->  what nobody waits for: the tests that are about it, and a second turn of the agent for those that fail now and for the papers
@@ -23,7 +23,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -38,7 +37,7 @@ from teddypi.core import bus, settings
 from teddypi.core.files import keep as write
 from teddypi.core.files import kept
 from teddypi.mind import agents, models, myself
-from teddypi.workshop import parts, shop
+from teddypi.workshop import parts, shop, slips
 from teddypi.workshop.parts import NotNow, run
 
 log = logging.getLogger("teddypi.workshop")
@@ -207,10 +206,6 @@ def new_names(changes: list[list[str]]) -> set[str]:
     return {name for name in out if len(name) > 3 and not name.startswith("__")}
 
 
-def _python() -> str:
-    return str(venv) if (venv := parts.REPO / ".venv/bin/python").exists() else sys.executable
-
-
 def starts(tree: Path, files: list[str], env: dict[str, str]) -> str:
     """Does all of it start, in a process of its own? What does not, and which move nobody has checked."""
     modules = [m for f in files if (tree / f).exists() and (m := parts.module_of(f)) and not parts.is_ability(f)
@@ -219,7 +214,7 @@ def starts(tree: Path, files: list[str], env: dict[str, str]) -> str:
     if not (modules or moves or any(map(parts.is_ability, files))):
         return ""
     what = json.dumps([[f"{parts.overlay.PACKAGE}.{m}" for m in modules], any(map(parts.is_ability, files)), moves])
-    code, said = _run([_python(), "-c", LOOK, what], tree, models.on_the_plan(**env), LOOK_S)
+    code, said = _run([parts.python(), "-c", LOOK, what], tree, models.on_the_plan(**env), LOOK_S)
     if not (found := re.search(r"^LOOK (.*)$", said, re.M)):
         return f"It can't be read{'' if code is not None else ' within a minute and a half'}:\n{said[-3000:]}"
     return "\n\n".join(json.loads(found[1]))[:6000]
@@ -418,7 +413,7 @@ class Build:
         """The new default of a setting he writes into his code by himself. Where that is not simply done, an agent gets it as a wish."""
         if not (to := self.b.get("default")) or self.b["live"] or self.b.get("agent"):
             return False
-        code, said = _run([_python(), "-m", f"{parts.overlay.PACKAGE}.brain.cli", "set", "--default", "--json", "--", to["setting"],
+        code, said = _run([parts.python(), "-m", f"{parts.overlay.PACKAGE}.brain.cli", "set", "--default", "--json", "--", to["setting"],
                            settings.spoken(to["value"])], self.tree, models.on_the_plan(**self._env()), LOOK_S)
         if code:
             log.warning("%s: %s", self.name, said[-600:])
@@ -437,10 +432,11 @@ class Build:
                     raise Failed(str(got.get("why") or got.get("says") or "it can't be done"))
                 if not self.quiet:
                     self.update(title=str(got.get("title") or self.b.get("title") or "")[:60], says=str(got.get("says") or "")[:400],
-                                show=got["show"] if isinstance(got.get("show"), dict) else None, papers=True)
+                                tried=str(got.get("tried") or "")[:300], papers=True,
+                                show=got["show"] if isinstance(got.get("show"), dict) else None)
             self._at("testing")
             files = [] if (wrong := self._commit(self._line(got))) else self._files()
-            wrong = wrong or self._wrong(files) or self._tests([[self._base(), self.branch]], first=True)
+            wrong = wrong or self._wrong(files) or slips.find(self.tree, files) or self._tests([[self._base(), self.branch]], first=True)
             if self._ended():
                 raise Stopped
             if not (task := self._put_right_by(wrong) or self._more()):
@@ -650,7 +646,7 @@ class Build:
         names = new_names(changes) | ({self.b["default"]["setting"]} if self.b.get("default") else set())
         tests, env = tests_about(self.tree, new_in(changes), names), models.on_the_plan(**self._env())
         pytest = [*([] if first else ["nice", "-n", "10"]),  # somebody may be talking to him meanwhile
-                  _python(), "-m", "pytest", "--no-header", "-p", "no:cacheprovider"]
+                  parts.python(), "-m", "pytest", "--no-header", "-p", "no:cacheprovider"]
 
         def go(which: list[str], *more: str, tree: Path = self.tree, seconds: float = TESTS_S) -> tuple[int | None, list[str], str]:
             code, said = _run([*pytest, *more, *which], tree, env | {"PYTHONPATH": str(tree / "src")}, seconds, self.over)
@@ -730,7 +726,7 @@ class Build:
             git("rebase", "--abort", cwd=self.tree, check=False)
             return (f"His code has changed meanwhile in the same places. Run `git rebase {head}` in your folder, bring both "
                     f"together and finish the rebase:\n{e}")
-        return self._wrong(self._files())
+        return self._wrong(self._files()) or slips.find(self.tree, self._files())
 
     def _put_in(self, files: list[str], who: list[str], head: str) -> str:
         by_hand = self._first_by_hand()
@@ -1083,7 +1079,7 @@ def _version(want: str, was: str, before: str) -> list[str]:
 def _ill(wait_s: float = 0, but: list[str] = ()) -> list[str]:
     """The parts of him in which tools/health.py finds something wrong, but those that nobody waits for."""
     end = time.monotonic() + wait_s
-    while (ill := [part for part in re.findall(r"^WRONG (\w+)", run(_python(), "tools/health.py", "--wait=0", check=False), re.M)
+    while (ill := [part for part in re.findall(r"^WRONG (\w+)", run(parts.python(), "tools/health.py", "--wait=0", check=False), re.M)
                    if part not in but]) and time.monotonic() < end:
         time.sleep(1)
     return ill
@@ -1191,4 +1187,5 @@ def _bring_together(tree: Path, commit: str) -> str:
         return f"main has changed in the same places, and nobody can bring both together now: {e}"
     if git("status", "--porcelain", cwd=tree) or (Path(git("rev-parse", "--absolute-git-dir", cwd=tree)) / "CHERRY_PICK_HEAD").exists():
         return "main has changed in the same places, and bringing both together did not work out"
-    return starts(tree, git("diff", "--name-only", "--no-renames", "HEAD^", "HEAD", cwd=tree).splitlines(), env)
+    files = git("diff", "--name-only", "--no-renames", "HEAD^", "HEAD", cwd=tree).splitlines()
+    return starts(tree, files, env) or slips.find(tree, files)
