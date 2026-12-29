@@ -469,7 +469,7 @@ def _right_find(truth: dict, said: dict, mask) -> Mark:
         return Mark(0)
     hit, off = _on(mask, said["x"] / 1000, said["y"] / 1000), None
     if hit and "far" in truth:
-        view = View(None, 0.0, playroom.UPRIGHT, truth["tilt"], 0.0)
+        view = View(np.zeros((8, 8, 3), np.uint8), 0.0, playroom.UPRIGHT, truth["tilt"], 0.0)
         if (seen := things.spot("", view, asker=lambda prompt, picture: said)) and seen.far is not None:
             off = 100 * abs(seen.far - truth["far"])
     return Mark(float(hit), not hit, off)

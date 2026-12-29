@@ -632,16 +632,14 @@ def _may(wanted: dict, tools: bool | str) -> bool:
 
 
 def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(http_options=types.HttpOptions(timeout=int(timeout * 1000)))
     config = types.GenerateContentConfig(
-        system_instruction=system,
+        system_instruction=system, http_options=types.HttpOptions(timeout=int(timeout * 1000)),
         **({"response_mime_type": "application/json", "response_json_schema": schema} if schema else {}),
         **({"tools": [types.Tool(google_search=types.GoogleSearch())]} if tools else {}),
         **({"thinking_config": types.ThinkingConfig(thinking_level=r.effort)} if r.effort else {}))
-    got = client.models.generate_content(
+    got = _google(os.environ["GEMINI_API_KEY"]).models.generate_content(
         model=r.model, config=config,
         contents=[*(types.Part.from_bytes(data=i, mime_type=_mime(i)) for i in images), prompt])
     if used := got.usage_metadata:
@@ -654,8 +652,7 @@ def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: lis
 
 def _decision(r: Route, about: str, questions: dict, images: list[bytes], timeout: float) -> dict:
     """Google's model for that: it does not write, so there is nothing to wait for."""
-    client = _decider(os.environ["GEMINI_API_KEY"])
-    got = client.decisions.create(
+    got = _google(os.environ["GEMINI_API_KEY"]).decisions.create(
         model=r.model, timeout=timeout,
         input=[{"type": "text", "text": about}, *({"type": "image", "data": base64.b64encode(i).decode(), "mime_type": _mime(i),
                                                    "resolution": r.effort or SHARP} for i in images)],
@@ -669,8 +666,9 @@ def _decision(r: Route, about: str, questions: dict, images: list[bytes], timeou
 
 
 @functools.lru_cache(maxsize=1)
-def _decider(key: str):
-    """The line to it stays open: making a new one would take as long as the answer."""
+def _google(key: str):
+    """The line to it stays open: a new one would take as long as a quick answer. v1beta: v1 does not know Google's previews, and
+    the model for robots is one."""
     from google import genai
 
     return genai.Client(api_key=key, http_options={"api_version": "v1beta"})

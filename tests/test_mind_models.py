@@ -334,7 +334,7 @@ def test_yes_or_no_in_a_moment_and_from_who_has_to_write_it(tools, monkeypatch):
         return SimpleNamespace(usage=SimpleNamespace(total_input_tokens=1_000_000), prompt_feedback=None, answers={
             "fell": SimpleNamespace(type="noul", noul=0.97),
             "where": SimpleNamespace(type="choice", probabilities={"floor": 0.9, "chair": 0.1})})
-    monkeypatch.setattr(models, "_decider", lambda key: SimpleNamespace(decisions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(models, "_google", lambda key: SimpleNamespace(decisions=SimpleNamespace(create=create)))
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     accounts.allow("gemini", 1)
     assert models.decide("His camera.", questions, [PNG]) == {"fell": 0.97, "where": {"floor": 0.9, "chair": 0.1}}

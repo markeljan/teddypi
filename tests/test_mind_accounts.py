@@ -156,12 +156,11 @@ def test_a_month_without_a_31st():
 
 
 def test_the_answers_through_a_key_are_counted(monkeypatch):
-    from google import genai
-
     got = SimpleNamespace(text="A cat.", usage_metadata=SimpleNamespace(
         prompt_token_count=1000, candidates_token_count=100, thoughts_token_count=None))
-    monkeypatch.setattr(genai, "Client", lambda **_: SimpleNamespace(models=SimpleNamespace(generate_content=lambda **_: got)))
+    monkeypatch.setattr(models, "_google", lambda key: SimpleNamespace(models=SimpleNamespace(generate_content=lambda **_: got)))
     monkeypatch.setenv("TEDDYPI_MODEL_LOOK", "gemini:gemini-helium:low")
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
     accounts.allow("gemini", 10)
     assert models.ask("What is there?", job="look") == "A cat."
     assert accounts.left("gemini") == pytest.approx(10 - 0.00225)
