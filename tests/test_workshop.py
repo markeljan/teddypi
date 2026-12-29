@@ -1,0 +1,382 @@
+"""He builds something into himself: a stand-in for the coding agent, everything else as it is, with a GitHub in a folder."""
+
+import json
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from tonypi import workshop
+from tonypi.core import bus
+from tonypi.mind import agents, models
+from tonypi.workshop import builder, parts, shop
+
+HERE = Path(__file__).parents[1]
+WHISTLE = '''"""Whistling."""
+from tonypi.abilities import ability
+
+
+@ability
+def whistle(tune: str = "happy") -> str:
+    """Whistle a tune."""
+    return f"a {tune} one"
+'''
+SAYS = {"ok": True, "title": "my whistle", "commit": "Whistles", "says": "I can whistle now.", "show": {"ability": "whistle"}}
+
+
+class World:
+    """GitHub, his running code, and an agent who does what the test says."""
+
+    def __init__(self, root: Path) -> None:
+        self.github, self.his, self.told, self.started, self.up = root / "github.git", root / "his", [], [], {"voice": 1, "tonyd": 2}
+        self.uses: dict[str, set[str]] = {}  # part -> modules that it has read
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.github)], check=True)
+        shutil.copytree(HERE / "src", self.his / "src", ignore=shutil.ignore_patterns("__pycache__", "vendor", "static"))
+        (self.his / "tests").mkdir()
+        (self.his / ".gitignore").write_text("__pycache__/\n.env\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", str(self.github))
+        self.commit("first")
+        self.git("push", "-q", "-u", "origin", "main")
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        return builder.git(*args, cwd=cwd or self.his)
+
+    def commit(self, message: str, cwd: Path | None = None, **files: str) -> str:
+        for name, text in files.items():
+            path = (cwd or self.his) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        self.git("add", "-A", cwd=cwd)
+        self.git("commit", "-q", "-m", message, cwd=cwd)
+        return self.git("rev-parse", "HEAD", cwd=cwd)
+
+    def public(self, path: str) -> str | None:
+        try:
+            return self.git("show", f"main:{path}", cwd=self.github)
+        except RuntimeError:
+            return None
+
+    def has(self, path: str) -> bool:
+        return (self.his / path).exists()
+
+    def agent(self, *turns) -> None:
+        """What the agent does each time it is asked: files, or a function of the folder; then what it says at the end."""
+        todo = iter(turns)
+
+        def work(task, cwd, **how):
+            self.told.append((task, how))
+            files, says = next(todo)
+            done = agents.Done(task, str(cwd), route=models.Route("codex", "gpt", "low"), session="s1", ok=True, steps=["wrote it"])
+            if callable(files):
+                done.ok = files(Path(cwd), how) is not False
+            else:
+                for name, text in files.items():
+                    (Path(cwd) / name).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(cwd) / name).write_text(text)
+            done.text = says if isinstance(says, str) else f"Here it is:\n{json.dumps(says)}"
+            return done
+        agents.work = work
+
+
+@pytest.fixture
+def tony(tmp_path, monkeypatch):
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
+    monkeypatch.setattr(agents, "work", None)
+    world = World(tmp_path)
+    monkeypatch.setattr(parts, "REPO", world.his)
+    for name, value in {"KEEP_S": 0.05}.items():
+        monkeypatch.setattr(builder, name, value)
+    monkeypatch.setattr(parts, "STEADY_S", 0.0)
+    monkeypatch.setattr(parts, "UP_S", 1.0)
+    monkeypatch.setattr(parts, "pids", lambda: dict(world.up))
+    monkeypatch.setattr(parts, "_free", lambda part: True)
+    monkeypatch.setattr(parts.overlay, "tell", lambda uses=(), **_: [
+        {"part": p, "pid": pid, "uses": [m for m in uses if m in world.uses.get(p, ())]} for p, pid in world.up.items()])
+
+    def systemctl(what, unit="", check=True):
+        if what == "restart":
+            world.started.append(unit)
+            world.up[unit.removeprefix("tonypi-")] += 100
+        return ""
+    monkeypatch.setattr(parts, "systemctl", systemctl)
+    threads = []
+
+    def spawn(what, name):
+        shop.update(name, spawned=time.time())
+        it = builder.Build(name).run if what == "run" else lambda: getattr(builder, what)(name)
+        threads.append(threading.Thread(target=it, daemon=True))
+        threads[-1].start()
+    monkeypatch.setattr(shop, "spawn", spawn)
+    with bus.subscribe("built") as world.built:
+        yield world
+        for t in threads:
+            t.join(20)
+
+
+def until(what, seconds: float = 15.0):
+    end = time.monotonic() + seconds
+    while not (got := what()):
+        assert time.monotonic() < end, "it took too long"
+        time.sleep(0.02)
+    return got
+
+
+def test_from_a_wish_to_a_new_ability_that_is_live_and_public(tony):
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    got = workshop.start("Whistle when I come in", said="human: can you whistle?")
+    assert got == {"name": "whistle-come", "says": "I am on it, and I tell you when it works."}
+    ev = tony.built.get(20).data
+    assert ev == {"ok": True, "name": "whistle-come", "what": "my whistle", "says": "I can whistle now.", "show": {"ability": "whistle"},
+                  "asks": False, "why": ""}
+    assert tony.has("src/tonypi/abilities/whistle.py") and not tony.started  # nothing of him starts anew for that
+    task, how = tony.told[0]
+    assert "Whistle when I come in" in task and "human: can you whistle?" in task and how["body"] is False
+    assert "src/tonypi/abilities/" in how["system"] and str(tony.his) in how["system"] and "{repo}" not in how["system"]
+    until(lambda: shop.load("whistle-come")["state"] == "kept")
+    assert tony.public("src/tonypi/abilities/whistle.py") and tony.git("log", "-1", "--format=%an %s", "main", cwd=tony.github) == "Teddy Whistles"
+    assert "I can whistle now." in workshop.status()
+    assert tony.git("rev-parse", "HEAD") == tony.git("rev-parse", "main", cwd=tony.github)  # the same commit: nothing to bring together
+
+
+def test_what_does_not_work_goes_back_to_the_agent(tony):
+    bad = WHISTLE.replace("from tonypi.abilities import ability", "from tonypi.abilities import abillity")
+    tony.agent(({"src/tonypi/abilities/whistle.py": bad}, SAYS), ({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    assert tony.built.get(20).data["ok"]
+    assert "cannot import name 'abillity'" in tony.told[1][0] and tony.told[1][1]["resume"].session == "s1"
+
+
+def test_after_three_tries_he_says_so_and_is_as_he_was(tony):
+    before = tony.git("rev-parse", "HEAD")
+    tony.agent(*[({"src/tonypi/core/bus.py": f"import nothing_{n}\n"}, SAYS) for n in range(3)])
+    workshop.start("a new bus")
+    ev = tony.built.get(30).data
+    assert not ev["ok"] and "again and again" in ev["why"] and tony.git("rev-parse", "HEAD") == before and not tony.started
+    assert "did not work out" in workshop.status()
+
+
+def test_the_agent_says_that_it_cannot_be_done(tony):
+    tony.agent(({}, {"ok": False, "title": "flying", "why": "I would need wings for that."}))
+    workshop.start("fly")
+    assert tony.built.get(20).data["why"] == "I would need wings for that."
+
+
+def test_a_program_that_uses_it_starts_anew_and_what_breaks_it_is_taken_back(tony, monkeypatch):
+    before = tony.git("rev-parse", "HEAD")
+    tony.uses["voice"] = {"mind.soul"}
+    soul = (tony.his / "src/tonypi/mind/soul.py").read_text()
+    seen = []
+
+    def started(who, was):
+        seen.append((list(who), (tony.his / "src/tonypi/mind/soul.py").read_text() != soul))
+        return "tonypi-voice breaks off again and again" if len(seen) == 1 else ""
+    monkeypatch.setattr(parts, "started", started)
+    tony.agent(({"src/tonypi/mind/soul.py": soul + "\nA = 1\n"}, SAYS), ({"src/tonypi/mind/soul.py": soul + "\nA = 2\n"}, SAYS))
+    workshop.start("another soul")
+    assert tony.built.get(30).data["ok"]
+    assert seen == [(["voice"], True), (["voice"], False), (["voice"], True)] and tony.started == ["tonypi-voice"] * 3
+    assert "breaks off again and again" in tony.told[1][0] and tony.git("rev-parse", "HEAD~1") == before
+
+
+def test_somebody_can_try_it_while_its_tests_still_run(tony):
+    test = "def test_it():\n    from tonypi.workshop.parts import {0}\n    assert QUIET_S == {1}\n"
+    code = (tony.his / "src/tonypi/workshop/parts.py").read_text()
+    tony.agent(({"src/tonypi/workshop/parts.py": code + "\nLOUD = 1\n", "tests/test_parts.py": test.format("QUIET_S", 7)}, SAYS),
+               ({"tests/test_parts.py": test.format("QUIET_S", "6.0")}, SAYS))
+    workshop.start("something with a test")
+    assert tony.built.get(20).data["ok"] and len(tony.told) == 1  # it is there, and the test has not even begun
+    until(lambda: shop.load("something-test")["state"] == "kept")
+    assert "its tests do not pass" in tony.told[1][0] and "assert 6.0 == 7" in tony.told[1][0]
+    assert tony.built.get(0.1) is None and "== 6.0" in tony.public("tests/test_parts.py")  # and nobody has to hear about it
+
+
+def test_a_part_that_breaks_off_is_seen_at_once(tony, monkeypatch):
+    monkeypatch.setattr(parts, "UP_S", 20)
+    monkeypatch.setattr(parts, "systemctl", lambda *a, **_: "activating\n1" if a[0] == "show" else "")
+    t0 = time.monotonic()
+    assert "tonypi-voice does not come up with this code" in parts.started(["voice"], dict(tony.up)) and time.monotonic() - t0 < 2
+
+
+def test_undo_at_once_and_when_everybody_has_it(tony, monkeypatch):
+    monkeypatch.setattr(builder, "KEEP_S", 1.0)
+    before = tony.git("rev-parse", "HEAD")
+    tony.agent(*[({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS)] * 2)
+    workshop.start("whistle")
+    tony.built.get(20)
+    assert workshop.undo() == "I take it back."
+    ev = tony.built.get(20).data
+    assert ev["undone"] and ev["ok"] and tony.git("rev-parse", "HEAD") == before and "taken my whistle back" in workshop.status()
+    workshop.start("whistle again")
+    tony.built.get(20)
+    workshop.keep()  # and not a little later
+    until(lambda: shop.load("whistle-again")["state"] == "kept")
+    assert tony.public("src/tonypi/abilities/whistle.py")
+    workshop.undo()
+    assert tony.built.get(20).data["undone"] and not tony.has("src/tonypi/abilities/whistle.py")
+    until(lambda: tony.public("src/tonypi/abilities/whistle.py") is None)
+
+
+def test_what_protects_him_waits_for_a_yes(tony):
+    guard = (tony.his / "src/tonypi/tonyd/leash.py").read_text()
+    tony.agent(({"src/tonypi/tonyd/leash.py": guard + "\nFAR = 1\n"}, SAYS))
+    workshop.start("longer cables")
+    ev = tony.built.get(20).data
+    assert ev["asks"] and "Shall I use it?" in ev["says"] and "FAR" not in (tony.his / "src/tonypi/tonyd/leash.py").read_text()
+    with pytest.raises(ValueError, match="nobody has answered yet"):
+        workshop.keep()
+    bus.publish("heard", {"text": "what a day", "to_me": False})
+    with pytest.raises(ValueError, match="nobody has answered yet"):
+        workshop.keep()
+    time.sleep(0.35)
+    bus.publish("heard", {"text": "yes, do it"})
+    assert workshop.keep() == "Then I use it from now on."
+    assert tony.built.get(20).data["ok"] and "FAR" in (tony.his / "src/tonypi/tonyd/leash.py").read_text()
+
+
+def test_he_asks_about_how_he_stops_in_particular(tony):
+    engine = (tony.his / "src/tonypi/companion/engine.py").read_text()
+    tony.agent(({"src/tonypi/companion/engine.py": engine + "\nSTOP_LATER_S = 1\n"}, SAYS))
+    workshop.start("stop later")
+    assert "changes how I stop" in tony.built.get(20).data["says"]
+
+
+def test_another_word_while_he_is_at_it_and_after(tony):
+    def waits(folder, how):
+        assert how["stop"].wait(10)
+        return False
+    tony.agent((waits, ""), ({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS),
+               ({"src/tonypi/abilities/whistle.py": WHISTLE.replace("happy", "sad")}, SAYS))
+    workshop.start("whistle")
+    until(lambda: tony.told)
+    assert workshop.more("a bit louder") == "Good, I build it like that."
+    assert tony.built.get(20).data["ok"] and "a bit louder" in tony.told[1][0] and tony.told[1][1]["resume"].session == "s1"
+    assert workshop.more("and a sad one", "my whistle") == "Good, I change that."
+    assert tony.built.get(20).data["ok"] and "and a sad one" in tony.told[2][0] and "a bit louder" not in tony.told[2][0]
+    assert "sad" in (tony.his / "src/tonypi/abilities/whistle.py").read_text() and len(shop.load("whistle")["live"]) == 2
+    workshop.undo()  # only the last change
+    tony.built.get(20)
+    assert "happy" in (tony.his / "src/tonypi/abilities/whistle.py").read_text()
+
+
+def test_stop(tony):
+    tony.agent((lambda folder, how: not how["stop"].wait(10), ""))
+    workshop.start("whistle")
+    until(lambda: tony.told)
+    tony.told[0][1]["on_step"]("NOW: I am making the tune.")
+    assert "I am making the tune." in workshop.status()
+    assert workshop.undo() == "I have stopped, and I am as I was."
+    until(lambda: shop.load("whistle")["state"] == "stopped")
+    assert not tony.has("src/tonypi/abilities/whistle.py")
+
+
+def test_two_at_a_time(tony):
+    go = threading.Event()
+    tony.agent(*[(lambda folder, how: go.wait(10), SAYS)] * 3)
+    names = [workshop.start(f"whistle number {n}")["name"] for n in ("one", "two")]
+    until(lambda: len(tony.told) == 2)
+    third = workshop.start("whistle number three")
+    assert "as soon as I am through with" in third["says"]
+    time.sleep(0.2)
+    assert len(tony.told) == 2 and shop.load(third["name"])["state"] == "waiting" and names[0] != names[1]
+    go.set()
+    for _ in range(3):
+        assert tony.built.get(20).data["ok"]  # nothing has changed, and that may be right: a setting did it
+
+
+def test_he_has_gone_on_meanwhile(tony):
+    def writes(folder, how):
+        tony.commit("something else", **{"src/tonypi/abilities/hum.py": WHISTLE.replace("whistle", "hum")})
+        (folder / "src/tonypi/abilities/whistle.py").write_text(WHISTLE)
+    tony.agent((writes, SAYS))
+    workshop.start("whistle")
+    assert tony.built.get(20).data["ok"] and tony.has("src/tonypi/abilities/hum.py") and tony.has("src/tonypi/abilities/whistle.py")
+    until(lambda: shop.load("whistle")["state"] == "kept")
+    assert tony.public("src/tonypi/abilities/whistle.py") and not tony.public("src/tonypi/abilities/hum.py")  # that is not his to publish
+
+
+def test_the_same_place_was_changed_by_somebody_else(tony):
+    def writes(folder, how):
+        tony.commit("first", **{"src/tonypi/abilities/whistle.py": WHISTLE.replace("happy", "gay")})
+        (folder / "src/tonypi/abilities/whistle.py").write_text(WHISTLE)
+
+    def joins(folder, how):
+        with pytest.raises(RuntimeError):
+            tony.git("rebase", re.search(r"git rebase (\w+)", tony.told[1][0])[1], cwd=folder)
+        (folder / "src/tonypi/abilities/whistle.py").write_text(WHISTLE.replace("happy", "gay or happy"))
+        tony.git("add", "-A", cwd=folder)
+        tony.git("-c", "core.editor=true", "rebase", "--continue", cwd=folder)
+    tony.agent((writes, SAYS), (joins, SAYS))
+    workshop.start("whistle")
+    assert tony.built.get(20).data["ok"] and "gay or happy" in (tony.his / "src/tonypi/abilities/whistle.py").read_text()
+
+
+def test_what_one_of_his_minds_has_changed_by_hand(tony):
+    (tony.his / "src/tonypi/abilities/whistle.py").write_text(WHISTLE)
+    (tony.his / "notes.txt").write_text("not a part of it")
+    workshop.start("Whistles", by_hand=True)
+    assert tony.built.get(20).data["ok"] and not tony.told
+    assert tony.git("log", "-1", "--format=%s") == "Something new" and tony.git("status", "--porcelain") == "?? notes.txt"
+    (tony.his / "src/tonypi/abilities/whistle.py").write_text("import nothing_of_that_name\n")
+    workshop.start("Whistles better", by_hand=True)
+    ev = tony.built.get(20).data
+    assert not ev["ok"] and "nothing_of_that_name" in ev["why"]
+    assert "nothing_of_that_name" in (tony.his / "src/tonypi/abilities/whistle.py").read_text()  # it is still there to go on with
+
+
+def test_no_key_and_nothing_huge_gets_into_a_public_repository(tony):
+    (tony.his / ".env").write_text("NAME=x\nELEVENLABS_API_KEY='abcdef0123456789'\n")
+    assert builder.leaks("+key = 'abcdef0123456789'") == "the value of ELEVENLABS_API_KEY"
+    assert builder.leaks("+token = 'ghp_" + "a" * 36 + "'") and not builder.leaks("-key = 'abcdef0123456789'\n+x = 1")
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE + "KEY = 'abcdef0123456789'\n"}, SAYS),
+               ({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    assert tony.built.get(20).data["ok"] and "The repository is public" in tony.told[1][0] and "abcdef" not in tony.told[1][0]
+
+
+def test_main_has_gone_on_and_he_publishes_on_top_of_it(tony, tmp_path):
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(tony.github), str(other)], check=True)
+    tony.commit("somebody else", cwd=other, README="hello")
+    tony.git("push", "-q", "origin", "main", cwd=other)
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    until(lambda: shop.file("whistle").exists() and shop.load("whistle")["state"] == "kept")
+    assert tony.public("README") == "hello" and tony.public("src/tonypi/abilities/whistle.py") and not tony.has("README")
+
+
+def test_without_github_it_stays_with_him(tony):
+    tony.git("remote", "set-url", "origin", str(tony.his / "nowhere"))
+    tony.agent(({"src/tonypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    assert tony.built.get(20).data["ok"]
+    assert "nowhere" in until(lambda: shop.load("whistle").get("unpublished")) and shop.load("whistle")["state"] == "live"
+
+
+def test_which_tests_are_about_a_file():
+    got = builder.tests_about(HERE, ["src/tonypi/motion/neck.py", "tests/test_proto.py", "src/tonypi/abilities/whistle.py", "soul.md"])
+    assert got[0] == "tests/test_proto.py" and "tests/test_neck.py" in got and len(got) <= 3
+    assert {"tests/test_tonyd.py", "tests/test_emulator.py"} <= set(builder.tests_about(HERE, ["src/tonypi/tonyd/leash.py"]))
+
+
+def test_a_branch_by_a_few_words(tony):
+    for name in ("claude/voice-wip", "claude/new-walk"):
+        tony.git("branch", name)
+    assert builder.which_branch("the new walk") == "claude/new-walk" and builder.which_branch("main") == "main"
+    with pytest.raises(RuntimeError, match="there is no branch flying"):
+        builder.which_branch("flying")
+
+
+def test_which_programs_start_anew(tony):
+    tony.uses |= {"voice": {"motion.neck", "voice.talk"}, "tonyd": {"motion.neck"}}
+    assert parts.who(["src/tonypi/motion/neck.py"]) == ["tonyd", "voice"] and parts.who(["src/tonypi/voice/talk.py"]) == ["voice"]
+    assert parts.who(["src/tonypi/voice/prompts/codex_developer.md"]) == ["voice"]
+    assert parts.who(["src/tonypi/abilities/whistle.py", "data/moves/wave.json", "soul.md", "docs/CORE.md"]) == []
+    assert parts.is_ability("src/tonypi/abilities/rooms/__init__.py") and not parts.is_ability("src/tonypi/abilities/__main__.py")

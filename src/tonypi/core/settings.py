@@ -44,7 +44,7 @@ KEEPS_SAFE = "That is part of what keeps me from falling, breaking or not hearin
 NO_LIMIT = re.compile(r"^\W*(no|none|no limits?|unlimited|without( a)? limit|remove( it)?|remove the limit|as far as (it|you) (goes|can)|"
                       r"infinite|max(imum)?)\W*$", re.I)
 AS_MADE = re.compile(r"^\W*(default|normal|reset|the original|original|as (it was )?made)\W*$", re.I)
-COMMON = frozenset("""a about all an and any are as at be big by can change current do does for from get go has have he high him his
+COMMON = frozenset("""may a about all an and any are as at be big by can change current do does for from get go has have he high him his
     how i in is it its limit limits long low make many max maximum me min minimum more most much my new no not of off on or our set
     setting settings show so tell than that the then there these they this to turn up use usual value want was we what when where
     which while will with would you your until after before""".split())
@@ -177,10 +177,10 @@ def _all_constants() -> tuple[tuple[str, str, str, float], ...]:
     return _constants(max(p.stat().st_mtime for p in overlay.SRC.rglob("*.py")))
 
 
-def _constant(module: str, name: str, says: str, several: bool = False) -> Setting:
+def _constant(listed: list[Setting], module: str, name: str, says: str, several: bool = False) -> Setting:
     """As a setting: the one that has a name of its own, if there is one for it."""
     at, careful = f"{module}:{name}", module.startswith(CAREFUL)
-    return next((s for s in _listed() if at in s.at), None) or Setting(
+    return next((s for s in listed if at in s.at), None) or Setting(
         at if several else name, _short(says or f"In {at.partition(':')[0].replace('.', '/')}.py, without a comment."),
         at=(at,), risk=KEEPS_SAFE if careful else "")
 
@@ -191,14 +191,14 @@ def _short(text: str) -> str:
 
 def _named(name: str) -> Setting:
     """ValueError when there is none of that name."""
-    said = " ".join(name.replace("_", " ").split()).lower()
-    if s := next((s for s in _listed() if s.name.lower() == said), None):
+    said, listed = " ".join(name.replace("_", " ").split()).lower(), _listed()
+    if s := next((s for s in listed if s.name.lower() == said), None):
         return s
     module, _, constant = name.strip().rpartition(":")
     constant, _, way = constant.partition(".")
     fits = [c for c in _all_constants() if c[1] == constant and module in ("", c[0])]
     if len(fits) == 1:
-        s = _constant(*fits[0][:3])
+        s = _constant(listed, *fits[0][:3])
         return s if not way else Setting(name.strip(), s.says, at=(f"{s.at[0]}.{way}",), risk=s.risk)
     if fits:
         raise ValueError(f"there are {len(fits)} of that name: " + ", ".join(f"{m}:{n}" for m, n, *_ in fits))
@@ -276,14 +276,14 @@ def find(words: str = "", n: int = 5) -> list[dict]:
     if not (asked := _words(words)) and not words.strip():
         rows = [r for r in all() if "default" in r]
         return rows[:n]
-    exact = words.strip().lower()
-    scored = [(_score(asked, (3.0, s.name), (2.0, s.also), (1.0, s.says)), s) for s in _listed()]
+    exact, listed = words.strip().lower(), _listed()
+    scored = [(_score(asked, (3.0, s.name), (2.0, s.also), (1.0, s.says)), s) for s in listed]
     best = max((points for points, _ in scored), default=0.0)
     if best < 1.8 * len(asked) or exact.upper() in words.split():  # none with a name of its own fits that well: the code itself
         every = _all_constants()
         names = [c[1] for c in every]
         scored += sorted(((usually * _score(asked, (2.0, name.replace("_", " ")), (1.5, says), (0.5, module.replace(".", " ")))
-                           + 9.0 * (name == exact.upper()), _constant(module, name, says, several=names.count(name) > 1))
+                           + 9.0 * (name == exact.upper()), _constant(listed, module, name, says, several=names.count(name) > 1))
                           for module, name, says, usually in every), key=lambda x: -x[0])[:3 * n]
         best = max(points for points, _ in scored)
     out: dict[str, Setting] = {}

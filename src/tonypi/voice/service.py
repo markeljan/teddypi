@@ -10,6 +10,8 @@ Socket /run/tonypi/voice.sock, JSON lines ({"op", "rid"?, ...} -> {"ok", "rid", 
   {"op":"say","text":"..."}                          speak unprompted. "spoken": false = not yet; an error = he can't
   {"op":"text","text":"...","source":"typed"}        a typed request (phone bridge: phone_mic)
   {"op":"volume","to":"softer"}                      or louder, whisper, normal; or "percent":30 (50 is normal); or neither
+  {"op":"play","wav":"/path.wav"}                      a sound of his own, beside what he says. An error when it is long
+                                                       and nobody would hear a "stop"
   {"op":"status"} / {"op":"models"} / {"op":"tasks"} / {"op":"ping"}
   {"op":"inject","wav":"/path.wav"}                  tests: play a WAV into the mic as if somebody said it
   {"op":"record","seconds":5,"path":"/path.wav"}     debugging: record the mic (as the voice hears it) to a WAV
@@ -96,6 +98,7 @@ UNHEARD_S = 15  # the line to his voice broke: what was said this long ago he he
 BODY_POLL_S = 0.05
 EARS_STAY_S = 10  # the second pair of ears goes this long after it was last needed
 EARS_COME_S = 2.0  # ... and is there within this time, when a conversation begins
+SHORT_S = 3.0  # a sound that long he plays whoever listens
 READ_LATE_S = 0.6  # ... and has read every word this long after it was said
 WORD_ALONE_S = 0.6  # after "Wait." and nothing new from the second pair of ears for so long, nobody says more
 SAID_ALL_S = 0.4  # ... and so long after the pause behind a whole sentence, 0.9 s after its last word
@@ -837,13 +840,28 @@ class Hub:
         elif not self.for_itself or ev.topic in ("stopped", "fell"):
             self.audio.speaker.end_tune()
 
-    def play_music(self, name: str = "") -> tuple[float, str]:
-        """This song, or of all that he has the next one. How many seconds it takes and what it is: none if nobody would hear a
-        "stop" beside it."""
+    def _second_ears(self) -> bool:
         end = time.monotonic() + EARS_COME_S
         while not self.reading and time.monotonic() < end:  # that may be the first thing he is asked for
             time.sleep(0.05)
-        if not self.reading:
+        return bool(self.reading)
+
+    def play_sound(self, wav: str) -> float:
+        """What he has made himself (`abilities.play`), and how many seconds it lasts. Only something short while nobody
+        would hear a "stop" beside it."""
+        with wave.open(wav) as w:
+            pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())[:, 0]
+            sound = resample(pcm, w.getframerate(), OUT_RATE)
+        if len(sound) > SHORT_S * OUT_RATE and not self._second_ears():
+            raise RuntimeError("I play nothing that long while I would not hear anybody say stop")
+        self.for_itself = True
+        self.audio.speaker.play(sound)
+        return len(sound) / OUT_RATE
+
+    def play_music(self, name: str = "") -> tuple[float, str]:
+        """This song, or of all that he has the next one. How many seconds it takes and what it is: none if nobody would hear a
+        "stop" beside it."""
+        if not self._second_ears():
             return 0.0, ""
         if not name:
             dances = [d for d in (*TUNES, *sorted(p.stem for p in self.tunes.folder.glob("dance_*.json")))
@@ -949,7 +967,9 @@ class Hub:
                     seen = await asyncio.to_thread(look, frame.jpeg(), why)
                     seen.head_pan = float((frame.meta.get("head_deg") or {}).get("pan") or 0.0)
                     if self.engine.on_percept(seen):
-                        bus.publish("seen", {"text": seen.summary}, src="eyes")
+                        what = max(self.engine.notices, key=self.engine.notices.get, default="")
+                        bus.publish("seen", {"text": seen.summary, "what": what, "people": len(seen.people),
+                                             "gesture": seen.gesture}, src="eyes")
             except Exception as e:
                 log.info("looking: %s: %s", type(e).__name__, e)
 
@@ -1033,6 +1053,8 @@ class Hub:
             return await self.live.send_text(str(msg.get("text", "")), str(msg.get("source", "typed")))
         if op == "volume":
             return self.volume(str(msg.get("to") or ""), msg.get("percent"))
+        if op == "play":
+            return {"seconds": round(await asyncio.to_thread(self.play_sound, str(msg["wav"])), 2)}
         if op == "tasks":
             return {"tasks": {k: {kk: vv for kk, vv in w.items() if kk not in ("started", "brief")}
                               for k, w in self.live.workers.items()}}

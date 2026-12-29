@@ -1,10 +1,13 @@
-"""How a brain gets at himself: his settings, for any of them that speaks MCP."""
+"""How a brain gets at himself, for any of them that speaks MCP: his settings, what he has taught himself, his workshop."""
 
 from __future__ import annotations
+
+from typing import Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import StrictBool
 
+from tonypi import abilities, workshop
 from tonypi.core import settings as his
 
 
@@ -26,7 +29,43 @@ def settings(about: str = "", to: str = "", undo: StrictBool = False, why: str =
         raise ToolError(str(e)) from e
 
 
-TOOLS = (settings,)
+def ability(name: str = "", given: dict | None = None) -> dict:
+    """What you have taught yourself, beside your moves and tools. Without a name: all of it, each with what it does and the
+    arguments it takes. With a name: do it. {"says"} is what came of it; "still": it goes on, and an event `did` tells the
+    end. What is not there you can build (tool `build`)."""
+    try:
+        if not name:
+            return abilities.ask("list")
+        return abilities.do(name, given or {})
+    except abilities.AbilityError as e:
+        raise ToolError(str(e)) from e
+
+
+def build(what: str = "", said: str = "", then: Literal["start", "more", "status", "keep", "undo", "show", "branch"] = "start",
+          name: str = "") -> dict:
+    """Build something into yourself: a thing you can't do yet, or do in another way. A coding agent makes it on a branch of
+    your code, tries it, puts it into you while you run and publishes it: nobody has to review it. It returns at once and takes
+    some minutes; the event `built` says how it went, and your voice tells your human. For everything that they want and you
+    lack: begin, do not ask whether you should.
+    start: what = the wish, complete, with all they have said about it; said = the last lines of the talk. more: another word
+    on it (what), also when it is done. status: how far it is. undo: stop it, or take it back. keep: they want it to stay, or
+    have said yes to your question about it. show: do what shows it. branch: run another version of all of you (what = its
+    name on GitHub, "main" is the way back). name: which one, when it is not the latest."""
+    try:
+        match then:
+            case "start":
+                return workshop.start(what, said)
+            case "more":
+                return {"says": workshop.more(what, name)}
+            case "branch":
+                return workshop.branch(what or "main")
+            case "status" | "undo" | "keep" | "show":
+                return {"says": getattr(workshop, then)(name)}
+    except (ValueError, OSError, RuntimeError) as e:
+        raise ToolError(str(e)) from e
+
+
+TOOLS = (settings, ability, build)
 
 
 def register(mcp) -> list[str]:

@@ -109,6 +109,16 @@ def voice() -> str:
     return "answers"
 
 
+def abilities() -> str:
+    """What he has taught himself."""
+    from tonypi.abilities import ask
+
+    got = ask("list")
+    if got["wrong"]:
+        raise Wrong("; ".join(f"{k} can't be used: {v}" for k, v in got["wrong"].items()))
+    return f"{len(got['abilities'])} that he has taught himself"
+
+
 def services() -> str:
     def ask(*args: str) -> str:
         return subprocess.run(["systemctl", *args], capture_output=True, text=True, check=True).stdout
@@ -136,7 +146,7 @@ def files() -> str:
     return f"all {n} can be read"
 
 
-PARTS = (services, body, camera, lab, tools, voice, files)
+PARTS = (services, body, camera, lab, tools, abilities, voice, files)
 
 
 def main() -> None:
@@ -156,7 +166,7 @@ def main() -> None:
             time.sleep(1)
         if not ok:
             wrong.append(part.__name__)
-        print(f"{'ok   ' if ok else 'WRONG'} {part.__name__:9} {text}", flush=True)
+        print(f"{'ok   ' if ok else 'WRONG'} {part.__name__:10} {text}", flush=True)
     if args.tell:
         how = f"but something is wrong with my {' and my '.join(wrong)}" if wrong else "and every part of me works"
         bus.publish("warn", {"text": f"I have my newest version now, {how}.", "kind": "update"}, src="shell")

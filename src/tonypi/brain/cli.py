@@ -19,6 +19,11 @@
                                                 every constant in his code. Without words: what was changed
   tony set NAME VALUE [--why TEXT]              change one while he runs: a number, on, off, "no limit", default
   tony unset [NAME]                             take the last change back, or the last one of NAME
+  tony do [NAME [ARG=VALUE ...]]                something he has taught himself; without a name: all of it
+  tony build WISH                               a coding agent builds it into him: on a branch, tried, live, published
+  tony build --status | --more TEXT | --keep | --undo | --show | --branch BRANCH   [--name WHICH, if not the latest]
+  tony live WHAT                                what you have just changed by hand in his running code: tries it, puts it to
+                                                work, takes it back when it breaks him, commits and publishes it
   tony models                                   which model does which job, and what is missing
   tony accounts                                 what is left of the plans and credits they run on
   tony credit NAME USD [--day N]                the owner's word: so many free dollars a month come with this API key, new
@@ -254,6 +259,44 @@ def cmd_settings(args) -> int:
     return 0 if got["ok"] else 1
 
 
+def cmd_do(args) -> int:
+    from tonypi import abilities
+
+    if not args.name:
+        got = abilities.ask("list")
+        _out(args, got, "\n".join([f"{a['name']}({', '.join(a['takes'].get('properties', {}))}): {a['says'].partition(chr(10))[0]}"
+                                   for a in got["abilities"]] + [f"{k} can't be used: {v}" for k, v in got["wrong"].items()])
+             or "nothing yet: tony build WISH")
+        return 0
+    plain = [a for a in args.given if "=" not in a]
+    got = abilities.do(args.name, " ".join(plain) if plain else dict(a.split("=", 1) for a in args.given))
+    says = got.get("says", got.get("why"))
+    _out(args, got, says if isinstance(says, str) else json.dumps(says, ensure_ascii=False, indent=1))
+    return 0 if got["ok"] else 1
+
+
+def cmd_build(args) -> int:
+    from tonypi import workshop
+
+    if args.cmd == "live":
+        name = workshop.start(" ".join(args.what), by_hand=True)["name"]
+        print(workshop.wait(name))
+        return 0
+    if args.branch:
+        print(workshop.branch(args.branch)["says"])
+    elif args.more:
+        print(workshop.more(args.more, args.name))
+    elif args.keep:
+        print(workshop.keep(args.name, sure=sys.stdin.isatty()))
+    elif args.undo or args.show:
+        print((workshop.undo if args.undo else workshop.show)(args.name))
+    elif args.status or not args.wish:
+        print(workshop.status(args.name))
+    else:
+        print("{says} ({name})".format(**workshop.start(" ".join(args.wish))))
+    return 0
+
+
 def cmd_login(args) -> int:
     """For a brain with a shell as much as for people: without a terminal it does not wait."""
     from tonypi.mind import signin
@@ -343,6 +386,16 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("value")
     st.add_argument("--why", default="")
     sub.add_parser("unset", parents=[js], help="take a change back").add_argument("name", nargs="*")
+    do = sub.add_parser("do", parents=[js], help="something he has taught himself")
+    do.add_argument("name", nargs="?", default="")
+    do.add_argument("given", nargs="*")
+    bu = sub.add_parser("build", help="a coding agent builds something into him")
+    bu.add_argument("wish", nargs="*")
+    for flag in ("status", "keep", "undo", "show"):
+        bu.add_argument(f"--{flag}", action="store_true")
+    for flag in ("more", "branch", "name"):
+        bu.add_argument(f"--{flag}", default="")
+    sub.add_parser("live", help="what was changed by hand in his running code goes to work").add_argument("what", nargs="+")
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
     lo = sub.add_parser("login", help="sign in with a provider")
@@ -386,6 +439,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_autonomy(args)
         elif args.cmd in ("settings", "set", "unset"):
             return cmd_settings(args)
+        elif args.cmd == "do":
+            return cmd_do(args)
+        elif args.cmd in ("build", "live"):
+            return cmd_build(args)
         elif args.cmd == "diary":
             days = memory().notes(("day",))[-args.days:]
             print("\n".join(f"{time.strftime('%a %d %b', time.localtime(d['t']))}: {d['text']}" for d in days) or "empty")
@@ -398,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login(args)
         elif args.cmd in ("history", "sleep", "models", "accounts"):
             return {"history": cmd_history, "sleep": cmd_sleep}.get(args.cmd, cmd_models)(args)
-    except (KeyError, ValueError) as e:
+    except (KeyError, ValueError, RuntimeError) as e:
         print(f"error: {e.args[0] if e.args else e}", file=sys.stderr)
         return 1
     return 0

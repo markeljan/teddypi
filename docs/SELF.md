@@ -42,3 +42,53 @@ In a shell: `tony settings neck`, `tony set "neck sideways" 35`, `tony unset`. F
 - A value that keeps a program from starting is taken back by itself after two tries, and he says so (`warn`, kind
   `setting`).
 - Each change is an event `setting` {`name`, `was`, `is`, `text`}. `settings.lately()` has them all, with the reason.
+
+## What he teaches himself (`abilities/`)
+
+A file in `src/tonypi/abilities/` is something he can do: a function with `@ability`, or one that watches for something
+(`@on("seen")`, `@every(60)`). They run in a program of their own (`tonypi-abilities.service`), which reads a file as soon as it is
+there or has changed. Nothing of him starts anew, and a file that is broken leaves the last one that worked in place.
+
+```python
+from tonypi import abilities
+
+abilities.known()                          # each with its sentence and the arguments it takes
+abilities.do("whistle", {"tune": "sad"})   # {"ok": True, "says": "I whistled the sad one."}
+```
+
+`tony do whistle tune=sad` in a shell, `ability` for whoever speaks MCP. `abilities/AGENTS.md` tells how one is written.
+
+## His workshop (`workshop/`)
+
+```python
+from tonypi import workshop
+
+workshop.start("whistle when somebody comes in", said=last_lines_of_the_talk)   # returns at once
+workshop.more("a bit louder")
+workshop.status()     # "I have been at work on my whistle for two minutes. I am making the tune."
+workshop.show()       # does it
+workshop.keep()       # it stays. Or: yes, when he has asked something
+workshop.undo()       # as he was before. While he is still at it: he stops
+workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the way back
+```
+
+`tony build "..."` in a shell, `build` for whoever speaks MCP. When something is there, has a question or has failed, the event
+`built` says so: {`ok`, `name`, `what`, `says`, `show`, `asks`, `why`}.
+
+1. **A copy of his code** on a branch `teddy/<name>` (a Git worktree in `workshop/trees` of his user dir), and in it a coding agent:
+   Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). `workshop/guide.md` is what it is told. It
+   sees nothing of him move and cannot reach what runs.
+2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked?
+3. **Into his running code.** Only the programs that use the changed files start anew (each program tells which modules it has
+   read), his body when he stands still with the motors off, his voice when nobody is talking. One that does not come up, or not
+   for long: he is as he was within seconds, and the agent gets the end of the log, twice at most.
+4. **He says that it is there**, and it can be tried. Meanwhile the few tests that are about it run. What they find is put right
+   without a word.
+5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it.
+
+- **Asked first** is only what is about his joints, their protection or how he stops (`tonyd/`, `hal/`, the engine of his ears): its
+  tests run before, and it goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
+- **What one of his minds has changed by hand** in the running code: `tony live "what it is"` takes it from there. The same way,
+  without the agent.
+- He works on two things at a time, each in a process of its own (`tonypi-workshop-<name>`), so nothing is lost when his voice
+  starts anew. `workshop/<name>.json` in the user dir has all about it, `journalctl -u 'tonypi-workshop-*'` what happened.

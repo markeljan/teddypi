@@ -47,13 +47,13 @@ neck down:
   show: look_down
   also: limit tilt head range floor feet
 
-neck turning:
+head may turn:
   says: Whether the head may turn sideways at all.
   at: "tonyd.head:PAN"
   usual: false
   risk: The servo that turns my head has broken once already.
   show: look_left
-  also: head pan sideways allowed
+  also: neck turning pan sideways allowed
 
 neck speed:
   says: How long each small step of the head takes. Less is quicker.
@@ -183,7 +183,7 @@ distance to people:
   usual: [40, 250]
   most: [15, 500]
   risk: That close I could step on somebody's feet.
-  also: near personal space come here approach
+  also: near closer personal space come here approach when called
 
 talking hands:
   says: Whether he moves his hands while he talks.

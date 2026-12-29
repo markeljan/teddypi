@@ -1,0 +1,270 @@
+"""What he builds into himself: begun with a wish, done by a process of its own, told when it works.
+
+    from tonypi import workshop
+
+    workshop.start("whistle when somebody comes in", said=last_lines_of_the_talk)   # returns at once
+    workshop.status()     # "I have been at work on my whistle for two minutes. Right now I am making the tune."
+    workshop.keep()       # it stays (or: yes, when he has asked something)
+    workshop.undo()       # as he was before
+
+Every build has a branch (`teddy/<name>`) and a copy of his code (a Git worktree), so what runs is not touched until the new
+thing works. builder.py does it, in a service of its own, because his voice may start anew meanwhile. When it is live, has a
+question or has failed, the event `built` says so. docs/SELF.md has the whole way.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+from tonypi.core import bus
+from tonypi.core.files import keep as write
+from tonypi.core.files import kept
+from tonypi.core.paths import run_dir, user_dir
+from tonypi.workshop.parts import REPO
+
+BUSY = ("waiting", "building", "testing", "starting")
+KEEPS = 60  # builds he remembers
+YES_S = 0.3  # nobody has heard his question and said yes to it within this time
+EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
+    its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
+    want was we what when where which while who will with would you your yourself add build able learn always time""".split())
+
+
+def folder() -> Path:
+    return user_dir() / "workshop"
+
+
+def file(name: str) -> Path:
+    return folder() / f"{name}.json"
+
+
+def load(name: str) -> dict:
+    if not (b := kept(file(name))):
+        raise ValueError(f"I have built nothing called {name}")
+    return b
+
+
+def update(name: str, **more) -> dict:
+    """Several processes write into it: whoever builds it, and whoever has something to add."""
+    with lock("files"):
+        b = load(name) | more
+        write(file(name), b)
+    return b
+
+
+def builds() -> list[dict]:
+    """All of them, the newest first."""
+    return sorted((b for p in folder().glob("*.json") if (b := kept(p)) and "wish" in b), key=lambda b: -b["t"])
+
+
+def running() -> list[dict]:
+    return [b for b in builds() if b["state"] in BUSY and alive(b)]
+
+
+def alive(b: dict) -> bool:
+    """Is somebody at work on it? Its process holds a lock as long as it is."""
+    if time.time() - b.get("spawned", 0) < 15:
+        return True  # it has only just been told to begin
+    try:
+        with open(_flag(b["name"], "lock")) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def _flag(name: str, kind: str) -> Path:
+    path = run_dir() / "workshop" / f"{name}.{kind}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@contextlib.contextmanager
+def lock(name: str, wait: bool = True) -> Iterator[bool]:
+    """False when somebody else has it and there is no time to wait."""
+    with open(_flag(name, "lock"), "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+# ---- what his mind asks for -----------------------------------------------------------------------------------------
+
+
+def start(what: str, said: str = "", by_hand: bool = False) -> dict:
+    """He begins to build it, and this returns at once: {"name", "says"}. said: the last lines of the talk, so that nothing
+    they want gets lost. by_hand: it is there already, changed in his running code by one of his own minds, and only has to be
+    tried, put to work and published. The event `built` tells how it went."""
+    if not (what := " ".join(what.split())):
+        raise ValueError("build what?")
+    others = running()
+    name = _name(what)
+    write(file(name), {"name": name, "wish": what, "said": said.strip()[-6000:], "state": "waiting", "t": time.time(),
+                       "live": [], "words": [], "by_hand": by_hand})
+    for old in builds()[KEEPS:]:
+        if old["state"] not in BUSY:
+            file(old["name"]).unlink(missing_ok=True)
+    spawn("run", name)
+    return {"name": name, "says": "I am on it, and I tell you when it works." if len(others) < 2 else
+            f"I begin with that as soon as I am through with {called(others[-1])}."}
+
+
+def wait(name: str, seconds: float = 600) -> str:
+    """Until it is through, or needs whoever waits here to be done first (his voice starts anew when nobody uses it)."""
+    end = time.monotonic() + seconds
+    while (b := load(name))["state"] in BUSY and alive(b) and not b.get("waits_for") and time.monotonic() < end:
+        time.sleep(0.2)
+    return f"{_how_far(b)} It is only waiting for my {b['waits_for']} to be free." if b.get("waits_for") else _how_far(b)
+
+
+def more(what: str, name: str = "") -> str:
+    """A further word on something he is building or has just built: a correction, a detail."""
+    b = _which(name)
+    with lock("files"):
+        b = load(b["name"])
+        write(file(b["name"]), b | {"words": [*b["words"], " ".join(what.split())]})
+    if b["state"] in BUSY and alive(b):
+        return "Good, I build it like that."
+    spawn("run", b["name"])
+    return "Good, I change that."
+
+
+def status(name: str = "") -> str:
+    """How far it is, in one or two sentences."""
+    if not name and len(now := running()) > 1:
+        return " ".join(map(_how_far, now))
+    try:
+        return _how_far(_which(name))
+    except ValueError:
+        return "I am building nothing right now."
+
+
+def keep(name: str = "", sure: bool = False) -> str:
+    """Yes: it goes to work, when he has asked whether it may, or it stays and goes to GitHub at once. A yes to a question
+    counts only when somebody has said something since, or typed it (`sure`): no mind of his answers for them."""
+    b = _which(name, ("asks", "live"))
+    if b["state"] == "asks" and not sure and not any(
+            ev.t > b["asked"] + YES_S and ev.data.get("to_me", True)
+            for ev in bus.recent("heard", n=5, max_age_s=time.time() - b["asked"] + 1)):
+        raise ValueError(f"nobody has answered yet: {b['ask']}")
+    spawn("keep", b["name"])
+    return "Then I use it from now on." if b["state"] == "asks" else "It stays."
+
+
+def undo(name: str = "") -> str:
+    """Take the last change back, also when it has been on GitHub for long. While he is still at it: stop."""
+    b = _which(name, (*BUSY, "asks", "live", "kept"))
+    if b["state"] in BUSY and alive(b):
+        _flag(b["name"], "stop").touch()
+        return "I have stopped, and I am as I was."
+    if b["state"] not in ("live", "kept"):
+        update(b["name"], state="stopped")
+        return "Then I leave it, and I am as I was."
+    spawn("undo", b["name"])
+    return "I take it back."
+
+
+def branch(name: str = "main") -> dict:
+    """Run any branch of his, from GitHub or his own: "main" is the way back. Told and taken back like a build."""
+    it = f"branch-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[-30:]}-{int(time.time())}"
+    write(file(it), {"name": it, "wish": f"Run the branch {name}", "title": f"the branch {name.rpartition('/')[2]}", "branch": name,
+                     "said": "", "state": "waiting", "t": time.time(), "live": [], "words": []})
+    spawn("branch", it)
+    return {"name": it, "says": "I change over, and I am gone for a moment."}
+
+
+def show(name: str = "") -> str:
+    """Shows what he has built: does the move, or the ability. What came of it, in words, if there are any."""
+    b = _which(name, ("live", "kept"))
+    if not (it := b.get("show")):
+        return ""
+    if it.get("move"):
+        from tonypi.core.client import BodyClient
+
+        BodyClient().act(it["move"])
+        return ""
+    from tonypi import abilities
+
+    got = abilities.do(it["ability"], it.get("given") or {})
+    return str(got.get("says") or got.get("why") or "")
+
+
+# ---- behind it ------------------------------------------------------------------------------------------------------
+
+
+def called(b: dict) -> str:
+    """What he calls it."""
+    return b.get("title") or f"\"{b['wish'][:60]}\""
+
+
+def _name(what: str) -> str:
+    words = [w for w in re.findall(r"[a-z0-9]+", what.lower()) if w not in EMPTY][:4] or ["something"]
+    name = base = "-".join(words)[:32].strip("-")
+    n = 1
+    while file(name).exists():
+        n += 1
+        name = f"{base}-{n}"
+    return name
+
+
+def _which(name: str = "", states: tuple[str, ...] = ()) -> dict:
+    """The one of that name, or the latest in one of these states."""
+    all_ = builds()
+    if name:
+        words = set(re.findall(r"[a-z0-9]+", name.lower())) - EMPTY
+        for b in all_:
+            if name == b["name"] or words and words <= set(re.findall(r"[a-z0-9]+", f"{b['name']} {called(b)} {b['wish']}".lower())):
+                return b
+        raise ValueError(f"I have built nothing called {name}")
+    for b in all_:
+        if b["state"] in BUSY and alive(b) and (not states or b["state"] in states):
+            return b
+    for b in all_:
+        if b["state"] not in BUSY and (not states or b["state"] in states) or not states:
+            return b
+    raise ValueError("there is nothing of that kind")
+
+
+def _how_far(b: dict) -> str:
+    it, minutes = called(b), (time.time() - b.get("begun", b["t"])) / 60
+    since = f"for {minutes:.0f} minutes" if minutes >= 1.5 else "for a minute" if minutes > 0.7 else "since a moment ago"
+    if b["state"] in BUSY and not alive(b):
+        return f"My work on {it} broke off in the middle. Tell me to go on, and I do."
+    return {"waiting": f"{it} is next.",
+            "building": f"I have been at work on {it} {since}." + (f" {b['now']}" if b.get("now") else ""),
+            "testing": f"{it} is written, and I am testing it.",
+            "starting": f"{it} works. I am just putting it into me.",
+            "asks": b.get("ask", ""),
+            "live": f"{it} is in me: {b.get('says', '')}", "kept": f"{it} is in me: {b.get('says', '')}",
+            "failed": f"{it} did not work out. {b.get('why', '')}",
+            "undone": f"I have taken {it} back."}.get(b["state"], f"I have stopped work on {it}.")
+
+
+def spawn(what: str, name: str) -> None:
+    """A process of its own that outlives whoever asks for it."""
+    update(name, spawned=time.time())
+    _flag(name, "stop").unlink(missing_ok=True)
+    cmd = [sys.executable, "-m", "tonypi.workshop", what, name]
+    if "TONYPI_RUN_DIR" not in os.environ and Path("/run/systemd/system").is_dir() and shutil.which("systemd-run"):
+        subprocess.run(["sudo", "systemd-run", "--collect", "--quiet", f"--unit=tonypi-workshop-{name}-{int(time.time())}", "--uid=pi",
+                        f"--working-directory={REPO}", "-p", "OOMScoreAdjust=300", "-p", "Nice=5",
+                        "-p", "EnvironmentFile=-/etc/tonypi/gemini.env", "-p", f"EnvironmentFile=-{REPO}/.env",
+                        f"--setenv=HOME={Path.home()}", "--setenv=PYTHONUNBUFFERED=1", *cmd],
+                       check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
+        return
+    with open(folder() / f"{name}.log", "a") as out:
+        subprocess.Popen(cmd, cwd=REPO, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)

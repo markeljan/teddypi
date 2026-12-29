@@ -1,0 +1,651 @@
+"""The work on one build, in a process of its own: `python -m tonypi.workshop run NAME` (shop.py starts it).
+
+    a copy of his code, on a branch  ->  a coding agent builds it there (mind/agents.py: Codex, Claude Code ...)
+    ->  a quick look: does all of it start?
+    ->  into his running code; the programs that use it start anew when nobody needs them; do they stay up?
+    ->  he says that it is there, and whoever wanted it can try it. Meanwhile the few tests that are about it run
+    ->  ten minutes later to GitHub's main, if nobody has taken it back
+
+Tests come first only for what moves his joints, protects him or hears a stop, and for that he asks before it goes to work.
+What is wrong goes back to the agent, twice at most. What breaks him he takes back by himself.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from tonypi.core import bus
+from tonypi.mind import agents, models
+from tonypi.workshop import parts, shop
+from tonypi.workshop.parts import NotNow, run
+
+log = logging.getLogger("tonypi.workshop")
+AT_ONCE = 2  # he builds so many things at the same time; the next one waits
+TRIES = 3
+BUILD_S = 7200  # the longest that he works on one thing
+LOOK_S, TESTS_S = 90, 300  # what a check may take: whether it starts, and its tests
+TESTS_AT_ONCE = 3
+KEEP_S = 600  # so long after it is live it goes to GitHub's main: until then somebody has said "no, not like that"
+AS_HIM = ("-c", "user.name=Teddy", "-c", "user.email=teddy@robot.invalid")
+# What moves his joints, protects them and hears a stop. It is his human's to say whether something new goes in there
+CAREFUL = {"src/tonypi/tonyd/": ("tests/test_tonyd.py", "tests/test_emulator.py", "tests/test_core_client.py"),
+           "src/tonypi/hal/": ("tests/test_proto.py", "tests/test_emulator.py"),
+           "src/tonypi/companion/attention.py": ("tests/test_companion.py",),
+           "src/tonypi/companion/engine.py": ("tests/test_companion.py",)}
+HEARS_STOP = ("src/tonypi/tonyd/", "src/tonypi/companion/", "src/tonypi/voice/service.py")
+STOPS = re.compile(r"^[+-](?![+-]).*(?:\bstop|latch|\bshout)", re.I | re.M)
+TOO_BIG = 20_000_000  # bytes: GitHub takes no file above 100 MB, and he downloads a model when he first needs it
+KEYS = re.compile(r"\b(?:sk-[\w-]{20,}|sk_[0-9a-f]{40,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AIza[\w-]{30,}|xox[abp]-[\w-]{20,}|"
+                  r"AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+LOOK = """
+import importlib, json, sys, traceback
+from pathlib import Path
+
+modules, abilities, moves = json.loads(sys.argv[1])
+wrong = []
+for name in modules:
+    try:
+        importlib.import_module(name)
+    except BaseException:
+        wrong.append(f"{name} does not start:\\n{traceback.format_exc()[-1500:]}")
+if abilities:
+    from tonypi.abilities.__main__ import Host
+    wrong += [f"src/tonypi/abilities/{k} can't be used: {v}" for k, v in Host().load().items()]
+if moves:
+    from tonypi.lab.moves import file_digest, read_file
+    for path in sorted(Path("data/moves").glob("*.json")):
+        try:
+            right = read_file(path)["verified"]["digest"] == file_digest(path)
+        except Exception as e:
+            right = False
+        if not right:
+            wrong.append(f"{path} has not been checked as it is now, and he would not do it: tonypi-lab check --write {path}")
+print("LOOK " + json.dumps(wrong))
+"""
+
+
+class Stopped(Exception):
+    """Somebody has said that he shall leave it."""
+
+
+class Failed(Exception):
+    """It can't be done, in a sentence he can say."""
+
+
+def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:
+    return run("git", *AS_HIM, *args, cwd=cwd or parts.REPO, check=check)
+
+
+def answer(text: str) -> dict:
+    """The last JSON object in what the agent said at the end. Without one, its words."""
+    for start in [m.start() for m in re.finditer(r"\{", text)]:
+        with contextlib.suppress(ValueError):
+            got, end = json.JSONDecoder().raw_decode(text[start:])
+            if isinstance(got, dict) and {"ok", "says", "title"} & set(got):
+                return got
+    return {"ok": True, "says": " ".join(text.split())[:300]}
+
+
+def tests_about(tree: Path, files: list[str]) -> list[str]:
+    """The few tests that are about these files: the changed ones, and of each module the two that speak of it the most."""
+    out = [f for f in files if re.fullmatch(r"tests/test_\w+\.py", f) and (tree / f).exists()]
+    texts = {t: t.read_text(errors="replace") for t in (tree / "tests").glob("test_*.py")}
+    for f in files:
+        if not (module := parts.module_of(f)) or parts.is_ability(f):
+            continue
+        package, _, name = f"{parts.overlay.PACKAGE}.{module}".rpartition(".")
+        takes = re.compile(rf"\b{re.escape(package)}\.{name}\b|from {re.escape(package)} import (?:\([^)]*|[^\n]*)\b{name}\b")
+        rows = sorted((-len(re.findall(rf"\b{name}\b", text)), t.name) for t, text in texts.items() if takes.search(text))
+        out += [f"tests/{t}" for _, t in rows[:2]]
+    for where, tests in CAREFUL.items():
+        if any(f.startswith(where) for f in files):
+            out += [t for t in tests if (tree / t).exists()]
+    return list(dict.fromkeys(out))
+
+
+@contextlib.contextmanager
+def _place(over: threading.Event) -> Iterator[None]:
+    """Only so many at a time: an agent and the tests it runs take a few hundred MB each."""
+    while True:
+        for n in range(AT_ONCE):
+            with shop.lock(f"place-{n}", wait=False) as mine:
+                if mine:
+                    yield
+                    return
+        if over.wait(1):
+            raise Stopped
+
+
+class Build:
+    def __init__(self, name: str) -> None:
+        self.name, self.b = name, shop.load(name)
+        self.tree, self.branch = shop.folder() / "trees" / name, f"teddy/{name}"
+        self.over = threading.Event()  # somebody has said stop
+        self.agent = threading.Event()  # ends the agent that is at work, also when there is a new word for it
+        self.given = self.b.get("given", 0)  # so many of the words somebody has added the agent knows
+        self.tries = TRIES
+
+    def update(self, **more) -> None:
+        self.b = shop.update(self.name, **more)
+
+    # ---- the whole way ----------------------------------------------------------------------------------------------
+
+    def run(self) -> None:
+        with self._watched():
+            if self._round("", False):
+                self.finish(KEEP_S)
+
+    def finish(self, wait_s: float) -> None:
+        """It is live, and somebody may be trying it already. Now the tests that are about it, and then it goes to everybody."""
+        while wrong := self._late():
+            if not self._round(f"It is in him and works, but its tests do not pass:\n\n{wrong}\n\nPut that right, and end as before.",
+                               quiet=True):
+                return
+        if self._mine() and self.b["state"] == "live":
+            self._remove()
+            self.over.set()
+            time.sleep(wait_s)
+            publish_due(wait_s)
+
+    @contextlib.contextmanager
+    def _watched(self) -> Iterator[None]:
+        self.scratch = Path(tempfile.mkdtemp(prefix="teddy-"))  # short: the names of sockets may have 100 letters
+        threading.Thread(target=self._watch, daemon=True).start()
+        try:
+            yield
+        finally:
+            self.over.set()
+            shutil.rmtree(self.scratch, ignore_errors=True)
+
+    def _round(self, task: str, quiet: bool) -> bool:
+        """From the wish, or what was wrong, to where it is live. False when it is not."""
+        with shop.lock(self.name):
+            try:
+                with _place(self.over):
+                    self.update(state="building", begun=time.time(), now="")
+                    self._tree()
+                    return self._build(task, quiet)
+            except Stopped:
+                self.update(state="live" if self.b["live"] else "stopped")
+            except (Failed, NotNow, models.NoModel) as e:
+                self._failed(str(e), quiet)
+            except Exception as e:
+                log.exception("%s", self.name)
+                self._failed(f"something in my workshop broke: {type(e).__name__}: {str(e)[:200]}", quiet)
+        return False
+
+    def _watch(self) -> None:
+        """Hears whoever says stop, or has another word for the agent."""
+        while not self.over.wait(0.4):
+            if shop._flag(self.name, "stop").exists():
+                self.over.set()
+            if self.over.is_set() or len(shop.load(self.name)["words"]) > self.given:
+                self.agent.set()
+
+    def _mine(self) -> bool:
+        """Is nobody else at it by now? Another word on it, or taking it back, is a process of its own."""
+        now = shop.load(self.name)
+        return (now["state"], now["spawned"], now["live"]) == (self.b["state"], self.b["spawned"], self.b["live"])
+
+    def _late(self) -> str:
+        """The tests, while somebody is trying it already. What is wrong; "" also when that is nobody's business any more."""
+        if self.b.get("tested"):
+            return ""
+        wrong = self._tests(self._last())
+        if not self._mine():
+            return ""
+        self.tries -= 1
+        self.update(tested=not wrong, unpublished=wrong[-600:])
+        return wrong if self.tries > 0 else ""
+
+    def _build(self, task: str, quiet: bool) -> bool:
+        got = {}
+        if not task and not self.b.get("by_hand"):
+            task = self._task()
+        while self.tries > 0:
+            if task:
+                got = self._work(task)
+                if got.get("ok") is False:
+                    raise Failed(str(got.get("why") or got.get("says") or "it can't be done"))
+                self.update(title=str(got.get("title") or self.b.get("title") or "")[:60], says=str(got.get("says") or "")[:400],
+                            show=got["show"] if isinstance(got.get("show"), dict) else None)
+            self.update(state="testing", tested=False)
+            files = [] if (wrong := self._commit(str(got.get("commit") or self.b.get("title") or "Something new"))) else self._files()
+            careful = any(f.startswith(tuple(CAREFUL)) for f in files)
+            wrong = wrong or self._wrong(files) or (self._tests(files) if careful else "")
+            if self.over.is_set():
+                raise Stopped
+            if not wrong and not (task := self._more()):
+                self.update(tested=careful or not files)
+                if question := self._question(files):
+                    self.update(state="asks", ask=question, asked=time.time())
+                    self._tell(True, asks=True, says=question)
+                    return False
+                wrong = self._go_live()
+                if not wrong and not (task := self._more()):
+                    self.update(state="live", live_at=time.time())
+                    if not quiet:
+                        self._tell(True)
+                    return True
+            if wrong:
+                log.warning("%s: %s", self.name, wrong)
+                if self.b.get("by_hand"):
+                    raise Failed(wrong)
+                self.tries -= 1
+                task = f"He has looked at it, and it does not work yet:\n\n{wrong}\n\nPut that right, and end as before."
+            self.update(state="building")
+        raise Failed("I have tried it again and again, and it does not work yet")
+
+    # ---- the agent --------------------------------------------------------------------------------------------------
+
+    def _task(self) -> str:
+        if self.b.get("agent"):  # it has been at it before: something is to be different, or it broke off
+            return self._more() or "Go on where you stopped, and end as before."
+        self.given = len(self.b["words"])
+        words = "".join(f"\nLater they said: {w}" for w in self.b["words"])
+        talk = f"\n\n<talk>\nHow it came up, the latest at the end:\n{self.b['said']}\n</talk>" if self.b["said"] else ""
+        return f"Build this into him: {self.b['wish']}{words}{talk}"
+
+    def _more(self) -> str:
+        """What somebody has added that the agent does not know yet."""
+        new = shop.load(self.name)["words"][self.given:]
+        self.given += len(new)
+        return f"His human says to that: {' '.join(new)}\n\nChange it accordingly, and end as before." if new else ""
+
+    def _work(self, task: str) -> dict:
+        end, before = time.monotonic() + BUILD_S, None
+        if was := self.b.get("agent"):
+            before = agents.Done(was["task"], str(self.tree), route=models._routes(was["route"])[0], session=was["session"],
+                                 steps=was["steps"])
+        while True:
+            self.agent.clear()
+            done = agents.work(task, self.tree, system=self._guide(), on_step=self._step, stop=self.agent, resume=before,
+                               timeout=max(60.0, end - time.monotonic()), env=self._env(), body=False)
+            self.update(given=self.given, agent={"task": self.b["wish"], "route": str(done.route), "session": done.session,
+                                                 "steps": [*(before.steps if before else []), *done.steps][-agents.KEEPS:]})
+            before = done
+            if self.over.is_set():
+                raise Stopped
+            if not (task := self._more()):
+                if not done.ok:
+                    raise Failed("it is too big for me to build in one go")
+                return answer(done.text)
+
+    def _step(self, step: str) -> None:
+        log.info("%s: %s", self.name, step)
+        if m := re.match(r"NOW: *(.{3,160})", step):
+            self.update(now=m[1].strip())
+
+    def _guide(self) -> str:
+        here = Path(__file__).parent
+        texts = [(here / "guide.md").read_text(), (here.parent / "abilities/AGENTS.md").read_text()]
+        return "\n\n".join(texts).replace("{repo}", str(parts.REPO)).replace("{tree}", str(self.tree))
+
+    def _env(self) -> dict[str, str]:
+        """His programs from the copy, with a run and user dir of their own: what is tried here meets nothing of his."""
+        venv = parts.REPO / ".venv"
+        return {"PYTHONPATH": str(self.tree / "src"), "VIRTUAL_ENV": str(venv), "PATH": f"{venv / 'bin'}:{os.environ['PATH']}",
+                "UV_NO_SYNC": "1", "UV_PROJECT_ENVIRONMENT": str(venv), "TONYPI_REPO": str(self.tree),
+                "TONYPI_RUN_DIR": str(self.scratch / "run"), "TONYPI_USER_DIR": str(self.scratch / "user")}
+
+    # ---- the copy ---------------------------------------------------------------------------------------------------
+
+    def _tree(self) -> None:
+        """A copy of his code as it runs now, or the one in which the work was broken off."""
+        if self.tree.exists() and not self.b["live"] and git("status", cwd=self.tree, check=False):
+            return
+        self._remove()
+        self.tree.parent.mkdir(parents=True, exist_ok=True)
+        git("worktree", "add", "-q", "-B", self.branch, str(self.tree), "HEAD")
+        if self._first_by_hand():
+            for f in by_hand():
+                if (at := parts.REPO / f).exists():
+                    (self.tree / f).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(at, self.tree / f)
+                else:
+                    (self.tree / f).unlink(missing_ok=True)
+
+    def _first_by_hand(self) -> bool:
+        """Is it what somebody has changed in his running code, and not a commit yet?"""
+        return bool(self.b.get("by_hand")) and not self.b["live"]
+
+    def _remove(self) -> None:
+        git("worktree", "remove", "--force", str(self.tree), check=False)
+        shutil.rmtree(self.tree, ignore_errors=True)
+        git("worktree", "prune", check=False)
+
+    def _base(self) -> str:
+        """Where the branch has left his running code."""
+        return git("merge-base", "HEAD", self.branch)
+
+    def _commit(self, message: str) -> str:
+        """All of it as one commit, whatever the agent has done with Git. What is in the way."""
+        if any((Path(git("rev-parse", "--absolute-git-dir", cwd=self.tree)) / f"rebase-{kind}").exists() for kind in ("merge", "apply")):
+            return "The rebase is not finished: solve what is left, `git add` it and `git -c core.editor=true rebase --continue`."
+        git("reset", "-q", "--soft", self._base(), cwd=self.tree)
+        git("add", "-A", cwd=self.tree)
+        if git("status", "--porcelain", cwd=self.tree):
+            git("commit", "-q", "-m", " ".join(message.split())[:120], cwd=self.tree)
+        return ""
+
+    def _files(self) -> list[str]:
+        return git("diff", "--name-only", "--no-renames", self._base(), self.branch).splitlines()
+
+    # ---- a quick look -----------------------------------------------------------------------------------------------
+
+    def _wrong(self, files: list[str]) -> str:
+        """What is wrong with it. "": nothing that he can find in a minute or two."""
+        big = [f for f in files if (self.tree / f).is_file() and (self.tree / f).stat().st_size > TOO_BIG]
+        if big:
+            return f"{', '.join(big)} is too big for Git. Download it when it is first needed, into user_dir()."
+        if key := leaks(git("diff", self._base(), self.branch)):
+            return f"The repository is public, and there is {key} in what you wrote. Read keys from the environment."
+        modules = [m for f in files if (self.tree / f).exists() and (m := parts.module_of(f)) and not parts.is_ability(f)
+                   and not m.endswith("__main__")]
+        moves = any(f.startswith(("data/moves/", "src/tonypi/motion/", "src/tonypi/lab/")) for f in files)
+        if modules or moves or any(map(parts.is_ability, files)):
+            what = json.dumps([[f"{parts.overlay.PACKAGE}.{m}" for m in modules], any(map(parts.is_ability, files)), moves])
+            code, said = _run([self._python(), "-c", LOOK, what], self.tree, models.on_the_plan(**self._env()), LOOK_S)
+            found = re.search(r"^LOOK (.*)$", said, re.M)
+            if not found:
+                return f"It can't be read{'' if code is not None else ' within a minute and a half'}:\n{said[-3000:]}"
+            if wrong := json.loads(found[1]):
+                return "\n\n".join(wrong)[:6000]
+        return ""
+
+    def _tests(self, files: list[str]) -> str:
+        """The few tests that are about it, side by side. What fails, and did not fail without it."""
+        env, end = models.on_the_plan(**self._env()), time.monotonic() + TESTS_S
+        pytest = [self._python(), "-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"]
+
+        def failure(test: str) -> str:
+            code, said = _run([*pytest, test], self.tree, env, max(1.0, end - time.monotonic()), self.over)
+            return said if code not in (0, 5, None) else ""
+
+        tests = tests_about(self.tree, files)
+        with ThreadPoolExecutor(TESTS_AT_ONCE) as pool:
+            bad = [(t, said) for t, said in zip(tests, pool.map(failure, tests), strict=True) if said]
+        if not bad or self.over.is_set():
+            return ""
+        with _without(self.b["live"] if self.b["state"] == "live" else []) as old:
+            before = env | {"PYTHONPATH": str(old / "src")}
+            bad = [said for t, said in bad if not (old / t).exists() or not _run([*pytest, t], old, before, TESTS_S)[0]]
+        return "A test fails:\n" + "\n\n".join(said[-3000:] for said in bad[:2]) if bad else ""
+
+    def _last(self) -> list[str]:
+        """The files of what went live last."""
+        return git("diff", "--name-only", "--no-renames", *self.b["live"][-1]).splitlines() if self.b["live"] else []
+
+    @staticmethod
+    def _python() -> str:
+        return str(venv) if (venv := parts.REPO / ".venv/bin/python").exists() else sys.executable
+
+    def _question(self, files: list[str]) -> str:
+        """What he asks before it goes to work, because it is about what protects him. "": nothing to ask."""
+        if self.b.get("yes"):
+            return ""
+        it = shop.called(self.b)
+        stops = [f for f in files if f.startswith(HEARS_STOP)]
+        if stops and STOPS.search(git("diff", "-U0", self._base(), self.branch, "--", *stops)):
+            return f"{it} is ready, but it changes how I stop. Shall I use it?"
+        if any(f.startswith(tuple(CAREFUL)) for f in files):
+            return f"{it} is ready. It changes the part of me that moves my joints and protects them. Shall I use it?"
+        return ""
+
+    # ---- into him ---------------------------------------------------------------------------------------------------
+
+    def _go_live(self) -> str:
+        """Into his running code. What is wrong with it there; then it is out again."""
+        self.update(state="starting")
+        with shop.lock("live"):
+            head = git("rev-parse", "HEAD")
+            if head != self._base():  # he has gone on meanwhile
+                try:
+                    git("rebase", "-q", head, cwd=self.tree)
+                except RuntimeError as e:
+                    git("rebase", "--abort", cwd=self.tree, check=False)
+                    return (f"His code has changed meanwhile in the same places. Run `git rebase {head}` in your folder, bring both "
+                            f"together and finish the rebase:\n{e}")
+                if wrong := self._wrong(self._files()):
+                    return wrong
+            files = self._files()
+            who = parts.who(files)
+            if busy := parts.busy(who):
+                self.update(waits_for={"tonyd": "body"}.get(busy[0], busy[0]))
+                parts.wait_until_free(who, self.over)
+                self.update(waits_for="")
+            if self.over.is_set():
+                raise Stopped
+            before = parts.pids()
+            if self._first_by_hand():  # it comes back in a moment, as a commit
+                put_away(files)
+            git("merge", "-q", "--ff-only", self.branch)
+            if wrong := into_work(files, who, before):
+                git("reset", "-q", "--keep", head)
+                into_work(files, who, parts.pids())
+                return wrong
+            self.update(live=[*self.b["live"], [head, git("rev-parse", "HEAD")]])
+        return ""
+
+    def _tell(self, ok: bool, **more) -> None:
+        bus.publish("built", {"ok": ok, "name": self.name, "what": shop.called(self.b), "says": self.b.get("says", ""),
+                              "show": self.b.get("show"), "asks": False, "why": ""} | more, src="workshop")
+
+    def _failed(self, why: str, quiet: bool = False) -> None:
+        log.warning("%s: %s", self.name, why)
+        self.update(state="live" if self.b["live"] else "failed", why=why[:600])
+        if not quiet:
+            it = shop.called(self.b)
+            self._tell(False, says=f"I could not change that. {it} is as it was." if self.b["live"] else f"{it} did not work out.",
+                       why=why[:600])
+
+
+# ---- his running code -----------------------------------------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def _without(live: list) -> Iterator[Path]:
+    """His code as it was before: in a folder of its own for a moment."""
+    tree = shop.folder() / "trees" / f".before-{os.getpid()}"
+    try:
+        git("worktree", "add", "-q", "--detach", str(tree), live[-1][0] if live else "HEAD")
+        yield tree
+    finally:
+        git("worktree", "remove", "--force", str(tree), check=False)
+
+
+def by_hand() -> list[str]:
+    """What one of his own minds has changed in the running code and nobody has committed."""
+    new = git("ls-files", "--others", "--exclude-standard").splitlines()
+    return [*git("diff", "--name-only", "--no-renames", "HEAD").splitlines(),
+            *(f for f in new if f.startswith(("src/", "tests/", "docs/", "data/", "tools/", ".agents/")))]
+
+
+def put_away(files: list[str]) -> None:
+    for f in files:
+        if git("ls-files", "--", f):
+            git("checkout", "-q", "HEAD", "--", f)
+        else:
+            (parts.REPO / f).unlink(missing_ok=True)
+
+
+def into_work(files: list[str], who: list[str], before: dict[str, int]) -> str:
+    """What has changed counts from now on. What is wrong with it."""
+    parts.prepare(files)
+    parts.restart(who)
+    if wrong := parts.started(who, before):
+        return wrong
+    if mine := {Path(f).parts[3].removesuffix(".py") for f in files if parts.is_ability(f)}:
+        bad = parts.load_abilities()
+        return "\n".join(f"src/tonypi/abilities/{k} can't be used: {v}" for k, v in bad.items() if k in mine)
+    return ""
+
+
+def leaks(diff: str) -> str:
+    """Something in it that must never be public: a key, in one of the usual forms or one of his own."""
+    new = "\n".join(line for line in diff.splitlines() if line.startswith("+"))
+    if KEYS.search(new):
+        return "something that looks like a key"
+    with contextlib.suppress(OSError):
+        for line in (parts.REPO / ".env").read_text().splitlines():
+            name, _, value = line.partition("=")
+            if len(value := value.strip().strip("\"'")) >= 12 and value in new:
+                return f"the value of {name.strip()}"
+    return ""
+
+
+def _run(cmd: list[str], cwd: Path, env: dict[str, str], seconds: float, stop: threading.Event | None = None) -> tuple[int | None, str]:
+    """Exit code (None: it took too long or nobody needs it any more, and it is over now) and everything it said."""
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         errors="replace", start_new_session=True)
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            said = p.communicate(timeout=0.5)[0]
+            return p.returncode, said
+        except subprocess.TimeoutExpired:
+            if time.monotonic() > end or stop and stop.is_set():
+                with contextlib.suppress(OSError):
+                    os.killpg(p.pid, 9)
+                return None, p.communicate()[0]
+
+
+def keep(name: str) -> None:
+    """Somebody has said yes: to a question of his, or to what is live."""
+    it = Build(name)
+    with it._watched():
+        if it.b["state"] == "live":
+            return it.finish(0)
+        with shop.lock(name):
+            it.update(yes=True, state="starting")
+            try:
+                wrong = it._go_live()
+                it.update(state="failed" if wrong else "live", why=wrong[:600], live_at=time.time())
+                it._tell(not wrong, why=wrong[:600])
+            except (Stopped, NotNow) as e:
+                it._failed(str(e) or "somebody has said stop")
+        it.finish(KEEP_S)
+
+
+def undo(name: str) -> None:
+    """As it was before its last change."""
+    b = shop.load(name)
+    if b.get("branch"):
+        return change_over(name, b["live"][-1][0], back=True)
+    it = Build(name)
+    with shop.lock("live"):
+        before, after = b["live"][-1]
+        files = git("diff", "--name-only", "--no-renames", before, after).splitlines()
+        who = parts.who(files)
+        parts.wait_until_free(who)
+        pids = parts.pids()
+        if git("rev-parse", "HEAD") == after and b["state"] == "live":
+            git("reset", "-q", "--keep", before)
+        else:
+            try:
+                git("revert", "--no-edit", f"{before}..{after}")
+            except RuntimeError:
+                git("revert", "--abort", check=False)
+                return shop.start(f"Take back what the commits {before[:9]}..{after[:9]} have built ({shop.called(b)}). What was built "
+                                  "later stays") and None
+        wrong = into_work(files, who, pids)
+        left = b["live"][:-1]
+        it.update(live=left, state="undone" if not left else b["state"], agent=None if not left else b.get("agent"))
+    it._tell(not wrong, undone=True, says=f"I have taken {shop.called(b)} back.", show=None, why=wrong[:600])
+    if b["state"] == "kept":
+        push(git("rev-list", "--reverse", f"{after}..HEAD").splitlines()[-len(git("rev-list", f"{before}..{after}").splitlines()):])
+
+
+def change_over(name: str, want: str, back: bool = False) -> None:
+    """Another version of all of him: tools/update.sh does it, and checks every part."""
+    it = Build(name)
+    with shop.lock(name), shop.lock("live"):
+        it.update(state="starting", begun=time.time())
+        try:
+            git("fetch", "-q", "origin", check=False)
+            want = want if back else which_branch(want)
+            before = git("rev-parse", "HEAD")
+            parts.wait_until_free(["tonyd", "voice"])
+            said = run(str(parts.REPO / "tools/update.sh"), want, timeout=1200, env={"TONYPI_LIVE": "1"})
+            log.info("%s", said)
+        except (RuntimeError, NotNow, subprocess.SubprocessError) as e:
+            return it._failed(str(e)[-400:])
+        it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
+                  says="I am back to what I was before." if back else f"I run {shop.called(it.b)} now.", published=True)
+        it._tell(True, undone=back)
+
+
+def which_branch(want: str) -> str:
+    """"the one with the voice" -> "claude/voice-wip". A commit is itself."""
+    names = [n.removeprefix("origin/") for n in run("git", "for-each-ref", "--format=%(refname:short)", "--sort=-committerdate",
+                                                    "refs/remotes/origin", "refs/heads").split() if n != "origin"]
+    if want in names or git("rev-parse", "-q", "--verify", f"{want}^{{commit}}", check=False):
+        return want
+    words = set(re.findall(r"[a-z0-9]+", want.lower())) - shop.EMPTY - {"branch"}
+    if found := [n for n in names if words and words <= set(re.findall(r"[a-z0-9]+", n.lower()))]:
+        return found[0]
+    raise RuntimeError(f"there is no branch {want}. The latest: {', '.join(dict.fromkeys(names[:6]))}")
+
+
+# ---- to everybody ---------------------------------------------------------------------------------------------------
+
+
+def publish_due(after_s: float = KEEP_S) -> None:
+    """Everything that has been live for so long, also what he did not get to before he was switched off."""
+    for b in reversed(shop.builds()):
+        if (b["state"] == "live" and not b.get("published") and b.get("tested", True)
+                and time.time() - b.get("live_at", 0) >= after_s - 1):
+            publish(b["name"])
+
+
+def publish(name: str) -> None:
+    b = shop.load(name)
+    if b.get("published"):
+        shop.update(name, state="kept")
+        return
+    commits = [c for before, after in b["live"] for c in git("rev-list", "--reverse", f"{before}..{after}").splitlines()]
+    why = push(commits)
+    shop.update(name, **({"unpublished": why} if why else {"state": "kept", "published": True}))
+    if why:
+        log.warning("%s stays with him: %s", name, why)
+
+
+def push(commits: list[str]) -> str:
+    """These commits on top of GitHub's main. What kept them from there. His own checkout stays as it is; the next update
+    (tools/update.sh) brings both together."""
+    if not commits:
+        return ""
+    tree = shop.folder() / "trees" / ".publish"
+    with shop.lock("publish"):
+        why = "main goes on and on"
+        for _ in range(4):
+            try:
+                git("fetch", "-q", "origin")
+                git("worktree", "remove", "--force", str(tree), check=False)
+                git("worktree", "prune", check=False)
+                git("worktree", "add", "-q", "--detach", str(tree), "origin/main")
+                for c in commits:
+                    if not git("cherry", "HEAD", c, f"{c}^", cwd=tree).startswith("-"):  # else it is there already
+                        git("cherry-pick", "--ff", c, cwd=tree)
+                git("push", "-q", "origin", "HEAD:main", cwd=tree)
+                return ""
+            except RuntimeError as e:
+                why = str(e)
+                if not re.search(r"rejected|fetch first|non-fast-forward", why):
+                    return why
+            finally:
+                git("worktree", "remove", "--force", str(tree), check=False)
+        return why

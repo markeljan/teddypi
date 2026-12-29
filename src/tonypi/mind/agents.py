@@ -37,11 +37,11 @@ KEEPS = 40  # so many of the last steps the next agent is told
 # He has to stay quick while somebody works for him in the background, and if memory runs out, this goes first and not him
 GENTLY = ["sh", "-c", '{ echo 300 >/proc/self/oom_score_adj; } 2>/dev/null; exec nice -n 10 "$@"', "sh"]
 MARK = "TONYPI_WORK"  # in the environment of everything that an agent starts
-SPEAKS = {"tonypi": ["say", "update_myself", "sign_in"], "phone": ["phone_say"]}  # an agent talks to who gave it the task, not aloud
+SPEAKS = {"tonypi": ["say", "update_myself", "sign_in", "build"], "phone": ["phone_say"]}  # an agent talks to who gave it the task, not aloud
 # ... and with body=False it leaves him alone altogether
 MOVES = ["move", "turn", "go", "posture", "get_up", "gesture", "run_skill", "stop", "look", "look_around", "scan", "video",
          "play_frames", "set_pose", "set_torque", "trial", "compare", "body_sweep", "servo_calibrate", "calibration",
-         "lab_try", "lab_save", "lab_run", "lab_practise"]
+         "lab_try", "lab_save", "lab_run", "lab_practise", "ability", "settings"]
 ALONE = ("Nobody can answer you or allow anything while you work: decide yourself, and finish what you were asked. Your last "
          "message is all that is read of you. End what you have started (servers, watchers) before you write it.")
 

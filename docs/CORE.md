@@ -25,6 +25,7 @@ one process.
 | `core.bus` | Events between processes: `publish(topic, data)`, `subscribe(prefix)`, `recent(topic)` | ~50 us per event |
 | `core.client` `BodyClient` | Act, stop, look, one sentence about the body for a model, and ready function definitions for a live voice model | ~3 ms to the first servo |
 | `core.settings` | Every limit, safety and habit of his: find, change while he runs, take back (docs/SELF.md) | ~5 ms |
+| `abilities`, `workshop` | What he has taught himself, and how he builds more into himself while he runs (docs/SELF.md) | ~2 ms |
 | `core.client` `LabClient` | Try a move in the simulator, save it, run it, ask him to dream about something | ~0.25 s per try |
 
 ```python
@@ -140,7 +141,10 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
-| `heard`, `said`, `seen` | voice, mind | What he heard, said and saw |
+| `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
+| `did`, `broke` | his abilities | An ability that went on after its answer is through: `name`, `ok`, `says`, `why`; one that watches for something fails: `name`, `text` |
+| `heard`, `said` | voice, mind | What he heard and said: `text` |
+| `seen` | voice | Something new in front of him: `text`, `what` (arrival, gesture, or what is remarkable), `people` (how many), `gesture` |
 | `home.*`, `seen.*`, `eval.desk` | home | Devices, the desk camera, and its score of a finished job (by `job` id) |
 
 ## Where he stands (tonyd)

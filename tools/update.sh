@@ -40,6 +40,12 @@ if s["busy"] or s["torque_on"]:
     sys.exit("Not now: he is moving or his motors are on.")
 PY
 
+  if [[ -z ${TONYPI_LIVE:-} && -d /run/tonypi/workshop ]]; then # his workshop puts something new into him just now
+    exec 8>> /run/tonypi/workshop/live.lock
+    flock -w 120 8 || echo "his workshop is at it for two minutes already, going on"
+  fi
+  git config --local user.name Teddy # what he commits becomes public, and his human's name and address do not belong there
+  git config --local user.email teddy@robot.invalid
   git fetch -q origin
   if [[ -n $(git log --oneline HEAD --not --branches --remotes) ]]; then # he has changed his own code while he was on no branch
     loose=own/$before
@@ -91,7 +97,7 @@ PY
     fi
   done
   sudo systemctl try-restart tonypi-net # the keeper of his network port, where the owner has allowed it
-  for unit in tonypi-tonyd tonypi-lab tonypi-dream tonypi-mcp; do
+  for unit in tonypi-tonyd tonypi-lab tonypi-dream tonypi-mcp tonypi-abilities; do
     if [[ -f provision/systemd/$unit.service ]]; then
       parts+=("$unit")
     elif running "$unit"; then # on the way back to a version that is older than this part of him

@@ -436,7 +436,8 @@ def _answer(asked: dict, part: str) -> dict:
         with contextlib.suppress(KeyError, AttributeError):
             here = getattr(_here(module), name)
             values[path] = [plain(inside(here, keys)), plain(inside(_own.get((module, name), here), keys))]
-    return {"part": part, "pid": os.getpid(), "places": places, "wrong": wrong, "values": values}
+    return {"part": part, "pid": os.getpid(), "places": places, "wrong": wrong, "values": values,
+            "uses": [m for m in asked.get("uses", ()) if _here(f"{PACKAGE}.{short(m)}")]}
 
 
 def _listen(server: socket.socket, part: str) -> None:
@@ -465,16 +466,16 @@ def follow(part: str) -> None:
     timer.start()
 
 
-def tell(changed: list[str] = (), values: list[str] = ()) -> list[dict]:
-    """Every program that follows hears what has changed, and says what these values are there. All at the same time, a few
-    milliseconds; one that does not answer in time is left out."""
+def tell(changed: list[str] = (), values: list[str] = (), uses: list[str] = ()) -> list[dict]:
+    """Every program that follows hears what has changed, and says what these values are there and which of these modules it
+    has read. All at the same time, a few milliseconds; one that does not answer in time is left out."""
     lines = []
     for path in (run_dir() / "settings").glob("*.sock"):
         line = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         line.settimeout(ANSWER_S)
         try:
             line.connect(str(path))
-            line.sendall((json.dumps({"changed": list(changed), "values": list(values)}) + "\n").encode())
+            line.sendall((json.dumps({"changed": list(changed), "values": list(values), "uses": list(uses)}) + "\n").encode())
             lines.append(line)
         except ConnectionRefusedError:  # its process is gone
             line.close()
@@ -487,7 +488,7 @@ def tell(changed: list[str] = (), values: list[str] = ()) -> list[dict]:
             open_.remove(line)
             with contextlib.suppress(OSError, ValueError), line.makefile("r", encoding="utf-8") as f:
                 out.append(json.loads(f.readline()))
-        if not changed and all(any(path in a["values"] for a in out) for path in values):
+        if values and not changed and all(any(path in a["values"] for a in out) for path in values):
             break  # somebody knows each of them, and a dreamer at the end of the line may take his time
     for line in lines:
         line.close()

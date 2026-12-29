@@ -17,7 +17,7 @@ import pytest
 from tonypi.companion.attention import STOP_WORDS, Social
 from tonypi.companion.hearing import Segment
 from tonypi.core import bus
-from tonypi.mind import models
+from tonypi.mind import accounts, models
 from tonypi.mind.memory import memory
 from tonypi.tonyd.pulse import LOOSE
 from tonypi.voice import codex, eleven, live, service
@@ -918,7 +918,7 @@ def test_speaking_counts_as_activity_so_a_result_is_not_cut_off(mk):
 
 
 def test_when_chatgpt_shuts_him_out_he_renews_it_or_says_so_and_claude_thinks_at_once(mk, monkeypatch, tmp_path):
-    login, helper, refused, says, asked = tmp_path / "auth.json", tmp_path / "renew.py", {"first"}, [], []
+    login, helper, refused, says, asked, reads = tmp_path / "auth.json", tmp_path / "renew.py", {"first"}, [], [], []
 
     def signed_in(token):
         login.write_text(json.dumps({"tokens": {"access_token": token}}))
@@ -931,9 +931,12 @@ def test_when_chatgpt_shuts_him_out_he_renews_it_or_says_so_and_claude_thinks_at
                                "401 Unauthorized; body=token_expired")
         if held[0] == "away":
             raise RuntimeError("GET https://chatgpt.com/backend-api/wham/usage failed: 503 Service Unavailable")
-        return {}
+        return {"rateLimits": {"primary": {"usedPercent": 25, "windowDurationMins": 10080, "resetsAt": time.time() + 86400}}}
 
     def read(params):
+        reads.append(1)
+        if live.sign_in() == "third":  # one of Codex's own is renewed when he asks for that
+            signed_in("fourth")
         held[0] = live.sign_in()
         raise RuntimeError("selected workspace missing from routing discovery")
     monkeypatch.setattr(models, "codex_home", lambda: tmp_path)
@@ -965,10 +968,20 @@ def test_when_chatgpt_shuts_him_out_he_renews_it_or_says_so_and_claude_thinks_at
         await soon(lambda: len(asked) > n + 3)
         signed_in("away")  # that says nothing
         await soon(lambda: asked[-1] == "away")
-        assert brain.shut_out and [topic for topic, _ in says] == ["warn"] and "sign me in again" in says[0][1]  # once
+        assert brain.shut_out and [topic for topic, _ in says] == ["warn"] and "open a link and type a code" in says[0][1]  # once
+        monkeypatch.setattr(live, "LOGIN_S", 600)  # he need not wait for the next time
+        monkeypatch.setattr(live, "SIGNED_S", 0.02)
+        signed_in("second")
+        await soon(lambda: asked[-1] == "second")
+        await asyncio.sleep(0.05)
+        assert brain.shut_out
         signed_in("third")  # his human has done it
         await soon(lambda: not brain.shut_out)
         assert knows() == "It rained." and str(models.pick("deep")) == "codex:gpt-6.2-sol:low"
+        assert accounts.windows("codex")["week"]["used"] == 0.25
+        n = len(reads)
+        await asyncio.sleep(0.1)
+        assert asked[-1] == brain.login == "fourth" and len(reads) == n  # and does not have it renewed for ever
         watching.cancel()
     asyncio.run(run())
 

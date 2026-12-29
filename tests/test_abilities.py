@@ -1,0 +1,158 @@
+"""What he teaches himself: a file in the folder is something he can do the moment it is saved."""
+
+import json
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+
+import pytest
+
+from tonypi import abilities
+from tonypi.abilities.__main__ import Host
+from tonypi.core import bus
+
+
+@pytest.fixture
+def his(tmp_path, monkeypatch):
+    """A folder of abilities, a process for them, and `write(name, code)`."""
+    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("TONYPI_USER_DIR", str(tmp_path / "user"))
+    package = f"taught_{time.monotonic_ns()}"
+    folder = tmp_path / package
+    folder.mkdir()
+    (folder / "__init__.py").touch()
+    monkeypatch.syspath_prepend(str(tmp_path))
+    host = Host(folder, package)
+    host.write = lambda name, code: (folder / f"{name}.py").write_text(
+        "from tonypi.abilities import *\nfrom tonypi.abilities import ability, every, on, stopped, AbilityError\n" + textwrap.dedent(code))
+    threading.Thread(target=host.serve, daemon=True).start()
+    end = time.monotonic() + 5
+    while not (tmp_path / "run/abilities.sock").exists() and time.monotonic() < end:
+        time.sleep(0.01)
+    yield host
+    for name in list(host.runs):
+        host._forget(name)
+    host.end()
+
+
+COUNT = '''
+    @ability
+    def count(to: int, aloud: bool = False) -> str:
+        """Count to a number. to: how far."""
+        return " ".join(map(str, range(1, to + 1)))
+'''
+
+
+def test_a_saved_file_is_something_he_can_do(his):
+    assert abilities.known() == []
+    his.write("counting", COUNT)
+    [it] = abilities.known()
+    assert (it["name"], it["about"]) == ("count", "counting") and it["says"].startswith("Count to a number.")
+    assert it["takes"]["required"] == ["to"] and it["takes"]["properties"]["to"]["type"] == "integer"
+    assert abilities.do("count", to=3) == {"ok": True, "says": "1 2 3"}
+    assert abilities.do("count", {"to": "4"})["says"] == "1 2 3 4"  # a model often writes numbers as words
+    assert abilities.do("count", "2")["says"] == "1 2" == abilities.do("count", '{"to": 2}')["says"]
+    his.write("counting", COUNT.replace("range(1, to + 1)", "range(to, 0, -1)"))
+    assert abilities.do("count", to=3)["says"] == "3 2 1"  # at once, nothing starts anew
+    (his.folder / "counting.py").unlink()
+    assert not abilities.known() and "have not taught myself count" in abilities.do("count", to=3)["why"]
+
+
+def test_what_goes_wrong_is_told_and_harms_nothing_else(his):
+    his.write("counting", COUNT)
+    his.write("bad", "import nothing_of_that_name\n")
+    assert abilities.do("count", to=1)["ok"] and "nothing_of_that_name" in abilities.ask("list")["wrong"]["bad"]
+    his.write("bad", '''
+        @ability
+        def fall_over():
+            """Break."""
+            return 1 / 0
+
+        @ability
+        def give_up():
+            """Say why not."""
+            raise AbilityError("I see nobody")
+    ''')
+    assert abilities.do("fall_over") == {"ok": False, "why": "ZeroDivisionError: division by zero (bad.py, line 7)"}
+    assert abilities.do("give_up")["why"] == "I see nobody"
+    assert "to: " in abilities.do("count")["why"] and "to: " in abilities.do("count", to="many")["why"]
+    his.write("counting", COUNT + "\n    oh no\n")
+    assert abilities.do("count", to=2)["says"] == "1 2"  # the last version that worked goes on
+    assert "SyntaxError" in abilities.ask("reload")["wrong"]["counting"]
+    his.write("second", COUNT)
+    assert "has an ability called count already" in abilities.ask("reload")["wrong"]["second"]
+
+
+def test_something_long_goes_on_until_it_is_done_or_somebody_says_stop(his):
+    his.write("waiting", '''
+        import time
+
+        @ability
+        def wait_for(seconds: float) -> str:
+            """Wait."""
+            end = time.monotonic() + seconds
+            while time.monotonic() < end and not stopped():
+                time.sleep(0.01)
+            return "stopped" if stopped() else "done"
+    ''')
+    with bus.subscribe("did") as told:
+        assert abilities.do("wait_for", seconds=0.3, wait_s=0.05)["still"]
+        ev = told.get(3)
+        assert ev.data["ability"] == "wait_for" and ev.data["says"] == "done" and ev.data["s"] >= 0.3
+        assert abilities.do("wait_for", seconds=30, wait_s=0.05)["still"]
+        bus.publish("stopped", {})
+        assert told.get(3).data["says"] == "stopped"
+
+
+def test_he_watches_for_something_or_does_it_again_and_again(his, tmp_path):
+    his.write("watching", f'''
+        seen = open({str(tmp_path / "seen")!r}, "a", buffering=1)
+
+        @on("felt")
+        def note(event):
+            if event.data.get("what") == "bang":
+                raise ValueError("too loud")
+            seen.write(event.topic + "\\n")
+
+        @every(0.02)
+        def tick():
+            seen.write("tick\\n")
+    ''')
+    his.load()
+    with bus.subscribe("broke") as broke:
+        bus.publish("felt.lifted", {})
+        bus.publish("felt", {"what": "bang"})
+        assert broke.get(3).data == {"ability": "watching", "why": "ValueError: too loud"}
+    time.sleep(0.1)
+    lines = (tmp_path / "seen").read_text().split()
+    assert lines.count("felt.lifted") == 1 and lines.count("tick") >= 3
+    his.write("watching", "")
+    his.load()
+    time.sleep(0.05)
+    before = (tmp_path / "seen").read_text()
+    bus.publish("felt.lifted", {})
+    time.sleep(0.1)
+    assert (tmp_path / "seen").read_text() == before
+
+
+def test_he_needs_to_say_what_it_is_for():
+    with pytest.raises(TypeError, match="docstring"):
+        abilities.ability(lambda: None)
+
+
+def test_nobody_there(tmp_path, monkeypatch):
+    monkeypatch.setenv("TONYPI_RUN_DIR", str(tmp_path))
+    assert abilities.known() == []
+    with pytest.raises(abilities.AbilityError, match="does not answer"):
+        abilities.do("count", to=3)
+
+
+def test_the_abilities_in_the_repository_can_all_be_used(tmp_path):
+    code = ("import json; from tonypi.abilities.__main__ import Host; h = Host(); print(json.dumps([h.load(), "
+            "[a for a, x in h.can.items() if not x['says']]]))")
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                       env={"TONYPI_RUN_DIR": str(tmp_path), "TONYPI_USER_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"})
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout) == [{}, []]

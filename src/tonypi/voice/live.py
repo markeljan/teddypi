@@ -38,7 +38,7 @@ from tonypi.brain import live_dir
 from tonypi.companion.attention import STOP_WORDS
 from tonypi.core import bus
 from tonypi.core.files import keep, kept
-from tonypi.mind import models, soul
+from tonypi.mind import accounts, models, soul
 from tonypi.mind.loop import describe
 from tonypi.mind.memory import memory, remember_event, working_memory
 from tonypi.voice import eleven
@@ -83,7 +83,7 @@ ASKED_FOR = ["update_myself", "sign_in"]
 # Those that move the body: hidden from autonomy sessions when the body gates fail.
 BODY_TOOLS = ["move", "turn", "go", "posture", "get_up", "gesture", "say", "run_skill", "play_frames", "set_pose",
               "set_torque", "trial", "compare", "body_sweep", "servo_calibrate", "calibration", "look", "look_around", "scan",
-              "video", "lab_try", "lab_save", "lab_run", "lab_practise", "change_move", *ASKED_FOR]
+              "video", "lab_try", "lab_save", "lab_run", "lab_practise", "change_move", "ability", *ASKED_FOR]
 # After a stop, autonomy keeps the body still for a while unless the owner asks for a move (Autonomy.on_stop): an
 # utterance that names a move and has no negation / stillness word and isn't a question about the past.
 MOVE_WORDS = re.compile(r"\b(walk|wave|turn (?:to the )?(?:left|right)|turn around|step|move|stand up|get up|sit"
@@ -270,6 +270,7 @@ PHONE_SELF_TAIL_S, PHONE_SELF_RECENT_S = 3.0, 20.0
 
 OWN_WORDS_S = 3.0  # his own words may still be made out by his ears this long after he has said them
 LOGIN_S, RENEW_S = 600, 3600  # so often he looks whether ChatGPT still lets him in, and at most so often he renews it
+SIGNED_S = 2  # so soon he notices that somebody has signed him in
 RENEW = Path(__file__).parents[3] / "tools/share_chatgpt_login.py"
 SHUT_OUT = "ChatGPT does not accept your sign-in any more, and you could not renew it: only your human can sign you in again"
 
@@ -369,23 +370,25 @@ class LiveBrain(Codex):
             if refused:
                 models.health.failed(DEEP, SHUT_OUT, rest_s=2 * LOGIN_S)
                 if not self.asked_to_sign_in:
-                    bus.publish("warn", {"kind": "sign-in", "text": "ChatGPT has ended my sign-in, and I could not renew it "
-                                         "myself. Can you sign me in again? Until then Claude does my deep thinking."})
+                    accounts.tell("codex", "ChatGPT has ended my sign-in, and I could not renew it myself. Shall we renew it? You "
+                                           "only have to open a link and type a code. Until then Claude does my deep thinking.")
                 self.asked_to_sign_in = True
             elif refused is False:
                 self.asked_to_sign_in = False
                 if self.shut_out:
                     models.health.bad.pop(DEEP, None)
-            await asyncio.sleep(LOGIN_S)
+            again = time.monotonic() + LOGIN_S
+            while time.monotonic() < again and sign_in() == self.login:
+                await asyncio.sleep(min(SIGNED_S, LOGIN_S))
 
     async def _refused(self) -> bool | None:
         """Does ChatGPT turn down his sign-in? None: nobody can tell just now."""
-        if (login := sign_in()) != self.login:  # the app-server goes on with what it read before
-            self.login = login
+        if sign_in() != self.login:  # the app-server goes on with what it read before
             with contextlib.suppress(Exception):  # it has read it, whatever it says then
                 await self._rpc("account/read", {"refreshToken": True}, timeout=30)
+            self.login = sign_in()  # with a sign-in of its own it has renewed it just now
         try:
-            await self.rate_limits()  # costs nothing
+            await asyncio.to_thread(accounts.codex, await self.rate_limits() or {})  # costs nothing
             return False
         except Exception as e:
             log.warning("ChatGPT does not say how much of the plan is left: %s", str(e)[:200])

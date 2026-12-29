@@ -2,7 +2,7 @@
 with the camera, because the neck reports nothing back and its pan servo breaks when it is driven far one way.
 
 The pan servo failed on 2026-12-09 and ran to its end stop on any pulse. While pan is off channel 2 never gets a pulse:
-TONYPI_PAN=1, or the setting "neck turning" (core/settings.py), turns it on.
+TONYPI_PAN=1, or the setting "head may turn" (core/settings.py), turns it on.
 
 `epoch` counts everything that overrules a movement in progress: a newer request or a stop. Whatever the head is doing
 belongs to one epoch, and no pulse leaves after that epoch has passed or while the stop latch is on. Whoever asked to
