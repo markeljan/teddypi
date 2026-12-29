@@ -294,12 +294,13 @@ def test_bigger_steps_smaller_ones_and_as_before(asks):
     with bus.subscribe("skill_saved") as told:
         big = asks("walk_forward", size=1.4)
         assert told.get(2).data["name"] == "walk_forward_140" == big["move"]
-    assert big["description"] == "Walk forward with longer steps, about 7 cm per count." and big["seconds"] == 1.9
+    assert big["description"] == "Walk forward with steps 40 percent longer than I was made to take, about 7 cm per count."
+    assert big["seconds"] == 1.9
     assert big["like"] == {"move": "walk_forward", "tempo": 1.4, "size": 1.4}
     assert measured("walk_forward_140") == pytest.approx(1.4 * measured("walk_forward"))
     assert usual.of("walk_forward") == "walk_forward"  # that was for once
     assert asks("walk_forward_140", tempo=0.71)["move"] == "walk_forward"
-    assert asks("walk_forward", tempo=0.71)["description"] == "Walk forward with shorter steps, about 3 cm per count."
+    assert "steps 30 percent shorter than I was made to take, about 3 cm" in asks("walk_forward", tempo=0.71)["description"]
     assert asks("walk_forward", size=1.4) == big and asks.checked == ["walk_forward_140", "walk_forward_70"]
 
 

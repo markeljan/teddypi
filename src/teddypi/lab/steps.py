@@ -538,8 +538,9 @@ def _with(world: World, kind: Kind, path: Path, stride: float) -> tuple[str, dic
         check(world, [file], write=True)
         row = read_file(file)
     if "verified" in row:
-        says, longer = walk.replace("_", " ").capitalize(), "longer" if stride > made else "shorter"
-        row["description"] = f"{says} with {longer} steps, about {_each(row):.0f} cm per count."
+        more = round(100 * stride / made) - 100
+        row["description"] = (f"{walk.replace('_', ' ').capitalize()} with steps {abs(more)} percent "
+                              f"{'longer' if more > 0 else 'shorter'} than I was made to take, about {_each(row):.0f} cm per count.")
     return name, row
 
 
