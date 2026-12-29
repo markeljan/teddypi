@@ -118,6 +118,11 @@ def hiss() -> np.ndarray:
 def resample(x: np.ndarray, src: int, dst: int) -> np.ndarray:
     if src == dst or not len(x):
         return x
+    if dst == 2 * src and x.dtype == np.int16:  # ten minutes of rain took 0.7 GB for a moment, and seconds
+        out = np.empty(2 * len(x), np.int16)
+        out[::2], out[-1] = x, x[-1]
+        out[1:-1:2] = (x[:-1].astype(np.int32) + x[1:]) >> 1
+        return out
     n = int(round(len(x) * dst / src))
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x.astype(np.float32)).astype(np.int16)
 

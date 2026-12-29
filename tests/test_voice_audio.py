@@ -21,6 +21,7 @@ from teddypi.voice.audio import (
     Speaker,
     drain,
     hiss,
+    resample,
     rms,
 )
 from teddypi.voice.echo import PIECE, SILENCE, Echo, Follower, Gate, others_since
@@ -461,6 +462,13 @@ def test_a_tune_goes_on_beside_his_words():
     for _ in range(40):  # as long as a room may ring
         a.on_chunk(np.full(320, 3000, np.int16).tobytes())
     assert not heard[0] and heard[-1] and not a.sounds
+
+
+def test_twice_as_many_samples_a_second():
+    x = (np.sin(np.arange(24_000) / 40) * 30_000).astype(np.int16)
+    out, slow = resample(x, 24_000, 48_000), resample(x.astype(np.float32), 24_000, 48_000)
+    assert out.dtype == np.int16 and len(out) == len(slow) == 48_000 and abs(out.astype(int) - slow).max() < 400
+    assert list(resample(np.array([32_767, -32_768], np.int16), 1, 2)) == [32_767, -1, -32_768, -32_768]
 
 
 def test_he_talks_softer_and_louder():
