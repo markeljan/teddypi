@@ -33,11 +33,18 @@ browser remembers it. "On your phone" shows the code to scan. The key is in `~/.
 
 On a Mac without the robot: `uv run teddypi-lab --no-robot serve`.
 
-**The chat** (`agent.py`; Opus 5.6, or Fable 5.2 from the menu) runs on the owner's Claude plan, through the Claude Code
+**The chat** (`agent.py`) is Teddy, like his voice: beside the lab's tools it has those that all his minds have
+(`mcp_server.py`), so whoever asks him there for another stand, a limit, something new or what he remembers gets it there: his
+settings change at once, `build` begins in his workshop, and what comes of it appears in the chat (docs/SELF.md). It reads his
+code, and the web. What is typed counts as said to him (event `heard`, his memory), so a typed yes is the answer to a question of
+his. What moves him needs "Body armed".
+
+It (Opus 5.6, or Fable 5.2 from the menu) runs on the owner's Claude plan, through the Claude Code
 that comes with the Agent SDK, once that is signed in: on the page `/accounts`, with `teddy login claude`, or with a token from
-`claude setup-token` on any computer in the Pi's `.env` (`CLAUDE_CODE_OAUTH_TOKEN=...`; restart `teddypi-lab`). Claude Code gets
-none of its own tools, only the lab's, which run in the lab's process. Without the sign-in, or when the plan's limit is reached
-before a message got anywhere, `ANTHROPIC_API_KEY` is used, as long as its free credit lasts (`teddy credit anthropic 100`).
+`claude setup-token` on any computer in the Pi's `.env` (`CLAUDE_CODE_OAUTH_TOKEN=...`; restart `teddypi-lab`). Of its own tools
+Claude Code gets only those that read (his repository without the keys, the web); all others run in the lab's process. Without
+the sign-in, or when the plan's limit is reached before a message got anywhere, `ANTHROPIC_API_KEY` is used, as long as its free
+credit lasts (`teddy credit anthropic 100`).
 
 ## How it fits together
 
@@ -160,7 +167,7 @@ Every save changes the calibration digest, which invalidates older simulation re
 | Caller | Simulate | Save | Run on the body |
 | --- | --- | --- | --- |
 | Dashboard (owner) | yes | yes (must pass standing) | when "Body armed" is on; always through the gate |
-| Dashboard chat (Claude) | yes | yes | only when the owner armed the body |
+| Dashboard chat (Teddy himself) | yes | yes | only when the owner armed the body |
 | Teddy's brains (MCP `lab_*`, or `BodyClient.act` with the name of a move he made up) | yes | yes | yes, through the gate; hidden in no-body sessions |
 | The dreamer | yes | yes (90 % of 64 likely worlds) | never by itself |
 | Practising (`lab_practise`, Teddy live, `teddypi-lab practise`) | yes | no, it gives moves up | yes, through the gate, when somebody asks for it |

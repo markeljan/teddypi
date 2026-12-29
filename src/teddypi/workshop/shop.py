@@ -320,10 +320,14 @@ def mend(ability: str, why: str) -> None:
     start(f"Put right what he has taught himself, the ability {ability}", said=f"It breaks when he uses it:\n{why[-1500:]}")
 
 
+def shows(name: str = "") -> dict:
+    """What shows something that he has built: {"move": its name}, {"ability": its name, "given": the arguments}, or {}."""
+    return _which(name, ("live", "kept")).get("show") or {}
+
+
 def show(name: str = "") -> str:
     """Shows what he has built: does the move, or the ability. What came of it, in words, if there are any."""
-    b = _which(name, ("live", "kept"))
-    if not (it := b.get("show")):
+    if not (it := shows(name)):
         return ""
     if it.get("move"):
         from teddypi.core.client import BodyClient

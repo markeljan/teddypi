@@ -851,7 +851,8 @@ def test_agent_on_the_claude_plan(tmp_path, world, monkeypatch):
                   result()])
     assert agent.chat("raise your left arm", on_event=events.append) == "It passes."
     options, tool_said = seen
-    assert options.tools == [] and options.setting_sources == [] and options.env["ANTHROPIC_API_KEY"] == ""
+    assert options.tools == module.READS and options.setting_sources == [] and options.env["ANTHROPIC_API_KEY"] == ""
+    assert options.add_dirs == [module.REPO] and options.disallowed_tools == [f"Read(/{module.REPO}/.env*)"]  # his code, no key
     assert not tool_said["is_error"] and json.loads(tool_said["content"][0]["text"])["passed"]
     assert [e["event"] for e in events] == ["chat", "tool", "tool_result", "chat"]
 
@@ -869,6 +870,72 @@ def test_agent_on_the_claude_plan(tmp_path, world, monkeypatch):
     module.accounts.allow("anthropic", 10)
     monkeypatch.setattr(module.LabAgent, "client", FakeClaude([_Resp([_Block(type="text", text="Here.")], "end_turn")]))
     assert agent.chat("again", on_event=events.append) == "Here." and "hit your limit" in events[-2]["text"]
+
+
+def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
+    """Whoever writes in the lab writes to Teddy: his settings, his workshop and his memory are there, and a typed yes is one.
+    On the evening of December 28, 2026 he was asked there for another stand, and answered what somebody would have to edit."""
+    from teddypi import mcp_server, workshop
+    from teddypi.lab import agent as module
+    from teddypi.mind.memory import memory
+
+    class Lab:
+        library = Library(tmp_path)
+
+    def uses(*calls):
+        return _Resp([_Block(type="tool_use", id=f"t{i}", name=name, input=given) for i, (name, given) in enumerate(calls)],
+                     "tool_use")
+
+    def says(text):
+        return _Resp([_Block(type="text", text=text)], "end_turn")
+
+    def answers():
+        return [json.loads(c["content"][0]["text"]) if not c["is_error"] else c["content"][0]["text"]
+                for c in client.requests[-1]["messages"][-1]["content"]]
+
+    monkeypatch.setattr("teddypi.core.settings.READ_S", 0.0)
+    client = FakeClaude([])
+    agent, neck = module.LabAgent(Lab(), client=client), ("settings", {"about": "neck sideways", "to": "60"})
+
+    client.script = [uses(("settings", {"about": "neck sideways"}), neck, neck), says("Do you really want that?")]
+    agent.chat("Let your head turn 60 degrees to each side.")
+    before, asks, again = answers()
+    assert before["settings"][0]["value"] == 20 and "really want" in asks["ask"] and "ask" in again  # no answer of his own counts
+    assert {"settings", "ability", "build", "how_i_work", "recall", "change_move"} <= {t["name"] for t in client.requests[0]["tools"]}
+    assert "Tony" in client.requests[0]["system"] and "{" not in client.requests[0]["system"].partition("How bodies")[0]  # his soul
+    client.script = [uses(neck), says("It is 60 now.")]
+    agent.chat("Yes.")
+    assert answers()[0]["is"] == 60
+    assert [e["text"] for e in memory().events(("heard", "said"))][-2:] == ["Yes.", "It is 60 now."]
+
+    built = []
+    monkeypatch.setattr(workshop, "start", lambda what, said="": built.append((what, said)) or {"name": "stand", "says": "I am on it."})
+    client.script = [uses(("build", {"what": "Stand upright when there is nothing to do."})), says("I am on it.")]
+    agent.chat("Change how you stand around to your move stand.")
+    assert built == [("Stand upright when there is nothing to do.", "\n".join(agent.lines[:-1]))]
+    assert built[0][1].endswith("You: It is 60 now.\nThey: Change how you stand around to your move stand.")
+    bus.publish("built", {"ok": True, "says": "I stand upright now.", "why": ""}, src="workshop")
+    client.script = [says("Good."), says("Yes.")]
+    agent.chat("Good.")
+    agent.chat("Good?")
+    first, then = (client.requests[n]["messages"][-1]["content"] for n in (-2, -1))
+    assert "I stand upright now." in first[0]["text"] and first[1]["text"] == "Good." and len(then) == 1  # told once
+
+    # what moves him needs the switch, and what changes a move of his does not
+    monkeypatch.setattr(mcp_server.body, "vary", lambda *a: {"move": "wave_2"})
+    monkeypatch.setattr(mcp_server, "_execute", lambda *a: {"state": "done"})
+    monkeypatch.setattr(module.abilities, "known", lambda: [{"name": "purr", "moves": False}, {"name": "go_to_thing", "moves": True}])
+    monkeypatch.setattr(module.abilities, "do", lambda name, given: {"ok": True, "says": name})
+    slower, there = ("change_move", {"name": "wave", "tempo": 0.7, "usually": True}), ("ability", {"name": "go_to_thing"})
+    calls = [slower, there, ("ability", {"name": "purr"}), ("gesture", {"name": "bow"})]
+    client.script = [uses(*calls), says("Slower."), uses(*calls), says("Slower.")]
+    agent.chat("Wave slower from now on.")
+    new, went, purred, bowed = answers()
+    assert new == {"move": "wave_2"} and purred["says"] == "purr" and "not armed" in went and "not armed" in bowed
+    agent.body_armed = True
+    agent.chat("Now?")
+    new, went, purred, bowed = answers()
+    assert new["job"] == {"state": "done"} and went["says"] == "go_to_thing" and bowed == {"state": "done"}
 
 
 def test_dashboard_buttons_use_the_routes_methods():

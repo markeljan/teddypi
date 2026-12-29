@@ -99,7 +99,8 @@ class Host:
             importlib.invalidate_caches()
             importlib.import_module(module)
             new = [(what, by, fn) for m, what, by, fn in abilities._new if m == module or m.startswith(f"{module}.")]
-            can = {by: self._tool(name, fn) for what, by, fn in new if what == "ability"}
+            moves = any("BodyClient" in Path(file).read_text() for file, *_ in self.stamps[name])  # nothing else moves him
+            can = {by: self._tool(name, fn) | {"moves": moves} for what, by, fn in new if what == "ability"}
             for taken in [k for k in can if k in self.can and self.can[k]["about"] != name]:
                 raise TypeError(f"{self.can[taken]['about']} has an ability called {taken} already")
         except BaseException as e:  # whatever is in there: the others go on, and what he could do before he still can
@@ -206,7 +207,8 @@ class Host:
         match asked.get("op"):
             case "list":
                 self.load()
-                return {"abilities": [{"name": k, **{x: a[x] for x in ("says", "takes", "about")}} for k, a in sorted(self.can.items())],
+                return {"abilities": [{"name": k, **{x: a[x] for x in ("says", "takes", "about", "moves")}}
+                                      for k, a in sorted(self.can.items())],
                         "wrong": self.wrong}
             case "do":
                 return self.do(str(asked["name"]), asked.get("given") or {}, float(asked.get("wait_s", abilities.WAIT_S)))

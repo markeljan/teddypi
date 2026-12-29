@@ -64,6 +64,7 @@ function logEvent(e) {
 function handleEvent(e) {
   logEvent(e);
   if (e.event === "chat") addMsg(e.role, e.text);
+  if (e.event === "built") addMsg("note", `${e.says} ${e.why || ""}`.trim());
   if (e.event === "tool") addMsg("tool", `→ ${e.name} ${JSON.stringify(e.input).slice(0, 300)}`);
   if (e.event === "tool_result") addMsg(e.ok ? "tool" : "error", `← ${e.name} ${e.ok ? (e.preview || "").slice(0, 300) : e.error}`);
   if (e.event === "chat_done") { $("send").disabled = false; refreshMoves(); }

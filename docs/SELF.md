@@ -4,6 +4,10 @@ Whoever lives with him asks for something, and he does it: shows how he is set, 
 what he can't do yet. Nobody reviews that and nothing waits for a build. His human may change everything about him, his
 safeties too. Nobody else may.
 
+Where they ask makes no difference: his voice, his deep half, the chat of his lab, a shell and whoever speaks MCP all get at the
+same four things: `settings`, `ability`, `build` and `how_i_work` (`workshop/tools.py`). A new way to talk to him needs them too, and
+publishes what it hears as the event `heard`, or a yes would not count there.
+
 ## How he works (`mind/myself.py`)
 
 docs/HOW_I_WORK.md has the answers to what people ask about him ("How do you know that you are falling?", "Where does what you

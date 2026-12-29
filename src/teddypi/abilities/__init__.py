@@ -169,7 +169,8 @@ def ask(op: str, timeout: float = 5.0, **more) -> dict:
 
 
 def known() -> list[dict]:
-    """All of them: name, says, takes (a JSON schema of the arguments), about (the file). Nothing while they don't run."""
+    """All of them: name, says, takes (a JSON schema of the arguments), about (the file), moves (it may move him). Nothing
+    while they don't run."""
     try:
         return ask("list")["abilities"]
     except AbilityError:

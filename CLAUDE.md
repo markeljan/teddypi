@@ -237,8 +237,9 @@ signs him in with `teddy login codex`, which Codex renews by itself. Never `code
 `src/teddypi/lab/`, `teddypi-lab`, `teddypi-lab.service` (:8770 on the LAN; `teddypi-lab link` prints the address with its
 key; `/live` is the page to look in on him from a phone, `/` the workshop), docs/MOTION_LAB.md. Per-joint calibration (servo counts <-> MuJoCo degrees: zero capture, hand-recorded ranges,
 direction checks, speed, IMU-tilt fit in MuJoCo), a move format in simulator degrees, a MuJoCo gate, a guarded
-executor over teddyd `play`, a library of saved moves, a Claude chat agent (Opus 5.6 default, on the owner's Claude plan
-when Claude Code is signed in on the robot, else the API key) and a dashboard (3D sim stream with the measured robot as a
+executor over teddyd `play`, a library of saved moves, a chat with him (Opus 5.6 default, on the owner's Claude plan
+when Claude Code is signed in on the robot, else the API key; with the tools of all his minds, so he changes himself there
+too) and a dashboard (3D sim stream with the measured robot as a
 ghost, chat by text/image/voice, moves, dreams, pose sliders, learning, calibration, console).
 - **For every brain:** the lab answers on `/run/teddypi/lab.sock` (`core.client.LabClient`; `BodyClient.act` finds self-made
   moves there by name). Everyday MCP: `lab_moves`, `lab_try`, `lab_save`, `lab_run`, `lab_dream`, `lab_practise` (body ones

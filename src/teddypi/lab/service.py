@@ -51,7 +51,7 @@ MEASURED = ("max_tilt_deg", "end_tilt_deg", "min_support_margin_mm", "ground_con
             "torque_saturation_s", "saturated_joint", "peak_joint_speed_dps", "end_tracking_error_deg", "displacement_m",
             "yaw_deg", "sim_seconds")
 TOLD = ("dreaming", "dreamed", "practising", "practised", "foreseen", "compared", "moving", "moved", "fell", "recovered",
-        "stopped", "warn", "usual")
+        "stopped", "warn", "usual", "built")
 
 
 class LabError(ValueError):
