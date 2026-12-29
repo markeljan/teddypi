@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from teddypi.abilities import AbilityError, folder, room_map
+from teddypi.abilities import AbilityError, room_map
 from teddypi.abilities.room_map import rooms, walls
 
 LIVING = {"the sofa": (1.5, 0.4), "the lamp": (0.3, 1.6), "the white door": (-1.8, 0.2), "the shelf": (-0.9, -1.5), "the ball": (0.8, -0.6)}

@@ -4,7 +4,8 @@
     ->  a quick look: does all of it start, is every name there (slips.py)? And does what protects him still work?
     ->  into his running code; the programs that use it start anew when nobody needs them; do they stay up?
     ->  he says that it is there, and whoever wanted it can try it
-    ->  what nobody waits for: the tests that are about it, and a second turn of the agent for those that fail now and for the papers
+    ->  what nobody waits for: the tests that are about it, and a second turn of the agent for those that fail now, for the papers,
+        and for its own mistakes where he has taught himself something big
     ->  ten minutes after it is live to GitHub's main, if nobody has taken it back
 
 Only the tests with the mark "first" come before that: he stops, stays stopped, lets go when he is hot or falls. They take some
@@ -43,10 +44,12 @@ from teddypi.workshop.parts import NotNow, run
 log = logging.getLogger("teddypi.workshop")
 AT_ONCE = 2  # he builds so many things at the same time; the next one waits
 TRIES = 3
-BUILD_S = 7200  # the longest that he works on one thing
+BUILD_S, BEHIND_S = 7200, 1800  # the longest that he works on one thing, and on what nobody waits for
 LOOK_S, TESTS_S = 90, 600  # what a check may take: what comes before somebody can try it, and its tests while they do
 TESTS_AT_ONCE = 4  # most of them wait for his body in real time
 MOST_TESTS = 8  # files, beside those that use a changed module the most
+BIG = 150  # new lines in what he has taught himself: then the agent looks once more for its own mistakes. His metronome had 46, each
+# of the three rounds on his maps of the rooms more than 300, and every one of these left something that the first to use it would meet
 LISTED = "src/teddypi/config/settings.yaml"
 WELL_S = 30  # every part of him works so soon after all of them have been started anew
 NEEDS = {"body": "teddyd", "voice": "voice"}  # without one of these he can neither come back nor be told to
@@ -78,6 +81,15 @@ SIZES = {"small": "one thing that he says, plays, shows, counts or does when ask
                   "or mistake that is to be otherwise",
          "big": "several parts that have to work together, or something for which he has to see, measure, map, learn, find his way or "
                 "remember places and people"}
+AGAIN = """Look for your own mistakes in it, as if somebody else had made it. What you have tried was the way you had in mind, and they
+  will come another way. Do each of these for real, and hold every answer against what you know to be true (a drawn room says what
+  stands where):
+  - each sentence of your `says`, and all that the docstrings promise, as the very first word while `folder()` is empty; then in another
+    order, twice in a row, and in the words of somebody who has not read them;
+  - with nothing there: nothing to see, nobody near, a model or a network that does not answer, a "stop" in the middle of it;
+  - later: he was switched off and on, was carried and set down elsewhere, and what he knew has been moved, has another name or is gone;
+  - is it an answer to what was asked, and of use to somebody who only hears it? Does he say so before something that takes long?
+  Put right what is wrong there, and add nothing new."""
 LOOK = """
 import importlib, json, sys, traceback
 from pathlib import Path
@@ -151,7 +163,7 @@ def tests_about(tree: Path, files: list[str], names: set[str] = frozenset()) -> 
     texts = {f"tests/{t.name}": t.read_text(errors="replace") for t in (tree / "tests").glob("test_*.py")}
     words, uses = {t: Counter(re.findall(r"\w+", text)) for t, text in texts.items()}, {}
     for f in files:
-        if not (module := parts.module_of(f)) or parts.is_ability(f):
+        if not (module := parts.module_of(f)):
             continue
         package, _, name = f"{parts.overlay.PACKAGE}.{module}".rpartition(".")
         takes = re.compile(rf"\b{re.escape(package)}\.{name}\b|from {re.escape(package)} import (?:\([^)]*|[^\n]*)\b{name}\b(?: as (\w+))?")
@@ -284,37 +296,41 @@ class Build:
         publish_due()
 
     def _behind(self) -> bool:
-        """The tests that are about it, and an agent looks what else it has made wrong. May it go to everybody?"""
+        """The tests that are about it, and the agent looks what else it has made wrong. May it go to everybody?"""
         if shop.settled(self.b):
             return True
         self._tree()
         untried = self.b["live"][self.b["settled"]:]
-        wrong, papers = self._tests(untried), self.b.get("papers") and any(map(_spoken_of, files_of(untried)))
-        while (wrong or papers) and self.tries > 0 and not self.over.is_set():
+        spoken, wrong = any(map(_spoken_of, files_of(untried))), self._tests(untried)
+        papers, again = (self.b.get("papers") and it for it in (spoken, _taught(untried) >= BIG))  # only after an agent
+        while (wrong or papers or again) and self.tries > 0 and not self.over.is_set():
             self.tries -= 1
             n = len(self.b["live"])
-            if not self._round(self._what_is_left(wrong)) or wrong and len(self.b["live"]) == n:
+            if not self._round(self._what_is_left(wrong, spoken, again)) or wrong and len(self.b["live"]) == n:
                 break  # it leaves that as it is
-            papers, untried = False, [*(untried if wrong and self.cut else ()), *self.b["live"][n:]]
+            papers = again = False
+            untried = [*(untried if wrong and self.cut else ()), *self.b["live"][n:]]
             wrong = self._tests(untried) if untried else ""
         if self.over.is_set():
             return False
         self.update(papers=False, unpublished=wrong[-600:], **({} if wrong else {"settled": len(self.b["live"])}))
         return not wrong
 
-    def _what_is_left(self, wrong: str) -> str:
-        """The second turn of the agent, or the first one after he has written it himself."""
+    def _what_is_left(self, wrong: str, spoken: bool, again: bool) -> str:
+        """The second turn of the agent, or the first one after he has written it himself. spoken: papers and tests may speak of it."""
         still = "".join(f"\n  {line}" for line in self.b.get("still", ()))
+        left = [
+            f"These tests fail since then. They expect what was before, or they have found something:\n\n{wrong}\n" if wrong else
+            "The tests that are about it pass." if spoken else "",
+            AGAIN if again else "",
+            "What else speaks of it as it was before: docs/HOW_I_WORK.md and the other papers, AGENTS.md, CLAUDE.md, a skill, what a tool "
+            "says about itself, a test, a comment. Look for the old number, name or sentence (`git grep`), and put right what is wrong now."
+            + (f" These lines may be such:{still}" if still else "") if spoken else "",
+            "A test of your own only for what can break without anybody seeing it, and then a short one."]
         return (f"{self.b['wish']}: he has written that into his code by himself, and it is at work." if self.b.get("default") else
                 "It is in him and works, and they are trying it already.") + (
-            " Nobody waits for you any more. What is left:\n\n- "
-            + (f"These tests fail since then. They expect what was before, or they have found something:\n\n{wrong}\n\n" if wrong else
-               "The tests that are about it pass.\n") +
-            "- What else speaks of it as it was before: docs/HOW_I_WORK.md and the other papers, AGENTS.md, CLAUDE.md, a skill, what a tool "
-            "says about itself, a test, a comment. Look for the old number, name or sentence (`git grep`), and put right what is wrong now."
-            + (f" These lines may be such:{still}" if still else "") +
-            "\n- A test of your own only for what can break without anybody seeing it, and then a short one.\n\nWhat it does stays as it is "
-            "now. When there is nothing to put right, change nothing. End as before; `commit` is about this part alone.")
+            f" Nobody waits for you any more. What is left:\n\n- {'\n- '.join(filter(None, left))}\n\nWhat works stays as it is now. When "
+            "there is nothing to put right, change nothing. End as before; `commit` is about this part alone.")
 
     @contextlib.contextmanager
     def _alone(self) -> Iterator[None]:
@@ -502,7 +518,7 @@ class Build:
         return f"{out}His human says to that: {' '.join(new)}\n\nChange it accordingly, and end as before." if new else ""
 
     def _work(self, task: str) -> dict:
-        end, before, job = time.monotonic() + BUILD_S, None, "code"
+        end, before, job = time.monotonic() + (BEHIND_S if self.quiet else BUILD_S), None, "code"
         if was := self.b.get("agent"):
             before = agents.Done(was["task"], str(self.tree), route=models._routes(was["route"])[0], session=was["session"],
                                  steps=was["steps"])
@@ -694,21 +710,26 @@ class Build:
         """Into his running code. What is wrong with it there; then it is out again."""
         self._at("starting")
         while True:
-            if busy := parts.busy(who := self._who(), self.quiet):
+            if busy := parts.busy(needs := self._needs(), self.quiet):
                 self._at("starting", waits_for={"teddyd": "body"}.get(busy[0], busy[0]))
-                parts.wait_until_free(who, self.over, self.quiet)
+                parts.wait_until_free(needs, self.over, self.quiet)
                 self._at("starting", waits_for="")
             if self._ended():
                 raise Stopped
             with shop.lock("live"):
                 if wrong := self._on_top_of(head := git("rev-parse", "HEAD")):
                     return wrong
-                if not parts.busy(who := self._who(), self.quiet):  # else somebody has begun to talk just now
-                    return self._put_in(self._files(), who, head)
+                if not parts.busy(self._needs(), self.quiet):  # else somebody has begun to talk just now
+                    return self._put_in(self._files(), self._who(), head)
 
     def _settles(self) -> bool:
         """Is this only the default of a setting, that every program of his has already as it is to be?"""
         return bool(self.b.get("default")) and not self.b.get("agent") and not self.b["live"]
+
+    def _needs(self) -> list[str]:
+        """What has to be free for it: the programs that start anew. And when nobody knows that something happens, an ability too, because
+        a new version ends what it is at."""
+        return [*self._who(), *(f"abilities/{name}" for name in parts.abilities_in(self._files()) if self.quiet)]
 
     def _who(self) -> list[str]:
         """The programs that need a new start for it."""
@@ -817,6 +838,12 @@ def made(b: dict, which: str) -> None:
             data["now"] = {path: value for path, value in data["now"].items() if path not in now or now[path] != value}
 
 
+def _taught(changes: list[list[str]]) -> int:
+    """So many lines of what he has taught himself are new in them."""
+    lines = [line.split("\t") for one in changes for line in git("diff", "--numstat", "--no-renames", *one).splitlines()]
+    return sum(int(new) for new, _, file in lines if new.isdigit() and parts.is_ability(file))
+
+
 def _spoken_of(file: str) -> bool:
     """Do papers and other tests speak of it? What he has taught himself speaks for itself, and a move does."""
     return not parts.is_ability(file) and not file.startswith(("tests/", "docs/", "data/", "tools/"))
@@ -866,7 +893,7 @@ def into_work(files: list[str], who: list[str], before: dict[str, int]) -> str:
     parts.restart(who)
     if wrong := parts.started(who, before):
         return wrong
-    if mine := {Path(f).parts[3].removesuffix(".py") for f in files if parts.is_ability(f)}:
+    if mine := parts.abilities_in(files):
         bad = parts.load_abilities()
         return "\n".join(f"src/teddypi/abilities/{k} can't be used: {v}" for k, v in bad.items() if k in mine)
     return ""

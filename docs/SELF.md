@@ -127,6 +127,10 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    passes when nothing else runs beside it, is nobody's fault. That goes to work the same way, his voice only when no conversation is
    open, and nothing starts anew for words in the code. A new word on it, or "take it back", ends that at once. For whoever takes it back
    it is one thing with the change.
+   Where he has taught himself something big (150 new lines or more), the agent also looks for its own mistakes there: each sentence it
+   has promised as the very first one, with nothing to see, after he was carried. The first three rounds on his maps of the rooms worked as
+   the agent had tried them, and each left something that the first to use it would have met: "this is the living room" was refused while
+   there was no map yet. That goes to work when the ability is not at work just now, because a new version would end what it is at.
 6. **Ten minutes after it went to work it is on GitHub's main**, if that is through and nobody has taken it back. No pull request,
    nobody reviews it. Until then its branch is there, to be looked at. When main has changed in the same places meanwhile, an agent
    brings both together.

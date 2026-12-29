@@ -201,6 +201,7 @@ def test_from_a_wish_to_a_new_ability_that_is_live_and_public(teddy):
     assert "src/teddypi/abilities/" in how["system"] and str(teddy.his) in how["system"] and "{repo}" not in how["system"]
     assert "- src/teddypi/abilities/__init__.py:1: " in task  # where to look first
     until(lambda: shop.load("whistle-come")["state"] == "kept")
+    assert not teddy.behind  # it is small, and nothing else speaks of it
     assert teddy.public("src/teddypi/abilities/whistle.py") and teddy.git("log", "-1", "--format=%an %s", "main", cwd=teddy.github) == "Teddy Whistles"
     assert "I can whistle now." in workshop.status()
     assert teddy.git("rev-parse", "HEAD") == teddy.git("rev-parse", "main", cwd=teddy.github)  # the same commit: nothing to bring together
@@ -328,6 +329,23 @@ def test_what_nobody_waits_for_comes_when_it_is_at_work(teddy, monkeypatch):
     assert teddy.built.get(20).data["ok"] and "2 seconds" in (teddy.his / paper).read_text() and "2.0" in (teddy.his / where).read_text()
     until(lambda: "2 seconds" in teddy.public(paper), 60)
     assert len(teddy.told) == len(teddy.behind) == 1 and teddy.git("log", "-1", "--format=%s") == "He waits less"
+
+
+def test_in_something_big_he_looks_for_his_own_mistakes(teddy, monkeypatch):
+    """While they try it, and without a word. It does not end what it is at just now."""
+    path, big = "src/teddypi/abilities/whistle.py", WHISTLE + "# and one more tune\n" * builder.BIG
+    waits, over = [], threading.Event()
+    monkeypatch.setattr(parts, "_free", lambda part, quiet=False: waits.append((part, quiet)) or over.is_set())
+    teddy.agent(({path: big}, SAYS), behind=[({path: big.replace("a {tune} one", "one {tune} tune")}, SAYS | {"commit": "Says what it was"})])
+    name = workshop.start("Whistle whatever I like")["name"]
+    assert teddy.built.get(20).data["ok"] and not waits
+    until(lambda: waits, 30)
+    assert set(waits) == {("abilities/whistle", True)} and "a {tune} one" in (teddy.his / path).read_text()
+    over.set()
+    until(lambda: shop.load(name)["state"] == "kept")
+    (task, how), = teddy.behind
+    assert "Look for your own mistakes" in task and "docs/HOW_I_WORK.md" not in task and "These tests fail" not in task
+    assert "one {tune} tune" in teddy.public(path) and teddy.built.get(0.1) is None and not teddy.started
 
 
 TWICE = """from teddypi.workshop import parts
@@ -888,6 +906,7 @@ def test_the_lock_of_a_git_that_was_switched_off_and_of_one_that_is_at_work(tedd
 def test_which_tests_are_about_a_file():
     got = builder.tests_about(HERE, ["src/teddypi/motion/neck.py", "tests/test_proto.py", "src/teddypi/abilities/whistle.py", "soul.md"])
     assert got[0] == "tests/test_proto.py" and "tests/test_neck.py" in got and len(got) <= 3
+    assert builder.tests_about(HERE, ["src/teddypi/abilities/room_map/walls.py"]) == ["tests/test_room_map.py"]
     assert {"tests/test_teddyd.py", "tests/test_emulator.py"} <= set(builder.tests_about(HERE, ["src/teddypi/teddyd/leash.py"]))
 
 

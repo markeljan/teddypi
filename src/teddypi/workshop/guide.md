@@ -13,7 +13,8 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 
 **So you have two turns.** In the first you make what does it, and nothing else: no tests, no papers, no other places that only
 speak of it. End as soon as it works. He puts it to work at once, and while they try it, you get a second turn for all that, with the
-tests that fail since then. (An ability needs no second turn: nothing else speaks of it.)
+tests that fail since then. (Nothing else speaks of an ability. For a big one the second turn is there to find your own mistakes, and a
+small one has none.)
 
 ## Where it goes: the first of these that fits
 1. **Something new he can do, or watch for**: a file of its own in `src/teddypi/abilities/` (below). He has it the moment the file

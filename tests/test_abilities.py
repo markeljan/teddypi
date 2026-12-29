@@ -19,6 +19,7 @@ from teddypi.abilities.__main__ import Host
 from teddypi.core import bus
 from teddypi.voice.client import VoiceClient
 from teddypi.voice.talk import HAS_ENDED
+from teddypi.workshop import parts
 
 
 @pytest.fixture
@@ -104,8 +105,9 @@ def test_something_long_goes_on_until_it_is_done_or_somebody_says_stop(his):
         ev = told.get(3)
         assert ev.data["ability"] == "wait_for" and ev.data["says"] == "done" and ev.data["s"] >= 0.3
         assert abilities.do("wait_for", seconds=30, wait_s=0.05)["still"]
+        assert parts.busy(waiting := ["abilities/waiting"], quiet=True) == waiting  # a new version that nobody waits for comes later
         bus.publish("stopped", {})
-        assert told.get(3).data["says"] == "stopped"
+        assert told.get(3).data["says"] == "stopped" and not parts.busy(waiting, quiet=True)
 
 
 def test_he_watches_for_something_or_does_it_again_and_again(his, tmp_path):
@@ -199,6 +201,7 @@ def test_a_sound_says_whose_it_is_and_ends_with_what_has_made_it(his, tmp_path, 
         assert not [*(tmp_path / "run").glob("sound-*")]  # ten minutes of it are 29 MB
         assert abilities.do("bell")["says"] == "ding" and not told.get(0.3)  # the rain goes on behind it
         assert abilities.do("sea")["says"] == "calm" and told.get(3).data["says"] == "the sun is out"  # and now it does not
+        assert his.at_work() == ["raining"]  # it is still to be heard
         assert abilities.do("rain", wait_s=0.5)["still"]
         (his.folder / "raining.py").unlink()  # "take that back"
         his.load()

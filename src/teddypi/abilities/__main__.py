@@ -86,6 +86,11 @@ class Host:
         if file == name and time.monotonic() < end:
             threading.Thread(target=self._hush, daemon=True).start()
 
+    def at_work(self) -> list[str]:
+        """The files of which something runs just now or is still to be heard. A new version would end that."""
+        file, end, _ = abilities._sound
+        return sorted({c.file for c in list(self.calls)} | ({file} if time.monotonic() < end else set()))
+
     @staticmethod
     def _hush() -> None:
         with contextlib.suppress(abilities.AbilityError):
@@ -209,7 +214,7 @@ class Host:
                 self.load()
                 return {"abilities": [{"name": k, **{x: a[x] for x in ("says", "takes", "about", "moves")}}
                                       for k, a in sorted(self.can.items())],
-                        "wrong": self.wrong}
+                        "wrong": self.wrong, "at": self.at_work()}
             case "do":
                 return self.do(str(asked["name"]), asked.get("given") or {}, float(asked.get("wait_s", abilities.WAIT_S)))
             case "reload":

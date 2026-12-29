@@ -76,6 +76,11 @@ def is_ability(file: str) -> bool:
     return parts[:3] == ("src", overlay.PACKAGE, "abilities") and (len(parts) > 4 or not parts[-1].startswith("__"))
 
 
+def abilities_in(files: list[str]) -> set[str]:
+    """What he has taught himself that these files are a part of, by name."""
+    return {Path(f).parts[3].removesuffix(".py") for f in files if is_ability(f)}
+
+
 def who(files: list[str]) -> list[str]:
     """The programs that need a new start before these files count."""
     modules = [m for f in files if not is_ability(f) and (m := module_of(f))]
@@ -139,6 +144,8 @@ def _free(part: str, quiet: bool = False) -> bool:
 
             s = VoiceClient(timeout=3).status()
             return not s.get("engaged", s["busy"]) and (s["session"] != "on" or not quiet and (s["idle_s"] or 0) >= QUIET_S)
+        if part.startswith("abilities/"):
+            return part.partition("/")[2] not in abilities.ask("list")["at"]
     return True
 
 
