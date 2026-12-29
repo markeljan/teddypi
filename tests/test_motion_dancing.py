@@ -1,6 +1,7 @@
 """He dances to music (motion/dancing.py): what becomes of a dance, and how one follows the other."""
 
 import json
+import threading
 from itertools import accumulate
 
 import pytest
@@ -47,10 +48,11 @@ def test_every_pose_falls_on_a_beat(name):
 
 
 class Body:
-    """Whose lab tries dances in 2 s and whose body does them, on a clock of its own."""
+    """Whose lab tries dances and whose body does them, on a clock of its own."""
 
     def __init__(self, now: list[float]) -> None:
         self.now, self.lab, self.tried, self.did, self.fails = now, self, [], [], {}
+        self.while_he_dances, self.acts, self.stands = lambda: None, [], threading.Event()
 
     def call(self, op: str, timeout: float, **asked) -> dict:
         if op == "tries_dance":
@@ -60,22 +62,30 @@ class Body:
         if why := self.fails.get(len(self.did) + 1):
             raise BodyError(why)
         self.did.append((asked["report_id"], round(asked["period_s"], 3), asked["at"]))
+        if self.while_he_dances():
+            return {"job": {"state": "cancelled" if self.stands.wait(5) else "done"}}
         self.now[0] += 0.5 * self.tried[asked["report_id"] - 1][1]
         return {"job": {"state": "done"}}
 
+    def act(self, move: str) -> None:
+        self.acts.append(move)
+        self.stands.set()
+
 
 class Music:
-    """What his ears tell: the beat until `over`, and how loud it is."""
+    """What his ears tell: the beat, and how loud it is."""
 
     def __init__(self, now: list[float], over: float = 1e9) -> None:
-        self.now, self.over, self.deaf, self.period_s = now, over, (0.0, 0.0), 0.5
+        self.now, self.over, self.deaf, self.period_s, self.forgot = now, over, False, 0.5, 0
 
     def beat(self) -> Beat | None:
-        a, b = self.deaf
-        return None if self.now[0] > self.over or a < self.now[0] < b else Beat(self.period_s, 0.0)
+        return None if self.now[0] > self.over or self.deaf else Beat(self.period_s, 0.0)
 
     def loud(self, lately_s: float = 12.0) -> float:
         return 20.0 if self.now[0] > self.over else 500.0
+
+    def forget(self) -> None:
+        self.forgot += 1
 
 
 @pytest.fixture
@@ -95,8 +105,7 @@ def test_he_begins_with_a_short_one_and_tries_the_next_while_he_dances(now):
     assert [i for i, *_ in body.did] == list(range(1, len(body.did) + 1)) and 100 + 45 < now[0] < 100 + 45 + 18
 
 
-def test_it_ends_with_the_music_or_when_somebody_wants_something_else(now):
-    assert dancing.dance(Body(now), Music(now, over=now[0] + 5))["why"] == "the music is over"
+def test_it_ends_when_somebody_wants_something_else(now):
     body = Body(now)
     body.fails[2] = "teddyd is running another job"
     assert dancing.dance(body, Music(now)) == {"danced": ["dance_1"], "a_minute": 120, "why": body.fails[2]}
@@ -106,23 +115,45 @@ def test_it_ends_with_the_music_or_when_somebody_wants_something_else(now):
     began = now[0]
     with pytest.raises(BodyError, match="no music"):
         dancing.dance(body, Music(now, over=0))
-    assert 12 <= now[0] - began < 13
+    assert dancing.LISTENS_S <= now[0] - began < dancing.LISTENS_S + 1
+
+
+def test_when_the_music_stops_he_stops_and_when_it_goes_on_he_does(now):
+    body, music = Body(now), Music(now)
+
+    def stops():
+        if len(body.did) == 2:
+            music.over = 0
+        return len(body.did) == 2
+
+    body.while_he_dances = stops
+    assert dancing.dance(body, music) == {"danced": ["dance_1", "dance_2"], "a_minute": 120, "why": "the music is over"}
+    assert body.acts == ["stand"] and len(body.did) == 2
+    body, music = Body(now), Music(now)
+    body.while_he_dances = stops
+    sleep = dancing.time.sleep
+
+    def soon(seconds):
+        sleep(seconds)
+        if music.over == 0 and now[0] > back[0]:
+            music.over = 1e9
+
+    back = [now[0] + 7]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dancing.time, "sleep", soon)
+        assert dancing.dance(body, music)["why"] == "that was long enough" and body.acts == ["stand"] and len(body.did) > 3
+    assert music.forgot == 1
 
 
 def test_motors_that_whir_do_not_end_it_and_another_song_is_another_beat(now):
     """He does not hear the beat for a while, but there is as much to hear. Then it is quicker all at once."""
     body, music = Body(now), Music(now)
-    music.deaf = now[0] + 1, now[0] + 10
-    beats = []
-    call = body.call
 
-    def heard(op, **asked):
-        if op == "dance":
-            beats.append(asked["period_s"])
-            if len(beats) == 2:
-                music.period_s = 0.55
-        return call(op, **asked)
+    def whirs():
+        music.deaf, music.period_s = len(body.did) == 1, 0.55 if len(body.did) == 2 else 0.5
+        return False
 
-    body.call = heard
+    body.while_he_dances = whirs
     dancing.dance(body, music)
-    assert beats[:2] == [0.5, 0.5] and set(beats[2:]) == {0.55}
+    assert [beat_s for _, beat_s, _ in body.did][:4] == [0.5, 0.5, 0.55, 0.5]
+    assert (0.55, 8, True) in body.tried  # the one that he had tried meanwhile was too quick

@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import math
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import accumulate
 from typing import TYPE_CHECKING
 
@@ -27,8 +27,10 @@ if TYPE_CHECKING:
 
 POSE_S = 0.456  # his quickest dances go from pose to pose in 0.48 s, and they still hold when that is a twentieth less
 FIGURE, LONGEST_S = 8, 18.0  # beats; what is longer than that needs more servo frames than the gate lets through
-LISTENS_S, AGAIN_S, LOOKS_S = 12.0, 4.0, 0.4  # so long he listens for a beat, first of all and when it has become quiet
-STILL_S, QUIET = 0.4, 0.35  # it is quiet when he hears no more than this share of the music while he stands still
+LISTENS_S, AGAIN_S = 16.0, 4.0  # so long he waits: for the beat of a song that has just begun, for more when it is quiet
+LOOKS_S = 0.4
+QUIET = 0.25  # the music is off when he hears no more than this share of it
+BREAK_S, STILL_S = 1.5, 0.4  # for so long: while he dances, and while he stands still and his motors with him
 SAME = 0.02  # music that is quicker or slower by more than this is another song
 ENOUGH_S = 45.0  # after so long he does not begin another one
 
@@ -66,32 +68,53 @@ def dance(body: BodyClient, ears: Ears, enough_s: float = ENOUGH_S) -> dict:
     began, beat = time.monotonic(), _hear(ears, LISTENS_S)
     if beat is None:
         raise BodyError("I hear no music with a beat")
-    danced, loud, ahead = [], ears.loud(), ThreadPoolExecutor(1)
+    danced, loud, helpers = [], ears.loud(), ThreadPoolExecutor(2)
+
+    def quiet(lately_s: float) -> bool:  # not while he talks himself: then nobody knows
+        return ears.loud(lately_s) < QUIET * loud
 
     def tries(beat: Beat, figures: int) -> tuple[float, dict]:
         pose_s = a_pose_s(beat.period_s)
         beats = FIGURE * min(figures, int(LONGEST_S / pose_s / FIGURE))
         return pose_s, body.lab.call("tries_dance", timeout=90, period_s=beat.period_s, beats=beats, first=figures == 1)
 
+    def by_now() -> Beat | None:
+        """He often does not hear it while his motors whir: then it goes on as it was. After a break he listens anew."""
+        until = time.monotonic() + AGAIN_S
+        if not quiet(STILL_S):
+            return ears.beat() or beat
+        while quiet(STILL_S):
+            if time.monotonic() > until:
+                return None
+            time.sleep(LOOKS_S)
+        ears.forget()
+        return _hear(ears, LISTENS_S)
+
     def ended(why: str) -> dict:
         return {"danced": danced, "a_minute": round(60 / beat.period_s), "why": why}
 
     try:
-        coming = ahead.submit(tries, beat, 1)
+        coming = helpers.submit(tries, beat, 1)
         while True:
             pose_s, this = coming.result()
-            if (now := _by_now(ears, beat, loud)) is None:
+            if (now := by_now()) is None:
                 return ended("the music is over")
             beat = now
             if abs(a_pose_s(beat.period_s) / pose_s - 1) > SAME:
-                coming = ahead.submit(tries, beat, 1)
+                coming = helpers.submit(tries, beat, 1)
                 continue
             if goes_on := time.monotonic() + this["seconds"] < began + enough_s:
-                coming = ahead.submit(tries, beat, len(danced) + 2)
-            job = body.lab.call("dance", timeout=90, report_id=this["report_id"], period_s=beat.period_s, at=beat.at)["job"]
+                coming = helpers.submit(tries, beat, len(danced) + 2)
+            job = helpers.submit(body.lab.call, "dance", timeout=90, report_id=this["report_id"], period_s=beat.period_s,
+                                 at=beat.at)
+            stops = False
+            while not stops and not wait([job], LOOKS_S).done:
+                if stops := quiet(BREAK_S):
+                    body.act("stand")
+            did = job.result()["job"]
             danced.append(this["dance"])
-            if job["state"] != "done":
-                return ended(job.get("error") or "something else came first")
+            if did["state"] != "done" and not stops:
+                return ended(did.get("error") or "something else came first")
             if not goes_on:
                 return ended("that was long enough")
             time.sleep(STILL_S)
@@ -100,7 +123,7 @@ def dance(body: BodyClient, ears: Ears, enough_s: float = ENOUGH_S) -> dict:
             raise
         return ended(str(e))
     finally:
-        ahead.shutdown(wait=False, cancel_futures=True)
+        helpers.shutdown(wait=False, cancel_futures=True)
 
 
 def _hear(ears: Ears, seconds: float) -> Beat | None:
@@ -108,11 +131,3 @@ def _hear(ears: Ears, seconds: float) -> Beat | None:
     while (beat := ears.beat()) is None and time.monotonic() < until:
         time.sleep(LOOKS_S)
     return beat
-
-
-def _by_now(ears: Ears, beat: Beat, loud: float) -> Beat | None:
-    """The beat by now, None when the music is over. He often does not hear it while his motors whir: then it goes on as it
-    was, as long as there is still something to hear while he stands still."""
-    if now := ears.beat():
-        return now
-    return beat if ears.loud(STILL_S) > QUIET * loud else _hear(ears, AGAIN_S)

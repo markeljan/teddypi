@@ -478,11 +478,13 @@ servo is at its limit there for more than a quarter of a second.
 `BodyClient().dance(ears)`: he hears how quick the music is and dances to it, each pose on a beat, until it is over.
 
 - **The beat** (`motion/beat.py`). `Ears` get what the microphone hears, and `ears.beat()` says how long a beat is and when
-  the next one comes. It is arithmetic, not a model, and takes 30 ms: at which pace does it get louder again and again, in
-  the last twelve seconds? Both halves of them have to say the same. Among 280 songs that a program made up (pop, rock, house,
-  hip-hop, folk, swing, waltz, ballads), played through a small loudspeaker in a room, half of them with noise and the whir
-  of servos, he finds 227 at the first look and takes one wrongly. Talk, noise and silence have no beat, in 500 tries. The
-  beat is right within 9 ms and its length within a quarter of a per cent.
+  the next one comes. It is arithmetic, not a model, and takes 30 to 90 ms: at which pace does it get louder again and
+  again, in the last twelve seconds, or the last eight when the music has only just begun? Both halves of them have to say the
+  same. Among 280 songs that a program made up (pop, rock, house, hip-hop, folk, swing, waltz, ballads), played through a
+  small loudspeaker in a room, half of them with noise and the whir of servos, he finds 232 at the first look and none
+  wrongly. In 400 pieces of talk he heard a beat once, in noise and silence never. The beat is right within 9 ms and its
+  length within a quarter of a per cent. In the tunes to his own dances, which were written for people, he finds it in 72 of
+  74 pieces and was half a beat off in one. A lullaby on a music box has often none for him.
 - **The dance** (`motion/dancing.py`). In his own dances and the disco every pose ends on a beat, so he stretches all their
   times alike. He takes one pose to every beat, to every other one when the music is quicker than 131 beats a minute.
 - **One after the other.** A stretched dance is tried in the simulator before his body does it, like any move that he has made
@@ -490,8 +492,8 @@ servo is at its limit there for more than a quarter of a second.
   another dance while he does them, and so on. The whole simulated Teddy moves 1.7 s after he is asked and pauses for one
   beat between two dances. His poses are within 30 ms of the beat (measured at 76, 118 and 126 beats a minute, eleven dances,
   no fall), because he begins an eighth of a second early (`gate.BEGINS_S`).
-- **When the music stops** it is quiet while he stands still between two dances, and that is the end. Another song has
-  another beat, and he goes on in that.
+- **When the music stops** he goes back into the stand within two seconds, if his motors are not as loud as the music was.
+  When it goes on within four seconds, so does he. Another song has another beat, and he goes on in that.
 
 None of this has been tried with real music in a real room yet.
 

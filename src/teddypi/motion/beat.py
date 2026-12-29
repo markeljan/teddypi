@@ -1,4 +1,4 @@
-"""The beat of the music that plays around him, from what his microphone has heard in the last twelve seconds.
+"""The beat of the music that plays around him, from what his microphone has heard in the last eight to twelve seconds.
 
     ears = Ears()                 # whoever has the microphone gives it every piece: ears.hear(pcm)
     beat = ears.beat()            # Beat(period_s=0.508, at=1234.56), or None: there is no music, or none with a beat
@@ -6,9 +6,9 @@
 
 Music gets louder again and again after the same time, in one pitch or another. Talk does that as well, but never for long
 at the same pace. So it only counts as a beat when both halves of what he heard have it, each found by itself, and at the
-same places. Of 280 made-up songs in a room, half of them with noise and his motors whirring, that finds 227 at the first
-look and one wrong one, and none in 500 pieces of talk and noise. It is 6 ms late on the average, give or take 9, and its
-tempo is off by a quarter of a per cent: 35 ms at the end of a dance. No model does this: it takes 30 ms.
+same places. Of 280 made-up songs in a room, half of them with noise and his motors whirring, that finds 232 at the first
+look and none wrongly, one in 400 pieces of talk and none in 400 of noise. It is 6 ms late on the average, give or take 9,
+and its tempo is off by a quarter of a per cent: 35 ms at the end of a dance. No model does this: it takes 30 to 90 ms.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from dataclasses import dataclass
 import numpy as np
 
 RATE = 16_000
-HEARS_S, LATELY_S = 12.0, 8.0  # what he goes by, and what says where the beat is now
+HEARS_S = 12.0, 10.0, 8.0  # what he goes by. The music may have begun only just now: then the last part of it
+LATELY = 2 / 3  # so much of that says where the beat is now
 HOP, PIECE = 160, 512  # he looks how loud it is every 10 ms, in pieces of 32 ms
 PITCHES = np.geomspace(60, 7000, 25)  # Hz: the borders of 24 bands
 LOW = 6  # so many of them are bass and drums, which count twice when he looks for the place of the beat
@@ -31,7 +32,7 @@ LIKELY_S, OCTAVES = 0.52, 1.1  # most music has its beat about there; how sure t
 FIELD = 48  # places within a beat
 SHARP_S = 0.03  # so close together two notes are on the same beat
 SAME, NEAR_S = 0.02, 0.07  # the halves agree when their beats are as long but for 2 %, and no further apart than that
-AGAIN = 0.04  # 1: every beat sounds like the one before, 0: noise. In songs hardly ever less than this
+AGAIN = 0.055  # 1: every beat sounds like the one before, 0: noise. In songs hardly ever less than this
 MIC_S = 0.03  # from the air to `Ears.hear`
 
 
@@ -54,35 +55,46 @@ class Ears:
 
     def __init__(self) -> None:
         self._pieces: collections.deque[bytes] = collections.deque()
-        self._samples, self._until = 0, 0.0
+        self._samples, self._until, self._anew = 0, 0.0, False
 
     def hear(self, pcm: bytes) -> None:
         """The next piece from the microphone: mono, 16 kHz, 16 bits."""
+        if self._anew:
+            self._pieces.clear()
+            self._samples, self._anew = 0, False
         self._pieces.append(pcm)
         self._samples += len(pcm) // 2
         self._until = time.monotonic() - MIC_S
-        while self._samples - len(self._pieces[0]) // 2 >= HEARS_S * RATE:
+        while self._samples - len(self._pieces[0]) // 2 >= HEARS_S[0] * RATE:
             self._samples -= len(self._pieces.popleft()) // 2
 
-    def beat(self) -> Beat | None:
-        until, sound = self._until, self._sound()
-        return find(sound, until) if len(sound) >= HEARS_S * RATE else None
+    def forget(self) -> None:
+        """The song is over: from the next piece on it is another one."""
+        self._anew = True
 
-    def loud(self, lately_s: float = HEARS_S) -> float:
-        """How loud it was lately, while he did not talk himself."""
+    def beat(self) -> Beat | None:
+        until = self._until
+        return find(self._sound(), until)
+
+    def loud(self, lately_s: float = HEARS_S[0]) -> float:
+        """How loud it was lately. While he talks himself he does not know: nan."""
         sound = self._sound()[-round(lately_s * RATE):]
-        return float(np.sqrt(np.mean(sound[sound != 0] ** 2))) if sound.any() else 0.0
+        return float(np.sqrt(np.mean(sound[sound != 0] ** 2))) if sound.any() else math.nan
 
     def _sound(self) -> np.ndarray:
         return np.frombuffer(b"".join(tuple(self._pieces)), np.int16).astype(float)
 
 
 def find(sound: np.ndarray, until: float) -> Beat | None:
-    """The beat in the last HEARS_S of a sound that ended at `until`, when it has one."""
-    sound = sound[-round(HEARS_S * RATE):]
+    """The beat in a sound that ended at `until`, when it has one."""
+    lately = (sound[-round(seconds * RATE):] for seconds in HEARS_S if len(sound) >= seconds * RATE)
+    return next((beat for part in lately if (beat := _find(part, until))), None)
+
+
+def _find(sound: np.ndarray, until: float) -> Beat | None:
     gets_loud, bass = _gets_louder(sound)
     looks, half = len(gets_loud), len(gets_loud) // 2
-    period, last, again = _look(gets_loud, bass, looks - round(LATELY_S * LOOKS), looks)
+    period, last, again = _look(gets_loud, bass, looks - round(LATELY * looks), looks)
     for a, b in ((0, half), (half, looks)):
         other, there, too = _look(gets_loud, bass, a, b)
         times = min((0.5, 1.0, 2.0), key=lambda n: abs(math.log(n * other / period)))  # every other one, or twice as many
