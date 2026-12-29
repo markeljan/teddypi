@@ -40,7 +40,7 @@ NAMES = {"claude": "Claude", "codex": "ChatGPT", "antigravity": "Antigravity", "
 # Dollars for a million tokens, read and written, as of 2026-12-28. The dearest is for what is not in the list
 USD = {"claude-fable": (8, 40), "claude-opus": (4, 20), "gemini-4-neon": (3, 15), "claude-sonnet": (2, 10),
        "gemini-robotics": (2, 10), "gemini-decision": (0.1, 0), "gemini": (1.5, 7.5), "claude-haiku": (0.1, 0.5)}
-SEARCH_USD = 0.014  # one look at Google by a Gemini model
+SEARCH_USD, SEARCHES_FREE = 0.014, 5000  # what a Gemini model looks up at Google costs that much each time, after so many a month
 PI_ENDS = "2027-01-09"  # the last day of Google's trial of its plan in other programs, unless it goes on with it
 FULL = 0.995  # of a window: nothing more to be had
 UNKNOWN_S = 1800  # a plan that is used up and does not say until when is tried again after half an hour
@@ -379,6 +379,17 @@ def spend(account: str, model: str, read: float, wrote: float, usd: float = 0.0)
         a["usd"] = round((a.get("usd", 0.0) if a.get("since") == since else 0.0) + usd
                          + ((read or 0) * per[0] + (wrote or 0) * per[1]) / 1e6, 6)
         a["since"] = since
+
+
+def searched(account: str, times: int) -> float:
+    """A model has looked that often into the web for an answer. What that costs in dollars, which goes into `spend`: Google gives
+    away the first ones of a month."""
+    since = cycle(account)[0]
+    with _change(account) as a:
+        month, before = a.get("searched", (since, 0))
+        before = before if month == since else 0
+        a["searched"] = [since, before + times]
+    return max(0, before + times - max(before, SEARCHES_FREE)) * SEARCH_USD
 
 
 def pi_is_over() -> bool:

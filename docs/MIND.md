@@ -207,7 +207,9 @@ Antigravity and ElevenLabs say it when they are asked.
 - **When nobody waits** (`models.EVEN`: tasks, judging, notes, tidying up) the plan with the most to spare goes first: more
   left than time until it starts again. The first in the list has a head start of a quarter of a window.
 - **A key costs money by the word**, so he uses one only within the free credit that the owner has told him of, `teddy credit
-  gemini 10` for ten dollars a month, and what each answer has cost is counted. Nobody has told him: never. The free credits
+  gemini 10` for ten dollars a month, and what each answer has cost is counted. What a Gemini model looks up in the web is on top
+  of that, but [the first 5,000 searches a month are free](https://aistudio.google.com/docs/pricing) and count as nothing
+  (`accounts.searched`). Nobody has told him: never. The free credits
   that come with a plan have to be claimed on the provider's page first, and none of them is for `claude -p` or `codex`, which
   use the plan itself: [Claude](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans),
   [ChatGPT](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions),

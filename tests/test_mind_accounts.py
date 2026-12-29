@@ -171,6 +171,24 @@ def test_the_answers_through_a_key_are_counted(monkeypatch):
     assert accounts.left("gemini") == pytest.approx(10 - 0.00225)
 
 
+def test_what_it_looks_up_in_the_web_is_free_until_it_was_very_often(monkeypatch):
+    looked = [SimpleNamespace(grounding_metadata=SimpleNamespace(web_search_queries=["who won", "who won last night"]))]
+    got = SimpleNamespace(text="The Knicks.", candidates=looked, usage_metadata=SimpleNamespace(
+        prompt_token_count=1000, candidates_token_count=100, thoughts_token_count=None))
+    monkeypatch.setattr(models, "_google", lambda key: SimpleNamespace(models=SimpleNamespace(generate_content=lambda **_: got)))
+    monkeypatch.setenv("TEDDYPI_MODEL_SEARCH", "gemini:gemini-helium:low")
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    accounts.allow("gemini", 10)
+    assert models.search("Who won last night?") == "The Knicks."
+    assert accounts.left("gemini") == pytest.approx(10 - 0.00225)
+    assert accounts.searched("gemini", accounts.SEARCHES_FREE - 3) == 0  # and those two were 4,999
+    looked[0].grounding_metadata = None  # it does not say how often: once, then
+    assert models.search("Who won last night?") and accounts.left("gemini") == pytest.approx(10 - 2 * 0.00225)
+    assert accounts.searched("gemini", 2) == pytest.approx(2 * accounts.SEARCH_USD)
+    monkeypatch.setattr(accounts.time, "time", lambda t=accounts.cycle("gemini")[1] + HOUR: t)
+    assert accounts.searched("gemini", 2) == 0  # a new month
+
+
 def test_he_can_say_how_much_is_left():
     assert "Nobody has told me" in accounts.says()
     claude_says(0.24, 60)

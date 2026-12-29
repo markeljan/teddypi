@@ -641,6 +641,11 @@ def _may(wanted: dict, tools: bool | str) -> bool:
         f"mcp__{tool.get('ServerName')}__{tool.get('ToolName')}" not in NOT_HIS.split(","))
 
 
+def _looked(got) -> int:
+    """How often the model has searched the web for this answer. When it doesn't say: once."""
+    return max(1, sum(len(c.grounding_metadata.web_search_queries or ()) for c in got.candidates or () if c.grounding_metadata))
+
+
 def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: list[bytes], timeout: float, tools: bool | str):
     from google.genai import types
 
@@ -654,7 +659,8 @@ def _gemini(r: Route, prompt: str, system: str, schema: dict | None, images: lis
         contents=[*(types.Part.from_bytes(data=i, mime_type=_mime(i)) for i in images), prompt])
     if used := got.usage_metadata:
         accounts.spend("gemini", r.model, used.prompt_token_count,
-                       (used.candidates_token_count or 0) + (used.thoughts_token_count or 0), accounts.SEARCH_USD * bool(tools))
+                       (used.candidates_token_count or 0) + (used.thoughts_token_count or 0),
+                       accounts.searched("gemini", _looked(got)) if tools else 0.0)
     if not got.text:
         raise Refused(str(got.candidates and got.candidates[0].finish_reason or got.prompt_feedback))
     return json.loads(got.text) if schema else got.text.strip()
