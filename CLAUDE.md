@@ -176,11 +176,12 @@ before `tools/bench.py`** or anything else that opens the board.
 **docs/MIND.md** has the picture, the reasons and the measurements.
 - **Soul**: `soul.md` comes first in every prompt except GPT-Live's and is read again for each conversation. The character
   is there and nowhere else; `mind/roles/*.md` and `voice/prompts/*.md` only add what each role does.
-- **Models** (`src/teddypi/mind/models.py`): one list per job (`voice deep hard code ask judge whom look search point note
-  sleep`), best first. Subscriptions first (`claude -p`, `codex exec`), API keys for what has no plan. A route that fails rests
-  and the next one answers. Any part of Teddy: `from teddypi.mind.models import ask, search`; a whole task for a coding agent:
-  `mind/agents.py`. `TEDDYPI_MODEL_<JOB>` replaces a list, `teddy models` shows what works. With an API key in its environment
-  `claude -p` or `codex` bills the key, not the plan: `models.on_the_plan()` takes it out.
+- **Models** (`src/teddypi/mind/models.py`): one list per job (`voice deep hard code small ask judge whom look search
+  point decide note sleep`), best first (measured: docs/MODEL_TEST.md). Subscriptions first (`claude -p`, `codex exec`), API keys
+  for what has no plan. A route that fails rests and the next one answers. Any part of Teddy: `from teddypi.mind.models import
+  ask, search, decide`; a whole task for a coding agent: `mind/agents.py`. `TEDDYPI_MODEL_<JOB>` replaces a list, `teddy models`
+  shows what works. With an API key in its environment `claude -p` or `codex` bills the key, not the plan:
+  `models.on_the_plan()` takes it out.
 - **What is left** (`mind/accounts.py`, `teddy accounts`, page `/accounts` of the dashboard): how full the plans are, known to
   all his programs; one that is used up rests until it starts again. An API key is used only within the free monthly credit that
   the owner has named (`teddy credit gemini 10`), and only through code that counts it (`models.paid()`, `accounts.spend`).

@@ -293,6 +293,7 @@ def test_the_abilities_in_the_repository_can_all_be_used(tmp_path):
     code = ("import json; from teddypi.abilities.__main__ import Host; h = Host(); print(json.dumps([h.load(), "
             "[a for a, x in h.can.items() if not x['says']]]))")
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
-                       env={"TEDDYPI_RUN_DIR": str(tmp_path), "TEDDYPI_USER_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"})
+                       env={"TEDDYPI_RUN_DIR": str(tmp_path), "TEDDYPI_USER_DIR": str(tmp_path), "PATH": "/usr/bin:/bin",
+                            "PYTHONPATH": f"{abilities.__path__[0]}/../.."})  # this copy of his code, not the one that is installed
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout) == [{}, []]

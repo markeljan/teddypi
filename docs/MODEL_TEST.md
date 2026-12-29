@@ -12,9 +12,11 @@ about something else, the small models that run on the robot itself.
 | finds a thing in his picture (`point`) | `gemini-robotics-er-2-preview` without thinking | as often right as the big ones, in 1 s instead of 2 to 5 |
 | looks at the floor before he walks, looks at people (`look`) | `claude-sonnet-5-6` low | right every time and the quickest of those that are. The robotics model overlooks a cable in one picture of three |
 | watches for something ("tell me when the light goes on", `decide`) | `gemini-decision-2` | right every time in 0.6 s, and 30 times cheaper than a model that writes |
+| knows whom somebody talks to (`whom`) | `gemini-decision-2`, and `claude-opus-5-6` where that one is in doubt | right as often as the big ones, in 0.1 s instead of 1.2. On its own it settles five lines of six ([COMPANION.md](COMPANION.md)) |
 | tells whether a move has worked (`judge`) | `claude-opus-5-6`, `gpt-6.2-sol` or `gemini-4-neon` | nearly the same; more thinking did not help any of them |
 | goes to a thing, turns to it, says what is around him (a whole job, with his tools) | Claude Code with `claude-sonnet-5-6` | 9 of 9 like Opus and Codex, in half the time and fewer steps |
 | walks up to a thing with his own ability, `go_to_thing` | the robotics model points, `claude-sonnet-5-6` reads the floor | 12 of 12, like `gemini-helium` and `claude-opus-5-6`, which take longer for each look |
+| looks something up in the web while somebody waits (`search`) | `claude-sonnet-5-6` low with the web | never wrong, and on the plans all take 7 to 8 s. `gemini-helium` with Google's key has it in 3 s, for money |
 | builds something small into himself while somebody waits (`small`) | Claude Code with `claude-sonnet-5-6` | everybody got everything right. `gemini-helium` is as quick, but left a test broken, and `gpt-6.2-sol` took three times as long |
 
 ## One question, one answer
@@ -122,13 +124,15 @@ in the simulator. All seven got all three right.
 | Codex, `gpt-6.2-sol` | 87 s | 73 s | 172 s | 111 s |
 | Pi, `gemini-4-neon` | 70 s | 64 s | 232 s | 122 s |
 
-One of his tests names every greeting that he knows. Only the two in Claude Code found that by themselves and added the new one, the other
-five left it broken, which his workshop would have told them. The model decides more than the app: `gemini-helium` is equally quick in Pi
-and in Antigravity, `gemini-4-neon` took half as long again in Pi. Pi needs less than half of Antigravity's memory (112 MB instead of 233
-with `gemini-helium`, 133 instead of 372 with `gemini-4-neon`).
+Afterwards his own tests ran over everything they had built. One of them named every greeting that he knows: only the two in Claude Code
+had found that by themselves, and had added the new one there and in his papers. The other five left it broken, which his workshop would
+have told them (since then a new greeting breaks no test). Nothing else was broken, whoever had built it.
+
+The model decides more than the app: `gemini-helium` is equally quick in Pi and in Antigravity, `gemini-4-neon` took half as long again in
+Pi. Pi needs less than half of Antigravity's memory (112 MB instead of 233 with `gemini-helium`, 133 instead of 372 with `gemini-4-neon`).
 
 These wishes were small. For those with several parts the order stays with the stronger models (`code`), and `gemini-decision-2` says
-which kind a wish is: within 0.1 s, and of 30 it took no big one for small and three small ones for big.
+which kind a wish is (`builder.SMALL`): within 0.1 s, and of 58 it took no big one for small and one small one for big.
 
 ## What else was found
 
@@ -148,8 +152,8 @@ which kind a wish is: within 0.1 s, and of 30 it took no big one for small and t
 - Most pictures are drawn. They are like his own in size, height and light, but a real room is fuller, and they show 1.28 times more
   to each side than he really sees: his lens was measured anew the same night, after the questions had been asked. The photographs come
   from [COCO](https://cocodataset.org), which every one of these models may have seen when it was trained.
-- Each question was asked once, and so was each wish: 5 or 10 seconds between two of them mean nothing. Google's models were timed on Teddy, the others on a Mac in the same house, through the plan's
-  own program (`claude`, `codex`), as he does it.
+- Each question was asked once, and so was each wish: 5 or 10 seconds between two of them mean nothing. Google's models were timed on
+  Teddy, the others on a Mac in the same house, through the plan's own program (`claude`, `codex`), as he does it.
 - Six photographs of *people* had a wrong answer in COCO's own notes and were looked at one by one, and one room of *floor* has two
   right answers. Both were put right when several good models agreed against the key, so it was the best models that profited.
 - No robot was moved for any of this.
