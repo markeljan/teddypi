@@ -68,7 +68,8 @@ VIEWS, NEAR_DEG = 6, 30.0  # so many pictures he keeps, and one from so near can
 STEP_DEG, NOD_DEG, STEP_MS, SETTLE_S = 4.0, 6.0, 220, 0.18  # where he feels his way: a step aside, a step up or down
 PLAY_DEG = 3.0  # a step smaller than this may get lost between the gears, so it says nothing about the servo
 SURE = {"pan": (-20.0, 20.0), "tilt": (-55.0, 8.0)}  # there it has always gone
-RANGE = {"pan": (-80.0, 80.0), "tilt": (-55.0, 40.0)}  # short of the end; what he finds out goes first (`limits`)
+# Short of the end; what he finds out goes first (`limits`). Up, his head was free at 35 and pushed against something at 40.
+RANGE = {"pan": (-80.0, 80.0), "tilt": (-55.0, 32.0)}
 PULSES = 500, 2500  # the servos know no others
 FURTHEST_DEG, TRY_DEG, SPARE_DEG = 40.0, 3.0, 4.0  # how far he tries, in such steps; he stays so far from the end
 GOES = 0.9  # of what the servo is told the head goes (measured on him on 2026-12-28: 0.89 aside, 0.92 up and down)

@@ -76,7 +76,7 @@ class Body:
         self.head = {"pan": 0.0, "tilt": 0.0}
         self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
             "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head, "seen_deg": None,
-            "range_deg": {"pan": [-20, 20], "tilt": [-55, 40]}}}, job=lambda _: {"state": "done"})
+            "range_deg": {"pan": [-20, 20], "tilt": [-55, 32]}}}, job=lambda _: {"state": "done"})
 
     def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False) -> dict:
         self.head |= {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}

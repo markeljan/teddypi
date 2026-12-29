@@ -1872,7 +1872,8 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
                 assert (await e.calls("act", move="look_left"))["result"]["ok"] is False and neck == went
                 assert await look(e, (15, 30), to="right", further=5) == (
                     "15 degrees to the left")
-                assert await look(e, (15, 40), to="up") == "40 degrees up, as far as your neck is set to go"
+                up = round(RANGE["tilt"][1])
+                assert await look(e, (15, up), to="up") == f"{up} degrees up, as far as your neck is set to go"
                 assert await look(e, (0, 0), to="ahead") == "looking ahead"
             await ask(h, "A little more.", a_little_more)
             assert not told("Your head")  # he knows it by the answers

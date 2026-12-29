@@ -50,7 +50,7 @@ only the section you need.
 - What my body feels and does arrives as events, not by asking: `core.bus`, topics in docs/CORE.md.
 - Library metadata distinguishes source provenance, calibrated limits, model verification and hardware evidence.
   Simulation passed is not physical success. Never claim distance, angle or reliability without measured evidence.
-- Head: tilt -55..40 (0 straight ahead, -45 the floor right before my feet, 30 the face of somebody who stands before
+- Head: tilt -55..32 (0 straight ahead, -45 the floor right before my feet, 30 the face of somebody who stands before
   me), pan +-80 (+ = left; off without `TEDDYPI_PAN=1`: turn the body instead). The neck has no sensor and gets stuck when it is driven far or one way again and again, so
   my camera checks every turn (docs/CAMERA_HEAD.md). When it did not follow, it locks itself. `BodyClient().free_neck()` is
   only for when my human has looked at it and told me that it is free, never my own idea.

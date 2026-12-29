@@ -30,10 +30,10 @@ neck up:
   says: How far the head tilts up.
   at: "motion.neck:RANGE.tilt.1"
   unit: degrees
-  usual: [0, 40]
+  usual: [0, 32]
   most: [0, 90]
   none: 90
-  risk: Nobody has tried yet where my neck ends up there.
+  risk: From about 36 degrees up something is in my head's way, and the servo pushes against it.
   show: look_up
   also: limit tilt head range
 

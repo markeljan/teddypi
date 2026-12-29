@@ -74,6 +74,8 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   on 3 at a time, to that limit (40 where it is less). A step of which the camera sees less than two thirds ended at
   something: back at once, and from then on he stays 4 degrees short of it. Dark, pushed, stopped or overruled, he knows no
   more than before. What he found is in `neck.json`; other programs ask `neck.limits()`.
+- Up it ends at 32 degrees. On 2026-12-29 he raised it step by step for the first time: free at 35, and at 40 something was in
+  its way, which he felt and went back from. Nobody has looked yet what it is.
 - Whether the lens data and the degrees of the neck are right, `tools/neck_lens.py` finds out from fifteen small looks at the
   room, and nothing has to be measured for it: for a new neck servo, another camera, or when camera and neck don't agree.
 - Somebody who carries him, or stands up in front of him, changes the view like a servo that shoots off. That is probably

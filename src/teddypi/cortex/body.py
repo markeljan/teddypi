@@ -179,7 +179,7 @@ class SimBody:
     # acting --------------------------------------------------------------------------------------------------
     def head(self, pan_deg: float, tilt_deg: float) -> dict[str, float]:
         self.pan = max(-60.0, min(60.0, pan_deg))
-        self.tilt = max(-55.0, min(40.0, tilt_deg))
+        self.tilt = max(-55.0, min(32.0, tilt_deg))
         self.advance(0.4)
         self.calls.append(f"head({self.pan:.0f},{self.tilt:.0f})")
         return {"pan": self.pan, "tilt": self.tilt}
