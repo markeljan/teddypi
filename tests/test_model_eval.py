@@ -33,7 +33,7 @@ def test_a_point_counts_when_it_is_on_the_thing():
     assert beside.ok == 0 and beside.bad
     assert questions.right("photo", {"absent": True}, {"found": False}).ok == 1
     assert questions.right("native", {"absent": True}, "[]").ok == 1
-    assert questions.right("photo", {"absent": True}, there).bad
+    assert questions.right("alike", {"absent": True}, there).bad
 
 
 @pytest.mark.parametrize("kind, truth, right, wrong", [

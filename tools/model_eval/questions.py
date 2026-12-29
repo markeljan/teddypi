@@ -130,6 +130,24 @@ def find(n: int = 16) -> Iterator[Question]:
         eyes.close()
 
 
+def alike(n: int = 16) -> Iterator[Question]:
+    """What he looks for is elsewhere in the room, and in his picture is another thing of its colour, or another one of its kind.
+    That is what he sees most of the time while he turns around, and he must not walk up to the wrong thing."""
+    for seed in range(FIRST, FIRST + n):
+        room, dice = playroom.Room(seed), random.Random(seed)
+        eyes, small = playroom.Eyes(room), [t for t in room.things if t.colour]
+        for same in ("colour", "kind"):
+            pairs = [(a, b) for a in small for b in small if a is not b and getattr(a, same) == getattr(b, same)]
+            for thing, other in dice.sample(pairs, len(pairs)):
+                far, off = room.far(other, room.start)
+                at = (*room.start[:2], room.start[2] + off - dice.uniform(-20, 20))
+                picture, which = eyes.see(at, 0.0, -30.0 if far - other.half < 0.55 else -12.0)
+                if (which == room.things.index(other)).sum() >= 200 and not (which == room.things.index(thing)).any():
+                    yield Question(things.WHERE.format(what=thing.name), things.SEEN, [jpeg(picture)], {"absent": True, "other": other.name})
+                    break
+        eyes.close()
+
+
 def native(n: int = 16) -> Iterator[Question]:
     """The same as `find`, asked the way Google's robotics model was taught: [y, x], a list, no schema."""
     for q in find(n):
@@ -423,9 +441,9 @@ def search(n: int = 20) -> Iterator[Question]:
         yield Question(text, None, [], {"answer": answer}, SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")))
 
 
-SETS = {"floor": (floor, "look"), "people": (people, "look"), "find": (find, "point"), "native": (native, "point"), "photo": (photo, "point"),
-        "watch": (watch, "decide"), "desk": (desk, "ask"), "move": (move, "judge"), "whom": (whom, "whom"), "note": (note, "note"),
-        "search": (search, "search")}
+SETS = {"floor": (floor, "look"), "people": (people, "look"), "find": (find, "point"), "alike": (alike, "point"), "native": (native, "point"),
+        "photo": (photo, "point"), "watch": (watch, "decide"), "desk": (desk, "ask"), "move": (move, "judge"), "whom": (whom, "whom"),
+        "note": (note, "note"), "search": (search, "search")}
 
 
 # ---- how good an answer is ------------------------------------------------------------------------------------------
@@ -484,7 +502,7 @@ def _right_find(truth: dict, said: dict, mask) -> Mark:
     return Mark(float(hit), not hit, off)
 
 
-_right_photo = _right_find
+_right_photo = _right_alike = _right_find
 
 
 def _right_native(truth: dict, said: str, mask) -> Mark:

@@ -10,7 +10,7 @@ runs this pays: a question to a plan uses it up a little, one to a key costs wha
 dollars). The questions can be drawn on one computer and asked on another: FOLDER has everything. Google's key is on Teddy
 alone: on_him.sh asks its models there, and as long as somebody talks with him it waits.
 
-Sets: floor, people (job look) · find, native, photo (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
+Sets: floor, people (job look) · find, alike, native, photo (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
 questions.py says what each of them is. `photo` and `people` are photographs: they need COCO's annotations_trainval2017.zip
 unpacked in DIR. Whole jobs, with tools and an app around the model: jobs.py.
 """
@@ -235,7 +235,7 @@ def main() -> None:
     p.add_argument("--coco", type=Path)
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
-    every = "floor,find,native,watch,desk,move,whom,note,search" + (",photo,people" if args.coco or args.what != "draw" else "")
+    every = "floor,find,alike,native,watch,desk,move,whom,note,search" + (",photo,people" if args.coco or args.what != "draw" else "")
     sets = (args.sets or every).split(",")
     if args.what == "draw":
         draw(args.folder, sets, args.coco)
