@@ -51,7 +51,8 @@ def look(): ...
 from teddypi.core import bus                    # bus.publish("topic", {...}); for ev in bus.subscribe("felt"): ...; bus.recent("moved")
 from teddypi.core.client import BodyClient      # him = BodyClient()
 him.act("wave")                                # any of his moves; wait=True returns when it is over; BodyError says why he may not
-him.look(pan=15, tilt=-10); him.turn(45); him.face(); him.come(); him.go_back(); him.stop()
+him.look(pan=15, tilt=-10)                     # degrees, + = left and up. 0, 0: his camera looks straight ahead, -32: at the floor before him
+him.turn(45); him.face(); him.come(); him.go_back(); him.stop()
 him.look_around()                              # {"jpeg": the room in one wide picture with degrees, "shows", "why"}
 him.now()                                      # tilt, joints, battery, busy ... from shared memory, 100 times a second
 him.now().place                                # where he stands: metres ahead of where his cable was laid out, to the left, degrees turned
