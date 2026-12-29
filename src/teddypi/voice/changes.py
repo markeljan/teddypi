@@ -32,9 +32,10 @@ ALL_THE_WAY = re.compile(r"\ball the way\b|\bas far as (?:you|it|your|that)\b|\b
 FURTHER = re.compile(r"\b(?:more|further|farther|another|slightly|a (?:(?:little|tiny) )?(?:bit|little|tad|touch))\b", re.I)
 TO_ITS_END = 999  # degrees, wherever that is
 # about a head that is at its end, and not "how much further?", "walk further" or "go and get some more"
-MORE_OF_IT = re.compile(r"\b(?:further|farther)\b|(?:^|\b(?:turn|go|look|move|tilt)\b)\W*(?:(?:and|it|your|head|neck|that|a"
-                        r"|just|bit|little|tiny|even|still|much|to|the|left|right|up|down) )*more"
-                        r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$", re.I)
+_MORE = (r"\W*(?:(?:and|it|your|head|neck|that|a|just|bit|little|tiny|even|still|much|to|the|left|right|up|down) )*more"
+         r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$")
+MORE_OF_IT = re.compile(rf"\b(?:further|farther)\b|\b(?:turn|go|look|move|tilt)\b{_MORE}", re.I)
+ONLY_MORE = re.compile(rf"^{_MORE}", re.I)
 OF_ANOTHER = re.compile(r"\bhow (?:much|far|many)\b|\bwhy\b|\b(?:walk|step|com(?:e|ing)|run|jump|kick|reach|bend|lean|squat"
                         r"|arms?|hands?|legs?|forwards?|back(?:wards?)?)\b", re.I)
 
@@ -52,9 +53,10 @@ def angle(text: str) -> tuple[int, bool]:
     return said.pop() if len(said) == 1 else (0, not said and bool(FURTHER.search(text)))
 
 
-def further(text: str) -> bool:
-    """"Can't you go further?", "turn it a bit more", "more!", of a head that is at its end."""
-    return bool(MORE_OF_IT.search(text)) and not OF_ANOTHER.search(text)
+def further(text: str) -> int:
+    """How far back it may be about a head that is at its end, in sentences: "can't you go further?" three, "more!" only one,
+    and "walk further" none."""
+    return 0 if OF_ANOTHER.search(text) else 3 if MORE_OF_IT.search(text) else 1 if ONLY_MORE.search(text) else 0
 
 
 def changes(text: str, move: str = "") -> dict:

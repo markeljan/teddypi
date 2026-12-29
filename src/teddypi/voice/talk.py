@@ -113,10 +113,9 @@ NECKS = {"left": "neck sideways", "right": "neck sideways", "up": "neck up", "do
 GO_FURTHER = ("They want it further than your neck is set to go. That is for you to change: call `settings` now, with about "
               "\"{}\" and to \"{}\".")
 # "Can you turn it further than that?" was "no, that is where it stops" 3 of 3 times, and he did not even try (2026-12-28)
-FOR_MORE = "call `settings` with about \"{}\" and a higher number"
-# With that in the answer to his look it was still a no, 5 of 6 times, and once a question for his deeper mind. So whatever he
-# does about it instead, he hears what it takes
-AT_END_S = 120  # so long "further" is about the end of his neck, where he has looked or which he has told them
+FOR_MORE = "yes, you can: call `settings` with about \"{}\" and to \"{}\""
+# With such a line in the answer to his look it was still a no, 8 of 9 times, and once a question for his deeper mind. So
+# whatever he does about it instead, he hears what it takes
 ITS_END = "that is only how far your neck is set to go, and you can change it yourself"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
@@ -465,12 +464,13 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
          "and use it at once. That takes some minutes, you go on talking meanwhile, and you notice when it is there.",
          {"what": {**_S, "description": "What you will be able to do then, with everything that they have said about it."},
           "about_it": {**_S, "enum": ["how_far", "more", "keep", "undo", "redo", "branch", "branches"],
-                       "description": "Only for what you are building or have built. how_far: how far you are. more: they "
-                                      "want something about it otherwise, and that stands in `what`. keep: it is to stay, or "
-                                      "they say yes to what you have asked them about it. undo: take it back, or stop. redo: "
-                                      "put in again what you have taken back. For these two, `what` is its name when it is "
-                                      "not the latest. branch: run another branch of your programs. `what` names it, and "
-                                      "\"main\" is the way back. branches: which ones there are."}},
+                       "description": "Only for what you are building or have built. how_far: how far you are, and what you "
+                                      "have built so far. more: they want something about it otherwise, and that stands in "
+                                      "`what`. keep: it is to stay, or they say yes to what you have asked them about it. "
+                                      "undo: take it back, or stop. redo: put in again what you have taken back. For these "
+                                      "two, `what` is its name when it is not the latest. branch: run another branch of your "
+                                      "programs. `what` names it, and \"main\" is the way back. branches: which ones there "
+                                      "are."}},
          (), None),
     Tool("ability", "Do something that you have taught yourself. All of it stands under \"What you have taught yourself\". "
          "When nothing does, there is nothing yet.",
@@ -835,7 +835,7 @@ class Talk:
         self.their_word = False  # somebody has said something since he last felt something, or found his neck locked
         self.of_desk = False  # ... and that was a picture of the desk camera
         self.looked = ""  # which way he turned his head last
-        self.at_end = ("", 0, NEVER)  # the setting that ends it there, a value that lets it go further, and since when
+        self.at_end = ("", 0, "")  # ... to its end: the setting for that, a value that lets it go further, and at which words
         self.to_somebody = False  # what he says or does next answers what somebody said
         self.they_said: deque[str] = deque(maxlen=6)  # and that is what they said last
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
@@ -1482,7 +1482,7 @@ class Talk:
                 sets = self._sets_it_further()
                 if to in (None, "") or sets and settings.AS_MADE.match(str(to)):  # and he set it back to how it was made
                     if s := next((s for s in found if s["name"] in NECKS.values()), None):
-                        self.at_end = (s["name"], min(round(s["value"]) + STEP_DEG, MOST_DEG), time.monotonic())
+                        self.at_end = (s["name"], min(round(s["value"]) + STEP_DEG, MOST_DEG), self.request)
                     asks = about if HOW_HE_WORKS.search(about) else self.request
                     works = re.sub(r"^\[.*?\] ", "", myself.how(asks, 1)) if HOW_HE_WORKS.search(asks) else ""
                     return {"ok": True, **({"how_you_work": works} if works else {}),
@@ -1529,9 +1529,8 @@ class Talk:
 
     def _sets_it_further(self) -> str:
         """They want his head to go further than his neck is set to: what he is to do about it. Else nothing."""
-        name, to, since = self.at_end
-        wants = name and time.monotonic() - since < AT_END_S and further(self.request)
-        return GO_FURTHER.format(name, to) if wants else ""
+        name, to, said = self.at_end
+        return GO_FURTHER.format(name, to) if name and said in list(self.they_said)[-1 - further(self.request):-1] else ""
 
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
         """What he cannot do yet he builds in his workshop (docs/SELF.md), and goes on talking."""
@@ -2247,12 +2246,12 @@ class Talk:
                 usually = most
             goal = now + (deg or STEP_DEG) if more else deg or (usually if usually - now >= SAME_DEG else most)
             wish = min(goal, MOST_DEG) if deg != TO_ITS_END and (deg or most - now < SAME_DEG) else 0
-            self.at_end = ("", 0, NEVER)
+            self.at_end = ("", 0, "")
             if by_them and goal >= most and most < MOST_DEG:
                 more_than_that = round(wish if wish - most >= SAME_DEG else min(most + STEP_DEG, MOST_DEG))
-                self.at_end = (NECKS[way], more_than_that, time.monotonic())
+                self.at_end = (NECKS[way], more_than_that, self.request)
                 said |= {"now": GO_FURTHER.format(NECKS[way], more_than_that)} if wish - most >= SAME_DEG else {
-                    "if_they_want_more": FOR_MORE.format(NECKS[way])}
+                    "if_they_want_it_further": FOR_MORE.format(NECKS[way], more_than_that)}
             goal = min(goal, most)
             said["how_far"] = (
                 f"{goal:.0f} degrees {self._side(axis, sign)}, as far as your neck {'is set to go' if by_them else 'goes'}"

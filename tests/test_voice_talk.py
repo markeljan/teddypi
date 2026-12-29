@@ -1957,7 +1957,7 @@ def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
             await look("Ten degrees more.", -50, to="right", degrees=10)
             got = await look("And now as far as you can.", -60, to="right", further=5)
             assert got["how_far"] == "60 degrees to the right, as far as your neck is set to go"
-            assert "settings" not in got["now"] and "neck sideways" in got["if_they_want_more"]
+            assert "settings" not in got["now"] and 'about "neck sideways" and to "75"' in got["if_they_want_it_further"]
             got = await look("Can you turn it further?", to="right", further=10)
             assert not got["ok"] and got["why"].startswith(THERE) and 'about "neck sideways" and to "70"' in got["now"]
             assert (await look("How far is your head turned?", tool="feel"))["your_head"].startswith("60 degrees to the right")
@@ -2026,6 +2026,11 @@ def test_further_than_his_neck_is_set_to_go_is_for_him_to_change(house, neck, mo
                 assert 'call `settings` now, with about "neck sideways" and to "55"' in got["now"], got
             await ask(h, "Can't you go further?", lambda e: e.speaks("Not as it is set.", 0.3))
             assert 'to "55"' in (await soon(told))[0]["text"]
+            await asks("Look all the way to the left.", "look", to="left", degrees=90)
+            await ask(h, "Tell me a story.", lambda e: e.speaks("Once there was a bear.", 0.3))
+            await ask(h, "More!", lambda e: e.speaks("He could not whistle.", 0.3))
+            await asyncio.sleep(1)
+            assert not told()[1:]  # more of the story
             assert not changed
             await asks("Then make it fifty.", "settings", about="neck sideways", to="50")
             for words, to, ms in (
@@ -2038,13 +2043,13 @@ def test_further_than_his_neck_is_set_to_go_is_for_him_to_change(house, neck, mo
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("words, yes", [
-    ("Can you turn it further than that?", True), ("Go further.", True), ("More!", True), ("A tiny bit more", True),
-    ("Look a bit more to the left.", True), ("Turn your head more than that.", True), ("How much further can you go?", False),
-    ("Why can't you go further?", False), ("Can you walk further than that?", False), ("Go and get some more.", False),
-    ("Tell me more about it.", False), ("Is there more?", False)])
-def test_whether_that_is_about_the_end_of_his_neck(words, yes):
-    assert further(words) == yes
+@pytest.mark.parametrize("words, back", [
+    ("Can you turn it further than that?", 3), ("Go further.", 3), ("More!", 1), ("A tiny bit more", 1),
+    ("Look a bit more to the left.", 3), ("Turn your head more than that.", 3), ("How much further can you go?", 0),
+    ("Why can't you go further?", 0), ("Can you walk further than that?", 0), ("Go and get some more.", 0),
+    ("Tell me more about it.", 0), ("Is there more?", 0)])
+def test_whether_that_is_about_the_end_of_his_neck(words, back):
+    assert further(words) == back
 
 
 def test_to_look_aside_he_turns_his_head_alone(house, neck, monkeypatch):
