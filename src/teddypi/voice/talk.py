@@ -106,6 +106,7 @@ QUICK_TURNS = "quick_left", "quick_right"
 QUICKLY = {FACE: " You have turned quickly."} | dict.fromkeys(
     (COME, HOME), " Where you had to turn, you turned quickly. Walking there you can do only as you always do.")
 STILL = re.compile(r"\b(?:(?:fast|quick|slow)er|even|still|too|much)\b", re.I)  # than he has just gone
+WHERE_HE_WAS = re.compile(r"(?<!\byour )\bback\b(?!.*(?:\d|\b(?:degrees|half|quarter|little|bit|steps?|slightly)\b))", re.I)
 TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back",  # by degrees, not by steps
          "quick_left": "turning left quickly", "quick_right": "turning right quickly"}
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
@@ -2521,13 +2522,16 @@ class Talk:
         (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
         if not count and side in doing and (doing != TURNS[move] or self.at_his_best) and now - t < LATELY_S:
             count = abs(was)  # "No, quicker than that"
-        off = degrees(count) * (1 if side == "left" else -1)
+        off, back = degrees(count) * (1 if side == "left" else -1), round(end - was - at)  # to where he faced before that
         if s and self.row[1] == doing and (doing != TURNS[move] or self.at_his_best) and (
                 off == was or abs(off) == 180 == abs(was)) and (end - at) * was > 0:
             if self.at_his_best:
                 return self._goes_on_so(then)
             off, came = end - at, was - (end - at)  # "Faster!", while he turns: what is left of it
             then = [*self.row[2], *(s for s in then if s not in self.row[2])]
+        elif s and now - t < LATELY_S and abs(back) >= NEAR_DEG and WHERE_HE_WAS.search(self.request) and (
+                back * off > 0 or side not in self.request.lower()):
+            off = back
         elif abs(off) == 180 and side not in self.request.lower() and (cable := self.body.teddyd.state()["tether"])["on"]:
             off = -180 if cable["turned_deg"] > 0 else 180  # both sides are the same, but for his cable
         move = f"{pace}_{'left' if off > 0 else 'right'}"
@@ -2787,12 +2791,15 @@ class Talk:
 
     async def _turned(self, job: int | None, going: Future, began: float) -> None:
         there, text = await asyncio.wrap_future(going)
+        ended = self.hub.last_stop_t > began
+        if text and ended:  # so far he got. "Turn back to where you were" went as far as he had wanted to turn (2026-12-29)
+            await self.tell(f"<senses>{text}</senses>", answer=False)
         if job and self.row[0] != job:
             return  # he does something else by now
         _, doing, then = self.row
         stopped = (s := self.body.now()) and s.latched
         wrong, left = self.moved(job, "", "done" if there and not stopped else "failed")
-        if stopped or not text or self.hub.last_stop_t > began:
+        if stopped or not text or ended:
             return  # he knows that already
         # "I'm here." comes too early if he then walks there. Asked to look at somebody and to tell a joke, he told it while
         # he looked for them, and once more when he had found them (6 of 6 times, 2026-12-24)

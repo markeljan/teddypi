@@ -1090,6 +1090,16 @@ def test_quickly_he_goes_another_way(house, monkeypatch):
             await goes("And back.", move="turn_left", count=90)
             got = await goes("Even slower.", move="turn_left", count=90, how="even slower")
             assert went[n + 1:] == [(90, False), (90, False)] and got["but"] == ONE_WAY
+            h.hub.live.talk.pace = talk.Pace()
+            goes_on.clear()  # and when he is stopped in the middle of it
+            await ask(h, "Turn left by ninety degrees.", lambda e: e.calls("act", move="turn_left", count=90))
+            faces[0], n = 45.0, len(h.eleven.got)
+            await h.somebody_says("Stop.", lambda e: e.calls("stop"), seconds=0.8)
+            goes_on.set()
+            so_far = (await soon(lambda: [m for m in h.eleven.got[n:] if "You have turned 35 degrees" in str(m)], 5))[0]
+            assert so_far["type"] == "contextual_update"
+            await goes("Turn back to where you were.", move="turn_right", count=90)
+            assert went[-1] == (-35, None)
             anyway[0] = False
             monkeypatch.setattr(BodyClient, "turn", lambda *_: {"turned_deg": 0, "why": "my cable is too short"})
             assert await asyncio.to_thread(h.hub.does, "turn_left") == "You have not turned: my cable is too short"
