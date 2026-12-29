@@ -515,7 +515,7 @@ lean 3 or 4. `rest`, the squat, sits further ahead as well. These 26 in fresh wo
 enough there: he has to lean over his feet from the hips as well. So in `squat`, `crouch`, `reach_down_left` and
 `reach_down_right` both ankles lean him 3 degrees further forward now, and his hips 7 when he reaches down and 2 in `crouch`.
 `squat` comes up in 1.8 seconds, not in 1.3, and the other two in 1.3, not in 0.9. In `model`, the row of photo poses, the
-ankles lean 1.5 degrees more in every pose. These five in fresh worlds, 480 tries in each kind:
+ankles leaned 1.5 degrees more in every pose then, and 3 now. These five in fresh worlds, 480 tries in each kind:
 
 | falls | typical worlds | as his own lab believes | as his real walks were |
 |---|---|---|---|
@@ -527,6 +527,14 @@ worlds as his real walks were he fell in 31 of 571 tries, every time backward. S
 little. Now he glides through a pose at half height (knees 95 degrees) in which his ankles lean him 2 degrees further forward
 than on the straight way, and he balances: 0 of 662 there, 0 of 616 in the other two kinds of worlds. More than 3 degrees
 would throw him forward in typical worlds.
+
+**Some of those worlds are not his.** Two to seven in a hundred of the worlds that fit his real walks throw him in nearly
+every gesture, whatever it is. His real body has done 77 gestures in a row without a fall, so he lives in none of them, and
+a move is judged by the others only: those in which no more than one of six gestures that he has really done throws him.
+Looked at like that, `pose_hip` (3 falls of 239), `pose_disco` (4), `knee_bends` (1) and reaching down (0 of 119) are steady,
+and leaning them further ahead only threw him forward in typical worlds, 5 to 10 times in 127. The row of photo poses was
+not: 17 of 365. With another 1.5 degrees it is 2 of 365, and 4 of 380 in the other two kinds of worlds (before 2). What
+stays shaky are one leg and the crane, 5 to 6 of 89.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
