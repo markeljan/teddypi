@@ -45,7 +45,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import NamedTuple
 
-from tonypi.core import bus
+from tonypi.core import bus, overlay
 from tonypi.core.feed import UNKNOWN, BodyFeedWriter, BodyState, Eye, flags
 from tonypi.core.paths import robot_lock, run_dir, user_dir
 from tonypi.motion import neck
@@ -1247,6 +1247,7 @@ def main() -> None:
     d = Tonyd(Body(device), camera).start()  # wires camera.on_change before the camera thread runs
     if camera:
         camera.start()
+    overlay.follow("tonyd")
     gc.collect()
     gc.freeze()  # what is loaded now stays; later collections have little left to look at
     for s in (signal.SIGTERM, signal.SIGINT):  # systemctl stop, Ctrl-C

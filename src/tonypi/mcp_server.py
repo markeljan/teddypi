@@ -23,7 +23,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.utilities.types import Image
 
-from tonypi.core import version
+from tonypi.core import overlay, version
 from tonypi.core.client import BodyClient
 from tonypi.core.paths import run_dir
 from tonypi.home import tools as home_tools
@@ -33,6 +33,7 @@ from tonypi.mind import tools as mind_tools
 from tonypi.motion.library import REPO_DATA_DIR
 from tonypi.tonyd.client import TonydClient, TonydError
 from tonypi.video_context import FrameHistory
+from tonypi.workshop import tools as self_tools
 
 context_camera = TonydClient()
 frame_history = FrameHistory(lambda: context_camera.call("snapshot", timeout=2))
@@ -61,6 +62,7 @@ mcp = MCPServer(
         "tonyd owns guarded fall recovery; stop never waits for a model. "
         "see_myself shows Tony from outside, through the camera on the desk; the home_ tools find, set up, read and "
         "switch the home's devices. recall, remember and forget are his long-term memory. "
+        "settings shows and changes every limit, safety and habit of his while he runs. "
         "Learning tools require a separately launched owner-requested learning profile. Model validation is not "
         "hardware validation. Walking distance has no measured calibration; inspect after short moves."
     ),
@@ -79,6 +81,7 @@ EVERYDAY_TOOLS = {"move", "turn", "go", "posture", "get_up", "gesture", "look", 
 # The desk camera and the home's devices (owner, 2026-12-22; docs/HOME.md): they ask tonypi-home, none moves the body.
 HOME_TOOLS = set(home_tools.register(mcp))
 MIND_TOOLS = set(mind_tools.register(mcp))  # his memory (docs/MIND.md)
+SELF_TOOLS = set(self_tools.register(mcp))  # his settings and his code (docs/SELF.md)
 
 
 def _tool():
@@ -756,6 +759,7 @@ def main(argv: list[str] | None = None) -> None:
         )
     except ValueError as exc:
         parser.error(str(exc))
+    overlay.follow("mcp" if args.transport != "stdio" and port == 8765 else f"mcp-{os.getpid()}")
     if args.transport == "stdio":
         mcp.run("stdio")
         return

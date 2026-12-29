@@ -25,6 +25,8 @@ import socket
 import sys
 from pathlib import Path
 
+from tonypi.core import overlay
+
 
 def _move_arg(lab, value: str) -> dict:
     p = Path(value)
@@ -170,6 +172,7 @@ def main(argv=None) -> None:
             return
         dreamer = Dreamer(user_dir() / "lab", args.threads)
         dreamer.about = args.about
+        overlay.follow("dream")
         dreamer.run(args.seconds)
         return
     if args.cmd == "practise":
@@ -202,6 +205,7 @@ def main(argv=None) -> None:
         token = os.environ.get("TONYPI_LAB_TOKEN") or (None if loopback else lab_token(lab.library.root))
         url = f"http://{'127.0.0.1' if loopback else args.host}:{args.port}/" + (f"?token={token}" if token else "")
         print(f"Motion Lab: {url}  (robot: {'connected' if lab.robot.available else 'simulator only'})", flush=True)
+        overlay.follow("lab")
         serve(lab, agent, args.host, args.port, token)
         return
     lab = build(args.no_robot or args.cmd in ("joints", "moves", "calibration", "mirror", "save", "refine"),

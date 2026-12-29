@@ -31,6 +31,7 @@ from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tonypi.core import overlay
 from tonypi.core.files import kept
 from tonypi.core.paths import user_dir
 
@@ -534,6 +535,7 @@ def serve(port: int = 8771) -> None:
     server.daemon_threads = True
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: threading.Thread(target=server.shutdown).start())
+    overlay.follow("home")
     log.info("answering on http://127.0.0.1:%d", server.server_port)
     try:
         server.serve_forever()

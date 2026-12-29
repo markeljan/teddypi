@@ -50,7 +50,7 @@ from tonypi.companion.attention import (
 )
 from tonypi.companion.engine import EARLY_S
 from tonypi.companion.sight import look
-from tonypi.core import bus
+from tonypi.core import bus, overlay
 from tonypi.core.client import LabClient
 from tonypi.core.feed import BodyFeed, BodyState, Eye
 from tonypi.core.files import keep, kept
@@ -1113,6 +1113,7 @@ class Hub:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    overlay.follow("voice")
     asyncio.run(Hub().main())
 
 

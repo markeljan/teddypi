@@ -24,6 +24,7 @@ one process.
 | `core.feed` `Eye("head")`, `Eye("desk")` | The newest camera frame of any eye, with its capture time | ~0.1 ms per 640x480 frame |
 | `core.bus` | Events between processes: `publish(topic, data)`, `subscribe(prefix)`, `recent(topic)` | ~50 us per event |
 | `core.client` `BodyClient` | Act, stop, look, one sentence about the body for a model, and ready function definitions for a live voice model | ~3 ms to the first servo |
+| `core.settings` | Every limit, safety and habit of his: find, change while he runs, take back (docs/SELF.md) | ~5 ms |
 | `core.client` `LabClient` | Try a move in the simulator, save it, run it, ask him to dream about something | ~0.25 s per try |
 
 ```python
@@ -137,6 +138,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `dream.control` | tony autonomy | Wake the dreamer to reread the saved schedule |
 | `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
+| `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
 | `heard`, `said`, `seen` | voice, mind | What he heard, said and saw |
 | `home.*`, `seen.*`, `eval.desk` | home | Devices, the desk camera, and its score of a finished job (by `job` id) |
 

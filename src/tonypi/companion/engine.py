@@ -24,6 +24,7 @@ from tonypi.companion.attention import (FOR_OTHERS, IN_THE_ROOM, STOP_ANY, STOP_
                                         commands, is_question, judge)
 from tonypi.companion.hearing import Hearing
 from tonypi.companion.sight import Motion, MotionDetector, Percept, bearing
+from tonypi.core import overlay
 
 log = logging.getLogger("tonypi.companion")
 
@@ -60,10 +61,12 @@ class Effects(Protocol):
 
 
 class CompanionEngine:
-    def __init__(self, fx: Effects, clock=time.monotonic, orient: bool = ORIENT, startle: bool = STARTLE,
+    def __init__(self, fx: Effects, clock=time.monotonic, orient: bool | None = None, startle: bool | None = None,
                  notice_gap_s: float = 12.0, same_notice_gap_s: float = 45.0, look_gap_s: float = 8.0) -> None:
         self.fx, self.clock = fx, clock
-        self.orient, self.startle = orient, startle
+        self.orient, self.startle = ORIENT if orient is None else orient, STARTLE if startle is None else startle
+        overlay.when_changed("companion.engine:ORIENT", self._set)
+        overlay.when_changed("companion.engine:STARTLE", self._set)
         self.notice_gap_s, self.same_notice_gap_s, self.look_gap_s = notice_gap_s, same_notice_gap_s, look_gap_s
         self.hearing = Hearing(clock=clock)
         self.social = Social()
@@ -91,6 +94,10 @@ class CompanionEngine:
         self.events: collections.deque[dict] = collections.deque(maxlen=100)  # for status / debugging
 
     # ---- helpers ---------------------------------------------------------------------------------------------
+
+    def _set(self) -> None:
+        """Somebody has changed one of these settings while he runs (core/settings.py)."""
+        self.orient, self.startle = ORIENT, STARTLE
 
     def _event(self, what: str, **kw) -> None:
         self.events.append({"t": round(time.time(), 1), "event": what, **kw})

@@ -17,7 +17,9 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   (`free`; `neck.json` survives a restart). Where he sees too little to know, he keeps the head still and locks nothing;
 - the head may turn only so far one way before it has to rest, and it does not stay turned far to one side. Up and down,
   where the servo has never made trouble, it goes without a rest and in larger steps;
-- how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 20 degrees hold.
+- how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 20 degrees hold. And
+  his human may set how far it may go (`RANGE` is the setting "neck sideways", core/settings.py): that holds until he
+  tries it anew. Every step is checked then as before.
 
     neck = Neck(send, eye, pan=False)        # pan=False: the pan servo is out of order and never gets a pulse
     look = neck.aim(pan_deg, tilt_deg)       # blocks; look.ok, look.why, look.turn_body_deg
@@ -43,6 +45,7 @@ from typing import Callable, Sequence
 
 import numpy as np
 
+from tonypi.core import overlay
 from tonypi.core.files import keep, kept
 from tonypi.core.paths import user_dir
 
@@ -52,6 +55,7 @@ US_PER_DEG = 2000 / 180
 STEP_DEG, NOD_DEG, STEP_MS, SETTLE_S = 4.0, 6.0, 220, 0.18  # a step aside, a step up or down
 PLAY_DEG = 3.0  # a step smaller than this may get lost between the gears, so it says nothing about the servo
 RANGE = {"pan": (-20.0, 20.0), "tilt": (-40.0, 25.0)}  # as long as he has not found out more (`limits`)
+PULSES = 500, 2500  # the servos know no others
 FURTHEST_DEG, TRY_DEG, SPARE_DEG = 40.0, 3.0, 4.0  # how far he tries, in such steps; he stays so far from the end
 WENT = 0.7  # of a step: less, and something was in the way
 PICTURE_S = 0.4  # wait this long for a fresh picture
@@ -292,9 +296,11 @@ def from_hand(spot: np.ndarray, hand: np.ndarray, eye: Callable[[float, float], 
 
 
 def limits(state_file: Path | None = None) -> dict[str, tuple[float, float]]:
-    """How far the head goes (degrees, low and high): `RANGE`, or what he found out. Beyond this the body turns."""
-    found = (kept(state_file or user_dir() / "neck.json") or {}).get("range") or {}
-    clip = lambda v: max(-FURTHEST_DEG, min(FURTHEST_DEG, float(v)))  # noqa: E731
+    """How far the head goes (degrees, low and high): `RANGE`, or what he found out since somebody set that. Beyond this
+    the body turns."""
+    state = kept(state_file or user_dir() / "neck.json") or {}
+    found = (state.get("range") or {}) if state.get("found_t", 1.0) > overlay.changed_at("motion.neck:RANGE") else {}
+    clip = lambda v: max(-90.0, min(90.0, float(v)))  # noqa: E731
     return RANGE | {axis: (clip(low), clip(high)) for axis, (low, high) in found.items() if axis == "pan"}
 
 
@@ -354,8 +360,15 @@ class Neck:
         self.stays = False  # it is turned far because somebody asked him to look there
         self.reference: np.ndarray | None = None
         self.off = {} if pan else {"pan": "switched off"}
-        self.locked: dict[str, str] = kept(state_file, {}).get("locked", {}) if state_file else {}
-        self.range = limits(state_file) if state_file else dict(RANGE)
+        state = kept(state_file, {}) if state_file else {}
+        self.locked: dict[str, str] = state.get("locked", {})
+        self.found, self.found_t = state.get("range") or {}, state.get("found_t", 1.0)  # how far it goes, and since when he knows
+        self.range: dict[str, tuple[float, float]] = {}
+        self._limit()
+        overlay.when_changed("motion.neck:RANGE", self._limit)
+
+    def _limit(self) -> None:
+        self.range = limits(self.state_file) if self.state_file else dict(RANGE)
 
     def state(self) -> dict:
         angles = lambda d: {k: round(v, 1) for k, v in d.items()}  # noqa: E731
@@ -386,8 +399,8 @@ class Neck:
 
     def _save(self) -> None:
         if self.state_file:
-            found = {k: v for k, v in self.range.items() if v != RANGE[k]}
-            keep(self.state_file, {"locked": self.locked, "range": found, "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            keep(self.state_file, {"locked": self.locked, "range": self.found, "found_t": self.found_t,
+                                   "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
 
     # ---- looking ----------------------------------------------------------------------------------------------------
 
@@ -458,6 +471,7 @@ class Neck:
             low, high = known if far is None else (known[0], max(0.0, far)) if side > 0 else (min(0.0, far), known[1])
             self.range["pan"], self.moving = (low, high), False
         if far is not None:
+            self.found, self.found_t = {"pan": (low, high)}, time.time()
             self._save()
         ahead = self.aim(0.0, tilt, cancelled=cancelled)
         out.pan, out.why, out.turn_body_deg = self.range["pan"][side > 0], out.why or ahead.why, 0.0
@@ -509,7 +523,8 @@ class Neck:
 
     def _pulse(self, axis: str, deg: float, ms: int) -> None:
         self.command[axis] = min(self.range[axis][1] + 5, max(self.range[axis][0] - 5, deg))
-        self._send(int(ms), {CHANNEL[axis]: round(CENTRE_US[axis] + self.command[axis] * US_PER_DEG)})
+        pulse = round(CENTRE_US[axis] + self.command[axis] * US_PER_DEG)
+        self._send(int(ms), {CHANNEL[axis]: min(PULSES[1], max(PULSES[0], pulse))})
 
     def _picture(self, after: float) -> np.ndarray | None:
         """The newest picture, waiting a moment if it was taken before `after`."""

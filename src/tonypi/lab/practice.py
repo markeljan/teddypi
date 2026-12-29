@@ -29,7 +29,7 @@ import time
 from contextlib import closing
 
 from tonypi.brain import live_dir, store
-from tonypi.core import bus
+from tonypi.core import bus, overlay
 from tonypi.core.files import kept
 
 from .dream import EFFECTS, voice_busy, what_for
@@ -46,6 +46,9 @@ TIPS_OVER = 2  # so many times before he gives a move up
 FALLS, BREAKS = 3, 2  # so many end the round. A break: a move was ended by something else than a fall
 MOST_FALLS, FAR_CM = 6, 30  # and so many falls all of it, or when getting up has taken him so far from where he began
 LEARNS_S = 6.0  # the twin may need so long after a move to learn from it
+
+
+overlay.when_changed("lab.practice:MINUTES", lambda: None)  # each round reads it anew
 
 
 def plan(library: Library) -> list[tuple[str, str]]:

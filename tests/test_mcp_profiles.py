@@ -21,7 +21,7 @@ def profile_tools(profile):
 
 def test_everyday_has_only_the_curated_lab_home_and_memory_tools_and_learning_is_separate():
     everyday = profile_tools('everyday')
-    assert everyday == server.EVERYDAY_TOOLS | server.HOME_TOOLS | server.MIND_TOOLS and len(everyday) == 29
+    assert everyday == server.EVERYDAY_TOOLS | server.HOME_TOOLS | server.MIND_TOOLS | server.SELF_TOOLS and len(everyday) == 30
     assert server.MIND_TOOLS == {'recall', 'remember', 'forget'}
     assert {'lab_moves', 'lab_try', 'lab_save', 'lab_run', 'lab_dream', 'lab_practise'} <= everyday  # sim-gated self-made moves
     assert not {'set_pose', 'play_frames', 'set_torque'} & everyday

@@ -1,8 +1,8 @@
 """The head's own thread. Asking returns at once; `motion/neck.py` then walks there in small steps, each one checked
 with the camera, because the neck reports nothing back and its pan servo breaks when it is driven far one way.
 
-The pan servo failed on 2026-12-09 and runs to its end stop on any pulse. Until it is replaced pan stays off and
-channel 2 never gets a pulse: TONYPI_PAN=1 turns it on again.
+The pan servo failed on 2026-12-09 and ran to its end stop on any pulse. While pan is off channel 2 never gets a pulse:
+TONYPI_PAN=1, or the setting "neck turning" (core/settings.py), turns it on.
 
 `epoch` counts everything that overrules a movement in progress: a newer request or a stop. Whatever the head is doing
 belongs to one epoch, and no pulse leaves after that epoch has passed or while the stop latch is on. Whoever asked to
@@ -19,10 +19,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from tonypi.core import overlay
 from tonypi.hal.proto import PwmCmd
 from tonypi.motion.neck import CENTRE_US, CHANNEL, US_PER_DEG, Look, Neck
 
 log = logging.getLogger(__name__)
+PAN = os.environ.get("TONYPI_PAN") == "1"  # may it turn sideways at all?
 AXIS = {ch: axis for axis, ch in CHANNEL.items()}
 GESTURES = {"look_left": (30, None), "look_right": (-30, None), "look_up": (None, 22), "look_down": (None, -32),
             "look_center": (0, 0), "nod": "tilt", "shake_head": "pan"}  # (pan, tilt) to look at, or the axis to swing
@@ -41,7 +43,7 @@ class Head:
     def __init__(self, board, eye: Callable = lambda: None, attitude: Callable = lambda t: None,
                  state_file: Path | None = None, pan: bool | None = None) -> None:
         self.board = board
-        self.pan_ok = os.environ.get("TONYPI_PAN") == "1" if pan is None else pan
+        self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0
         self.revision = 0  # counts the pulses sent; a picture carries the one it was taken under
         self.settled_at = 0.0
@@ -56,8 +58,14 @@ class Head:
         self.goal = dict(self._sent)
         self.neck = Neck(self._send, eye, pan=self.pan_ok, body=attitude, at=(self._sent["pan"], self._sent["tilt"]),
                          state_file=state_file)
+        overlay.when_changed("tonyd.head:PAN", self._pan)
         self._thread = threading.Thread(target=self._loop, name="neck", daemon=True)
         self._thread.start()
+
+    def _pan(self) -> None:
+        """Somebody has switched it on or off while he runs."""
+        self.pan_ok = PAN
+        self.neck.off = {} if PAN else {"pan": "switched off"}
 
     def _asked_before(self, axis: str) -> float:
         """Where the board last sent this servo (it remembers across our restarts)."""
@@ -186,6 +194,8 @@ class Head:
         if isinstance(what, str):
             self._start(lambda cancelled: self.neck.swing(what, cancelled=cancelled), asked_at, done)
         else:
+            if overlay.changed_at("motion.neck:RANGE"):  # his human has set how far it may go: so far he looks
+                what = tuple(self.neck.range[axis][v > 0] if v else v for axis, v in zip(("pan", "tilt"), what))
             pan, was = what[0], self.neck.angle["pan"]
             goal = self.aim(*what, done=done, stays=True)["pan"]
             if pan and abs(goal - was) < AT_END_DEG:

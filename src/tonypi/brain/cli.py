@@ -15,6 +15,10 @@
   tony say TEXT                                 speak through tonypi-voice
   tony volume [softer | louder | whisper | normal | PERCENT]   how loud, 50 is normal
   tony autonomy status | wander [MIN] | dream | stop | now | pause [MIN] | resume | body-pause [MIN]
+  tony settings [WORDS]                         what can be set about him, and how it is now: limits, safeties, habits,
+                                                every constant in his code. Without words: what was changed
+  tony set NAME VALUE [--why TEXT]              change one while he runs: a number, on, off, "no limit", default
+  tony unset [NAME]                             take the last change back, or the last one of NAME
   tony models                                   which model does which job, and what is missing
   tony accounts                                 what is left of the plans and credits they run on
   tony credit NAME USD [--day N]                the owner's word: so many free dollars a month come with this API key, new
@@ -228,6 +232,26 @@ def cmd_models(args) -> int:
     return 0
 
 
+def cmd_settings(args) -> int:
+    from tonypi.core import settings
+
+    if args.cmd == "settings":
+        rows = settings.find(" ".join(args.words), 12) if args.words or not args.all else settings.all()
+        _out(args, rows, "\n".join(f"{r['name']}: {settings.spoken(r['value'], r.get('unit', ''))}"
+                                   + (f" (made as {settings.spoken(r['default'])})" if "default" in r else "") + f". {r['says']}"
+                                   for r in rows) or ("nothing fits" if args.words else "nothing was changed"))
+        return 0
+    if args.cmd == "unset":
+        got = settings.undo(" ".join(args.name))
+    else:
+        got = settings.change(args.name, args.value, why=args.why)
+        if "ask" in got and sys.stdin.isatty() and input(f"{got['ask']} (yes or no) ").strip().lower() in ("y", "yes"):
+            got = settings.change(args.name, args.value, why=args.why, sure=True)
+    _out(args, got, got.get("ask") or f"{got['name']}: {settings.spoken(got['is'], got.get('unit', ''))}, before it was "
+         f"{settings.spoken(got['was'])}" + (f". After a new start of {' and '.join(got['after'])}" if got.get("after") else ""))
+    return 0 if got["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tony", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -289,6 +313,14 @@ def main(argv: list[str] | None = None) -> int:
     dy = sub.add_parser("diary", help="one line for each day")
     dy.add_argument("--days", type=int, default=14)
     sub.add_parser("sleep", help="read what is new and tidy the memory now")
+    se = sub.add_parser("settings", parents=[js], help="what can be set about him, and how it is now")
+    se.add_argument("words", nargs="*")
+    se.add_argument("--all", action="store_true", help="every one that has a name of its own")
+    st = sub.add_parser("set", parents=[js], help="change a setting while he runs")
+    st.add_argument("name")
+    st.add_argument("value")
+    st.add_argument("--why", default="")
+    sub.add_parser("unset", parents=[js], help="take a change back").add_argument("name", nargs="*")
     sub.add_parser("models", parents=[js], help="which model does which job")
     sub.add_parser("accounts", parents=[js], help="what is left of the plans and credits")
     cr = sub.add_parser("credit", help="how many free dollars a month come with an API key")
@@ -327,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_volume(args)
         elif args.cmd == "autonomy":
             return cmd_autonomy(args)
+        elif args.cmd in ("settings", "set", "unset"):
+            return cmd_settings(args)
         elif args.cmd == "diary":
             days = memory().notes(("day",))[-args.days:]
             print("\n".join(f"{time.strftime('%a %d %b', time.localtime(d['t']))}: {d['text']}" for d in days) or "empty")
