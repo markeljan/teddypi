@@ -2948,6 +2948,15 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             assert t.at_work and t.row[1] == "hum" and not t.turning and did.count("bow") == 1  # not before it is over
             await soon(lambda: did.count("bow") == 2, 5)
             assert not t.at_work
+
+            def ends(says, after_s):  # one that he began 8 s before this one
+                t.did(bus.Event("did", {"ability": "hum", "s": 8 + after_s, "ok": True, "says": says}, mono=now + after_s))
+                return t.at_work and t.row[0]
+            now = t.at_work["hum"] = time.monotonic()
+            t.row = 98, "hum", ["bow"]
+            assert ends("Another tempo took its place.", 0.1) == 98 == ends("Those were the first eggs.", 4)
+            await soon(lambda: told("Those were the first eggs."))
+            assert not told("Another tempo") and t.at_work.pop("hum")
             row = t.row = 99, "walk_forward", ["wave"]  # his feet go on while he rolls a die
             assert (await asyncio.to_thread(t._does, "roll", []))["came_of_it"] == "It is a 6." and t.row == row
             t.row = None, "", []
@@ -3150,12 +3159,65 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
     asyncio.run(run())
 
 
+def test_what_he_plays_lasts_until_it_is_over_or_somebody_says_stop(house, monkeypatch):
+    """Without a conversation, too: then one begins with what somebody says beside it. After three minutes without a word his
+    metronome fell silent, and after half a minute a "Stop." did not end it."""
+    from teddypi.voice import service
+
+    async def run():
+        async with house() as h:
+            hub, speaker = h.hub, h.hub.audio.speaker
+
+            async def plays():
+                assert (await asyncio.to_thread(hub.play_music, "lullaby"))[0] > 20
+                await asyncio.sleep(service.READ_LATE_S + 0.1)
+
+            async def says(text):
+                h.eleven.saying, h.level = text, 6000
+                await asyncio.sleep(0.3 * len(text.split()) + 0.4)
+                h.level = 200
+
+            def nobody_talks(seconds):
+                s = hub.engine.social
+                for t in ("addressed_t", "teddy_spoke_t", "gesture_t", "handled_t", "typed_t"):
+                    setattr(s, t, getattr(s, t) - seconds)
+            await plays()
+            assert hub.voice == "off" and hub.reading and len(speaker.tune)
+            await says("What are you playing?")
+            await soon(lambda: h.eleven.got and h.eleven.got[-1] == {"type": "user_message", "text": "What are you playing?"})
+            assert "you are playing \"Brahms' lullaby\"." in h.eleven.prompt and len(speaker.tune)
+            nobody_talks(100)
+            await says("Stop.")
+            await soon(lambda: not len(speaker.tune))
+            await soon(lambda: h.eleven.got[-1].get("text", "").startswith("Stop. <senses>You are quiet now"))
+            assert not hub.body_now().latched  # nobody knows whom that was for
+
+            await soon(lambda: not hub.audio.sounds)
+            await plays()
+            left = len(speaker.tune)
+            await h.eleven.ears[-1].close()  # the line breaks, and is back
+            await soon(lambda: len(h.eleven.ears) == 2 and 48_000 < len(speaker.tune) < left)
+            monkeypatch.setattr(service, "TALK_IDLE_S", 0.5)
+            await asyncio.sleep(2.2)
+            assert hub.voice == "on" and len(speaker.tune)
+            speaker.end_tune()
+            await soon(lambda: hub.voice == "off")
+
+            await plays()
+            hub.fall_asleep()
+            await says("That is a nice one.")
+            await asyncio.sleep(1)
+            assert hub.voice == "off" and len(speaker.tune)  # nobody has called him
+            await says("Stop.")
+            await soon(lambda: not len(speaker.tune) and not hub.sound)
+    asyncio.run(run())
+
+
 def test_he_plays_a_tune_without_the_dance(house):
     async def run():
         async with house() as h:
             speaker, tunes = h.hub.audio.speaker, h.hub.tunes
             await soon(lambda: tunes.get("dance_disco") is not None)
-            assert not h.hub.play_music()[0]  # nobody would hear a "stop"
             await ask(h, "Teddy, hello.", lambda e: e.speaks("Good morning."))
             await soon(lambda: h.hub.reading)
             got = [(await asyncio.to_thread(h.hub.play_music, name))[1] for name in ("", "", "lullaby")]

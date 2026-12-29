@@ -166,6 +166,15 @@ measured: docs/MIND.md). Below 20 the line was for somebody else.
   `Hub.play_music`). The music box (`voice/songs.py`) has seven old songs that belong to nobody, from Brahms' lullaby to
   Jingle Bells, computed note by note like the tunes, and each can be asked for by name (`play_lullaby`). It is there
   because he does not sing: asked to, he said so in his own dry way and left it at that.
+- **What he plays for itself**, a song, or clicks and rain that he has taught himself to make (`abilities.play`), lasts as
+  long as it was made for (`Hub._plays`). Nobody has to talk with him for it, so it can begin at ten every evening: the
+  second pair of ears comes when something longer than 3 s begins and stays until it is over. A conversation stays open as
+  long, so that "faster" still means the metronome after five minutes. Until 2026-12-29 it closed after three minutes
+  without a word, the ears went with it, and he fell silent in the middle. When the line to the ears breaks he is quiet,
+  and goes on in time when it is back. Without a conversation one begins with what somebody says beside it, told to him in
+  words, and he knows what it is that he plays. "Stop" ends it at once, whoever it was said to, as it ends a move: after
+  half a minute without a word the engine takes a lone "Stop." for doubtful, and he went on. It does not latch unless it
+  was clearly for him.
 - **Idle:** a stop judged *yes* stops teddyd and latches. A doubtful one goes to the voice like any words, with the note.
 - **Startle:** a shout (≥ 48 dB over the floor, held ≥ 140 ms; servo clicks don't qualify) pauses a moving body. It
   does not latch, and he is told that a sound startled him, not that somebody told him to stop. It counts while he talks

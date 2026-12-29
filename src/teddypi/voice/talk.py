@@ -1634,7 +1634,13 @@ class Talk:
     def did(self, ev: bus.Event) -> None:
         """Something that he has taught himself took a while, and it is over."""
         name, ok, (job, doing, _) = str(ev.data.get("ability")), bool(ev.data.get("ok")), self.row
-        mine, says = (began := self.at_work.pop(name, None)) is not None, str(ev.data.get("says") or "")
+        mine, says = (began := self.at_work.get(name)) is not None, str(ev.data.get("says") or "")
+        if mine and ev.mono - float(ev.data.get("s") or 0) < began - ABILITY_S / 2:  # he has begun it once more since then
+            if ev.mono - began < 1:
+                return  # and that one has taken its place: "Faster!" to his metronome
+            job = None
+        else:
+            self.at_work.pop(name, None)
         if mine and self._stopped_since(began):  # nothing more comes after it, and he is quiet
             ok, mine, result = True, False, "cancelled"
         else:

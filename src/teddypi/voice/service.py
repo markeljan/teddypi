@@ -10,8 +10,8 @@ Socket /run/teddypi/voice.sock, JSON lines ({"op", "rid"?, ...} -> {"ok", "rid",
   {"op":"say","text":"..."}                          speak unprompted. "spoken": false = not yet; an error = he can't
   {"op":"text","text":"...","source":"typed"}        a typed request (phone bridge: phone_mic)
   {"op":"volume","to":"softer"}                      or louder, whisper, normal; or "percent":30 (50 is normal); or neither
-  {"op":"play","wav":"/path.wav"}                      a sound of his own, beside what he says. An error when it is long
-                                                       and nobody would hear a "stop"
+  {"op":"play","wav":"/path.wav","by":"rain"}          a sound of his own, beside what he says, and what he calls it. An error
+                                                       when it is long and nobody would hear a "stop"
   {"op":"status"} / {"op":"models"} / {"op":"tasks"} / {"op":"ping"}
   {"op":"inject","wav":"/path.wav"}                  tests: play a WAV into the mic as if somebody said it
   {"op":"record","seconds":5,"path":"/path.wav"}     debugging: record the mic (as the voice hears it) to a WAV
@@ -176,6 +176,7 @@ class Hub:
         self.read: list[tuple[float, str]] = []  # ... and all that it has read since he was last told what somebody said
         self.opened_t = NEVER  # when his own were opened later than usual
         self.over: list[str] = []  # somebody talks over him: what they have said so far, pause by pause
+        self.alone = False  # ... beside what he plays, while no conversation is open
         self._next: asyncio.TimerHandle | None = None  # what comes unless somebody says more
         self.looks_up = False  # at whoever talks to him
         self.reading = False  # the second pair of ears hears
@@ -184,7 +185,9 @@ class Hub:
         self.asleep = 0.0  # since when (epoch): nothing wakes him but his name. Lasts over a restart
         self._listens: asyncio.Task | None = None  # ... for it
         self.tunes = Tunes(user_dir() / "lab/moves")  # to his dances
-        self.played, self.for_itself = 0, False  # so many without the dance, and the last one was such a one
+        self.played = 0  # so many without the dance
+        self.sound: tuple[np.ndarray, float, str] | None = None  # what he played last without a dance, since when, its name
+        self.ears_until = NEVER  # ... and so long the second pair of ears is needed for it
         self.new_dance = asyncio.Event()  # he has made one up
         self.in_silence: bus.Event | None = None  # the move that he is at, when it has no tune, or none yet
         self.dreamed = ""  # what he tried out in his head lately
@@ -335,6 +338,8 @@ class Hub:
                 self._over_him(text, paused)
             elif first_t - open_t < missed_s and not (talks and talks.start > open_t + 0.1):
                 self.over, audio.shut = [text], True  # it was begun before the microphone was open again
+        elif not self.live.talk and now < audio.speaker.tune_until + ECHO_TAIL_S:  # no conversation, but he plays
+            self._over_him(text, paused)
         self.engine.on_partial(text)
         if self.live.talk:
             self.live.talk.reads(text, paused)
@@ -377,15 +382,31 @@ class Hub:
         if not text:
             if (talks := self.engine.hearing.segment) and not self._whirrs():  # somebody has begun just now
                 self.let_in(now - talks.start + 0.2)
-        elif talk := self.live.talk:
-            log.info("somebody talked over him: %r", text)
-            talk.hush()
-            talk.heard(text)
-            self.unanswered = False  # nobody can tell when it was said
-            asks = "?" in text and " " in text  # "Wait, why?" wants an answer
-            stop = not asks and len(text.split()) < 5 and (STOP_WORDS.match(text) or WAIT_WORDS.match(text))
-            talk.go(talk.stopped(text) if stop else talk.tell(text))
-        self.over = []
+        elif self.live.talk:
+            self._told(text)
+        elif self.alone and STOP_WORDS.match(text):
+            self.engine.on_utterance(text)
+        elif self.alone:
+            asyncio.create_task(self._begins_with(text))
+        self.over, self.alone = [], False
+
+    def _told(self, text: str) -> None:
+        log.info("somebody talked over him: %r", text)
+        talk = self.live.talk
+        talk.hush()
+        talk.heard(text)
+        self.unanswered = False  # nobody can tell when it was said
+        asks = "?" in text and " " in text  # "Wait, why?" wants an answer
+        stop = not asks and len(text.split()) < 5 and (STOP_WORDS.match(text) or WAIT_WORDS.match(text))
+        talk.go(talk.stopped(text) if stop else talk.tell(text))
+
+    async def _begins_with(self, text: str) -> None:
+        """Somebody talks to him beside what he plays, while no conversation is open: now there is one, and it begins with
+        their words."""
+        if self.asleep and wakes(text):
+            self.wake_up(repr(text))
+        if not self.asleep and await self.wake("somebody talks beside what he plays", hold=0) and self.live.talk:
+            self._told(text)
 
     def _whirrs(self) -> bool:
         """His servos are at work, which sounds like somebody talking."""
@@ -399,11 +420,19 @@ class Hub:
             return  # it was said before he began
         if not stop and not self.engine.talked_over(text):
             return
+        if stop and self.sound and now < self.audio.speaker.tune_until:
+            # as with a move, whoever says it. After a minute without a word the engine takes a lone "Stop." for doubtful, and
+            # his clicks went on (2026-12-29)
+            log.info("%r ends what he plays", text)
+            self.last_stop_t, self.last_stop_latched = now, False
+            self._end_sound()
+            bus.publish("stopped", {"latched": False}, src="voice")  # for what he has taught himself
         if not (stop or wait) and words == 1 and now < self.audio.voice_until:
             self.word_over, self.word_over_t = [text, ""] if paused else [text], now
             return
-        self.live.talk.interrupted()
-        self.over, self.audio.shut = [text], True
+        if self.live.talk:
+            self.live.talk.interrupted()
+        self.over, self.alone, self.audio.shut = [text], not self.live.talk, True
 
     def let_in(self, seconds: float) -> None:
         self.audio.let_in(min(seconds, 2.0), self.live.replay()["speed"])
@@ -694,7 +723,9 @@ class Hub:
         away = self.live.shut_out and (f"{SHUT_OUT}. Claude does your deep thinking meanwhile. Wandering about and long tasks "
                                        "in the background have to wait.")
         rang = time.monotonic() - self.rang[0] < CALLED_S and self.rang[1]
-        return " ".join(filter(None, [self.dreamed, *self.news[-5:], away, rang]))
+        plays = self.sound and time.monotonic() < self.audio.speaker.tune_until and (
+            f"What sounds in the room just now is you: you are playing {self.sound[2]}. \"Stop\" ends it.")
+        return " ".join(filter(None, [self.dreamed, *self.news[-5:], away, rang, plays]))
 
     async def sleep_voice(self, why: str) -> None:
         async with self._voice_lock:
@@ -755,7 +786,7 @@ class Hub:
                     elif now - ready_t > READY_EVERY_S:
                         ready_t = now
                         await live.get_ready()
-                elif (limit > 0 and self.senses and not live.busy() and not self.audio.talking
+                elif (limit > 0 and self.senses and not live.busy() and not self.audio.sounds  # "faster", five minutes later
                       and not self.audio.replaying and self.voice_idle_s() > limit):
                     await self.sleep_voice(f"idle {limit:.0f} s")
             except Exception as e:
@@ -865,34 +896,51 @@ class Hub:
         notes = self.tunes.get(str(ev.data.get("move"))) if ev.topic == "moving" and self.reading else None
         self.in_silence = ev if ev.topic == "moving" and notes is None else None
         if notes is not None:
-            self.for_itself = False
+            self.sound = None
             self.audio.speaker.play(notes[round((time.monotonic() + SPEAKER_S - ev.mono) * OUT_RATE):])
-        elif not self.for_itself or ev.topic in ("stopped", "fell"):
+        elif ev.topic in ("stopped", "fell"):
+            self._end_sound()
+        elif not self.sound:
             self.audio.speaker.end_tune()
 
-    def _second_ears(self) -> bool:
+    def _plays(self, sound: np.ndarray, what: str) -> None:
+        """Beside whatever he says and does, until it is over or somebody says stop."""
+        self.sound = sound, time.monotonic(), what
+        self.audio.speaker.play(sound)
+
+    def _plays_on(self) -> None:
+        """The line to the second pair of ears had broken, and he had fallen silent. A metronome is in time when it is back."""
+        if self.sound and len(rest := self.sound[0][round((time.monotonic() - self.sound[1]) * OUT_RATE):]):
+            self.audio.speaker.play(rest)
+
+    def _end_sound(self) -> None:
+        self.sound, self.ears_until = None, NEVER
+        self.audio.speaker.end_tune()
+
+    def _second_ears(self, seconds: float) -> bool:
+        """Would he hear a "stop" beside a sound that long? They come for it, also when nobody talks with him."""
         end = time.monotonic() + EARS_COME_S
-        while not self.reading and time.monotonic() < end:  # that may be the first thing he is asked for
+        self.ears_until = end + seconds
+        while not self.reading and time.monotonic() < end:
             time.sleep(0.05)
+        if not self.reading:
+            self.ears_until = NEVER
         return bool(self.reading)
 
-    def play_sound(self, wav: str) -> float:
+    def play_sound(self, wav: str, by: str = "") -> float:
         """What he has made himself (`abilities.play`), and how many seconds it lasts. Only something short while nobody
         would hear a "stop" beside it."""
         with wave.open(wav) as w:
             pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())[:, 0]
             sound = resample(pcm, w.getframerate(), OUT_RATE)
-        if len(sound) > SHORT_S * OUT_RATE and not self._second_ears():
+        if (seconds := len(sound) / OUT_RATE) > SHORT_S and not self._second_ears(seconds):
             raise RuntimeError("I play nothing that long while I would not hear anybody say stop")
-        self.for_itself = True
-        self.audio.speaker.play(sound)
-        return len(sound) / OUT_RATE
+        self._plays(sound, f"`{by}`" if by else "something")
+        return seconds
 
     def play_music(self, name: str = "") -> tuple[float, str]:
         """This song, or of all that he has the next one. How many seconds it takes and what it is: none if nobody would hear a
         "stop" beside it."""
-        if not self._second_ears():
-            return 0.0, ""
         if not name:
             dances = [d for d in (*TUNES, *sorted(p.stem for p in self.tunes.folder.glob("dance_*.json")))
                       if self.tunes.get(d) is not None]
@@ -901,8 +949,9 @@ class Hub:
             self.played += 1
         notes, what = (songs.song(name), f'"{songs.SONGS[name].says}"') if name in songs.SONGS else (
             self.tunes.get(name), "the tune of a dance of yours")
-        self.for_itself = True
-        self.audio.speaker.play(notes)
+        if not self._second_ears(len(notes) / OUT_RATE):
+            return 0.0, ""
+        self._plays(notes, what)
         return len(notes) / OUT_RATE, what
 
     async def write_tunes(self) -> None:
@@ -935,23 +984,26 @@ class Hub:
                 self.notice()
 
     async def read_along(self) -> None:
-        """A second pair of ears for the engine, while his body moves or an ElevenLabs conversation goes on. It has the
-        words while they are still being said: "stop" counts at once, and words for somebody else are doubted before he
-        answers them. The agent itself tells them only when the turn is over (GPT-Live and Google's voice do not wait),
-        and a body that moves by itself may have no conversation at all."""
+        """A second pair of ears for the engine, while his body moves, while he plays and as long as an ElevenLabs conversation
+        goes on. It has the words while they are still being said: "stop" counts at once, and words for somebody else are
+        doubted before he answers them. The agent itself tells them only when the turn is over (GPT-Live and Google's voice
+        do not wait), and a body that moves by itself may have no conversation at all."""
         needed_t, broke = NEVER, 0
 
         def needed() -> bool:
             nonlocal needed_t
-            talk = self.live.talk
-            if self.engine.body_active() or self.engine.unsure_t > NEVER or (talk and talk.route.via == "eleven"):
-                needed_t = time.monotonic()
-            return time.monotonic() - needed_t < EARS_STAY_S
+            talk, now = self.live.talk, time.monotonic()
+            if (self.engine.body_active() or self.engine.unsure_t > NEVER or (talk and talk.route.via == "eleven")
+                    or now < self.ears_until):
+                needed_t = now
+            return now - needed_t < EARS_STAY_S
 
         def ready(yes: bool) -> None:
             # as long as it does, the engine lets words decide whether he goes on moving
             self.reading, self.read_t = yes, 0.0
-            if not yes:
+            if yes:
+                self._plays_on()
+            else:
                 self.audio.speaker.end_tune()
 
         while not models.missing("eleven"):
@@ -1086,7 +1138,7 @@ class Hub:
         if op == "volume":
             return self.volume(str(msg.get("to") or ""), msg.get("percent"))
         if op == "play":
-            return {"seconds": round(await asyncio.to_thread(self.play_sound, str(msg["wav"])), 2)}
+            return {"seconds": round(await asyncio.to_thread(self.play_sound, str(msg["wav"]), str(msg.get("by") or "")), 2)}
         if op == "tasks":
             return {"tasks": {k: {kk: vv for kk, vv in w.items() if kk not in ("started", "brief")}
                               for k, w in self.live.workers.items()}}
