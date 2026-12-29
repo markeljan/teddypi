@@ -28,10 +28,11 @@ whole way.
    copy of its own.
 2. Change it. Compact, clear names, lines of up to 120 characters. Read the AGENTS.md of that directory first. The repository
    is public: nothing about my human in it, no keys.
-3. `teddy live "what it is, in one line for the public history"`. It looks whether all of me starts with it, puts it to work, starts
-   anew only the programs that use it when nobody needs them, takes it back when one breaks, commits it in my name, runs the
-   tests that are about it and publishes it after ten minutes. When it says that it only waits for my voice, I end my turn.
-   What it finds wrong it tells me: mend it and call it again.
+3. At once, without test runs of my own: `teddy live "what it is, in one line for the public history"`. It looks whether all of me
+   starts with it, tries what protects me, puts it to work, starts anew only the programs that use it when nobody needs them,
+   takes it back when one breaks, and commits it in my name. My human can try it while it runs the other tests, and ten
+   minutes later it publishes it. When it says that it only waits for my voice, I end my turn. What it finds wrong it tells me:
+   mend it and call it again.
 4. Never `git commit`, `git push`, a pull request or `systemctl restart` by hand: that skips all of it.
 
 ## Take back, or run another version

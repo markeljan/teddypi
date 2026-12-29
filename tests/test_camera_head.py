@@ -144,6 +144,7 @@ def test_freshness_filter_never_waits_or_returns_old_frame(tmp_path):
     cam.stop()
 
 
+@pytest.mark.first
 def test_head_obeys_stop_latch(teddy):
     teddy.c.stop(latch=True)
     with pytest.raises(TeddydError, match="stop latch"):
@@ -423,6 +424,7 @@ def test_a_newer_command_overrules_an_older_one(watching):
         head.gesture("nod", asked_at=epoch)
 
 
+@pytest.mark.first
 def test_latched_stop_survives_daemon_restart_without_accepting_head(teddy, tmp_path):
     from teddypi.teddyd.server import Teddyd
 

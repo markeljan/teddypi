@@ -1,11 +1,14 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from teddypi.hal import proto  # noqa: E402
 
 
+@pytest.mark.first
 def test_crc8_check_values():
     assert proto.crc8(b"") == 0
     assert proto.crc8(b"123456789") == 0xA1  # CRC-8/MAXIM-DOW check value
@@ -19,6 +22,7 @@ def test_crc8_covers_packet_bytes_and_accepts_its_own_check_byte():
     assert proto.crc8(body + b"\x22") == 0
 
 
+@pytest.mark.first
 def test_encode_layout():
     f = proto.encode(proto.Func.BUZZER, proto.buzzer(1900, 100, 0, 1))
     assert f[:2] == b"\xaa\x55"
@@ -26,6 +30,7 @@ def test_encode_layout():
     assert f[-1] == proto.crc8(f[2:-1])
 
 
+@pytest.mark.first
 def test_decoder_roundtrip_with_noise_and_split():
     frames = [proto.encode(proto.Func.IMU, bytes(range(24))), proto.encode(proto.Func.SYS, b"\x04\x10\x27")]
     stream = b"\x00\xaa\x13" + frames[0] + b"\xaa" + frames[1]
@@ -44,6 +49,7 @@ def test_decoder_drops_bad_crc():
     assert d.crc_errors == 1
 
 
+@pytest.mark.first
 def test_bus_move_batches_all_servos():
     p = proto.bus_move(500, {1: 500, 2: 390, 3: 1200})
     assert p[0] == 0x01 and p[1:3] == (500).to_bytes(2, "little") and p[3] == 3

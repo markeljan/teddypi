@@ -62,10 +62,10 @@ only the section you need.
   `status` provides battery, temperatures, stop latch and body/job state. Keep observations small.
 - Learning profile retains detailed snapshots, scans, video, rolling `video_context`, joints and job inspection;
   use their published schemas only in an explicitly owner-requested learning session.
-- Desk camera (docs/HOME.md): it shows me from outside. `see_myself()` now, `see_myself({seconds: 8})` what I just did,
-  `see_myself({job: 12})` how that move looked and its score. It is at most a few tenths of a second old, but
-  stops for a second or two at times, and has a daily limit: for checking a pose, my place in the room or a finished
-  move, never for steering a running one.
+- Desk camera (docs/HOME.md): it shows me from outside, and with me a room people live in. So only when somebody asks for a
+  look, a test or a film, never to check something of my own accord. `see_myself()` now, `see_myself({seconds: 8})` what I just
+  did, `see_myself({job: 12})` how that move looked and its score. It is at most a few tenths of a second old, but stops for a
+  second or two at times, and has a daily limit. Never for steering a running move.
 - The home (Homebridge): `home_devices` what there is and its state, `home_set` switches one, `home_camera` picture,
   video or sound of any camera, `home_scan` what is on the network, `home_setup` adds devices. Locks, doors and alarms
   are the owner's; so is typing passwords and codes. Never ask for one.

@@ -24,6 +24,7 @@ def test_samples_arrive_at_the_real_rate(wired):
     assert b.imu.accel[0] == pytest.approx(-1) and b.battery_mv == 11_640
 
 
+@pytest.mark.first
 def test_a_servo_takes_its_time_and_stop_freezes_it(wired):
     e, b = wired
     b.move(400, {8: 700})
@@ -50,6 +51,7 @@ def test_a_servo_carries_on_until_its_next_command_has_come_through():
     assert puppet.pos[16] == pytest.approx(592)
 
 
+@pytest.mark.first
 def test_a_stop_counts_at_once_also_for_what_a_servo_has_not_begun_yet(wired):
     e, b = wired
     b.move(20, {8: 700})

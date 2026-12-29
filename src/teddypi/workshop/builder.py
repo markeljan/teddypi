@@ -1,12 +1,13 @@
 """The work on one build, in a process of its own: `python -m teddypi.workshop run NAME` (shop.py starts it).
 
     a copy of his code, on a branch  ->  a coding agent builds it there (mind/agents.py: Codex, Claude Code ...)
-    ->  a quick look: does all of it start?
+    ->  a quick look: does all of it start? And does what protects him still work?
     ->  into his running code; the programs that use it start anew when nobody needs them; do they stay up?
     ->  he says that it is there, and whoever wanted it can try it. Meanwhile the few tests that are about it run
     ->  ten minutes later to GitHub's main, if nobody has taken it back
 
-Tests come first only for what moves his joints, protects him or hears a stop, and for that he asks before it goes to work.
+Only the tests with the mark "first" come before that: he stops, stays stopped, lets go when he is hot or falls. They take some
+seconds, and only where they are about it. For what moves his joints, protects him or hears a stop he asks before it goes to work.
 What is wrong goes back to the agent, and when that has not helped, once to the best one there is. What breaks him he takes back
 by himself.
 """
@@ -25,7 +26,6 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from teddypi.core import bus
@@ -39,8 +39,8 @@ log = logging.getLogger("teddypi.workshop")
 AT_ONCE = 2  # he builds so many things at the same time; the next one waits
 TRIES = 3
 BUILD_S = 7200  # the longest that he works on one thing
-LOOK_S, TESTS_S = 90, 300  # what a check may take: whether it starts, and its tests
-TESTS_AT_ONCE = 3
+LOOK_S, TESTS_S = 90, 600  # what a check may take: what comes before somebody can try it, and its tests while they do
+TESTS_AT_ONCE = 4  # most of them wait for his body in real time
 WELL_S = 30  # every part of him works so soon after all of them have been started anew
 NEEDS = {"body": "teddyd", "voice": "voice"}  # without one of these he can neither come back nor be told to
 KEEP_S = 600  # so long after it is live it goes to GitHub's main: until then somebody has said "no, not like that"
@@ -48,12 +48,14 @@ AS_HIM = ("-c", "user.name=Teddy", "-c", "user.email=teddy@robot.invalid")
 SIGNS = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")  # the same for the Git of an agent
          for what, value in (("NAME", "Teddy"), ("EMAIL", "teddy@robot.invalid"))}
 # What moves his joints, protects them and hears a stop. It is his human's to say whether something new goes in there
-CAREFUL = {"src/teddypi/teddyd/": ("tests/test_teddyd.py", "tests/test_emulator.py", "tests/test_core_client.py"),
+CAREFUL = {"src/teddypi/teddyd/": ("tests/test_teddyd.py", "tests/test_motion_runtime.py", "tests/test_emulator.py",
+                                   "tests/test_neck.py", "tests/test_camera_head.py"),
            "src/teddypi/hal/": ("tests/test_proto.py", "tests/test_emulator.py"),
            "src/teddypi/companion/attention.py": ("tests/test_companion.py",),
            "src/teddypi/companion/engine.py": ("tests/test_companion.py",)}
 HEARS_STOP = ("src/teddypi/teddyd/", "src/teddypi/companion/", "src/teddypi/voice/service.py")
 STOPS = re.compile(r"^[+-](?![+-]).*(?:\bstop|latch|\bshout)", re.I | re.M)
+FIRST = "pytest.mark.first"  # on a test: it has to pass before somebody may try what it is about
 LOCKED, LOCKED_TRIES = re.compile(r"Unable to create '([^']+\.lock)': File exists"), 40
 UP = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)  # it runs since he was switched on
 TOO_BIG = 20_000_000  # bytes: GitHub takes no file above 100 MB, and he downloads a model when he first needs it
@@ -306,12 +308,11 @@ class Build:
             said = got.get("commit") or (self.b["wish"] if self._first_by_hand() else git("log", "-1", "--format=%s", self.branch)
                                          if self.b.get("redo") else self.b.get("title")) or "Something new"
             files = [] if (wrong := self._commit(str(said))) else self._files()
-            careful = any(f.startswith(tuple(CAREFUL)) for f in files)
-            wrong = wrong or self._wrong(files) or (self._tests(files) if careful else "")
+            wrong = wrong or self._wrong(files) or self._tests(files, first=True)
             if self.over.is_set():
                 raise Stopped
             if not (task := self._put_right_by(wrong) or self._more()):
-                self.update(tested=careful or not files)
+                self.update(tested=not files)
                 return files
             self.update(state="building")
 
@@ -386,6 +387,7 @@ class Build:
         """His programs from the copy, with a run and user dir of their own: what is tried here meets nothing of his."""
         venv = parts.REPO / ".venv"
         return {"PYTHONPATH": str(self.tree / "src"), "VIRTUAL_ENV": str(venv), "PATH": f"{venv / 'bin'}:{os.environ['PATH']}",
+                "OPENCV_FOR_THREADS_NUM": "1", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",  # four cores were no quicker
                 "UV_NO_SYNC": "1", "UV_PROJECT_ENVIRONMENT": str(venv), "TEDDYPI_REPO": str(self.tree), **SIGNS,
                 "TEDDYPI_RUN_DIR": str(self.scratch / "run"), "TEDDYPI_USER_DIR": str(self.scratch / "user")}
 
@@ -487,23 +489,29 @@ class Build:
             return f"The repository is public, and there is {key} in what you wrote. Read keys from the environment."
         return starts(self.tree, files, self._env())
 
-    def _tests(self, files: list[str]) -> str:
-        """The few tests that are about it, side by side. What fails, and did not fail without it."""
-        env, end = models.on_the_plan(**self._env()), time.monotonic() + TESTS_S
-        pytest = [_python(), "-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"]
-
-        def failure(test: str) -> str:
-            code, said = _run([*pytest, test], self.tree, env, max(1.0, end - time.monotonic()), self.over)
-            return said if code not in (0, 5, None) else ""
-
-        tests = tests_about(self.tree, files)
-        with ThreadPoolExecutor(TESTS_AT_ONCE) as pool:
-            bad = [(t, said) for t, said in zip(tests, pool.map(failure, tests), strict=True) if said]
-        if not bad or self.over.is_set():
+    def _tests(self, files: list[str], first: bool = False) -> str:
+        """The few tests that are about it, or only what has to hold before it goes to work. What fails, alone too, and did not
+        fail without it."""
+        tests = [t for t in tests_about(self.tree, files) if not first or FIRST in (self.tree / t).read_text()]
+        if not tests:
             return ""
+        env, pytest = models.on_the_plan(**self._env()), [_python(), "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider"]
+        code, said = _run([*pytest, "-n", str(TESTS_AT_ONCE), "--dist", "worksteal", "--maxfail", "5", *(["-m", "first"] if first else []),
+                           *tests], self.tree, env, LOOK_S if first else TESTS_S, self.over)
+        if code in (0, 5) or code is None and not first or self.over.is_set():
+            return ""
+        if not (names := dict.fromkeys(re.findall(r"^(?:FAILED|ERROR) (.+?)(?: - .*)?$", said, re.M))):
+            return f"The tests {'do not come to an end' if code is None else 'can not be run'}:\n{said[-3000:]}"
+
+        def alone(name: str, tree: Path, src: Path) -> tuple[int | None, str]:
+            return _run([*pytest, name], tree, env | {"PYTHONPATH": str(src)}, LOOK_S, self.over)
+
+        bad = []
         with _without(self.b["live"] if self.b["state"] == "live" else []) as old:
-            before = env | {"PYTHONPATH": str(old / "src")}
-            bad = [said for t, said in bad if not (old / t).exists() or not _run([*pytest, t], old, before, TESTS_S)[0]]
+            for name in names:
+                code, said = alone(name, self.tree, self.tree / "src")
+                if code and alone(name, old, old / "src")[0] != 1:  # 1: it fails without it too, 4: there was no such test yet
+                    bad.append(said)
         return "A test fails:\n" + "\n\n".join(said[-3000:] for said in bad[:2]) if bad else ""
 
     def _last(self) -> list[str]:
@@ -749,7 +757,7 @@ def change_over(name: str, want: str, back: bool = False) -> None:
             parts.wait_until_free([*NEEDS.values()])
             with shop.lock("live"):
                 was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
-                _version(want, was, before)
+                waits = _version(want, was, before)
                 gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
                 ill = [] if gone else _ill(WELL_S, but=ill)
                 if gone := gone or [n for n in NEEDS if n in ill]:
@@ -768,6 +776,10 @@ def change_over(name: str, want: str, back: bool = False) -> None:
         it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
                   was=was, published=1, says=f"{says}.", taken=back or None, **({"undone_at": time.time()} if back else {}))
         it._tell(True, undone=back)
+    if git("branch", "--show-current") == "main":
+        for branch in waits:
+            with contextlib.suppress(ValueError):
+                shop.bring_back(branch)
 
 
 def take_in(name: str) -> None:
@@ -804,9 +816,9 @@ def take_in(name: str) -> None:
     publish(name)
 
 
-def _version(want: str, was: str, before: str) -> None:
-    """tools/update.sh, until it has started all of him anew: he looks for himself what is wrong then. RuntimeError when it broke
-    off, and he is on the branch he `was` on, as `before`."""
+def _version(want: str, was: str, before: str) -> list[str]:
+    """tools/update.sh, until it has started all of him anew: he looks for himself what is wrong then. The branches on which waits
+    what he had built and what does not fit there. RuntimeError when it broke off, and he is on the branch he `was` on, as `before`."""
     running, said = parts.pids(), []
     p = subprocess.Popen([str(parts.REPO / "tools/update.sh"), want], cwd=parts.REPO, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True,
@@ -817,7 +829,8 @@ def _version(want: str, was: str, before: str) -> None:
             log.info("%s", line.rstrip())
             said.append(line)
             if "To go back:" in line:
-                return os.sync()
+                os.sync()
+                return re.findall(r"They wait on the branch (own/[^\s:]+)", "".join(said))
     finally:
         late.cancel()
         with contextlib.suppress(OSError):

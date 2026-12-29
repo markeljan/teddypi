@@ -59,6 +59,7 @@ def test_unknown_skill_and_count_clamp(teddy):
     assert teddy.c.run("turn_left", 99)["count"] == 5 and len(teddy.arm()) == 10
 
 
+@pytest.mark.first
 def test_newest_preempts_and_stop_cancels(teddy):
     first = teddy.c.play(frames(900, ms=5000), wait=False)
     until(teddy.arm)
@@ -72,6 +73,7 @@ def test_newest_preempts_and_stop_cancels(teddy):
     assert teddy.c.job(second["id"])["state"] == "cancelled" and set(teddy.arm()) == {900, 100}
 
 
+@pytest.mark.first
 def test_a_command_and_a_stop_reach_the_servos_at_once(teddy):
     t = time.monotonic()
     teddy.c.play(frames(900, ms=3000), wait=False)
@@ -179,6 +181,7 @@ def test_frames_he_made_up_himself_may_ask_for_his_balance(teddy):
     assert min(off[2]) < -3 and min(off[10]) < -3 and max(map(abs, off[3] + off[11])) < 0.2
 
 
+@pytest.mark.first
 def test_idle_relaxes_torque_but_never_early(teddy, monkeypatch):
     """Going limp right as a step ends once dropped Teddy mid-sway."""
     monkeypatch.setattr(server, "IDLE_RELAX_S", 0.6)
@@ -190,6 +193,7 @@ def test_idle_relaxes_torque_but_never_early(teddy, monkeypatch):
     assert time.monotonic() - ended > 0.55 and not teddy.d.torque_maybe_on
 
 
+@pytest.mark.first
 def test_told_to_end_in_the_middle_of_a_move_he_goes_limp(teddy, caplog):
     """systemctl stop: from here on nobody watches how warm his servos get."""
     teddy.c.play(frames(900, ms=5000), wait=False)
@@ -211,8 +215,9 @@ def answers(c: TeddydClient) -> bool:
 @contextlib.contextmanager
 def simulated(*args: str, **env: str):
     """The daemon as a program of its own, like on the robot: its process and a client."""
+    here = {k: v for k, v in os.environ.items() if k != "TEDDYPI_USER_DIR"}  # his workshop sets it for all that it runs
     p = subprocess.Popen([sys.executable, "-m", "teddypi.teddyd.server", "--sim", *args], text=True, stderr=subprocess.PIPE,
-                         env={**os.environ, **env})
+                         env={**here, **env})
     try:
         with contextlib.closing(TeddydClient()) as c:
             until(lambda: answers(c), 20)
@@ -221,6 +226,7 @@ def simulated(*args: str, **env: str):
         p.kill()
 
 
+@pytest.mark.first
 def test_a_simulated_teddy_keeps_to_his_own_folder_and_systemctl_stop_ends_him_without_an_error(tmp_path):
     with simulated("--puppet", HOME=str(tmp_path)) as (p, c):
         assert c.play(frames(520, 500))["state"] == "done"
@@ -339,6 +345,7 @@ def test_bad_frames_are_refused(teddy):
     assert not teddy.moves()
 
 
+@pytest.mark.first
 def test_his_cables_limit_how_far_he_walks(teddy):
     c = teddy.c
     assert c.call("tether")["tether"] | {"looking": False} == {
@@ -462,6 +469,7 @@ def test_put_on_his_feet_by_hand_he_may_walk_again(teddy):
     until(lambda: teddy.d.leash.x == 0, 2)
 
 
+@pytest.mark.first
 def test_stop_latch_refuses_motion_until_unlatched(teddy):
     c = teddy.c
     c.call("stop", latch=True)

@@ -292,6 +292,47 @@ def test_what_protects_him_waits_for_a_yes(teddy):
     assert teddy.built.get(20).data["ok"] and "FAR" in (teddy.his / "src/teddypi/teddyd/leash.py").read_text()
 
 
+HOW_FAR = """import os
+import pytest
+from teddypi.teddyd import leash
+
+
+@pytest.mark.first
+def test_he_stops():
+    assert leash.FAR < 9
+
+
+def test_as_far_as_agreed():
+    assert leash.FAR == 2
+
+
+def test_wrong_without_it_too():
+    assert False
+
+
+def test_wrong_when_others_run_beside_it():
+    assert "PYTEST_XDIST_WORKER" not in os.environ
+"""
+
+
+def test_what_protects_him_is_tested_before_and_the_rest_while_somebody_tries_it(teddy):
+    where = "src/teddypi/teddyd/leash.py"
+    code = (teddy.his / where).read_text()
+    teddy.commit("So far", **{where: code + "\nFAR = 2\n", "tests/test_teddyd.py": HOW_FAR})
+    teddy.git("push", "-q", "origin", "main")
+    teddy.agent(*(({where: f"{code}\nFAR = {n}\nNEAR = 1\n"}, SAYS) for n in (10, 3, 2)))
+    workshop.start("longer cables")
+    assert teddy.built.get(30).data["asks"] and len(teddy.told) == 2
+    assert "assert 10 < 9" in teddy.told[1][0] and "as_far_as_agreed" not in teddy.told[1][0]
+    time.sleep(0.35)
+    bus.publish("heard", {"text": "yes, do it"})
+    workshop.keep()
+    assert teddy.built.get(20).data["ok"] and "FAR = 3" in (teddy.his / where).read_text() and len(teddy.told) == 2
+    until(lambda: shop.load("longer-cables")["state"] == "kept", 40)
+    assert len(teddy.told) == 3 and "assert 3 == 2" in teddy.told[2][0] and "test_wrong" not in teddy.told[2][0]
+    assert "FAR = 2\nNEAR" in teddy.public(where)
+
+
 def test_he_asks_about_how_he_stops_in_particular(teddy):
     engine = (teddy.his / "src/teddypi/companion/engine.py").read_text()
     teddy.agent(({"src/teddypi/companion/engine.py": engine + "\nSTOP_LATER_S = 1\n"}, SAYS))
@@ -620,6 +661,7 @@ OTHER_VERSION = """#!/bin/sh
 before=$(git rev-parse --short HEAD)
 git switch -q "$1" 2> /dev/null || git switch -q --detach "$1"
 [ ! -e no-network ] || { echo "uv: no network" >&2; exit 1; }
+[ ! -e misfit ] || echo "His own changes do not fit the new version. They wait on the branch own/abc:"
 echo "$before -> $(git rev-parse --short HEAD). To go back: tools/update.sh $before"
 sleep 60
 """
@@ -631,12 +673,14 @@ print("WRONG voice      breaks off again and again" if os.path.exists("dumb") el
 
 
 def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
+    back = []
+    monkeypatch.setattr(shop, "bring_back", back.append)
     monkeypatch.setattr(parts, "answers", lambda part, wait_s=0: part != "voice" or not teddy.has("deaf"))
     monkeypatch.setattr(builder, "WELL_S", 0.1)
     (teddy.his / "tools").mkdir()
     (teddy.his / "tools/update.sh").write_text(OTHER_VERSION)
     (teddy.his / "tools/update.sh").chmod(0o755)
-    main = teddy.commit("The way there", **{"tools/health.py": HEALTH})
+    main = teddy.commit("The way there", **{"tools/health.py": HEALTH, "misfit": ""})
     for branch, file in {"new-walk": "walk", "new-lab": "lame", "new-voice": "deaf", "newer-voice": "dumb", "no-network": "no-network"}.items():
         teddy.git("switch", "-q", "-c", f"teddy/{branch}", "main")
         teddy.commit(branch, **{file: ""})
@@ -657,6 +701,7 @@ def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
     assert teddy.git("branch", "--show-current") == "main" and teddy.git("rev-parse", "HEAD") == main
     with pytest.raises(ValueError, match="nothing of that kind"):
         workshop.more("quicker")  # a branch is nothing that he has built just now
+    until(lambda: back == ["own/abc"])  # what he had built and what does not fit any more, once he is on his main version again
     assert "gone for a moment" in workshop.redo() and teddy.built.get(20).data["ok"] and teddy.has("walk")
 
     assert goes("new lab")["says"] == "I run the branch new-lab now, but something is wrong with my lab."

@@ -72,6 +72,7 @@ STUCK_S = 30  # a turn without a sign of life for this long is stuck ...
 STUCK_TOOL_S = 300  # ... unless one of its tools is at work: tests or a long walk say nothing until they are done
 THOUGHTS = ("reasoning", "agentMessage", "userMessage", "plan")  # what is in a turn and is not a tool
 THINK_S = 180  # so long another mind may take while Codex is out of reach, with the web and his own tools
+WORKER_KEEPS = 200_000  # tokens. At his mind's own 80,000 one forgot in the middle of its work what it had read (81 s lost)
 IDLE_END_S = 60  # an autonomy session or goal worker with no turn for this long has finished
 BRIDGE_QUIET_S = 2.0  # bridge an undelegated request after this much user silence
 BRIDGE_AFTER_L_TURN_S = 3.0  # ... but not if an L turn started this recently (it has the request)
@@ -1377,7 +1378,7 @@ class LiveBrain(Codex):
         return {"model": TIERS[tier].model, "serviceTier": SERVICE_TIER, "sandbox": "danger-full-access", "approvalPolicy": "never",
                 "developerInstructions": _instructions("codex_worker.md", None),
                 "config": {"model_reasoning_effort": effort, "model_reasoning_summary": "concise", "features.multi_agent": False,
-                           "service_tier": SERVICE_TIER}}
+                           "service_tier": SERVICE_TIER, "model_auto_compact_token_limit": WORKER_KEEPS}}
 
     def _keep_tasks(self) -> None:
         """What runs in the background, for when his voice starts anew in the middle of it. Their threads are on the disk."""

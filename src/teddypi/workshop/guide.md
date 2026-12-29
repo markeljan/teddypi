@@ -24,6 +24,12 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 ## How
 - Try what you have written once for real, as far as that goes here: run it, look at what comes out. A test only for what can
   break without anybody seeing it, and then a short one.
+- **He tests by himself what you hand him**: whether all of it starts and what protects him in the seconds before it goes to work, and
+  every other test that is about it while they try it already. What fails comes back to you. So run no test files to be sure and
+  no long rounds (`tools/endurance.py`), whatever an `AGENTS.md` or a skill asks for: that is for people at a computer. Of the tests
+  that are there run only the one whose meaning you have changed: `pytest -q tests/test_x.py -k name`.
+- What you run, wait for in one go, with a time-out long enough. Nothing in the background that you look at again and again: every
+  look costs some seconds, and they add up to minutes. When it does what they asked, end.
 - `python`, `pytest` and `teddy` in your shell use this copy, with a run and data folder of their own that are empty. His real
   senses and memory, to read: `env -u TEDDYPI_RUN_DIR -u TEDDYPI_USER_DIR python ...`. Nothing you do may move him, speak aloud
   or open the camera on the desk.

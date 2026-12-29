@@ -5,8 +5,9 @@ description: Diagnose or verify camera/head concurrency after an owner-approved 
 
 # Camera/head maintenance check
 
-Read `docs/CAMERA_HEAD.md` and `src/teddypi/teddyd/AGENTS.md`. Use fake-hardware tests first:
-`uv run pytest -q tests/test_camera_head.py tests/test_teddyd.py tests/test_video_context.py tests/test_mcp_profiles.py`.
+Read `docs/CAMERA_HEAD.md` and `src/teddypi/teddyd/AGENTS.md`. On a computer use fake-hardware tests first:
+`uv run pytest -q -n 4 tests/test_camera_head.py tests/test_teddyd.py tests/test_video_context.py tests/test_mcp_profiles.py`. On
+Teddy a change goes through `teddy live` or `teddy build`, which run them by themselves while the owner tries it.
 On macOS, pass a short `--basetemp=/tmp/teddypi-camera-tests` if Unix socket paths exceed the platform limit.
 
 Camera capture, JPEG sampling and head commands have separate lifetimes. Reproduce contention with a blocked

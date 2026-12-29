@@ -201,6 +201,7 @@ def test_at_the_end_of_his_neck_he_eases_off(tmp_path):
     assert n.range == neck.RANGE
 
 
+@pytest.mark.first
 def test_a_servo_that_stays_at_its_end_is_locked(tmp_path):
     head = Head()
     n = make(head, tmp_path)
@@ -229,6 +230,7 @@ def test_a_mistaken_camera_is_not_the_end_of_his_neck(tmp_path):
         assert got.pan == pytest.approx(-40, abs=1) and head.pan == pytest.approx(-40, abs=0.1)
 
 
+@pytest.mark.first
 def test_a_runaway_is_locked_and_the_lock_survives_a_restart(tmp_path):
     head = Head("runaway")
     n = make(head, tmp_path)
@@ -449,6 +451,7 @@ def test_plain_view_means_no_pan():
     assert not head.sent
 
 
+@pytest.mark.first
 def test_stop_ends_a_look():
     head = Head()
     n = make(head)

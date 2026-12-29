@@ -6,12 +6,13 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 
 ## Rules for changing this directory
 - This is safety code. Limits are settings (`teddy settings`), and the owner may change every one of them. New code here goes
-  through the workshop (docs/SELF.md), which runs the tests first, asks the owner and waits until Teddy is idle. Whoever does
-  it by hand has the owner's yes and runs
-  `uv run pytest -q tests/test_teddyd.py tests/test_motion_runtime.py tests/test_emulator.py` (a simulated board, no robot)
-  and `uv run python tools/endurance.py` (a simulated Teddy lives through four rough minutes, which finds what no test asks
-  for), and restart only when both are fine and Teddy is idle in a stable pose (sitting or lying):
-  `sudo systemctl restart teddypi-teddyd`. Never mid-motion.
+  through the workshop (docs/SELF.md): `teddy build "..."`, or `teddy live "..."` for what was changed by hand. It tries what
+  protects him first (the tests with the mark `first`, some ten seconds), asks the owner, waits until Teddy is idle, and runs all
+  other tests while the owner tries it. So on Teddy nobody runs them before: the owner waits. A new test of what must never
+  break here gets that mark, and is quick.
+- Who changes it on a computer, for good, runs `uv run pytest -q -n 4 tests/test_teddyd.py tests/test_motion_runtime.py
+  tests/test_emulator.py` (a simulated board, no robot, a minute and a half) and `uv run python tools/endurance.py` (a simulated
+  Teddy lives through four rough minutes, which finds what no test asks for) before it goes to main.
 - Keep the reflexes no brain can bypass: `stop` freezes the servos at once, and its latch refuses every move until the
   owner speaks again; the temperature guard (skip a motion at >= 81 C, stop and unload at 83 C); torque off 1.5 s after
   the last job; the 20 s idle watchdog; how far his cables let him go (`leash.py`), before a move and in

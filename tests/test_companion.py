@@ -85,6 +85,7 @@ def test_context_makes_plain_words_addressed():
     assert judge("What about the red one?", s, 100.0).addressed == "yes"
 
 
+@pytest.mark.first
 def test_stop_and_move_intents():
     v = judge("Whoa, stop!", Social(), 0.0)
     assert v.stop and not v.move
@@ -205,6 +206,7 @@ class Fx:
         return [c[0] for c in self.calls]
 
 
+@pytest.mark.first
 def test_engine_stops_moving_body_on_partial_and_idle_only_when_meant():
     c, fx = Clock(), Fx()
     e = CompanionEngine(fx, clock=c)
@@ -220,6 +222,7 @@ def test_engine_stops_moving_body_on_partial_and_idle_only_when_meant():
     assert ("stop", True) in fx.calls
 
 
+@pytest.mark.first
 def test_engine_hears_the_stop_that_follows_a_shout():
     """The shout only paused him, and he is still already when the word is known: it latches all the same."""
     c, fx = Clock(), Fx()
@@ -352,6 +355,7 @@ def test_what_he_answered_was_meant_for_him():
     assert says("I will open the window for a while.", level=300) == "no"
 
 
+@pytest.mark.first
 def test_engine_startle_pauses_only_a_moving_body():
     c, fx = Clock(), Fx()
     e = CompanionEngine(fx, clock=c)
@@ -366,6 +370,7 @@ def test_engine_startle_pauses_only_a_moving_body():
     assert ("stop", False) in fx.calls
 
 
+@pytest.mark.first
 def test_talk_does_not_stop_a_move_but_stop_and_a_shout_do():
     def hears(levels, words=(), after_s=0.5, **state):
         """What he does when somebody makes these sounds while he moves, and `words` were read along after a while."""

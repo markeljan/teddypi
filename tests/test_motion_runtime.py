@@ -74,6 +74,7 @@ quiet = lambda text: None  # noqa: E731
 
 
 @pytest.mark.parametrize("reason", ["cancelled", "stale_imu", "missing_imu", "low_battery", "unknown_battery", "hot", "missing_temp"])
+@pytest.mark.first
 def test_everyday_refuses_unsafe_start_without_playing(everyday, reason):
     robot, calls = everyday
     if reason == "cancelled":
@@ -165,6 +166,7 @@ def test_push_ups_end_on_the_floor_and_he_gets_up_to_do_them_again(everyday):
     assert robot.perform("push_ups", 1, quiet) and [names for names, _ in calls[1:]] == [["get_up_front"], ["push_ups"]]
 
 
+@pytest.mark.first
 def test_cancel_during_segment_never_recovers(everyday):
     robot, calls = everyday
 
@@ -207,6 +209,7 @@ def fall_at(robot, name, times=1):
     return play
 
 
+@pytest.mark.first
 def test_tilt_recovers_once_then_retries_only_interrupted_segment(everyday):
     robot, calls = everyday
     scripted(robot, calls, fall_at(robot, "step"))
@@ -377,6 +380,7 @@ def test_a_newer_job_waits_until_he_has_got_up(everyday):
     assert [names for names, _ in calls] == [["get_up_front"]] and robot.senses.tilt == 0 and robot.cancelled.is_set()
 
 
+@pytest.mark.first
 def test_temperature_rise_at_fall_prevents_get_up(everyday):
     robot, calls = everyday
 
@@ -402,6 +406,7 @@ def test_everyday_submit_rejects_custom_frames_before_touching_body():
         Teddyd.__new__(Teddyd).submit("wave", frames=[{"ms": 20, "pos": {1: 500}}], everyday=True)
 
 
+@pytest.mark.first
 def test_everyday_submit_honors_stop_latch_before_queueing(everyday):
     robot, _ = everyday
     daemon = Teddyd.__new__(Teddyd)
@@ -479,6 +484,7 @@ def guarded(robot, everyday=True, tilt=EVERYDAY_TILT):
 
 
 @pytest.mark.parametrize("battery", [10899, None])
+@pytest.mark.first
 def test_low_battery_midmotion_stops_unloads_and_never_recovers(everyday, battery):
     robot, calls = everyday
     robot.board.battery_mv = battery
@@ -502,6 +508,7 @@ def test_cancellation_takes_precedence_over_low_battery(everyday):
     assert robot.abort_reason is None and robot.limps == []
 
 
+@pytest.mark.first
 def test_a_hot_servo_of_the_move_stops_it_and_another_one_does_not(everyday):
     robot, _ = everyday
     robot.senses.temp[9] = 84
@@ -512,6 +519,7 @@ def test_a_hot_servo_of_the_move_stops_it_and_another_one_does_not(everyday):
     assert robot.abort_reason == "hot" and robot.limps == [True]
 
 
+@pytest.mark.first
 def test_a_lean_past_the_guard_must_last_but_a_fall_is_seen_coming(everyday):
     robot, _ = everyday
     told = []
@@ -605,6 +613,7 @@ def test_a_slow_joint_is_not_a_caught_one():
 
 
 @pytest.mark.parametrize("age", [0.4, None])
+@pytest.mark.first
 def test_a_lost_sense_of_balance_ends_guarded_moves(everyday, age):
     robot, _ = everyday
     robot.senses.age = age
@@ -631,6 +640,7 @@ def library(teddy, monkeypatch):
 
 
 @pytest.mark.parametrize("latch", [False, True])
+@pytest.mark.first
 def test_stop_after_dequeue_before_worker_start_does_not_restart_motion(library, latch):
     teddy = library
     teddy.d.body_lock.acquire()
@@ -848,6 +858,7 @@ def test_when_he_may_not_get_up_he_says_so(library, monkeypatch):
     assert moved.data["label"] == "reflex" and moved.data["result"] == "failed" and not teddy.arm()
 
 
+@pytest.mark.first
 def test_a_stop_beats_the_get_up_that_was_just_decided(library):
     teddy = library
     decided = teddy.d.generation
