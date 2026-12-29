@@ -91,6 +91,7 @@ class World:
 def connect(world: World, monkeypatch) -> list[threading.Thread]:
     """His workshop works on this copy of him, and nothing really starts anew. Returns whoever is at work."""
     monkeypatch.setattr(agents, "work", None)
+    monkeypatch.setattr(models, "decide", lambda *_, **__: {"size": {"small": 0.0}})
     monkeypatch.setattr(parts, "REPO", world.his)
     monkeypatch.setattr(builder, "KEEP_S", 0.05)
     monkeypatch.setattr(parts, "STEADY_S", 0.0)
@@ -828,6 +829,19 @@ def test_what_speaks_of_the_change_is_tested_first(tmp_path):
     tests = builder.tests_about(tmp_path, ["src/teddypi/motion/neck.py", builder.LISTED], names)
     assert set(tests[:2]) == {"tests/test_a.py", "tests/test_b.py"} and tests[2:] == ["tests/test_d.py"]
     assert set(builder.speaking_of(tmp_path, tests, names)) == {"tests/test_a.py::test_far", "tests/test_b.py::test_said"}
+
+
+def test_something_small_goes_to_the_quick_agents(teddy, monkeypatch):
+    """Somebody waits for it. What has several parts goes to those who think longer, and so does all when nobody can say."""
+    sure = {"Whistle": lambda: 0.95, "Map the room": lambda: 0.2, "Juggle": lambda: 1 / 0}
+    monkeypatch.setitem(models.JOBS, "small", models.JOBS["code"])
+    monkeypatch.setattr(models, "decide", lambda about, questions, timeout: {
+        "size": {"small": next(p for wish, p in sure.items() if f'"{wish}"' in about)()}})
+    for wish in sure:
+        teddy.agent(({"src/teddypi/abilities/whistle.py": f"{WHISTLE}\n# {wish}\n"}, SAYS))
+        workshop.start(wish)
+        assert teddy.built.get(20).data["ok"]
+    assert [how["job"] for _, how in teddy.told] == ["small", "code", "code"]
 
 
 def test_what_is_different_has_a_name(teddy):

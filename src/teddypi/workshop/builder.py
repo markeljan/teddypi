@@ -29,6 +29,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -70,6 +71,13 @@ TOO_BIG = 20_000_000  # bytes: GitHub takes no file above 100 MB, and he downloa
 KEYS = re.compile(r"\b(?:sk-[\w-]{20,}|sk_[0-9a-f]{40,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AIza[\w-]{30,}|xox[abp]-[\w-]{20,}|"
                   r"AKIA[0-9A-Z]{16})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 SHUT_OUT = re.compile(r"denied|authenti|\b40[13]\b|could not read|repository not found", re.I)  # GitHub, to one it does not know
+SMALL = 0.7  # so sure he has to be that something is small: the quick agents get that, because somebody waits
+WISH = ('Somebody says to a small humanoid robot who writes his own programs: "{}" There is a setting for every limit and habit of his '
+        "already, and he has sounds, speech, moves, timers, a memory, and a camera that finds people and things.")
+SIZES = {"small": "one thing that he says, plays, shows, counts or does when asked or when something happens, or one word, number, habit "
+                  "or mistake that is to be otherwise",
+         "big": "several parts that have to work together, or something for which he has to see, measure, map, learn, find his way or "
+                "remember places and people"}
 LOOK = """
 import importlib, json, sys, traceback
 from pathlib import Path
@@ -242,6 +250,7 @@ class Build:
         self.failed: list[str] = []  # the tests that have done so the last time
         self.cut = False  # and there are more that have not run then
         self.quiet = False  # it is at work already, and what he still does about it is nobody's business
+        self.whose: Future | None = None  # which agents begin with it (`_whose`)
 
     def update(self, **more) -> None:
         self.b = shop.update(self.name, **more)
@@ -376,6 +385,8 @@ class Build:
     def _build(self, task: str) -> bool:
         with _place(self.over, self.quiet):
             self._at("building", begun=time.time(), now="")
+            if not any(map(self.b.get, ("agent", "task", "default", "redo", "by_hand"))):
+                self.whose = ThreadPoolExecutor(1).submit(self._whose)  # while he makes the copy
             wrong = self._tree()
             there = self._first_by_hand() or self.b.get("redo") or self._as_default()
             files = self._make(wrong or task or ("" if there else self._task()))
@@ -463,6 +474,18 @@ class Build:
         talk = f"\n\n<talk>\nHow it came up, the latest at the end:\n{self.b['said']}\n</talk>" if self.b["said"] else ""
         return f"{self.b.get('task') or 'Build this into him: ' + self.b['wish']}{words}{talk}{self._perhaps()}"
 
+    def _whose(self) -> str:
+        """Which agents begin with it: the quick ones with something small, and with all else those who think longer about it."""
+        if "small" not in models.JOBS:
+            return "code"
+        try:
+            sure = models.decide(WISH.format(self.b["wish"][:1500]), {"size": SIZES}, timeout=5)["size"]["small"]
+        except Exception as e:  # noqa: BLE001 - then nobody knows
+            log.info("%s: small or big? %s", self.name, e)
+            return "code"
+        log.info("%s: something small, %.2f", self.name, sure)
+        return "small" if sure >= SMALL else "code"
+
     def _perhaps(self) -> str:
         """Where to look first, which saves the agent some searching: what his papers and his code say in the words of the wish."""
         if self.b.get("task") or not (found := myself.find(self.b["wish"], 6, code=True)):
@@ -486,6 +509,8 @@ class Build:
                                  steps=was["steps"])
             if self.tries == 1:  # it has not found it, twice: the best one there is looks at it with fresh eyes
                 before.route, job = None, "hard"
+        elif self.whose:
+            job = self.whose.result()
         while True:
             self.agent.clear()
             done = agents.work(task, self.tree, job, system=self._guide(), on_step=self._step, stop=self.agent, resume=before,
