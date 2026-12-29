@@ -23,6 +23,8 @@ def greet(event):
 def look(): ...
 ```
 
+- **Of a docstring his voice reads the first 300 characters**: what it does, the words that ask for it, each argument, and how long it
+  takes when that is more than some seconds. What stands behind them only his slower mind gets to know.
 - Arguments are plain types with defaults, so that a voice can fill them in: `str`, `int`, `float`, `bool`, `Literal[...]`.
 - What does not work is an `AbilityError` with a sentence he can say. Everything else that breaks is told too, and harms nobody.
 - Something that takes long waits with `wait(seconds)`, which is False as soon as somebody says stop, or asks `stopped()` in its
@@ -37,7 +39,8 @@ def look(): ...
   `play(made("a door bell"))`, or `made("steady rain on a window", 600)`.
 - `folder()` is where it keeps what it has to know tomorrow (`teddypi.core.files.keep(path, data)` and `kept(path, default)`).
   What it learns about people and their home goes there and never into the repository.
-- `say(text)` only from a watcher: what an ability returns is said by his mind anyway.
+- `say(text)` only from a watcher, and before something long that nobody expects ("I have to look around for that, a minute or two"):
+  what an ability returns is said by his mind anyway.
 - **Something to look at** (a map, a gallery, a chart) goes into `page()`, a folder that people see at once on their phone, on
   his dashboard under "What he built": `/made/of/NAME/`. Pictures, clips and sounds are shown as they are. An `index.html` takes
   their place: one file without a build, for a small screen, light and dark. It reads what lies beside it (`fetch("map.json")`,

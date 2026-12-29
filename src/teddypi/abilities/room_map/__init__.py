@@ -12,14 +12,16 @@ somebody sets him down elsewhere that begins anew: then he looks around, knows b
 from __future__ import annotations
 
 import math
+import re
 import shutil
+import threading
 import time
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
-from teddypi.abilities import AbilityError, ability, folder, on, page, stopped
+from teddypi.abilities import AbilityError, ability, folder, on, page, say, stopped
 from teddypi.abilities.room_map.rooms import MOST, plain, shifted, which
 from teddypi.abilities.room_map.walls import LEFT, RIGHT, Look, hit, look, room
 from teddypi.abilities.things import HIGH, LEVEL, _back, _begin, _looks, _same
@@ -32,7 +34,7 @@ from teddypi.motion.around import Ended, View, _jpeg, wide
 FAR_M = 6.0  # further away than this nothing is measured from so low down
 FLAT_DEG = 3.0  # and nothing on the floor that is so little below the horizon
 COVERED_DEG = 35.0  # so far to each side of a look the old map is replaced by what he sees now
-BESIDE_M = 1.2  # what is no further from a thing than this tells where it is
+BESIDE_M, TOUCHES_M = 1.2, 0.03  # what is no further from a thing than this tells where it is, and so near only what hangs on a wall is
 AGAIN_M = 0.5  # a thing of the same name so near to where it was is the same one
 CUT_DEG = 1.5  # so near to the upper end of what he sees a thing goes on above it
 KINDS = ["door", "window", "furniture", "thing"]
@@ -114,8 +116,9 @@ def placed(one: dict, view: Look, walls: list[dict]) -> dict | None:
     high, low = (eye[2] + far * math.tan(math.radians(up)) for up in (over, under))
     low = 0.0 if measured and not flat or one["kind"] == "door" else max(0.0, low)
     turned = math.radians(aside)
-    return {"name": one["name"].strip().rstrip("."), "kind": one["kind"], "on": "the wall" if flat else one["on"].strip(),
-            "measured": measured, "x": round(eye[0] + far * math.cos(turned), 2), "y": round(eye[1] + far * math.sin(turned), 2),
+    return {"name": one["name"].strip().rstrip(".").removesuffix(" on the wall"), "kind": one["kind"],
+            "on": "the wall" if flat else one["on"].strip(), "measured": measured,
+            "x": round(eye[0] + far * math.cos(turned), 2), "y": round(eye[1] + far * math.sin(turned), 2),
             "wide": round(min(5.0, math.dist(a, b)), 2), "low": round(low, 2), "high": round(max(low + 0.03, high), 2),
             "more": over > view.end(middle) - CUT_DEG, "faces": round(faces, 1), "way": round(aside, 1), "far": round(far, 2),
             "off": abs(middle - LEFT / (LEFT + RIGHT)) + (left < 0.02 or right > 0.98), "seen": time.time()}
@@ -134,15 +137,15 @@ def _edges_in(view: Look) -> list[dict]:
 
 
 def _as_things(walls: list[dict], high: float, things: list[dict]) -> list[dict]:
-    """The walls as the map has them, each called by the door or window in it."""
+    """The walls as the map has them, each called by the door or window in it, or by what hangs there."""
     out = []
     for w in walls:
         (x, y), long = (w["p"] + w["q"]) / 2, math.dist(w["p"], w["q"])
         one = {"kind": "wall", "on": "", "measured": True, "x": round(float(x), 2), "y": round(float(y), 2), "wide": round(long, 2),
                "low": 0.0, "high": round(high, 2), "more": False, "faces": round(w["way"], 1), "seen": time.time()}
-        within = [t["name"] for t in things if t["kind"] in ("door", "window") and t["on"] == "the wall"
+        within = [t["name"] for t in sorted(things, key=lambda t: t["kind"] not in ("door", "window")) if t["on"] == "the wall"
                   and t["faces"] == one["faces"] and math.dist(_nearest(one, t["x"], t["y"]), (t["x"], t["y"])) < 0.2]
-        out.append({"name": f"the wall with {' and '.join(dict.fromkeys(within))}" if within else "the wall"} | one)
+        out.append({"name": f"the wall with {' and '.join(list(dict.fromkeys(within))[:2])}" if within else "the wall"} | one)
     return out
 
 
@@ -238,11 +241,9 @@ def _picture(views: Iterable[View]) -> None:
 
 @ability
 def map_room(name: str = "") -> dict:
-    """Look all around and make (or renew) your map of the room in 3D: what stands where, how far away, how big. When somebody says
-    "map the room", "look around and remember where things are", "make your map new", "this is a new room, look at it". You keep a map of
-    each room, and know by yourself when it is one that you have been in. name: what they call this room, if they said it ("map the
-    kitchen"), else "". You turn your head, up too, and then all of you, one to three minutes. Afterwards `where_in_room` answers from
-    it at once and `show_map` shows it."""
+    """Look all around and make your map of the room, or make it new: "map the room", "remember where things are", "this is a new room".
+    You turn as a whole, a minute or two. name: what they call this room, if they said so ("map the kitchen"). You keep a map of each
+    room and know them again. Then `where_in_room` answers from it at once, and `show_map` shows it in 3D."""
     things, looks, why = _look_round()
     book = _book()
     here, called = _here_in(book), _called(book, name)
@@ -261,18 +262,27 @@ def _recognize(book: dict, things: list[dict], name: str = "", why: str = "") ->
     known = sorted(known, key=lambda i: -book["rooms"][i]["made"])[:MOST]
     known = [i for i in known if _seen_as(i).exists()]
     try:
-        n, by = which(things, folder() / LAST, [(book["rooms"][i], _seen_as(i)) for i in known])
+        n, by, again = which(things, folder() / LAST, [(book["rooms"][i], _seen_as(i)) for i in known])
     except NoModel as e:
-        n, by, why = None, None, why or f"I could not compare this room with those I know: {e}"
+        n, by, again, why = None, None, set(), why or f"I could not compare this room with those I know: {e}"
     one = called or (known[n] if n is not None and by else None)
     if one is None:
         _put(book, str(max(map(int, book["rooms"]), default=0) + 1), things, name)
         return why, book["rooms"][known[n]]["name"] or "a room without a name" if n is not None else ""
     before = book["rooms"][one]
-    old = [t for t in shifted(before["things"], by) if t["kind"] != "wall" and not any(
-        _same(t["name"], o["name"]) and math.dist((t["x"], t["y"]), (o["x"], o["y"])) < AGAIN_M for o in things)] if by else []
+    old = [t | {"missed": True} for i, t in enumerate(shifted(before["things"], by)) if t["kind"] != "wall" and i not in again
+           and not t.get("missed") and not any(_same(t["name"], o["name"]) and math.dist((t["x"], t["y"]), (o["x"], o["y"])) < AGAIN_M
+                                               for o in things)] if by else []  # once he may have overlooked it
     _put(book, one, things + old, name, {"id": one, "room": before, "things": things})
     return why, ""
+
+
+def _tell_them(text: str) -> None:
+    """Aloud, while he begins already: they have asked him something, and he turns away from them."""
+    def aloud() -> None:
+        with suppress(OSError, RuntimeError):  # without a voice he does it all the same
+            say(text)
+    threading.Thread(target=aloud, daemon=True).start()
 
 
 def _tell(why: str = "", perhaps: str = "") -> dict:
@@ -356,7 +366,7 @@ def _carried(event=None) -> None:
 
 
 def _metres(far: float) -> str:
-    return f"{far:.1f} m" if far >= 1 else f"{5 * round(20 * far)} cm"
+    return f"{far:.1f} m" if far >= 0.975 else f"{5 * round(20 * far)} cm"
 
 
 def _side(deg: float) -> str:
@@ -383,13 +393,30 @@ def _told(things: list[dict], at: tuple[float, float, float] | None, all_of_it: 
         if t["on"]:
             one["on"] = t["on"]
         if all_of_it is not None:
-            near = sorted((math.dist(_nearest(o, t["x"], t["y"]), _nearest(t, o["x"], o["y"])), o["name"]) for o in all_of_it if o is not t)
+            near = sorted((math.dist(_nearest(o, t["x"], t["y"]), _nearest(t, o["x"], o["y"])), o["name"]) for o in all_of_it
+                          if o is not t and not (o["kind"] == "wall" and (t["kind"] == "wall" or t["on"] == "the wall")))
             one |= {"size": f"{_metres(t['wide'])} wide, up to {'at least ' if t.get('more') else ''}{_metres(t['high'])} "
                             "above the floor",
-                    "near_it": [f"{name}, {_metres(d)} away" for d, name in near[:3] if d < BESIDE_M],
+                    "near_it": [f"{name}, {'on it' if d < TOUCHES_M else f'{_metres(d)} away'}" for d, name in near[:3] if d < BESIDE_M],
                     "seen": time.strftime("%A %d %B, %H:%M", time.localtime(t["seen"]))}
         out.append((far, one))
     return [one for _, one in sorted(out, key=lambda pair: pair[0])]
+
+
+def _meant(what: str, things: list[dict]) -> list[dict]:
+    """Those that they ask for. "the door" is not the wall with the door in it, "on the wall" is all that hangs there, and "next to
+    the sofa" is the sofa, which knows what is near it."""
+    def named(words: str) -> list[dict]:
+        one = re.sub(r"(\w\w)s\b", r"\1", words)  # "the pictures"
+        fit = [t for t in things if _same(words, t["name"]) or _same(one, t["name"])]
+        return [t for t in fit if t["kind"] != "wall" or re.search(r"\bwall$", one)]
+
+    what = what.lower().strip(" ?.!")
+    if not (m := re.search(r"(?:^|\s)(on|in|at|with|by|under|behind|beside|next to|near)\s+(.+)$", what)):
+        return named(what) or [t for t in things if _same(what, t["on"])]
+    how, where, found = m[1], m[2], named(what[:m.start()])
+    there = [t for t in found or things if how in ("on", "in", "at") and _same(where, t["on"]) or how == "with" and _same(where, t["name"])]
+    return there or found or named(where)
 
 
 def _known() -> tuple[dict, tuple[float, float, float] | None]:
@@ -402,12 +429,13 @@ def _known() -> tuple[dict, tuple[float, float, float] | None]:
 
 @ability
 def which_room(look: bool = False) -> dict:
-    """Which room you are in, and which ones you know: "which room is this?", "where are you?", "do you know where you are?". After
-    somebody has carried you, you look all around to find out, which takes one to three minutes. look: True when they want you to look
-    around for it in any case."""
+    """Which room you are in, and which ones you know: "which room is this?", "do you know where you are?". Once somebody has carried
+    you, you look all around to find out, a minute or two. look: True when they want you to look around for it in any case."""
     book, at = _known()
-    others = [r["name"] or "one without a name" for i, r in book["rooms"].items()]
+    others = [r["name"] or "one without a name" for r in book["rooms"].values()]
     if look or not at:
+        if not look:
+            _tell_them("I have to look around first, to see which room this is. That takes a minute or two.")
         things, _, why = _look_round()
         return _tell(*_recognize(book, things, why=why)) | {"rooms_i_knew": others}
     return {"room": book["rooms"][book["here"]]["name"] or NAMELESS, "rooms_i_know": others}
@@ -415,15 +443,14 @@ def which_room(look: bool = False) -> dict:
 
 @ability
 def name_room(name: str, mistaken: bool = False) -> dict:
-    """Remember what the room you are in is called: "this is the kitchen", "call this room the office". name: their word for it.
-    mistaken: True when you have just taken it for another room that you know, and they say that it is not that one ("no, this is the
-    bedroom")."""
+    """What the room you are in is called: "this is the kitchen", "call this room the office". name: their word for it. mistaken: True
+    when you have just taken it for another room and they say no ("no, this is the bedroom"). A room that you have not seen yet you
+    look at first, a minute or two."""
     if not plain(name):
         raise AbilityError("I did not get the name of the room")
-    book, at = _known()
-    if not at:  # carried, and nothing seen since
+    if not (here := _here_in(book := _book())):  # his first room, or he was carried and has seen nothing since
         return map_room(name)
-    here, called, was = book["here"], _called(book, name), book["was"]
+    called, was = _called(book, name), book["was"]
     if called == here:
         return {"room": name, "note": "I had it under that name already"}
     if mistaken and was and was["id"] == here:  # the other one gets its map back
@@ -447,11 +474,10 @@ def name_room(name: str, mistaken: bool = False) -> dict:
 
 @ability
 def where_in_room(what: str = "", room: str = "") -> dict:
-    """Where something is, from your maps of the rooms, at once: "where is the sofa?", "how far is the door?", "what is behind you?",
-    "what stands next to the shelf?", "what hangs on the wall?", "what is in the kitchen?". what: the thing in their words, or "" for all
-    that is on the map. room: only when they name one, else "" for the room you are in. If somebody has carried you since, you first look
-    around to know which room it is, one to three minutes. For furniture, doors and whatever stays in its place ask this first; for
-    something small that moves about, or when it is not on the map, look with `find_thing`."""
+    """Where something is, from your map, at once: "where is the sofa?", "how far is the door?", "what is behind you?", "what is in the
+    kitchen?". what: the thing in their words, or "" for all of it. room: only when they name one. Once somebody has carried you, you
+    look around first, a minute or two. For furniture, doors and whatever stays in its place; what is small and moves about, or is not
+    on the map, you look for with `find_thing`."""
     book, at = _known()
     one, found = _called(book, room), {}
     if room.strip() and not one:
@@ -464,7 +490,7 @@ def where_in_room(what: str = "", room: str = "") -> dict:
     here = at if one == _here_in(book) else None
     out = {"room": book["rooms"][one]["name"] or NAMELESS} | found
     all_of_it = book["rooms"][one]["things"]
-    if things := [t for t in all_of_it if _same(what, t["name"])] if what.strip() else []:
+    if things := _meant(what, all_of_it):
         out["on_my_map"] = _told(things, here, all_of_it)
     else:
         out["all_on_my_map"] = _told(all_of_it, here)
@@ -472,7 +498,7 @@ def where_in_room(what: str = "", room: str = "") -> dict:
             out["note"] = f"nothing on this map is called {what}; perhaps one of these is meant, otherwise look with find_thing"
             if not room.strip() and (others := {r["name"] or "a room without a name": _told(many, None, r["things"])
                                                 for i, r in book["rooms"].items() if i != one
-                                                and (many := [t for t in r["things"] if _same(what, t["name"])])}):
+                                                and (many := _meant(what, r["things"]))}):
                 out["in_other_rooms"] = others
     return out if here else out | {"but": ELSEWHERE}
 

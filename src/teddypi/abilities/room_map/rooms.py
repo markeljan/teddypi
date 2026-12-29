@@ -45,24 +45,24 @@ def plain(name: str) -> str:
     return " ".join(words[1:] if len(words) > 1 and words[0] in ("the", "my", "our", "your") else words)
 
 
-def which(things: list[dict], picture: Path, rooms: list[tuple[dict, Path]]) -> tuple[int | None, tuple[float, float, float] | None]:
-    """Which of the rooms (a map and its picture each) he is in, and how its map has to be turned (degrees) and shifted (metres).
-    None for the second: it looks like that one, but the things do not stand like there."""
+def which(things: list[dict], picture: Path, rooms: list[tuple[dict, Path]]) -> tuple[int | None, tuple | None, set[int]]:
+    """Which of the rooms (a map and its picture each) he is in, how its map has to be turned (degrees) and shifted (metres), and
+    which things of that map he sees again. None for the second: it looks like that one, but the things do not stand like there."""
     def listed(many: list[dict]) -> str:
         return "\n".join(f"{i}: {t['name']}{f', on {on}' if (on := t['on']) else ''}" for i, t in enumerate(many) if t["kind"] != "wall")
 
     rooms = [r for r in rooms if r[1].exists()]
     if not rooms:
-        return None, None
+        return None, None, set()
     lists = "\n\n".join(f"Room {n}, picture {n + 1}:\n{listed(one['things'])}" for n, (one, _) in enumerate(rooms, 1))
     says = ask(WHICH.format(now=listed(things), rooms=lists), [p.read_bytes() for p in (picture, *(p for _, p in rooms))], ANSWER,
                job="look", timeout=60)
     if not 1 <= says["room"] <= len(rooms):
-        return None, None
+        return None, None, set()
     then = rooms[says["room"] - 1][0]["things"]
     pairs = {p["now"]: p["then"] for p in says["same"] if 0 <= p["now"] < len(things) and 0 <= p["then"] < len(then)}
     pairs = {t: n for n, t in pairs.items() if "wall" not in (things[n]["kind"], then[t]["kind"])}  # each thing once
-    return says["room"] - 1, fitted([(then[t], things[n]) for t, n in pairs.items()])
+    return says["room"] - 1, fitted([(then[t], things[n]) for t, n in pairs.items()]), set(pairs)
 
 
 def fitted(pairs: list[tuple[dict, dict]]) -> tuple[float, float, float] | None:

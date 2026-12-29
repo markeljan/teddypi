@@ -20,6 +20,7 @@ PX = 10  # for each of them
 CEILING_M, LOWEST_M, HIGHEST_M = 2.5, 2.0, 3.6  # a usual room, and what is no ceiling
 BLUR, HIGH_BLUR = math.radians(1.0), 0.12  # so far off is an edge in a picture, and the height of the ceiling in metres
 NEAR_PX, CLEAR = 18, 12.0  # an edge is looked for so far from where the model shows it, and has to stand out so much
+END_DEG = 1.0  # and so near to the upper end of what he sees it is that end, and not the wall's
 SQUARE_DEG = 25.0  # a wall that is no further off is square to the others
 SAME_M, SAME = 0.4, 0.25  # two edges on one side of him are one wall when they are no further apart, in metres or of the way there
 CORNER_DEG = 35.0  # so far beside what he saw of two walls their corner may be
@@ -74,12 +75,17 @@ def _snapped(view: Look, x: float, y: float) -> float:
     return y if step.max() < CLEAR else (down - NEAR_PX + int(step.argmax()) - 0.5) / (long - 1)
 
 
+def _seen(view: Look, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """In which directions he sees these points of an edge. A wall that goes on above his picture has its end nowhere in it, but a
+    model shows one there all the same."""
+    return [(aside, up) for x, y in points for aside, up in [view.sight(x, _snapped(view, x, y))] if up < view.end(x) - END_DEG]
+
+
 def _edge(view: Look, points: list[tuple[float, float]], high: float) -> list[tuple[float, np.ndarray, float]]:
     """Where in the room an edge is that runs `high` above the floor: for each point its direction, its place and how far off
     that may be."""
     out, above = [], high - view.eye[2]
-    for x, y in points:
-        aside, up = view.sight(x, _snapped(view, x, y))
+    for aside, up in _seen(view, points):
         if up * above <= 0 or abs(up) < 3:
             continue
         far = above / math.tan(math.radians(up))
@@ -97,8 +103,7 @@ def ceiling(seen: list[tuple[Look, dict]]) -> float:
         if len(floor) < 2 or max(off for *_, off in floor) > 0.6:
             continue
         (_, p, _), (_, q, _) = floor
-        for x, y in wall["top"]:
-            aside, up = view.sight(x, _snapped(view, x, y))
+        for aside, up in _seen(view, wall["top"]):
             if (far := _along(np.array(view.eye[:2]), aside, p, q)) and up > 3:
                 found.append(view.eye[2] + far * math.tan(math.radians(up)))
     found = [h for h in found if LOWEST_M <= h <= HIGHEST_M]
