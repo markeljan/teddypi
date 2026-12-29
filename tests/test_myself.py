@@ -16,7 +16,11 @@ SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "p
     ("Do you record what I say?", "hear and see go"), ("What if the wifi goes down?", "without the internet"),
     ("Why can't you turn your head further?", "head further"), ("How did you learn to dance?", "dance"),
     ("How do you change your own code?", "build new things"), ("How do you work?", "do you work"),
-    ("What happens when I pull the plug?", "switches you off"), ("Do you have a map of the house?", "standing")])
+    ("What happens when I pull the plug?", "switches you off"), ("Do you have a map of the house?", "standing"),
+    ("How do you know where you are?", "standing"), ("Teddy, where are you?", "standing"),
+    ("Which way are you facing?", "standing"), ("Who are you?", "do you work"),
+    ("Do you know who I am?", "who somebody is"), ("What do you know about me?", "remember"),
+    ("How do you know when to stop?", "says stop")])
 def test_a_plain_answer_comes_first(asked, of):
     first = myself.find(asked)[0]
     assert first.where.startswith(myself.PLAIN) and of in first.where

@@ -35,6 +35,9 @@ ever explain for from had happen has have he her him himself his how i if in int
 might my myself not of on or our please really robot say shall should so some somebody someone something teddy tell
 than that the their them then there these they thing this those to teddy teddypi us use very was way we were what when
 where which while who whom why will with work would you your yours yourself""".split())
+# ... and these say a little, which counts where a question has hardly anything else: "How do you know where you are?"
+WEAK = {"know": 0.3, "when": 0.3, "why": 0.3, "where": 0.5, "who": 0.5}
+CALLED = {"hey", "teddy", "tony", "please"}  # "Teddy, where are you?"
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,7 @@ class Passage:
     counts: Counter
     size: int
     head: frozenset[str]  # what its heading is about
+    also: str = ""  # other words that people ask it with, and whole questions
 
 
 def _measured(cells: list[str]) -> bool:
@@ -91,6 +95,7 @@ _DOC = re.compile(r'^([ \t]*)(?:async )?(?:def|class) (\w+)(?:[^"\n]|\n(?!\s*\n)
 _OUTSIDE = re.compile(r"^(?:async )?(?:def|class) (\w+)", re.M)
 _ALSO = re.compile(r"<!-- also: (.*?) -->")
 _NOTHING = frozenset(map(_stem, EMPTY))
+_LITTLE = {_stem(w): weight for w, weight in WEAK.items()}
 
 
 def _sayings(path: str, code: str) -> Iterator[tuple[str, str]]:
@@ -111,10 +116,12 @@ def _about(text: str) -> list[str]:
 def _passage(where: str, text: str) -> Passage:
     head = re.sub(r"^\S+?(?:\.md|\.py:\d+)", "", where).rpartition(" / ")[2]
     head = re.sub(r"([a-z])([A-Z])", r"\1 \2", head).replace("_", " ")
-    counts = Counter({_stem(w): 2 for w in words(" ".join(_ALSO.findall(text)))}) | Counter({_stem(w): 3 for w in words(head)})
+    also = words(" ".join(_ALSO.findall(text)))
+    counts = Counter({_stem(w): 2 for w in also}) | Counter({_stem(w): 3 for w in words(head)})
     text = " ".join(_ALSO.sub("", text).split())
     counts.update(_stem(w) for w in words(text))
-    return Passage(where, re.sub(r"\*\*|`", "", text), counts, sum(counts.values()), frozenset(map(_stem, _about(head))))
+    return Passage(where, re.sub(r"\*\*|`", "", text), counts, sum(counts.values()),
+                   frozenset(s for s in map(_stem, words(head)) if s in _LITTLE or s not in _NOTHING), f" {' '.join(also)} ")
 
 
 @functools.lru_cache(2)
@@ -145,12 +152,16 @@ def find(question: str, k: int = 3, code: bool = False) -> list[Passage]:
     second half of them are places in his code."""
     rows, rare, usual = _read(_files(code))
     plain = [p for p in rows if p.where.startswith(PLAIN)]
-    same = [p for p in plain if words(p.where.rpartition(" / ")[2]) == words(question)]
-    if not (about := _about(question)):  # "How do you work?"
+    whole = [w for w in words(question) if w not in CALLED]
+    same = [p for p in plain if words(p.where.rpartition(" / ")[2]) == whole or len(whole) > 2 and f" {' '.join(whole)} " in p.also]
+    about = dict.fromkeys(_about(question))
+    if sum(w not in WEAK for w in about) < 2:
+        about |= dict.fromkeys(w for w in whole if w in WEAK)
+    if not about:  # "How do you work?"
         return (same or [p for p in plain if not p.head])[:1]
-    if not (asked := [w for v in dict.fromkeys(about) if (w := {_stem(f) for f in _forms(v)} & rare.keys())]):
+    if not (known := [(w, WEAK.get(v, 1.0)) for v in about if (w := {_stem(f) for f in _forms(v)} & rare.keys())]):
         return []
-    most = [max(rare[s] for s in w) for w in asked]
+    asked, most = [w for w, _ in known], [weight * max(rare[s] for s in w) for w, weight in known]
 
     def score(p: Passage) -> tuple[float, float]:
         """How well it fits, and how much of the question is in it."""
@@ -160,7 +171,8 @@ def find(question: str, k: int = 3, code: bool = False) -> list[Passage]:
                 got += top * n * 2.2 / (n + 1.2 * (0.4 + 0.6 * p.size / usual))
                 have += top
         share = have / sum(most)
-        named = sum(any(h in w for w in asked) for h in p.head) / len(p.head) if p.head else 0.0
+        named = 2 * sum(weight for w, weight in known if w & p.head) / (  # 1: the heading asks just that
+            sum(weight for _, weight in known) + sum(_LITTLE.get(h, 1.0) for h in p.head))
         return got * share ** 1.5 * (1 + named) * (0.6 if p.where.startswith(ASLEEP) else 1), share
 
     def best(some: list[Passage]) -> list[tuple[float, float, Passage]]:
