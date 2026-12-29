@@ -515,7 +515,8 @@ def test_he_does_not_dream_his_battery_away(monkeypatch):
     monkeypatch.setattr(dream, "cpu_celsius", lambda: 40.0)
     why = lambda s: dream.Dreamer.why_not(SimpleNamespace(feed=SimpleNamespace(latest=lambda max_age: s)))  # noqa: E731
     assert why(BodyState(battery_mv=12_100)) is None
-    for s in (BodyState(battery_mv=11_050), BodyState(battery_mv=12_100, flags=flags(draining=True))):
+    for s in (BodyState(battery_mv=11_050), *(BodyState(battery_mv=12_100, flags=flags(**{how: True}))
+                                              for how in ("draining", "on_battery"))):
         assert why(s) == "saving the battery"
 
 

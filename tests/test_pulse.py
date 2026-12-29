@@ -2,22 +2,29 @@
 
 import csv
 
+import numpy as np
 import pytest
 
 from teddypi.teddyd import pulse as pulse_module
 from teddypi.teddyd.pulse import HEAD, KEEP_BYTES, LOOSE, SAMPLES, STUCK, Now, Pulse, computer, cut_off, ports, trend
 
 
+# 2026-12-29, from 2:05 pm on: volts at rest every minute, after somebody had pulled out his charger to play with him
+ALONE = np.interp(np.arange(76), np.arange(0, 80, 5), [12.08, 12.04, 11.95, 11.92, 11.83, 11.75, 11.72, 11.64, 11.51, 11.41,
+                                                       11.33, 11.22, 11.11, 11.0, 10.89, 10.8])
+
+
 def minutes(pulse, volts, *, rests=True, plugged_in=True, start=0.0):
-    """One beat a minute with these voltages."""
+    """One beat a minute with these voltages. Returns when the next one is due."""
     for i, v in enumerate(volts):
         pulse.beat(start + 60.0 * i, [Now(round(1000 * v), 41, rests, plugged_in)] * SAMPLES)
+    return start + 60.0 * len(volts)
 
 
 @pytest.fixture
 def pulse(tmp_path):
     said = []
-    p = Pulse(tmp_path / "pulse.csv", lambda: None, said.append)
+    p = Pulse(tmp_path / "pulse.csv", lambda: None, lambda text, kind: said.append(text))
     p.said = said
     return p
 
@@ -54,6 +61,44 @@ def test_a_move_now_and_then_does_not_hide_it(pulse):
         busy = i % 5 == 0
         pulse.beat(60.0 * i, [Now(round(1000 * v) - 400 * busy, 45, not busy, True)] * SAMPLES)
     assert pulse.per_hour == pytest.approx(-0.25, abs=0.01) and pulse.said
+
+
+@pytest.mark.parametrize("charged_before", [[12.62] * 10, []])
+def test_on_his_battery_alone_he_knows_how_long_it_moves_him(pulse, charged_before):
+    at, thought, said = minutes(pulse, charged_before, plugged_in=False), [], []
+    assert pulse.left(at) is None
+    ends = int(np.argmax(ALONE < 10.9))  # he makes no more moves
+    for i, v in enumerate(ALONE):
+        at = minutes(pulse, [v], plugged_in=False, start=at)
+        thought.append(pulse.left(at - 60))
+        said += [(ends - i, text) for text in pulse.said[len(said):]]
+    known = 0 if charged_before else 10
+    assert None not in thought[known:] and all(abs(ends - i - got) < 0.3 * (ends - i) + 2 for i, got in
+                                               list(enumerate(thought))[known:ends])
+    (soon, first), (now, second) = said
+    assert 11 <= soon <= 19 and "about 15 minutes more" in first and now == 0 and "too low for me to move" in second
+    assert all("Can you plug in my charger?" in text for text in (first, second))
+
+
+@pytest.mark.parametrize("minds_cables, says", [(False, ["Shall I mind them again?"]), (True, [])])
+def test_he_has_his_charger_again(pulse, minds_cables, says):
+    at = minutes(pulse, [12.62] * 3 + list(ALONE[:40]), plugged_in=minds_cables)
+    assert pulse.left(at) and not [text for text in pulse.said if "minutes more" in text]
+    pulse.said.clear()
+    minutes(pulse, [11.95, 12.0, *np.linspace(12.0, 12.62, 40)], plugged_in=minds_cables, start=at)
+    assert pulse.left(at) is None and len(pulse.said) == len(says) and all(a in b for a, b in zip(says, pulse.said))
+
+
+@pytest.mark.parametrize("volts", [
+    [12.62] * 5 + [12.44, 12.41] * 10,  # he works hard on his charger
+    [11.5] * 30,  # it stays
+    np.linspace(11.5, 12.6, 60),  # and here it is charged
+])
+def test_with_his_charger_in_it_does_not_end(pulse, volts):
+    for at in range(0, 60 * len(volts), 60):
+        minutes(pulse, [volts[at // 60]], start=at)
+        assert pulse.left(at) is None
+    assert not pulse.said
 
 
 def test_the_file_keeps_the_last_days(pulse):

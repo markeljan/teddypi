@@ -239,11 +239,16 @@ No brain is needed for these and none can switch them off:
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),
   while battery, balance and head went on. Then only switching him off and on helps, and whether the motors are on nobody
   knows. Since then nobody asks a servo while the motors get power, for 60 ms (`hal/board.py`).
-- **Pulse** (`teddyd/pulse.py`): one row a minute in `~/.local/share/teddypi/pulse.csv` (battery and how fast it changes at
-  rest, hottest servo, the computer's heat, load and free memory, which networks are up and whether one is stuck), written
-  through to the card: when he falls silent, the last rows say what came before. If he is plugged in and the battery goes
-  down all the same, he says so (`warn`, kind `charger`), at the earliest after 25 minutes. When nobody answers him over the
-  network, `cut_off()` tells whether it is his own cable: out, or stuck (see Network port).
+- **Pulse** (`teddyd/pulse.py`): one row a minute in `~/.local/share/teddypi/pulse.csv` (battery and how fast it changes
+  at rest, hottest servo, the computer's heat, load and free memory, which networks are up and whether one is stuck),
+  written through to the card: when he falls silent, the last rows say what came before. If he is plugged in and the
+  battery goes down all the same, he says so (`warn`, kind `charger`), at the earliest after 25 minutes. The board tells
+  only the voltage; from how that goes at rest he knows within some minutes that nothing charges him (`on_battery` in the
+  feed), and for how long his battery still moves him (`battery_left_min` in teddyd's `state`; some 70 minutes in all,
+  measured on 2026-12-29 while somebody played with him). He asks for his charger 15 minutes before it no longer does
+  (setting "battery notice"), again when it is too low, and once he is charged, whether to mind his cables (`warn`, kind
+  `battery`). On his battery he does not dream. When nobody answers him over the network, `cut_off()` tells whether it is his
+  own cable: out, or stuck (see Network port).
 - **Switched off at any moment**: nobody has to shut him down first. A file he keeps is written beside the old one and then
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and

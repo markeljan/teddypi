@@ -3,6 +3,9 @@
 When he falls silent the last rows say what came before: an empty battery, heat, a full memory, a loose network cable.
 And when his charging cable is in but the battery goes down all the same, he says so himself.
 
+The board tells only the voltage. From how it goes he knows when he lives on his battery alone and for how many minutes that
+still moves him (`Pulse.left`). He asks for his charger in time, and when he has it again, whether to mind his cables.
+
 `cut_off` is for the moment when nobody answers him over the network: whether it is his own cable, which whoever stands
 beside him can mend.
 """
@@ -10,6 +13,7 @@ beside him can mend.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import statistics
 import threading
@@ -18,6 +22,8 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
+
+import numpy as np
 
 from teddypi.core.paths import user_dir
 
@@ -29,6 +35,13 @@ LOOK_BACK_S, LEAST_S = 2400, 1500  # how his battery changes, from the minutes a
 NOT_CHARGING = -0.12  # volts an hour. His computer alone takes about 0.25 when nothing charges him
 NOT_FULL_V = 12.3  # above this a charger may have stopped because he is full
 AGAIN_S = 3 * 3600
+# His battery alone: volts at rest, and how many minutes until 10.9 V (2026-12-29, while somebody played with him)
+LASTS = (10.0, 10.5, 10.9, 11.1, 11.23, 11.41, 11.6, 11.72, 11.92, 12.08, 12.6), (-45, -20, 0, 10, 16, 26, 33, 41, 56, 71, 120)
+ALONE_V, CHARGER_V = 12.2, 12.4  # alone it never shows more, and on the charger never less once it is full
+JUMP_V = 0.2  # so much more it shows as soon as the charger is in
+CALM, WHILE_S, FEWEST = 5, 1800, 6  # samples at rest that make a minute count, and the minutes that tell the pace
+SLOW, FAST = 0.4, 2.0  # of that day's pace: any slower, and something charges him or nobody can tell yet; no faster than that
+IN_TIME_MIN = 15  # so long before his battery is too low for moves he asks for his charger
 DAY = 1440  # rows
 LOOSE = "I can't reach my mind. My network cable has come out. Can you push it back in?"
 STUCK = "I can't reach my mind. My network has stopped. Can you pull out my network cable, and push it back in?"
@@ -39,15 +52,19 @@ class Now(NamedTuple):
     servo_c: int | None
     rests: bool  # motors off and nothing to do: they would bend the battery's voltage
     plugged_in: bool  # as far as he was told
+    least_mv: int = 10_900  # below this he makes no moves
 
 
 class Pulse:
-    def __init__(self, path: Path, look: Callable[[], Now], warn: Callable[[str], None]) -> None:
-        self.path, self.look, self.warn = path, look, warn
+    def __init__(self, path: Path, look: Callable[[], Now], warn: Callable[[str, str], None]) -> None:
+        self.path, self.look, self.warn = path, look, warn  # warn: what he says, and what kind of news that is
         self.rested: deque[tuple[float, float]] = deque()  # (when, volts) of the minutes at rest
         self.per_hour: float | None = None  # volts; + = he is being charged
         self.draining = False  # plugged in, and his battery goes down all the same
         self.warned = -1e9
+        self.calm: deque[tuple[float, float]] = deque()  # (when, volts) of the last minutes, while he rested in them
+        self.ends: float | None = None  # when his battery alone will move him no longer
+        self.told = math.inf  # ... for so many minutes he has said that already
         self.sent: dict[str, str] = {}  # what each network port had sent a minute ago
         self._over = threading.Event()
 
@@ -82,7 +99,37 @@ class Pulse:
         if self.draining and now - self.warned > AGAIN_S:
             self.warned = now
             self.warn(f"I am plugged in, but my battery is still going down. It is at {volts:.1f} volts. "
-                      "Can you look at my charger?")
+                      "Can you look at my charger?", "charger")
+        if len(calm := [s.battery_mv for s in minute if s.battery_mv and s.rests]) >= CALM:
+            self._lasts(now, statistics.median(calm) / 1000, last)
+
+    def _lasts(self, now: float, volts: float, last: Now) -> None:
+        self.calm.append((now, volts))
+        while now - self.calm[0][0] > WHILE_S:
+            self.calm.popleft()
+        seen, pace = [v for _, v in self.calm], None
+        if len(seen) >= FEWEST:
+            pace = -statistics.linear_regression([t / 60 for t, _ in self.calm], [lasts(v) for v in seen]).slope
+        if volts > CHARGER_V or min(seen[-2:]) > min(seen) + JUMP_V or pace is not None and pace < -SLOW:
+            if self.ends is not None and not last.plugged_in:
+                self.warn("I have my charger again, but I don't mind my cables just now. Shall I mind them again?", "battery")
+            self.ends, self.told = None, math.inf
+        elif volts < ALONE_V and (self.ends is not None or max(seen) > CHARGER_V or pace is not None and pace > SLOW):
+            if max(seen) > CHARGER_V:  # the charger has just come out, and how the volts fell then says nothing about the pace
+                self.calm, pace = deque(list(self.calm)[-1:]), None
+            pace = 1 + ((pace or 1) - 1) * min(1.0, 60 * len(self.calm) / WHILE_S)  # few minutes say little about it
+            minutes = max(0.0, lasts(volts) - lasts(last.least_mv / 1000)) / min(FAST, max(SLOW, pace))
+            self.ends, left = now + 60 * minutes, round(minutes)
+            if left <= (at := 0 if left < 1 else IN_TIME_MIN) < self.told:
+                self.told = at
+                self.warn(("My battery is too low for me to move." if left < 1 else "My battery is going down. I can move for "
+                           f"{about(left)} more, and then I can only talk.")
+                          + f" Can you {'look at' if last.plugged_in else 'plug in'} my charger?", "battery")
+
+    def left(self, now: float | None = None) -> int | None:
+        """So many minutes his battery alone still moves him. None: something charges him, or it is too early to tell."""
+        ends = self.ends
+        return None if ends is None else max(0, round((ends - (time.monotonic() if now is None else now)) / 60))
 
     def _write(self, volts: float | None, servo_c: int | None, rested: bool) -> None:
         before, self.sent = self.sent, ports()
@@ -98,6 +145,15 @@ class Pulse:
             f.write(",".join("" if x is None else str(x) for x in row) + "\n")
             f.flush()
             os.fsync(f.fileno())
+
+
+def lasts(volts: float) -> float:
+    return float(np.interp(volts, *LASTS))
+
+
+def about(minutes: int) -> str:
+    """As people say it, because he does not know it any better."""
+    return "a minute" if minutes < 2 else f"about {minutes if minutes < 8 else 5 * round(minutes / 5)} minutes"
 
 
 def trend(points: Sequence[tuple[float, float]]) -> float | None:

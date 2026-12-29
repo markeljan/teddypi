@@ -117,6 +117,13 @@ battery warning:
   most: [9.6, 12.6]
   also: low power voltage charge
 
+battery notice:
+  says: So many minutes before his battery is too low for moves he asks for his charger.
+  at: "teddyd.pulse:IN_TIME_MIN"
+  unit: minutes
+  most: [0, 60]
+  also: low power charge warning time left soon early
+
 fall angle:
   says: Leaning further than this in a move counts as falling, and he lets go.
   at: "teddyd.body:EVERYDAY_TILT"

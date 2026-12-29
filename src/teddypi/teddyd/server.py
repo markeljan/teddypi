@@ -53,7 +53,7 @@ from teddypi.core.paths import robot_lock, run_dir, user_dir
 from teddypi.motion import neck
 from teddypi.motion.balance import LEGS
 from teddypi.teddyd import sock_path
-from teddypi.teddyd.body import JOINT_NAMES, LOW_BATTERY_MV, LYING_DEG, PROPPED_S, RAW, UPRIGHT_DEG, Body
+from teddypi.teddyd.body import EVERYDAY_MV, JOINT_NAMES, LOW_BATTERY_MV, LYING_DEG, PROPPED_S, RAW, UPRIGHT_DEG, Body
 from teddypi.teddyd.camera import Camera
 from teddypi.teddyd.head import GESTURES, SAYS, Head, HeadBusy
 from teddypi.teddyd.leash import At, Leash, Step, older, risen
@@ -208,7 +208,7 @@ class Teddyd:
         self.camera_slots = threading.BoundedSemaphore(2)  # no unbounded request/thread queue
         self.feed = BodyFeedWriter()
         self.pulse = Pulse(body.studio.user_dir / "pulse.csv", self._pulse,
-                           lambda text: self.emit("warn", text=text, kind="charger"))
+                           lambda text, kind: self.emit("warn", text=text, kind=kind))
         self.running = True
         body.notify = self._body_says
         body.in_hands = lambda: self.current is not None and self.current.in_hands
@@ -668,7 +668,7 @@ class Teddyd:
             flags=flags(busy=job is not None, latched=self.stop_latched, lying=tilt > LYING_DEG, asleep=b.asleep,
                         falling=b.abort_reason == "tilt" and job is not None, held=self.touch.held, limp=not goals,
                         draining=self.pulse.draining, kneeling=self.posture == "kneeling",
-                        sitting=self.posture == "sitting"),
+                        sitting=self.posture == "sitting", on_battery=self.pulse.ends is not None),
             mode_id=("active", "awake", "resting").index(self.mode), idle_s=max(0.0, now - self.last_life),
             job=job.id if job else 0, move=(b.motor.playing or job.move) if job else ""))
 
@@ -952,11 +952,12 @@ class Teddyd:
             return
         self.last_warn = now
         log.warning(text)
-        self.emit("warn", text=text)
+        self.emit("warn", text=text, kind="battery" if text.startswith("My battery") else "heat")
 
     def _pulse(self) -> Now:
         hot = self.body.hottest()
-        return Now(self.body.board.battery_mv, hot and hot[2], not self._busy() and not self.torque_maybe_on, self.leash.set["on"])
+        rests = not self._busy() and not self.torque_maybe_on
+        return Now(self.body.board.battery_mv, hot and hot[2], rests, self.leash.set["on"], EVERYDAY_MV)
 
     def _camera_changed(self, ok: bool) -> None:
         text = "I can see again, my camera is back." if ok else (
@@ -974,6 +975,7 @@ class Teddyd:
             "heading_deg": self.heading(), "posture": posture, "lying": b.lying(), "asleep": b.asleep,
             "held": self.touch.held, "in_stance": posture == "standing" and b.book.in_stance(),
             "battery_mv": b.board.battery_mv, "battery_per_hour": trend and round(trend, 2),  # volts; None: not known yet
+            "battery_left_min": self.pulse.left(),  # that it alone still moves him; None: he is charged, or not known yet
             "imu_age_s": None if s.t is None else round(now - s.t, 2),
             "torque_on": sum(bool(v) for v in s.torque.values()), "temps": dict(s.temp),
             "numb": b.numb(),  # joints that do not answer; whether their motors are on nobody knows

@@ -53,7 +53,7 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
   (it only puts the leash's reckoning right and never moves his body), also when somebody has pushed him. With his head up
   `server.py` lowers it for that for a moment. `client.py` the socket client.
 - `pulse.py` one row a minute about battery, heat and the computer in `~/.local/share/teddypi/pulse.csv` (what came before
-  he fell silent?), and the word that his charger does not charge.
+  he fell silent?), the word that his charger does not charge, and how many minutes his battery alone still moves him.
 
 ## Ops
 `act {move, count 1-5, wait}, moves, stop {latch}, unlatch, state, job {id}, head {pan_deg, tilt_deg}, snapshot, scan, burst,

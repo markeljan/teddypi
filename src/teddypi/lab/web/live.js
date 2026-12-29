@@ -89,8 +89,8 @@ function describe() {
     : s.stop_latched ? "He was told to stop, and stays put."
     : doing ? `He does it: ${doing}.` : s.busy ? "He is moving."
     : news || DOWN[s.posture] || (s.torque_on ? "He is standing." : "He is standing at ease.");
-  const hot = s?.hottest?.[2], volts = s?.battery_mv / 1000;
-  $("vitals").textContent = !s ? "" : `Battery ${volts.toFixed(1)} V${volts < 11.1 ? ", time to charge" : ""}. Warmest joint ${hot ?? "?"} °C${hot >= 70 ? ", he rests until it is below 70" : ""}.`;
+  const hot = s?.hottest?.[2], volts = s?.battery_mv / 1000, left = s?.battery_left_min;
+  $("vitals").textContent = !s ? "" : `Battery ${volts.toFixed(1)} V${left > 15 ? `, for ${left} minutes more` : left != null || volts < 11.1 ? ", time to charge" : ""}. Warmest joint ${hot ?? "?"} °C${hot >= 70 ? ", he rests until it is below 70" : ""}.`;
   $("stop").textContent = s?.stop_latched ? "Let him move" : "Stop";
   $("stop").classList.toggle("again", !!s?.stop_latched);
   mats[1].mesh.visible = body;
