@@ -269,11 +269,11 @@ class BodyClient:
                 "shows": f"the room from {left:.0f} degrees to the left to {right:.0f} to the right"}
 
     # He goes on until he is there or something ends it: a stop, another request, a fall, his cables. "why" says what kept
-    # him from it, or None (motion/around.py, motion/going.py). quick: he turns in big twists, in half the time; None: as he
-    # always does (motion.around.QUICKLY).
+    # him from it, or None (motion/around.py, motion/going.py). quick: he turns in big twists, or step by step, which takes
+    # him twice as long; None: as he always does (motion.around.turns_quickly).
 
     def turn(self, deg: float, quick: bool | None = None) -> dict:
-        """On the spot, so many degrees by his gyro, + = left, right to about 9: some 9 s for 45, 4 with `quick`.
+        """On the spot, so many degrees by his gyro, + = left, right to about 9: some 4 s for 45, step by step 9.
         {"turned_deg", "why"}."""
         from teddypi.motion.around import turn_by
 

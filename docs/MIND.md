@@ -69,11 +69,12 @@ circle. "Come here" and "back to your place" are two more, `walk_to_human` and `
 docs/MOVES.md), which the quick half begins at once and talks meanwhile. He tells how far he got when he is not there, and
 what kept him. Back at his place he is told that he can walk again as far as his cable goes: it had stopped him once, and
 he went on saying that it did, 5 of 7 times (2026-12-25). Turns go by degrees, as many steps as it takes ("turn left by 90
-degrees"). One that is to be quick is another move, `quick_left`, in half the time and not as sure (docs/MOVES.md), and so
-is `walk_fast`. Asked for a quick turn he had called the plain one (2026-12-28). So the code reads the pace from their
-words (`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it. "And back" is as quick,
-without a word of pace. "Come here, quick" and "turn to me, quickly" make his turns on the way as quick, but he has one
-pace for walking there, and says so. "Always turn that fast" is the setting "quick turns", and "slowly" still counts then.
+degrees"). One that is to be quick is another move, `quick_left`, in half the time (docs/MOVES.md), and so is `walk_fast`.
+Asked for a quick turn he had called the plain one (2026-12-28). So the code reads the pace from their words
+(`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it. "And back" is as quick, without a
+word of pace. "Come here, quick" and "turn to me, quickly" make his turns on the way as quick, but he has one pace for
+walking there, and says so. When nobody says how, he turns quickly too since 2026-12-29, as long as that works on his floor
+(`motion.around.turns_quickly`). The setting "quick turns" switches it off, and "slowly" always counts.
 For what is on his left or right his head turns there, 16 degrees are enough for a lens that sees 45 to each side, takes a
 picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck may not turn, all of him
 does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where he looked at

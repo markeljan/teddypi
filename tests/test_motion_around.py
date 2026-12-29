@@ -100,12 +100,14 @@ LOW = -16.0  # so he holds his head when he has looked at something on the floor
 
 
 class Body:
-    """Turns, but never quite as far as it should. Its head can only nod."""
+    """Turns, but never quite as far as it should. Its head can only nod. cable_deg: so far to each side it may turn.
+    rug: there a count of a quick turn gets it so far, and this is what the job says about it."""
 
     locked, goes = {"pan": "switched off"}, 20
 
-    def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0):
+    def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0, cable_deg=1000, rug=None):
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
+        self.cable_deg, self.rug = cable_deg, rug
         self.tilt, self.jobs, self.teddyd = tilt, 6, self
         self.pan, self.high, self.why, self.looks, self.goal = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}
 
@@ -125,7 +127,9 @@ class Body:
         return dict(self.goal)
 
     def act(self, move, count, wait, hold_s):
-        if move in self.refuse:
+        per_count, job = self.rug if self.rug and move.startswith("quick") else (self.per_count, {})
+        goes = per_count * count * (move.endswith("left") - move.endswith("right"))
+        if move in self.refuse or abs(self.heading + goes - 100) > self.cable_deg:
             raise BodyError("the cable is too short")
         self.jobs += 1
         if move in ("stand", "ready"):
@@ -134,8 +138,8 @@ class Body:
         self.did.append((move, count))
         if len(self.did) == self.stop_at:
             return {"id": self.jobs, "state": "cancelled"}
-        self.heading += self.per_count * count * (1 if move.endswith("left") else -1)
-        return {"id": self.jobs, "state": "done"}
+        self.heading += goes
+        return {"id": self.jobs, "state": "done"} | job
 
 
 class Nodding(Body):
@@ -268,14 +272,14 @@ def test_a_picture_belongs_to_where_he_looks_when_it_is_taken(monkeypatch):
 
 
 def test_a_stop_ends_it_at_once(views):
-    body = Body(stop_at=2)
+    body = Body(16.0, stop_at=2)
     got = look_around(body)
     assert len(body.did) == 2 and "cancelled" in got.why
     assert len(got.views) == 2 and got.wide is not None  # ahead and to the left; on the way to the right he was stopped
 
 
 def test_without_room_on_one_side_he_shows_what_he_saw_and_turns_back(views):
-    body = Body(refuse=("turn_right",))
+    body = Body(refuse=("quick_right", "turn_right"))
     got = look_around(body, stops=(0, -40))
     assert "cable" in got.why and len(got.views) == 1 and not body.did
     body = Body()
@@ -292,7 +296,7 @@ def test_without_room_on_one_side_he_shows_what_he_saw_and_turns_back(views):
 @pytest.mark.parametrize("per_count", [7.0, 15.0])
 def test_he_turns_as_far_as_he_is_told(deg, per_count):
     body = Body(per_count)
-    turned, why = turn_by(body, deg)
+    turned, why = turn_by(body, deg, quick=False)
     assert why is None and abs(turned - deg) < NEAR_DEG and body.heading == pytest.approx(100 + turned, abs=0.1)
     assert max(count for _, count in body.did) <= around.MOST  # in between somebody else has a say
     assert turn_by(body, 5) == (0, None)  # closer than he can turn
@@ -306,23 +310,67 @@ def test_a_quick_turn_goes_in_one_piece(deg, move):
     assert [name for name, _ in body.did] == [move] and around.MOST < body.did[0][1] <= around.MOST_QUICK
 
 
-def test_he_always_turns_quickly_once_somebody_has_told_him_so(monkeypatch):
-    def ways(**how):
-        turn_by(body := Body(16.0), 90, **how)
-        return {move for move, _ in body.did}
+def ways(body, deg=90, **how):
+    """With which moves he turns so far."""
+    before = len(body.did)
+    turned, why = turn_by(body, deg, **how)
+    assert why is None and abs(turned - deg) < NEAR_DEG
+    return [move for move, _ in body.did[before:]]
 
-    assert ways() == ways(quick=False) == {"turn_left"}
-    monkeypatch.setattr(around, "QUICKLY", True)
-    assert ways() == {"quick_left"} and ways(quick=False) == {"turn_left"}  # "slowly" still means slowly
+
+def test_he_turns_quickly_unless_somebody_has_told_him_not_to(monkeypatch):
+    assert {*ways(Body(16.0))} == {"quick_left"} and {*ways(Body(16.0), quick=False)} == {"turn_left"}  # "slowly"
+    monkeypatch.setattr(around, "QUICKLY", False)
+    assert {*ways(Body(16.0))} == {"turn_left"} and {*ways(Body(16.0), quick=True)} == {"quick_left"}
+
+
+THROWN = {"params": {"recoveries": 1}}
+
+
+@pytest.mark.parametrize("rug", [(0.5, {}), (-1.5, {}), (9.0, THROWN)])  # on the spot, the wrong way, he falls
+def test_where_a_quick_turn_goes_wrong_he_does_the_rest_step_by_step(rug, monkeypatch):
+    body, warned = Body(15.0, rug=rug), []
+    monkeypatch.setattr(around.bus, "publish", lambda topic, data: warned.append(data["text"]))
+    for _ in range(around.FAILS):  # one that went wrong is no reason yet to give them up
+        assert not warned
+        first, *rest = ways(body)
+        assert first == "quick_left" and {*rest} == {"turn_left"}
+    assert len(warned) == 1 and "step by step" in warned[0]
+    assert {*ways(body)} == {"turn_left"}  # from now on, in every program of his
+    assert ways(body, quick=True)[0] == "quick_left"  # unless somebody asks for one
+    body.rug = None
+    with monkeypatch.context() as later:
+        later.setattr(around, "SLOW_S", 0.0)  # an hour later he tries again
+        assert {*ways(body)} == {"quick_left"}
+    assert {*ways(body)} == {"quick_left"} and len(warned) == 1  # that one went well, so it is all forgotten
+
+
+def test_a_push_says_nothing_about_his_turns():
+    body = Body(15.0, rug=(15.0, {"params": {"recoveries": 1, "pushed": True}}))
+    assert [{*ways(body)} for _ in range(around.FAILS + 1)] == [{"quick_left"}] * (around.FAILS + 1)
+
+
+def test_when_a_quick_turn_leaves_him_on_the_floor_he_has_learned_that_too():
+    body = Body(15.0, rug=(0.0, {"state": "failed", "error": "I fell", "params": {"recoveries": 1, "guard": "tilt"}}))
+    assert turn_by(body, 90) == (0, "I fell")  # got up, tried it once more and fell again
+    assert {*ways(body)} == {"turn_left"}
+
+
+def test_he_turns_as_far_as_his_cables_let_him():
+    body = Body(15.0, cable_deg=125)
+    turned, why = turn_by(body, 180)  # not in one piece then
+    assert turned == 120 and "cable" in why and {move for move, _ in body.did} == {"quick_left"}
 
 
 def test_he_says_why_he_did_not_turn_all_the_way():
-    assert turn_by(Body(refuse=("turn_left",)), 60) == (0, "the cable is too short")
-    turned, why = turn_by(Body(stop_at=2), 90)
+    assert turn_by(Body(refuse=("quick_left", "turn_left")), 60) == (0, "the cable is too short")
+    assert turn_by(Body(refuse=("quick_left",)), 60) == (55.0, None)  # changed, say, and not checked again
+    turned, why = turn_by(Body(stop_at=2), 90, quick=False)
     assert turned == 44 and "cancelled" in why
     slides = Body(per_count=2.0)  # his feet slide back, and he would turn for ever
-    assert turn_by(slides, 90) == (8.0 * around.TRIES, "my feet slip on this floor, and I don't get round")
-    assert turn_by(downhill := Body(per_count=-9.0), 90)[0] == -36 and len(downhill.did) == 1  # the wrong way
+    assert turn_by(slides, 90, quick=False) == (8.0 * around.TRIES, "my feet slip on this floor, and I don't get round")
+    downhill = Body(per_count=-9.0)
+    assert turn_by(downhill, 90, quick=False)[0] == -36 and len(downhill.did) == 1  # the wrong way
 
 
 class Room:

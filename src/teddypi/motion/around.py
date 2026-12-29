@@ -4,8 +4,8 @@
     got = look_around(BodyClient())           # about 10 s: ahead, his head to the left, to the right, and back
     got.wide                                  # all that in one picture (height x width x 3, BGR), 195 degrees wide
     got.why                                   # why he saw less than that, or None
-    look_around(BodyClient(), STOPS)          # the same with his whole body: 26 s and some steps for 155 degrees
-    turn_by(BodyClient(), 45)                 # 45 degrees to the left, 8 s; with quick=True 4 s
+    look_around(BodyClient(), STOPS)          # the same with his whole body: 21 s and some steps for 155 degrees
+    turn_by(BodyClient(), 45)                 # 45 degrees to the left, 4 s; with quick=False 8 s
     face(BodyClient(), look)                  # to whoever is there; look(jpeg).people says where (companion/sight.py)
 
 The wide picture has a scale: 0 is where he looked when he began, and looks again now; "30 left" is what he faces after
@@ -16,6 +16,9 @@ His neck turns as far as somebody lets him, 80 degrees to each side since 2026-1
 turns with his everyday moves, so everything that watches over them does here too: his cable, the stop, his balance.
 Whoever sends him somewhere else meanwhile, or stops him, ends it. Turns come out a little different every time; he
 goes by his gyro and corrects until he is close enough.
+
+He turns in big twists of both feet, `quick_left`, in half the time that he needs step by step, `turn_left`. Where they
+throw him or get him nowhere he does the rest step by step, and after the second time in a row every turn for an hour.
 """
 
 from __future__ import annotations
@@ -26,12 +29,15 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import Eye
+from teddypi.core.files import keep, kept
+from teddypi.core.paths import user_dir
 from teddypi.motion import neck
 from teddypi.motion.library import REPO_DATA_DIR
 
@@ -43,7 +49,8 @@ SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts in one turn and in a quick one
-QUICKLY = False  # whether he turns in big twists, in half the time, when nobody says how
+QUICKLY = True  # whether he turns in big twists, in half the time, when nobody says how
+FAILS, SLOW_S = 2, 3600.0  # after that has gone wrong so many times in a row he turns step by step for so long
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
@@ -90,20 +97,41 @@ class Ended(Exception):
     """Somebody stopped him, sent him elsewhere, or he fell: nothing more of this."""
 
 
-def _as_always() -> bool:  # not read in `__init__`, or the setting would seem to need a new start of his programs
-    return QUICKLY
+def _file() -> Path:
+    return user_dir() / "quick_turns.json"  # {"wrong": so many times in a row, "t": when that was last}
+
+
+def turns_quickly() -> bool:
+    """Whether he does it in big twists when nobody says how."""
+    last = kept(_file()) or {}
+    return QUICKLY and not (last.get("wrong", 0) >= FAILS and 0 <= time.time() - last["t"] < SLOW_S)
+
+
+def _learn(wrong: int) -> None:
+    """A quick turn has gone wrong so many times on the floor where he stands, or 0: it went well."""
+    before = (kept(_file()) or {}).get("wrong", 0)
+    if wrong or before:
+        keep(_file(), {"wrong": wrong and before + wrong, "t": int(time.time())})
+    if before < FAILS <= before + wrong:
+        text = "Turning quickly does not work on this floor. I turn step by step now."
+        bus.publish("warn", {"kind": "turns", "text": text})
+
+
+def _falls(job: dict) -> int:
+    """So often he fell in it without a push: his body tries a move once more when he has got up."""
+    how = job.get("params") or {}
+    lies = job["state"] != "done" and how.get("guard") == "tilt"
+    return 0 if how.get("pushed") else how.get("recoveries", 0) + lies
 
 
 class Turning:
     """Turns by his gyro, and looks. Degrees count from where he faced at the beginning, + = left. may_turn is asked
-    before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), in half the time;
-    None: as he always does (QUICKLY)."""
+    before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), as long as they
+    work, or step by step; None: as he always does (`turns_quickly`)."""
 
     def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> None:
-        self.body, self.may_turn, quick = body, may_turn, _as_always() if quick is None else quick
-        self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
-        self.per_count = {way: measured(move) for way, move in self.moves.items()}
-        self.most = MOST_QUICK if quick else MOST
+        self.body, self.may_turn = body, may_turn
+        self._go(turns_quickly() if quick is None else quick)
         self._began, self._job, self._since = _now(body).heading, _now(body).job, time.monotonic()
         self._asked = time.time()
         head, high = body.teddyd.state()["head"], _now(body).head[1]
@@ -113,6 +141,12 @@ class Turning:
         self._head: dict | None = None  # where he was last told to look, by this
         self.level = high if "tilt" in locked else max(LEVEL_DEG, high)  # so high he holds his head to see people, + = up
         self._bent = 0.0  # until then he keeps his knees bent
+
+    def _go(self, quick: bool) -> None:
+        """In big twists from now on, or step by step."""
+        self.quick, self.most = quick, MOST_QUICK if quick else MOST
+        self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
+        self.per_count = {way: measured(move) for way, move in self.moves.items()}
 
     @property
     def heading(self) -> float:
@@ -145,6 +179,8 @@ class Turning:
         job = self.body.act(move, count, wait=True, hold_s=hold_s)
         self._job, self._since = job["id"], time.monotonic()
         if job["state"] != "done":
+            if self.quick and (falls := _falls(job)):
+                _learn(falls)
             raise Ended(job.get("error") or f"{move} was {job['state']}")
         self._bent = self._since + hold_s
         return job
@@ -162,8 +198,22 @@ class Turning:
             way = "left" if off > 0 else "right"
             self.may_turn()
             count, was = max(1, round(abs(off) / self.per_count[way])), self.heading
-            self.act(self.moves[way], took := min(self.most, count))
+            took = min(self.most, count)
+            try:
+                job = self.act(self.moves[way], took)
+            except BodyError:
+                if not self.quick:
+                    raise
+                if took <= MOST:
+                    self._go(False)
+                self.most = MOST  # not all the way at once: in pieces, as far as his cables let him
+                continue
             went = (self.heading - was) / took * (1 if off > 0 else -1)
+            if self.quick:
+                _learn(wrong := _falls(job) or int(went <= SLIPS_DEG))
+                if wrong:
+                    self._go(False)
+                    continue
             if went > SLIPS_DEG:
                 self.per_count[way] = went  # his carpet may be another one than in the simulator
             left -= count <= self.most or went <= SLIPS_DEG  # a long way takes as many turns as it takes, if he gets on

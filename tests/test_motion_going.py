@@ -87,7 +87,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
     got = come(body, who)
     assert got.there and got.why is None and got.person["distance_m"] <= NEAR_M and body.head == UP  # as far as it goes
     assert NEAR_M / 1.35 - 0.05 < who.far() < NEAR_M / 0.75 + 0.01  # as good as his guess
-    assert got.walked_cm > 0 and max(n for _, n in body.did) <= 5 and who.looks <= 12
+    assert got.walked_cm > 0 and max(n for move, n in body.did if "quick" not in move) <= 5 and who.looks <= 12
     off = math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned
     assert abs(off) < 25  # and he looks at them
 
@@ -95,7 +95,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
 def test_whoever_is_near_already_only_gets_looked_at():
     body = Body()
     got = come(body, Somebody(body, 0.5, 0.3))
-    assert got.there and got.walked_cm == 0 and {move for move, _ in body.did} == {"turn_left"}
+    assert got.there and got.walked_cm == 0 and {move for move, _ in body.did} == {"quick_left"}
 
 
 def test_nobody_says_how_far_so_he_comes_half_a_metre():
@@ -125,7 +125,8 @@ def test_nobody_there_or_nobody_left_and_no_room():
     assert not got.there and "any more" in got.why and got.walked_cm > 0
 
     got = come(body := Body(), Somebody(body, 1.0, 0.6), ahead=lambda turning: Free(5.0, "a box"))
-    assert not got.there and got.why == "a box is right in front of me" and {move for move, _ in body.did} == {"turn_left"}
+    assert not got.there and got.why == "a box is right in front of me"
+    assert {move for move, _ in body.did} == {"quick_left"}
 
 
 def test_he_walks_only_where_he_has_seen_free_floor():
@@ -199,7 +200,8 @@ def test_he_goes_after_their_feet_and_looks_up_when_he_loses_them():
         return ahead(turning)
 
     got = come(body, who, ahead=goes)
-    assert got.there and "turn_left" in dict(body.did) and 2 <= who.looks <= 4 and NEAR_M - 0.1 < who.far() < NEAR_M + 0.05
+    assert got.there and "quick_left" in dict(body.did)
+    assert 2 <= who.looks <= 4 and NEAR_M - 0.1 < who.far() < NEAR_M + 0.05
 
 
 def test_what_lies_right_before_his_toes_he_does_not_forget():
@@ -220,7 +222,7 @@ def test_told_where_they_are_he_looks_down_at_once():
     who = Somebody(body, 1.2, 0.4)
     got = come(body, who, x=0.3, ahead=sees_their_feet(who))
     assert got.there and who.looks == 0 and got.person == {"distance_m": pytest.approx(who.far(), abs=0.01)}
-    assert body.did[0][0] == "turn_left" and NEAR_M - 0.05 < who.far() <= NEAR_M
+    assert body.did[0][0] == "quick_left" and NEAR_M - 0.05 < who.far() <= NEAR_M
 
 
 def test_something_else_to_do_ends_it():
@@ -270,11 +272,12 @@ def test_on_the_way_to_a_spot_he_looks_at_the_floor():
     assert not got.there and "a shoe is right in front of me" in got.why and 100 * body.x < 20 - SPARE_CM + 1
 
 
-def test_he_comes_and_goes_with_quick_turns_when_somebody_is_in_a_hurry():
+@pytest.mark.parametrize("quick, turn", [(None, "quick_"), (True, "quick_"), (False, "turn_")])
+def test_on_his_way_he_turns_step_by_step_only_when_somebody_wants_it_slowly(quick, turn):
     there, back = Body(), Body(0.4, 0.1, 100)
-    assert come(there, Somebody(there, 0.6, -1.2), quick=True).there and go_back(back, quick=True).there
+    assert come(there, Somebody(there, 0.6, -1.2), quick=quick).there and go_back(back, quick=quick).there
     turns = [move for move, _ in there.did + back.did if move not in WAY]
-    assert turns and not {"turn_left", "turn_right"} & set(turns)
+    assert turns and all(move.startswith(turn) for move in turns)
 
 
 def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for_the_way():

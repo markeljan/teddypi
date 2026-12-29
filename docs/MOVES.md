@@ -27,7 +27,7 @@ shown and what it still has to confirm.
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
-| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees. With `quick=True`, or once his setting "quick turns" is on, in big twists |
+| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees: in big twists, or step by step when somebody wants it slowly (`quick=False`) |
 | Come, and go back | `motion/going.py` `come`, `go_back`, `go_to` | Turns to somebody, walks up and stops in front of them; or walks back to his place, or to a spot on the floor |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
@@ -358,6 +358,11 @@ for a quarter turn are too slow. So several ways were tried in the simulator:
   In 1536 fresh ones of all three kinds a quarter turn takes him 5.6 to 6.7 s and 45 degrees 3.4 to 4.5 s, on average he
   comes within 5 degrees of what he was told, and he falls in 3 of 100. That is no more than with the slow turn: in the
   same 1152 worlds he fell 38 times with this one and 42 times with that.
+- **So he turns when nobody says how**, since 29 December, 6 am: whoever asks him to turn, to look at them or to come has
+  called for `BodyClient.turn`, and that takes the big twists. His real carpet has not shown yet that they work on it. So he
+  watches them himself (`motion/around.py`): when they throw him or get him nowhere, he does the rest of that turn step by
+  step, and after the second time in a row every turn for an hour (`quick_turns.json` in the user dir). Then he tries
+  again. "Slowly" is always step by step, and the setting "quick turns" switches the twists off.
 - **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
   them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
 
