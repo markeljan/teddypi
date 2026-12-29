@@ -168,6 +168,7 @@ export class Walk {
     this.ending = this.done = this.arrived = false;
     this.tries = this.g.TURN_TRIES; this.rest = 0;
     this.closest = null;  // degrees still to turn when he last got on, and when that was
+    this.best = Infinity;  // degrees still to turn when he was nearest, by the mean of a cycle
     this.further = 1;  // so many times as far do his feet slide
     this.roll = this.pitch = this.droll = this.dpitch = 0;
     this.offLevel = this.offSide = 0;  // degrees the ankles have to make up for, mm the body
@@ -194,8 +195,7 @@ export class Walk {
     const g = this.g;
     if (this.heading === null) return this.want[2];
     if (this.onTheSpot) return clip(g.HEADING_GAIN * this.off, g.SPIN.max_turn);
-    const faced = this.faced.reduce((a, b) => a + b, 0) / (this.faced.length || 1);
-    return clip(g.STRAIGHT_GAIN * (this.heading - faced), g.STRAIGHT_DPS);
+    return clip(g.STRAIGHT_GAIN * (this.heading - this.facing), g.STRAIGHT_DPS);
   }
 
   // He turns until he faces `heading`. In everything else he only holds it, by the mean of a whole cycle.
@@ -300,12 +300,17 @@ export class Walk {
     if (this.heading === null) return;
     this.want[2] = this.turned === null ? 0 : this.turning;
     if (this.ending || !this.onTheSpot) return;
-    const off = Math.abs(this.off), { HEADING_OK, STUCK_DEG, STUCK_S } = this.g;
+    const off = Math.abs(this.off), mean = Math.abs(this.heading - this.facing);
+    const { HEADING_OK, STUCK_DEG, STUCK_S, WRONG_DEG } = this.g;
     if (this.turned === null || off < HEADING_OK) this.ending = this.arrived = true;
-    else if (this.closest === null || off <= this.closest[0] - Math.min(STUCK_DEG, this.closest[0] / 2)) {
-      this.closest = [off, this.time];
-    } else if (this.time > this.closest[1] + STUCK_S) this.finish();
+    else if (this.closest === null) { this.closest = [off, this.time]; this.best = mean; }
+    else if (off <= this.closest[0] - Math.min(STUCK_DEG, this.closest[0] / 2)) this.closest = [off, this.time];
+    else if (this.time > this.closest[1] + STUCK_S || mean > this.best + WRONG_DEG) this.finish();
+    this.best = Math.min(this.best, mean);
   }
+
+  // `turned` as the mean of a whole cycle: every step turns him to and fro.
+  get facing() { return this.faced.length ? this.faced.reduce((sum, a) => sum + a, 0) / this.faced.length : 0; }
 
   feel(senses) {
     const { heading } = senses;
@@ -378,7 +383,10 @@ export class Firm extends Walk {
 
   course() {
     super.course();
-    if (this.part === "back" && Object.values(this.placed).some((at) => at.some(Boolean))) this.ending = this.arrived = false;
+    if (this.part === "back" && Object.values(this.placed).some((at) => at.some(Boolean))) {
+      this.ending = this.arrived = false;
+      this.closest = null;
+    }
   }
 
   step(senses, dt) {

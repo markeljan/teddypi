@@ -154,7 +154,8 @@ def move_digest(move: dict) -> str:
 # ---- move files: data/moves/*.json, ~/.local/share/teddypi/moves/*.json -----------------------------------------------
 # {"move": {...}}                                       keyframes, as above; "balance" steers them: motion/balance.py
 # {"sequence": ["walk_start", "*walk_step", ...]}       other files of the same folder, "*" = repeated by count
-# {"gait": "walk_forward"}                              steered while it runs: motion/gait.py MOVES[name](count)
+# {"gait": "walk_forward"}                              steered while it runs: motion/gait.py MOVES[name](count); with
+#                                                       "numbers": {"lift": 20} it has numbers of its own
 # {"hands": "pick_up"}                                  goes by what his hands feel: motion/grip.py MOVES[name]
 # and beside it "verified": {"digest": ...}, "description".
 
@@ -178,6 +179,8 @@ def file_digest(path: Path, read=read_file) -> str:
         from teddypi.motion import body_model, gait
 
         what = [row["gait"], *(Path(m.__file__).read_text() for m in (gait, balance, body_model))]
+        if numbers := row.get("numbers"):
+            what.append(sorted(numbers.items()))
     elif "hands" in row:
         from teddypi.motion import gait, grip
 

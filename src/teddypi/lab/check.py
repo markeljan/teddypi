@@ -123,11 +123,11 @@ def everyday(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: 
     return _result(path, rows, verdicts, travels=steps if compiled[0]["move"]["limits"]["locomotion"] else 0)
 
 
-def walked(world: World, name: str, cal: Calibration, worlds: list[Variant], seed: int = 0, count: int = STEPS):
-    """A walk or a turn: the trace, its numbers and the gate's verdicts."""
+def walked(world: World, row: dict, cal: Calibration, worlds: list[Variant], seed: int = 0, count: int = STEPS):
+    """A walk or a turn, as its file says it: the trace, its numbers and the gate's verdicts."""
     from teddypi.motion import gait
 
-    return _watched(world, lambda: gait.MOVES[name](count), cal, worlds, seed,
+    return _watched(world, lambda: gait.made(row, count), cal, worlds, seed,
                     {"max_tilt_deg": GAIT_TILT_DEG, "allow_ground_contact": False, "locomotion": True})
 
 
@@ -163,7 +163,7 @@ def handled(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: i
 
 
 def steered(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: int = 0, draw=sample, count: int = STEPS) -> dict:
-    trace, rows, verdicts = walked(world, read_file(path)["gait"], cal, draw(n, seed), seed, count)
+    trace, rows, verdicts = walked(world, read_file(path), cal, draw(n, seed), seed, count)
     for v, share in zip(verdicts, _its_way(rows)):
         if share < ITS_WAY:
             v["passed"] = False

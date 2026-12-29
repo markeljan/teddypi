@@ -83,7 +83,7 @@ def play(lab, d: dict, state: np.ndarray, held: np.ndarray, worlds: list, models
     if "gait" in d or "hands" in d or "balance" in d:
         from teddypi.motion import gait, grip
 
-        steered = lambda: (gait.MOVES[d["gait"]](d["count"]) if "gait" in d else  # noqa: E731
+        steered = lambda: (gait.made(d, d["count"]) if "gait" in d else  # noqa: E731
                            grip.Hands(grip.MOVES[d["hands"]]) if "hands" in d else  # they find nothing here
                            balanced(poses, begin, d["balance"]))
         return p.steer(state, [controller(steered(), lab.cal) for _ in worlds], worlds, models, gait.FRAME_S, settle_s=0.0), held

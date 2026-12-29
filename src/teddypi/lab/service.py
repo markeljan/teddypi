@@ -232,7 +232,7 @@ class Lab:
     def walk(self, name: str, count: int = STEPS) -> dict:
         """A walk or a turn, steered by his balance step by step as on the robot, in a dozen worlds as likely as the real
         one. The dashboard shows the first of those that went the way most of them did."""
-        trace, rows, verdicts = walked(self.world, name, self.cal, self.belief.worlds(OTHER_WORLDS, seed=1), count=count)
+        trace, rows, verdicts = walked(self.world, {"gait": name}, self.cal, self.belief.worlds(OTHER_WORLDS, seed=1), count=count)
         n = sum(v["passed"] for v in verdicts)
         passed = n >= HOLDS_UP * OTHER_WORLDS
         k = next(i for i, v in enumerate(verdicts) if v["passed"] == passed)

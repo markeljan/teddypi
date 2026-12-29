@@ -319,10 +319,10 @@ def walking() -> dict:
     """The numbers of motion/gait.py, for the page's copy of `Walk`."""
     keep = ("HIP_OUT", "HIP_LINK", "THIGH", "SHANK", "FOOT_LINK", "SOLE_OUT", "SOLE_BACK", "SOLE_DOWN", "HEADING_GAIN",
             "STRAIGHT_GAIN", "STRAIGHT_DPS", "STRAIGHT_SLOWS", "HEADING_OK", "LEVEL_MAX", "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
-            "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "ENOUGH", "FURTHER",
-            "FURTHER_S", "FRAME_S", "CATCH_MAX", "SINK_S", "ARMS_OUT")
-    return {k: getattr(gait, k) for k in keep} | {
-        k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "QUICK", "STAND")} | {"STAND_ARMS": gait.STAND_ARMS}
+            "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "WRONG_DEG", "ENOUGH",
+            "FURTHER", "FURTHER_S", "FRAME_S", "CATCH_MAX", "SINK_S", "ARMS_OUT")
+    steps = {k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "QUICK", "FIRM", "STAND")}
+    return {k: getattr(gait, k) for k in keep} | steps | {"STAND_ARMS": gait.STAND_ARMS}
 
 
 def gaits() -> dict:
@@ -332,7 +332,7 @@ def gaits() -> dict:
 
 def asked(walk: gait.Walk) -> dict:
     row = {"forward": walk.want[0], "side": walk.want[1], "heading": walk.heading, "seconds": walk.seconds}
-    row |= {"gait": name for name in ("QUICK", "SPIN") if walk.walking == getattr(gait, name)}
+    row |= {"gait": name for name in ("QUICK", "FIRM") if walk.walking == getattr(gait, name)}
     if isinstance(walk, gait.Firm):
         row |= {"firm": {"left": walk.firm[1], "right": walk.firm[-1]}, "low": walk.low, "count": walk.count}
     return row

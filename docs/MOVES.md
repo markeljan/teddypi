@@ -263,6 +263,12 @@ still knows how the move will end.
   twists is the one that comes up next (`turn_by`: he is done after this share of the time on both feet). Until 28
   December he turned while his weight moved over, and lost up to half of every step again, as in his real turns of 24
   December.
+- **And the foot in the air has to be in the air.** On 28 December the real Teddy was asked to turn left twice, and both
+  times he turned to the right, by 36 and by 29 degrees. A left and a right step took him 0.7 s then. In worlds in which
+  he rocks and leans like he did on that carpet the lowest corner of the foot came up by only 2 to 4 mm: it scraped over
+  the pile and took him back with it. Now the two steps take 1.1 s, he sways half as far again to each side, and the
+  foot comes up by 10 mm there and by 18 in the usual worlds. In the worlds like his he now turns 43 of 45 degrees, and
+  5 before. The real turns with it are still to come.
 - **While he does not get on, his feet slide further**, up to two times as far as at first (`FURTHER`). A carpet that
   grips well needs that, and on a slippery one it would throw him: how far his feet slide decides how often he falls.
 - **While he walks he holds his direction**, but he does not answer every twist: the mean heading of a whole step cycle
@@ -272,15 +278,18 @@ still knows how the move will end.
   carpet.
 - A turn to a heading measures itself with the gyro and ends 4 degrees before it, because the last step still turns him.
   **He corrects it only from 7 degrees on, three times at most, and gives up when he does not get on:** when four
-  seconds bring him less than 8 degrees closer, on a slippery floor or with a weak battery. Every correction costs 3
-  seconds.
+  seconds bring him less than 8 degrees closer, on a slippery floor or with a weak battery, or when his feet have taken
+  him 8 degrees the wrong way (`WRONG_DEG`), by the mean of a whole step cycle. Every correction costs 3 seconds.
 - In side steps his feet stay 14 mm further apart than in walking (`side_wide`). Closer together they touched now and
   then.
+- **A walk can have numbers of its own:** `{"gait": "turn_left", "numbers": {"lift": 28, "period": 1.2}}` is a move file
+  like any other, with every number of `Gait` in `motion/gait.py`. So he can try his own way to step, `teddypi-lab
+  check` it and keep it, without a new line of code.
 - He begins with the right foot, but a turn to the left on the spot with the left one, so that both turns are mirror
   images. Begun with the outer foot, three counts carried him 2 cm back on average.
 
 `teddypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
-he should: 60 to 63 of 64 for each of the eight. In 384 other worlds, the same ones for each (the middle one, and what
+he should: 59 to 63 of 64 for each of the eight. In 384 other worlds, the same ones for each (the middle one, and what
 two of three stay within; in eight of these worlds he cannot even stand):
 
 | | fell | went | turned | in |
@@ -291,13 +300,13 @@ two of three stay within; in eight of these worlds he cannot even stand):
 | `step_right`, five counts | 8 | 12 ± 4 cm | 0 ± 7 degrees | 8 s |
 | `step_in_place`, five counts | 10 | 1 ± 2 cm | 0 ± 5 degrees | 8 s |
 | `walk_fast`, five counts | 23 | 42 ± 18 cm | 2 ± 13 degrees | 7 s |
-| `turn_left`, three counts | 8 | 4 ± 3 cm | 41 ± 4 degrees | 8 s |
-| `turn_right`, three counts | 14 | 4 ± 3 cm | 42 ± 4 degrees | 8 s |
+| `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
+| `turn_right`, three counts | 8 | 4 ± 3 cm | 44 ± 5 degrees | 7 s |
 | `turn_left`, six counts | 10 | 8 ± 6 cm | 86 ± 6 degrees | 13 s |
 | `turn_right`, six counts | 13 | 7 ± 6 cm | 86 ± 7 degrees | 13 s |
 
-In worlds twice as uncertain as his own, with servos up to 25 ms later still, he falls in 54 of 1204 walks, side steps
-and turns. With the numbers of 25 December it was 253 of 1204.
+In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
+and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
 
 **Walking twice as quickly** (`walk_fast`, since 28 December) is the same formula with other numbers, `QUICK`. A left
 and a right step take 0.55 s, not 1.06, and carry him as far, so he gets on by 8 cm a second. One count is two of each,

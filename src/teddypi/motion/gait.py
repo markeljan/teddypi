@@ -125,8 +125,16 @@ WALK = Gait(period=1.06, height=188.6, out=50.7, ahead=12.4, lean=0.45, lean_spe
 # ... and turning on the spot. A foot that carries him cannot slide on a carpet: it twists in the pile, and as soon as
 # the other one comes up, it springs back and turns him the wrong way. So his feet slide past each other right after
 # one of them has come down, before his weight moves over to it (turn_by). Then the foot that twists is the one that
-# comes up next.
-SPIN = Gait(period=0.7, height=178.9, out=48.4, ahead=11.4, lean=2.2, lean_speed=5.3, sway=19.3, sway_lead=0.025,
+# comes up next. And it has to come up: when a left and a right step took 0.7 s, it did so by only 2 to 4 mm, scraped
+# over the pile and took him 36 and 29 degrees to the right when he was asked to turn left (2026-12-28). In 1.1 s, and
+# with his weight further over the other foot, it is 10 to 20 mm.
+SPIN = Gait(period=1.078, height=179.1, out=52.0, ahead=11.3, lean=0.39, lean_speed=5.3, sway=30.1, sway_lead=0.015,
+            rock=0.79, dwell=1.66, lift=24.0, swing=0.375, push=1.65, hip_out=1.83, ankle_out=-0.62, arms=8.5,
+            turn_wide=9.4, roll_p=0.071, roll_d=0.026, pitch_p=-0.026, pitch_d=0.015, ankle_share=4.2, upright=0.5,
+            max_turn=8.75, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.48, turn_by=0.52, creep=2.1,
+            side_wide=3.0, level=0.7, level_share=1.0, level_rate=0.45, level_at=0.38, side_level=2.5)
+# ... and the four steps into standing firm, and back (Firm): quicker ones. With those of the turn he falls there.
+FIRM = Gait(period=0.7, height=178.9, out=48.4, ahead=11.4, lean=2.2, lean_speed=5.3, sway=19.3, sway_lead=0.025,
             rock=1.26, dwell=1.18, lift=13.2, swing=0.27, push=1.95, hip_out=3.45, ankle_out=1.2, arms=8.5,
             turn_wide=7.5, roll_p=0.076, roll_d=0.029, pitch_p=-0.025, pitch_d=0.002, ankle_share=3.9, upright=0.5,
             max_turn=10.1, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.384, turn_by=0.42, creep=2.1,
@@ -156,6 +164,7 @@ HEADING_OK = 4.0  # end a turn on the spot this close: the last step still turns
 # times as far, and so much more every second. A carpet that grips well needs that; on others it would only throw him.
 ENOUGH, FURTHER, FURTHER_S = 0.75, 2.0, 1.0
 STUCK_DEG, STUCK_S = 8.0, 4.0  # or when he has not come this much closer in this time: a slippery floor, a weak battery
+WRONG_DEG = 8.0  # or when a foot that scrapes over the carpet has dragged him back by so much, by the mean of a cycle
 LEVEL_MAX, SIDE_MAX, SIDE_S, ANKLE_MAX = 7.0, 12.0, 2.0, 36.0  # degrees, mm, seconds, degrees
 CATCH_MAX = 60.0  # mm
 STILL_DPS, STILL_S, SETTLE_S = 12.0, 0.15, 0.8  # he feels how he leans once he stood still this long; at most 0.8 s
@@ -192,6 +201,7 @@ class Walk:
         self.ending = self.done = self._arrived = False
         self._tries, self._rest = TURN_TRIES, 0.0
         self._closest: tuple[float, float] | None = None  # degrees still to turn when he last got on, and when that was
+        self._best = math.inf  # degrees still to turn when he was nearest, by the mean of a cycle
         self.further = 1.0  # so many times as far do his feet slide
         self.roll = self.pitch = self.droll = self.dpitch = 0.0
         self.off_level = self.off_side = 0.0  # degrees the ankles have to make up for, mm the body
@@ -222,8 +232,7 @@ class Walk:
             return self.want[2]
         if self._on_the_spot():
             return _clip(HEADING_GAIN * self._off(), self.spinning.max_turn)
-        faced = sum(self._faced) / len(self._faced) if self._faced else 0.0
-        return _clip(STRAIGHT_GAIN * (self.heading - faced), STRAIGHT_DPS)
+        return _clip(STRAIGHT_GAIN * (self.heading - self._facing()), STRAIGHT_DPS)
 
     def _on_the_spot(self) -> bool:
         """He turns until he faces `heading`. In everything else he only holds it."""
@@ -359,12 +368,20 @@ class Walk:
         self.want[2] = self._turn() if self.turned is not None else 0.0
         if self.ending or not self._on_the_spot():
             return
-        if self.turned is None or (off := abs(self._off())) < HEADING_OK:
+        off, mean = abs(self._off()), abs(self.heading - self._facing())
+        if self.turned is None or off < HEADING_OK:
             self.ending = self._arrived = True
-        elif self._closest is None or off <= self._closest[0] - min(STUCK_DEG, self._closest[0] / 2):
+        elif self._closest is None:
+            self._closest, self._best = (off, self.time), mean
+        elif off <= self._closest[0] - min(STUCK_DEG, self._closest[0] / 2):
             self._closest = off, self.time
-        elif self.time > self._closest[1] + STUCK_S:
+        elif self.time > self._closest[1] + STUCK_S or mean > self._best + WRONG_DEG:
             self.finish()
+        self._best = min(self._best, mean)
+
+    def _facing(self) -> float:
+        """`turned` as the mean of a whole cycle: every step turns him to and fro."""
+        return sum(self._faced) / len(self._faced) if self._faced else 0.0
 
     def _feel(self, state) -> None:
         self._felt = (got := felt(state)) is not None
@@ -426,7 +443,7 @@ class Firm(Walk):
                  wide: float = 22.0, low: float = 45.0, count: int = 2) -> None:
         self.firm = {side: [side * foot * apart / 2, wide] for side in (1, -1)}  # mm ahead and out; `foot` is the one ahead
         self.low, self.count = low, count  # mm, and left and right steps on the way there and back
-        super().__init__(gait=gait or SPIN, seconds=seconds)
+        super().__init__(gait=gait or FIRM, seconds=seconds)
 
     def _begin(self) -> None:
         self.part, self._since, self._share = "out", 0.0, 0.0  # "out", "stand" or "back"; so much of the way his feet are out
@@ -447,6 +464,7 @@ class Firm(Walk):
         super()._course()
         if self.part == "back" and any(map(any, self.placed.values())):  # his feet are not together yet
             self.ending = self._arrived = False
+            self._closest = None
 
     def step(self, state, dt: float) -> dict[str, float]:
         if self.part == "stand":
@@ -473,18 +491,31 @@ class Firm(Walk):
         return pose
 
 
-# The everyday walks. One count is a left and a right step, as in the original moves, about 5 cm, or 15 degrees.
+# The everyday walks and the numbers each of them has. One count is a left and a right step, as in the original moves,
+# about 5 cm, or 15 degrees.
 MOVES = {
-    "walk_forward": lambda count: Walk(forward=50, seconds=count * WALK.period),
-    "walk_fast": lambda count: Walk(forward=128, seconds=2 * count * QUICK.period, gait=QUICK),
-    "walk_backward": lambda count: Walk(forward=-37, seconds=count * WALK.period),
-    "step_left": lambda count: Walk(side=21, seconds=count * WALK.period),
-    "step_right": lambda count: Walk(side=-21, seconds=count * WALK.period),
-    "step_in_place": lambda count: Walk(seconds=count * WALK.period),
-    "turn_left": lambda count: Walk(heading=15 * count),
-    "turn_right": lambda count: Walk(heading=-15 * count),
-    "brace": lambda count: Firm(seconds=5.0 * count),
+    "walk_forward": lambda count, g=WALK: Walk(forward=50, seconds=count * g.period, gait=g, spin=SPIN),
+    "walk_fast": lambda count, g=QUICK: Walk(forward=128, seconds=2 * count * g.period, gait=g),
+    "walk_backward": lambda count, g=WALK: Walk(forward=-37, seconds=count * g.period, gait=g, spin=SPIN),
+    "step_left": lambda count, g=WALK: Walk(side=21, seconds=count * g.period, gait=g, spin=SPIN),
+    "step_right": lambda count, g=WALK: Walk(side=-21, seconds=count * g.period, gait=g, spin=SPIN),
+    "step_in_place": lambda count, g=WALK: Walk(seconds=count * g.period, gait=g, spin=SPIN),
+    "turn_left": lambda count, g=SPIN: Walk(heading=15 * count, spin=g),
+    "turn_right": lambda count, g=SPIN: Walk(heading=-15 * count, spin=g),
+    "brace": lambda count, g=FIRM: Firm(seconds=5.0 * count, gait=g),
 }
+
+
+def made(row: dict, count: int = 1) -> Walk:
+    """What a move file with a "gait" makes him do. It may have numbers of its own, for a way to walk that he tries or
+    likes better: {"gait": "turn_left", "numbers": {"lift": 20, "period": 1.1}}."""
+    if (name := row["gait"]) not in MOVES:
+        raise ValueError(f"no such walk: {name}. I know {', '.join(MOVES)}")
+    if not (numbers := row.get("numbers")):
+        return MOVES[name](count)
+    if wrong := [k for k, v in numbers.items() if k not in Gait.__annotations__ or type(v) not in (int, float)]:
+        raise ValueError(f"a walk has no {', '.join(sorted(wrong))}, or that is no number")
+    return MOVES[name](count, MOVES[name].__defaults__[0].tuned(**numbers))
 
 
 def stand() -> dict[str, float]:

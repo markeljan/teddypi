@@ -108,6 +108,7 @@ def test_the_page_does_every_walk_as_he_does(name):
 @pytest.mark.parametrize("faces, tries", [
     (lambda t: 2.0 * min(t, 3), 0),  # a floor on which he does not get on
     (lambda t: min(30.0, 10 * t) - 9 * (4.5 < t < 7), 1),  # the pile turns him back while he puts his feet together
+    (lambda t: -6.0 * max(0.0, t - 1.5), 0),  # his feet scrape over the carpet and take him the other way
 ])
 def test_the_page_ends_a_turn_as_he_does(faces, tries):
     times = [i * gait.FRAME_S for i in range(round(14 / gait.FRAME_S))]

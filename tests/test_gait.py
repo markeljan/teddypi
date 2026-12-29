@@ -211,6 +211,33 @@ def test_everyday_walks_by_name(name):
         assert got * (-1 if name.endswith(("backward", "right")) else 1) > 5
 
 
+def test_a_walk_may_have_numbers_of_its_own():
+    """So he can try another way to walk, and keep it, without a new line of code."""
+    own = gait.made({"gait": "turn_left", "numbers": {"lift": 25, "period": 1.1}}, 2)
+    assert (own.spinning.lift, own.spinning.period, own.heading) == (25, 1.1, 30)
+    assert own.spinning.tuned(lift=gait.SPIN.lift, period=gait.SPIN.period) == gait.SPIN and own.walking == gait.WALK
+    slow = gait.made({"gait": "walk_forward", "numbers": {"period": 1.3}}, 4)
+    assert slow.seconds == pytest.approx(4 * 1.3) and slow.spinning == gait.SPIN  # as many steps as before, slower ones
+    for name in gait.MOVES:
+        assert vars(gait.made({"gait": name}, 3)) == vars(gait.MOVES[name](3))
+    for wrong in ({"lfit": 25}, {"lift": "high"}, {"lift": True}, {"tuned": 1.0}):
+        with pytest.raises(ValueError, match=f"no {next(iter(wrong))}"):
+            gait.made({"gait": "turn_left", "numbers": wrong})
+    with pytest.raises(ValueError, match="no such walk: moonwalk"):
+        gait.made({"gait": "moonwalk"})
+
+
+@pytest.mark.parametrize("name, side", [("turn_left", 1), ("turn_right", -1)])
+def test_he_stops_turning_when_his_feet_take_him_the_other_way(name, side):
+    """His lifted foot scraped over the carpet and dragged him 36 degrees back, and he went on for 8 s (2026-12-28)."""
+    walk, state, turned = gait.MOVES[name](1), {"up": (-1, 0, 0), "gyro": (0, 0, 0)}, 0.0
+    walk.start(state | {"heading": 0.0})
+    while not walk.done and walk.time < 20:
+        turned -= side * 4.5 * walk.steps * gait.FRAME_S
+        walk.step(state | {"heading": turned}, gait.FRAME_S)
+    assert walk.done and not walk._arrived and gait.WRONG_DEG < abs(turned) < 2 * gait.WRONG_DEG
+
+
 @needs_model
 def test_walking_fast_is_twice_as_quick():
     speeds = []
@@ -426,8 +453,8 @@ def test_heading_wraps_around():
 def test_steering_and_time():
     walk = gait.Walk(forward=500, seconds=1.0)
     assert walk.want[0] == gait.WALK.max_forward
-    walk.steer(turn=-10)
-    assert walk.heading is None and walk.want == [gait.WALK.max_forward, 0, -10]
+    walk.steer(turn=-8)
+    assert walk.heading is None and walk.want == [gait.WALK.max_forward, 0, -8]
     for _ in range(90):  # a second of steps, one more to end, and swaying before and after them
         walk.step(None, gait.FRAME_S)
     assert walk.done

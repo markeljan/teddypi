@@ -293,9 +293,9 @@ class MoveBook:
         first = [] if near(now, goal) or near(now, standing()) else self._to_stand().frames
         return Motion("stand", first + self._way(standing() if first else now, goal, GENTLY, THERE_MS))
 
-    def _steered(self, name: str, count: int) -> Steered:
-        walk = gait.MOVES[name](count)
-        return Steered(name, self._follow(walk), {"gait": name, "count": count}, walk.finish)
+    def _steered(self, row: dict, count: int) -> Steered:
+        walk, what = gait.made(row, count), {k: row[k] for k in ("gait", "numbers") if k in row}
+        return Steered(row["gait"], self._follow(walk), what | {"count": count}, walk.finish)
 
     def balancing(self, motion: Motion, legs: str, start: dict[int, float] | None = None) -> Steered:
         """The same, and on top of it the ankles of these legs answer the balance sensor (motion/balance.py). It goes on
@@ -358,8 +358,9 @@ class MoveBook:
     def _segments(self, path: Path, count: int, aside: bool) -> list[Motion | Later]:
         row = read_move(path)
         if "gait" in row:
+            gait.made(row, count)  # a number that a walk does not have is refused here, not while he walks
             ms = round(1000 * (step.sways_s + count * step.seconds)) if (step := self.step(path.stem)) else 0
-            return [Later("stand", self._to_stand), Later(row["gait"], lambda: self._steered(row["gait"], count), ms)]
+            return [Later("stand", self._to_stand), Later(row["gait"], lambda: self._steered(row, count), ms)]
         if "hands" in row:  # once, however often he is asked to
             ms = round(1000 * row["verified"].get("seconds", 0))
             return [Later("stand", self._to_stand), Later(row["hands"], lambda: self._handling(row["hands"]), ms)]
@@ -428,7 +429,7 @@ class MoveBook:
         n, whole = t["steps"], found.get("seconds", t["steps"])
         one = whole / n
         if "gait" in row:  # he sways before the first step and after the last, however many there are
-            walk = gait.MOVES[row["gait"]](1)
+            walk = gait.made(row)
             one = walk.seconds or abs(walk.heading) / walk.spinning.max_turn
         return Step(*(t[k] / n for k in ("forward_m", "left_m", "turn_deg")), one, max(0.0, whole - n * one))
 

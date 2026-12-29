@@ -388,6 +388,23 @@ def test_a_new_move_is_known_as_soon_as_it_was_saved(client, monkeypatch, teddy)
     assert {m["name"]: m["ok"] for m in client.moves()}["wiggle"]
 
 
+def test_he_can_have_a_way_to_step_of_his_own(client, teddy):
+    """A walk with other numbers is a move like any other: checked with them, and the lab hears which they are."""
+    path, numbers = teddy.body.studio.user_dir / "moves" / "march.json", {"lift": 24.0, "period": 0.9}
+    verify(path, {"description": "march", "gait": "step_in_place", "numbers": numbers})
+    assert client.act("march", wait=True)["state"] == "done"
+    until(lambda: any("gait" in ev.data for ev in bus.recent("moving")))
+    told = next(ev.data for ev in bus.recent("moving") if "gait" in ev.data)
+    assert (told["gait"], told["numbers"], told["count"]) == ("step_in_place", numbers, 1)
+    row = read_file(path)
+    path.write_text(json.dumps(row | {"numbers": numbers | {"lift": 30.0}}))  # changed since
+    with pytest.raises(BodyError, match="has changed since it was checked"):
+        client.act("march")
+    verify(path, row | {"numbers": {"lfit": 30.0}})
+    with pytest.raises(BodyError, match="no lfit"):
+        client.act("march")
+
+
 def test_a_sequence_repeats_only_its_starred_part(client, teddy, monkeypatch):
     folder = teddy.body.studio.user_dir / "moves"
     verify(folder / "up_twice.json", {"description": "up and up", "sequence": ["arm_up", "*arm_up"]})
