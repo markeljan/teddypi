@@ -81,8 +81,8 @@ def _now() -> dict:
         can = (["stop"] if busy else {"asks": ["yes", "no"], "live": ["undo", "more"], "kept": ["undo", "more"]}.get(b["state"], ["more"]))
         if b["state"] == "undone" and b.get("taken"):
             can = ["redo", *can]
-        if b.get("branch"):
-            can = [c for c in can if c != "more"] + ["keep"] * (b["state"] == "live" and b["branch"] != "main")
+        if b.get("branch") or b.get("default"):
+            can = [c for c in can if c != "more"] + ["keep"] * (b["state"] == "live" and b.get("branch", "main") != "main")
         made.append({"name": b["name"], "called": shop.sentence(shop.called(b)), "says": _says(b, busy), "t": shop.when(b), "can": can,
                      "busy": busy})
     pages = [p for p in (user_dir() / "abilities").glob("*/page") if any(p.iterdir())]

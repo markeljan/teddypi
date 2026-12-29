@@ -26,9 +26,11 @@ settings.change("neck sideways", 35)   # {"ok": True, "was": 20, "is": 35, "show
 settings.change("neck sideways", "no limit")   # {"ok": False, "ask": "The servo in my neck broke once ... Do you really want ...?"}
 settings.undo()                        # as it was before
 settings.find()                        # what was changed
+settings.change("neck sideways", 35, default=True)   # and that is how he is made from now on
 ```
 
-In a shell: `teddy settings neck`, `teddy set "neck sideways" 35`, `teddy unset`. For every brain that speaks MCP: `settings`.
+In a shell: `teddy settings neck`, `teddy set "neck sideways" 35` (`--default`), `teddy unset`. For every brain that speaks MCP:
+`settings`.
 
 - **What there is.** `config/settings.yaml` gives a name and a plain sentence to what people ask about: neck, heat, battery,
   falls, cable, how near he comes, how long he listens, practice, dreams. Everything else that stands in capitals in his code
@@ -54,6 +56,14 @@ In a shell: `teddy settings neck`, `teddy set "neck sideways" 35`, `teddy unset`
 - A value that keeps a program from starting is taken back by itself after two tries, and he says so (`warn`, kind
   `setting`).
 - Each change is an event `setting` {`name`, `was`, `is`, `text`}. `settings.lately()` has them all, with the reason.
+
+**His default** ("make that your default"). A setting lasts without that: it stays until somebody changes it, in every version of
+him. But when he is to be made like that, for GitHub too, `default=True` hands it to his workshop, and no agent is needed. It
+counts at once like any other change. Behind that, in a copy of his code, `settings.write` puts the value where it stands, and only
+the value (`overlay.write`: in a tuple, a table, beside `os.environ.get`). His running programs hear that their code says so now
+(`overlay.tell(made=...)`), so none starts anew for a number. The tests that expect the old one, and lines in his papers that
+still speak of it, are what the workshop does about any change once it is at work. `undo` takes both back, the setting at once
+and then the code.
 
 ## What he teaches himself (`abilities/`)
 
@@ -96,6 +106,7 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 1. **A copy of his code** on a branch `teddy/<name>` (a Git worktree in `workshop/trees` of his user dir), and in it a coding agent:
    Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). `workshop/guide.md` is what it is told, and
    which places in his papers and code speak of the wish (`mind/myself.py`). It sees nothing of him move and cannot reach what runs.
+   It makes what does it, and nothing else: no tests, no papers.
 2. **A quick look**: does all of it start, is there a key in it, is a move in it that nobody has checked? And where it is about what
    protects him: do the tests with the mark `first` pass (he stops and stays stopped, lets go when he is hot or falls, his neck is
    locked when it does not follow)? 40 tests, some ten seconds, all other tests come later.
@@ -104,10 +115,16 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    after that. While one waits for such a moment the others go ahead. One that does not come up, or not for long: he is as he
    was within seconds, and the agent gets the end of the log. When it has not found it twice, the best agent there is (the job
    "hard") looks at it with fresh eyes, once. A new service of his is installed and started, too.
-4. **He says that it is there**, and it can be tried. Meanwhile the few tests that are about it run, four at a time. What they find is
-   put right without a word. A test that fails without the change too, or passes when nothing else runs beside it, is nobody's fault.
-5. **Ten minutes later it is on GitHub's main**, if nobody has taken it back. No pull request, nobody reviews it. Until then its
-   branch is there, to be looked at. When main has changed in the same places meanwhile, an agent brings both together.
+4. **He says that it is there**, and it can be tried.
+5. **What nobody waits for** comes then (`Build._behind`), without a word: the tests that are about it, four at a time and before all
+   others those that name what is different now (`tests_about`, `speaking_of`), and a second turn of the agent for what they find
+   and for whatever else speaks of it as it was before: papers, other tests, a comment. A test that fails without the change too, or
+   passes when nothing else runs beside it, is nobody's fault. That goes to work the same way, his voice only when no conversation is
+   open, and nothing starts anew for a comment. A new word on it, or "take it back", ends that at once. For whoever takes it back
+   it is one thing with the change.
+6. **Ten minutes after it went to work it is on GitHub's main**, if that is through and nobody has taken it back. No pull request,
+   nobody reviews it. Until then its branch is there, to be looked at. When main has changed in the same places meanwhile, an agent
+   brings both together.
 
 - **His page** (`workshop/page.py`, "What he built" on his dashboard, `/made/`): what he is building and has built, each with the
   button that takes it out or puts it back in, what his abilities show, and his settings. It needs neither his voice nor a coding
@@ -116,9 +133,12 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
   himself within a minute of when one can again (`shop.go_on`), for up to eight days.
 - **Asked first** is only what is about his joints, their protection or how he stops (`teddyd/`, `hal/`, the engine of his ears): it
   goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
-- **Why no more is tested before**: on the evening of December 28, 2026 he changed how his neck turns, by hand and without the
+- **Why nothing else comes before**: on the evening of December 28, 2026 he changed how his neck turns, by hand and without the
   workshop. The change was final after 3 minutes and 17 seconds, and it was live after 11 and a half, because he ran 286 tests and two
-  rounds of four minutes in the simulator first. Whoever has asked for something wants to see it, and can take it back at once.
+  rounds of four minutes in the simulator first. Later that evening somebody wanted another default for how far it turns, one number.
+  That took 18 minutes: 8 until the agent had also found every test and every paper with the old number, and 5 for tests that ran
+  once more because an update had come in the middle. Whoever has asked for something wants to see it, and can take it back at once.
+- **An update waits for him** ("update yourself", `core/version.py`): what he is building goes to work first.
 - **What one of his minds has changed by hand** in the running code: `teddy live "what it is"` takes it from there. The same way,
   without the agent.
 - **Any branch of his** ("run the branch with the new walk", "back to main"): `tools/update.sh` brings him there, and he says what

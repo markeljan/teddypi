@@ -42,7 +42,10 @@ def test_he_updates_himself_when_he_stands_still(monkeypatch):
     now = {'busy': False, 'torque_on': 0}
     monkeypatch.setattr(server.teddyd, 'state', lambda fresh: now)
     monkeypatch.setattr(server.version, 'update', lambda: ['He walks straight'])
+    monkeypatch.setattr(server.version, 'building', lambda: [])
     assert call() == {'begins_in_s': server.version.IN_S, 'new': ['He walks straight'], 'how_many': 1}
+    monkeypatch.setattr(server.version, 'building', lambda: ['my whistle'])
+    assert call() == {'begins_after': ['my whistle'], 'new': ['He walks straight'], 'how_many': 1}
     monkeypatch.setattr(server.version, 'update', lambda: [])
     assert call() == {'begins_in_s': None, 'new': [], 'how_many': 0}
     now['torque_on'] = 16

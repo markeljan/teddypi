@@ -4,6 +4,7 @@
 
     settings.find("neck limit")           # those that fit these words, best first: name, value, default, unit, says ...
     settings.change("neck sideways", 35)  # {"ok": True, "was": 20, "is": 35, "show": "look_left"}, and every program has it
+    settings.change("neck sideways", 35, default=True)   # and it is how he is made from now on: in his code, and on GitHub
     settings.undo()                       # as it was before that
 
 config/settings.yaml has a name and a plain sentence for what somebody may ask him about. Behind these stand all the other
@@ -85,6 +86,8 @@ class Setting:
             return 0.0
         if isinstance(self.usual, (list, tuple)) and isinstance(value, (int, float)):
             low, high = self.usual
+            if isinstance(default, (int, float)):  # as far as he is made to go he goes without a question
+                low, high = min(low, default), max(high, default)
             return max(low - value, value - high, 0.0)
         return float(self.usual is None or value != self.usual)
 
@@ -347,23 +350,39 @@ def _allowed(s: Setting) -> float:
     return asked["off"] if heard else 0.0
 
 
-def change(name: str, value, why: str = "", by: str = "", sure: bool = False) -> dict:
+def change(name: str, value, why: str = "", by: str = "", sure: bool = False, default: bool = False) -> dict:
     """Give it that value: a number in its unit, on or off, "no limit", "default". {"ok": True, "name", "was", "is"}, with
     `show`, a move that shows it, or {"ok": False, "ask": a question for his human}. ValueError says why it can't be.
-    sure: only for a program that has just asked them itself (`teddy set --sure`)."""
+    sure: only for a program that has just asked them itself (`teddy set --sure`). default: his code says so too from now on, and
+    GitHub ten minutes later; his workshop does that, and "default" in the answer is what he can say about it. Nobody needs that
+    for the value to last: it stays until somebody changes it, in every version of him."""
     s = _named(name)
     if (pair := _values([s]).get(s.name)) is None:
         raise ValueError(f"I can't see what {s.name} is now, so I leave it alone")
-    was, default = pair
-    new = _wanted(s, value, was, default)
+    was, made = pair
+    new = _wanted(s, value, was, made)
     told = {"name": s.name, "was": was, "is": new} | ({"unit": s.unit} if s.unit else {})
-    if new == was:
-        return {"ok": True, **told, "note": "it was that already"}
-    off = s.off(new, default)
-    if off > max(s.off(was, default), 0.0 if sure else _allowed(s)) and not sure:
+    if new == was and not (default and new != made):
+        return {"ok": True, **told, "note": "it was that already"} | ({"default": "That is how I am made already."} if default else {})
+    off = s.off(new, made)
+    if off > max(s.off(was, made), 0.0 if sure else _allowed(s)) and not sure:
         keep(_asked(), kept(_asked(), {}) | {s.name: {"t": time.time(), "off": off if math.isfinite(off) else 1.0}})
         return {"ok": False, "ask": f"{s.risk} Do you really want {s.name} to be {spoken(new, s.unit)}?"}
-    return {"ok": True, **told, **({"show": s.show} if s.show else {}), **_carry_out(s, was, new, default, why, by)}
+    done = _carry_out(s, was, new, made, why, by)
+    return {"ok": True, **told, **({"show": s.show} if s.show else {}), **done,
+            **(_as_made(s, new, made, done.get("after", [])) if default else {})}
+
+
+def _as_made(s: Setting, new, made, after: list[str]) -> dict:
+    """It is how he is made from now on: his workshop writes it into his code."""
+    if s.has:
+        return {"default": "That one is not in my code: it stays like that until somebody changes it."}
+    from teddypi.workshop import shop
+
+    got = shop.default(s.name, new, made, s.unit, after, s.show)
+    with overlay.editing() as data:  # whoever takes the change back takes that back too
+        next(e for e in reversed(data["log"]) if e["name"] == s.name)["build"] = got["name"]
+    return {"default": got["says"]}
 
 
 def spoken(value, unit: str = "") -> str:
@@ -401,14 +420,14 @@ def _spread(paths: list[str], s: Setting, was, new) -> dict:
     return {"after": after} if after else {}
 
 
-def undo(name: str = "") -> dict:
+def undo(name: str = "", build: str = "") -> dict:
     """Takes the last change back, or the last one of this setting. The same answer as `change`. ValueError: there is
-    none."""
+    none. build: his workshop takes out of his code what this change had written there."""
     s, entry = None, None
     if name:
         s = _named(name)
     for e in reversed(overlay.saved().get("log", [])):
-        if not e.get("undone") and (s is None or e["name"] == s.name):
+        if not e.get("undone") and (s is None or e["name"] == s.name) and (not build or e.get("build") == build):
             entry = e
             break
     if entry is None:
@@ -416,16 +435,74 @@ def undo(name: str = "") -> dict:
     s = s or _named(entry["name"])
     if s.has:
         s.has[1](entry["was"])
+    before = entry.get("before") or {}
+    if entry.get("build"):  # his code has the new one, for some seconds more: so the old one has to stand there by itself
+        before = {at.lstrip("-"): overlay.plain(s.raw(entry["was"], at)) for at in s.at}
     with overlay.editing() as data:
-        for path, before in (entry.get("before") or {}).items():
+        for path, value in before.items():
             data["now"].pop(path, None)
-            if before is not None:
-                data["now"][path] = before
+            if value is not None:
+                data["now"][path] = value
         for e in data["log"]:
             if e["t"] == entry["t"] and e["name"] == entry["name"]:
                 e["undone"] = True
+    if entry.get("build") and not build:
+        from teddypi.workshop import shop
+
+        shop.undo(entry["build"])
     return {"ok": True, "name": s.name, "was": entry["is"], "is": entry["was"], **({"unit": s.unit} if s.unit else {}),
-            **({"show": s.show} if s.show else {}), **_spread(list(entry.get("before") or ()), s, entry["is"], entry["was"])}
+            **({"show": s.show} if s.show else {}), **_spread(list(before), s, entry["is"], entry["was"])}
+
+
+# ---- how he is made --------------------------------------------------------------------------------------------------
+
+
+def paths(name: str, value) -> dict[str, object]:
+    """Where this setting stands in his code, and what stands there when it has that value. Nothing for one that a program of
+    his keeps elsewhere."""
+    s = _named(name)
+    return {} if s.has else {at.lstrip("-"): overlay.plain(s.raw(value, at)) for at in s.at}
+
+
+def a_copy() -> bool:
+    """Does this process run from a copy of his code, where somebody is at work on it, and not from the code that he runs?"""
+    return (overlay.SRC.parents[1] / ".git").is_file()
+
+
+def write(name: str, value) -> dict:
+    """The code that this process runs from says so from now on, and nobody else hears of it: for his workshop and the agents in
+    it, in a copy of him. {"name", "was", "is", "unit", "files", "still": lines that may speak of the old one}."""
+    s = _named(name)
+    if s.has or not s.at:
+        raise ValueError(f"{s.name} does not stand in one place in the code")
+    made = overlay.now([s.at[0].lstrip("-")]).get(s.at[0].lstrip("-"))
+    was = s.said(made[1], s.at[0]) if made else None
+    new = _wanted(s, value, was, was)
+    files = {str(overlay.write(at, to).relative_to(overlay.SRC.parents[1])) for at, to in paths(s.name, new).items()}
+    return {"name": s.name, "was": was, "is": new, "unit": s.unit, "files": sorted(files), "still": _speaks_of(s, was)}
+
+
+def _speaks_of(s: Setting, was, most: int = 20) -> list[str]:
+    """Lines of his papers, tests and programs that may speak of the old number, the likeliest first: it stands there, and words of
+    this setting near by."""
+    if isinstance(was, bool) or not isinstance(was, (int, float)):
+        return []
+    in_code = [abs(s.raw(was, at)) for at in s.at]
+    numbers = {re.escape(x) for x in (f"{was:g}", *(f"{x:g}" for x in in_code), *(f"{x:_}" for x in in_code))}
+    number, out = re.compile(rf"(?<![\w.])(?:{'|'.join(numbers)})(?:\.0)?(?![\w.]*\d)"), []
+    root, constants = overlay.SRC.parents[1], " ".join(at.partition(":")[2].replace("_", " ") for at in s.at)
+    for path in sorted(p for kind in ("md", "py", "yaml") for p in root.rglob(f"*.{kind}")):
+        where = path.relative_to(root)
+        if {".git", ".venv", "archive"} & set(where.parts):
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for n, line in enumerate(lines):
+            if number.search(line):
+                near = _words(" ".join(lines[max(0, n - 1):n + 2]))
+                points = sum(weight for words, weight in ((_words(s.name), 2), (_words(f"{s.also} {constants}") - _words(s.name), 1))
+                             for w in words if any(_alike(w, x) for x in near))
+                out.append((points < 2, where.parts[0] == "tests", -points, f"{where}:{n + 1}: {line.strip()[:160]}"))
+    return [line for far, *_, line in sorted(out)[:most] if not far]  # which tests expect it shows when they run
 
 
 def lately(n: int = 10) -> list[dict]:

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from teddypi.core import bus, version
+from teddypi.workshop import parts, shop
 
 UPDATE = Path(__file__).parents[1] / "tools/update.sh"
 HEALTH = UPDATE.with_name("health.py")
@@ -233,6 +234,35 @@ def test_update_yourself_says_what_is_new_and_begins_a_moment_later(teddy, monke
     with pytest.raises(ValueError, match="at work on my code"):
         version.update()
     assert len(began.read_text().splitlines()) == 1
+
+
+def test_what_he_is_building_goes_to_work_before_a_new_version(teddy, monkeypatch):
+    began, did = teddy.root / "began", teddy.root / "did"
+    program(teddy.root / "bin/systemd-run", f'for last; do echo "$last" >> {began}; done')
+    monkeypatch.setattr(version, "REPO", teddy.his)
+    for name, value in teddy.env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(shop, "running", lambda: [{"name": "whistle", "title": "my whistle"}])
+    program(teddy.his / "tools/update.sh", f"echo the new version >> {did}")
+    teddy.commit(teddy.his, "his script")
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    assert version.building() == ["my whistle"] and version.update() == ["faster"]
+    *_, bash, c, what, name, python, script = began.read_text().splitlines()
+    program(teddy.root / "python", f'echo "$@" >> {did}; exit 1')
+    assert (bash, c, python) == ("bash", "-c", sys.executable) and script == str(teddy.his / "tools/update.sh")
+    subprocess.run([bash, c, what, name, str(teddy.root / "python"), script], check=True)
+    assert did.read_text() == "-m teddypi.core.version\nthe new version\n"  # whatever becomes of the first
+    program(teddy.root / "bin/systemctl", "exit 0")
+    with pytest.raises(ValueError, match="as soon as I am through with my whistle"):
+        version.update()
+
+
+def test_it_waits_until_he_has_built_it_and_nobody_needs_him(monkeypatch):
+    at_work, free = [[{"name": "whistle", "wish": "whistle"}], []], []
+    monkeypatch.setattr(shop, "running", lambda: at_work.pop(0))
+    monkeypatch.setattr(parts, "wait_until_free", free.append)
+    version.wait(told_s=0)
+    assert not at_work and free == [["teddyd", "voice"]]
 
 
 def the_check():

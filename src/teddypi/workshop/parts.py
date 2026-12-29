@@ -119,8 +119,8 @@ def _services(units: list[Path]) -> None:
         systemctl("enable", "--now", *new)
 
 
-def _free(part: str) -> bool:
-    """Would nobody miss it for a few seconds?"""
+def _free(part: str, quiet: bool = False) -> bool:
+    """Would nobody miss it for a few seconds? quiet: nobody knows that something happens, so his voice waits until the talk is over."""
     with contextlib.suppress(Exception):  # it does not even answer: then nobody has anything of it now
         if part == "teddyd":
             from teddypi.teddyd.client import TeddydClient
@@ -132,7 +132,7 @@ def _free(part: str) -> bool:
             from teddypi.voice.client import VoiceClient
 
             s = VoiceClient(timeout=3).status()
-            return not s.get("engaged", s["busy"]) and (s["session"] != "on" or (s["idle_s"] or 0) >= QUIET_S)
+            return not s.get("engaged", s["busy"]) and (s["session"] != "on" or not quiet and (s["idle_s"] or 0) >= QUIET_S)
     return True
 
 
@@ -177,15 +177,15 @@ def alone(parts: list[str], wait_s: float = 20) -> Iterator[bool]:
         yield mine
 
 
-def busy(parts: list[str]) -> list[str]:
+def busy(parts: list[str], quiet: bool = False) -> list[str]:
     """Those that somebody would miss right now."""
-    return [p for p in parts if not _free(p)]
+    return [p for p in parts if not _free(p, quiet)]
 
 
-def wait_until_free(parts: list[str], stop: threading.Event | None = None) -> None:
+def wait_until_free(parts: list[str], stop: threading.Event | None = None, quiet: bool = False) -> None:
     """NotNow when that takes too long."""
     end = time.monotonic() + FREE_S
-    while at_work := busy(parts):
+    while at_work := busy(parts, quiet):
         if stop and stop.is_set():
             return
         if time.monotonic() > end:

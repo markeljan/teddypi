@@ -240,7 +240,8 @@ No brain is needed for these and none can switch them off:
   `tools/health.py` name it. `tools/update.sh` ends when everything is on the card.
 - **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, `tools/update.sh` begins 8 s later in
   a unit of its own, and when it is over he says how it went (`warn`, kind `update`). It needs no key to him, and works while
-  ChatGPT refuses his sign-in, because the Claude that stands in has the tool too. Only when somebody asks for it.
+  ChatGPT refuses his sign-in, because the Claude that stands in has the tool too. Only when somebody asks for it. While his
+  workshop builds something (docs/SELF.md), it comes when that is at work.
 - **His own changes to his code** (docs/SELF.md) are commits on the `main` of his checkout, and ten minutes after they are at
   work on GitHub's as well. `tools/update.sh` puts those that are not there yet on top of the new version, also when it is told
   a commit of main that is newer than all he has. What does not fit waits on a branch `own/<commit>`, and he sets about to

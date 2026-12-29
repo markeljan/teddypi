@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from teddypi import workshop
-from teddypi.core import bus
+from teddypi.core import bus, settings
 from teddypi.mind import agents, models
 from teddypi.workshop import builder, parts, shop
 
@@ -34,7 +34,8 @@ class World:
     """GitHub, his running code, and an agent who does what the test says."""
 
     def __init__(self, root: Path) -> None:
-        self.github, self.his, self.told, self.started, self.up = root / "github.git", root / "his", [], [], {"voice": 1, "teddyd": 2}
+        self.github, self.his, self.started, self.up = root / "github.git", root / "his", [], {"voice": 1, "teddyd": 2}
+        self.told, self.behind = [], []  # what the agent has heard, while somebody waited for it and afterwards
         self.uses: dict[str, set[str]] = {}  # part -> modules that it has read
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.github)], check=True)
         shutil.copytree(HERE / "src", self.his / "src", ignore=shutil.ignore_patterns("__pycache__", "vendor", "static"))
@@ -66,13 +67,15 @@ class World:
     def has(self, path: str) -> bool:
         return (self.his / path).exists()
 
-    def agent(self, *turns) -> None:
-        """What the agent does each time it is asked: files, or a function of the folder; then what it says at the end."""
-        todo = iter(turns)
+    def agent(self, *turns, behind=()) -> None:
+        """What the agent does each time it is asked: files, or a function of the folder; then what it says at the end. After that
+        it finds nothing to do any more. behind: the same for what nobody waits for."""
+        todo, later = iter(turns), iter(behind)
 
         def work(task, cwd, job="code", **how):
-            self.told.append((task, how | {"job": job}))
-            files, says = next(todo)
+            quiet = "Nobody waits for you any more" in task
+            (self.behind if quiet else self.told).append((task, how | {"job": job}))
+            files, says = next(later if quiet else todo, ({}, SAYS))
             done = agents.Done(task, str(cwd), route=models.Route("codex", "gpt", "low"), session="s1", ok=True, steps=["wrote it"])
             if callable(files):
                 done.ok = files(Path(cwd), how) is not False
@@ -93,9 +96,9 @@ def connect(world: World, monkeypatch) -> list[threading.Thread]:
     monkeypatch.setattr(parts, "STEADY_S", 0.0)
     monkeypatch.setattr(parts, "UP_S", 1.0)
     monkeypatch.setattr(parts, "pids", lambda: dict(world.up))
-    monkeypatch.setattr(parts, "_free", lambda part: True)
+    monkeypatch.setattr(parts, "_free", lambda part, quiet=False: True)
     monkeypatch.setattr(parts.overlay, "tell", lambda uses=(), **_: [
-        {"part": p, "pid": pid, "uses": [m for m in uses if m in world.uses.get(p, ())], "values": {}, "wrong": [], "late": []}
+        {"part": p, "pid": pid, "uses": [m for m in uses if m in world.uses.get(p, ())], "values": {}, "wrong": [], "places": []}
         for p, pid in world.up.items()])
 
     def systemctl(what, unit="", check=True):
@@ -199,16 +202,168 @@ def test_a_program_that_uses_it_starts_anew_and_what_breaks_it_is_taken_back(ted
     assert "breaks off again and again" in teddy.told[1][0] and teddy.git("rev-parse", "HEAD~1") == before
 
 
-def test_somebody_can_try_it_while_its_tests_still_run(teddy):
-    test = "def test_it():\n    from teddypi.workshop.parts import {0}\n    assert QUIET_S == {1}\n"
-    code = (teddy.his / "src/teddypi/workshop/parts.py").read_text()
-    teddy.agent(({"src/teddypi/workshop/parts.py": code + "\nLOUD = 1\n", "tests/test_parts.py": test.format("QUIET_S", 7)}, SAYS),
-               ({"tests/test_parts.py": test.format("QUIET_S", "6.0")}, SAYS))
-    workshop.start("something with a test")
-    assert teddy.built.get(20).data["ok"] and len(teddy.told) == 1  # it is there, and the test has not even begun
-    until(lambda: shop.load("something-test")["state"] == "kept")
-    assert "its tests do not pass" in teddy.told[1][0] and "assert 6.0 == 7" in teddy.told[1][0]
-    assert teddy.built.get(0.1) is None and "== 6.0" in teddy.public("tests/test_parts.py")  # and nobody has to hear about it
+QUIET = """import pytest
+from teddypi.workshop import parts
+
+
+def test_he_waits_until_nobody_talks():
+    assert parts.QUIET_S == {quiet}
+
+
+def test_wrong_without_it_too():
+    assert False
+
+
+def test_something_else():
+    assert parts.UP_S > 0
+"""
+
+
+def test_what_nobody_waits_for_comes_when_it_is_at_work(teddy, monkeypatch):
+    """The tests that expect what was before, and the papers: a second turn of the agent, while they try it."""
+    where, paper = "src/teddypi/workshop/parts.py", "docs/HOW_I_WORK.md"
+    code = (teddy.his / where).read_text()
+    teddy.commit("So far", **{"tests/test_waiting.py": QUIET.format(quiet="6.0"), paper: "I wait for 6 seconds of quiet."})
+    teddy.git("push", "-q", "origin", "main")
+    before, seen = teddy.git("rev-parse", "HEAD"), []
+    monkeypatch.setattr(parts, "_free", lambda part, quiet=False: seen.append((part, quiet)) or True)
+    monkeypatch.setattr(parts, "started", lambda who, before: "")
+    teddy.uses["voice"] = {"workshop.parts"}
+    less = code.replace("QUIET_S = 6.0", "QUIET_S = 2.0")
+    teddy.agent(({where: less}, SAYS | {"commit": "He waits less"}), behind=[
+        ({"tests/test_waiting.py": QUIET.format(quiet="2.0"), paper: "I wait for 2 seconds of quiet.",
+          where: less.replace("nobody has said anything for so long", "quiet for so long")},
+         {"ok": True, "title": "the papers", "commit": "Papers and tests know that he waits less", "says": "It is written down."})])
+    workshop.start("Wait less")
+    assert teddy.built.get(20).data["ok"] and not teddy.behind and teddy.started == ["teddypi-voice"]  # they can try it now
+    assert workshop.status() == "My whistle is in me: I can whistle now."
+    until(lambda: shop.load("wait-less")["state"] == "kept", 60)
+    task, how = teddy.behind[0]
+    assert "assert 2.0 == 6.0" in task and "docs/HOW_I_WORK.md" in task and how["resume"].session == "s1"
+    assert "test_he_waits_until" in task and "test_wrong_without_it_too, " not in task
+    assert teddy.built.get(0.1) is None and workshop.status() == "My whistle is in me: I can whistle now."  # nobody has to hear of that
+    assert teddy.started == ["teddypi-voice"] and set(seen) == {("voice", False)}  # and nothing starts anew for a comment
+    assert "2 seconds" in teddy.public(paper) and "== 2.0" in teddy.public("tests/test_waiting.py")
+    assert teddy.git("log", "-2", "--format=%s", "main", cwd=teddy.github) == "Papers and tests know that he waits less\nHe waits less"
+    workshop.undo()  # both of it: for them it is one thing
+    assert teddy.built.get(20).data["undone"] and teddy.git("diff", before) == "" and shop.load("wait-less")["live"] == []
+    until(lambda: "6 seconds" in teddy.public(paper))
+    clear_away("wait-less")
+    workshop.redo()
+    assert teddy.built.get(20).data["ok"] and "2 seconds" in (teddy.his / paper).read_text() and "2.0" in (teddy.his / where).read_text()
+    until(lambda: "2 seconds" in teddy.public(paper), 60)
+    assert len(teddy.told) == len(teddy.behind) == 1 and teddy.git("log", "-1", "--format=%s") == "He waits less"
+
+
+TWICE = """from teddypi.workshop import parts
+
+
+def test_that_names_it():
+    assert parts.QUIET_S == {one}
+
+
+def test_that_gets_there_by_another_way():
+    assert max(value for name, value in vars(parts).items() if name.startswith("QUIET")) == {other}
+"""
+
+
+def test_what_the_first_tests_find_is_put_right_before_the_others_run(teddy):
+    where, tests = "src/teddypi/workshop/parts.py", "tests/test_twice.py"
+    teddy.commit("So far", **{tests: TWICE.format(one="6.0", other="6.0")})
+    teddy.git("push", "-q", "origin", "main")
+    code = (teddy.his / where).read_text()
+    teddy.agent(({where: code.replace("QUIET_S = 6.0", "QUIET_S = 2.0")}, SAYS),
+                behind=[({tests: TWICE.format(one="2.0", other=other)}, SAYS) for other in ("6.0", "2.0")])
+    workshop.start("Wait less")
+    until(lambda: shop.load("wait-less")["state"] == "kept", 60)
+    first, then = (task for task, _ in teddy.behind)
+    assert "test_that_names_it" in first and "by_another_way" not in first
+    assert "test_that_names_it" not in then and "by_another_way" in then
+
+
+def test_a_further_word_ends_what_nobody_waits_for(teddy):
+    where = "src/teddypi/workshop/parts.py"
+    code = (teddy.his / where).read_text()
+
+    def tidies(folder, how):
+        assert how["stop"].wait(20)
+        return False
+    teddy.agent(({where: code.replace("QUIET_S = 6.0", "QUIET_S = 2.0")}, SAYS), ({where: code.replace("QUIET_S = 6.0", "QUIET_S = 3.0")}, SAYS),
+                behind=[(tidies, ""), ({"docs/HOW_I_WORK.md": "3 seconds"}, SAYS)])
+    workshop.start("Wait less")
+    teddy.built.get(20)
+    until(lambda: teddy.behind, 30)
+    assert workshop.more("a second longer") == "Good, I change that."
+    assert teddy.built.get(20).data["ok"] and "QUIET_S = 3.0" in (teddy.his / where).read_text() and "a second longer" in teddy.told[1][0]
+    until(lambda: shop.load("wait-less")["state"] == "kept", 60)
+    assert teddy.public("docs/HOW_I_WORK.md") and len(teddy.behind) == 2 and shop.load("wait-less")["behind"] == [2]
+    workshop.undo()  # the second longer, and what was written about it
+    teddy.built.get(20)
+    assert "QUIET_S = 2.0" in (teddy.his / where).read_text() and not teddy.has("docs/HOW_I_WORK.md")
+
+
+def test_taken_back_while_he_still_tidies_up_behind_it(teddy):
+    where, before = "src/teddypi/workshop/parts.py", teddy.git("rev-parse", "HEAD")
+    code = (teddy.his / where).read_text()
+
+    def tidies(folder, how):
+        (folder / "docs").mkdir(exist_ok=True)
+        (folder / "docs/HOW_I_WORK.md").write_text("2 seconds")
+        return not how["stop"].wait(20)
+    teddy.agent(({where: code.replace("QUIET_S = 6.0", "QUIET_S = 2.0")}, SAYS), behind=[(tidies, SAYS)])
+    workshop.start("Wait less")
+    teddy.built.get(20)
+    until(lambda: teddy.behind, 30)
+    assert workshop.undo() == "I take it back."
+    assert teddy.built.get(20).data["undone"] and teddy.git("rev-parse", "HEAD") == before
+    time.sleep(1)
+    assert teddy.git("rev-parse", "HEAD") == before and shop.load("wait-less")["state"] == "undone" and "= 6.0" in teddy.public(where)
+
+
+ELBOW = """from teddypi.motion import neck
+
+
+def test_how_far():
+    assert neck.RANGE["pan"][1] == {far}
+"""
+
+
+def test_a_new_default_needs_no_agent(teddy, monkeypatch):
+    """It is at work before his code says so, nothing starts anew for it, and it goes back out as one thing with the setting."""
+    neck, heard = "src/teddypi/motion/neck.py", []
+    far = settings.find("neck sideways")[0]["value"]
+    os.symlink(HERE / "data", teddy.his / "data")
+    before = teddy.commit("So far", **{"tests/test_far.py": ELBOW.format(far=far), "docs/NECK.md": f"The neck goes {far} degrees sideways."})
+    teddy.git("push", "-q", "origin", "main")
+    teddy.uses["voice"], tell = {"motion.neck"}, parts.overlay.tell
+    monkeypatch.setattr(parts.overlay, "tell", lambda made=None, **how: heard.append(made) if made else tell(**how))
+    monkeypatch.setattr(settings.bus, "recent", lambda *_, **__: [])
+    teddy.agent(behind=[({"tests/test_far.py": ELBOW.format(far=35), "docs/NECK.md": "The neck goes 35 degrees sideways."}, SAYS)])
+    got = settings.change("neck sideways", 35, default=True)
+    assert got["is"] == 35 and got["show"] == "look_left" and got["default"].startswith("It goes into my code")
+    assert settings.find("neck sideways")[0]["value"] == 35  # and that at once
+    name = "neck-sideways-35-degrees"
+    until(lambda: shop.load(name)["live"] or shop.load(name)["state"] == "failed")
+    assert "35" in subprocess.run(["grep", "RANGE = ", neck], cwd=teddy.his, capture_output=True, text=True).stdout
+    assert teddy.git("log", "-1", "--format=%s", shop.load(name)["live"][0][1]) == \
+        f"Neck sideways is 35 degrees by default now, before it was {far} degrees"
+    until(lambda: shop.load(name)["state"] == "kept", 60)
+    task = teddy.behind[0][0]
+    assert not teddy.told and "he has written that into his code by himself" in task and f"assert 35.0 == {far}" in task
+    assert "docs/NECK.md:1: The neck goes" in task and "35" in teddy.public("docs/NECK.md")
+    assert not teddy.started and teddy.built.get(0.1) is None and heard == [{"motion.neck:RANGE.pan.1": 35, "motion.neck:RANGE.pan.0": -35}]
+    with pytest.raises(ValueError, match="neck sideways is a setting"):
+        workshop.more("a bit further", name)
+    assert settings.undo()["is"] == far and settings.find("neck sideways")[0]["value"] == far  # at once too
+    until(lambda: shop.load(name)["state"] == "undone")
+    until(lambda: heard[-1] == {"motion.neck:RANGE.pan.1": far, "motion.neck:RANGE.pan.0": -far})
+    assert teddy.git("diff", before) == ""
+    until(lambda: not settings.overlay.saved()["now"])  # nothing is set any more, as before
+    until(lambda: f"{far} degrees" in teddy.public("docs/NECK.md"))
+    assert workshop.redo() == "I put it back in." and settings.find("neck sideways")[0]["value"] == 35
+    until(lambda: shop.load(f"{name}-2")["live"])
+    assert workshop.undo() in ("I take it back.", "I have stopped, and I am as I was.")
+    assert settings.find("neck sideways")[0]["value"] == far
 
 
 def test_a_part_that_breaks_off_is_seen_at_once(teddy, monkeypatch):
@@ -320,7 +475,8 @@ def test_what_protects_him_is_tested_before_and_the_rest_while_somebody_tries_it
     code = (teddy.his / where).read_text()
     teddy.commit("So far", **{where: code + "\nFAR = 2\n", "tests/test_teddyd.py": HOW_FAR})
     teddy.git("push", "-q", "origin", "main")
-    teddy.agent(*(({where: f"{code}\nFAR = {n}\nNEAR = 1\n"}, SAYS) for n in (10, 3, 2)))
+    far = [({where: f"{code}\nFAR = {n}\nNEAR = 1\n"}, SAYS) for n in (10, 3, 2)]
+    teddy.agent(*far[:2], behind=far[2:])
     workshop.start("longer cables")
     assert teddy.built.get(30).data["asks"] and len(teddy.told) == 2
     assert "assert 10 < 9" in teddy.told[1][0] and "as_far_as_agreed" not in teddy.told[1][0]
@@ -329,7 +485,7 @@ def test_what_protects_him_is_tested_before_and_the_rest_while_somebody_tries_it
     workshop.keep()
     assert teddy.built.get(20).data["ok"] and "FAR = 3" in (teddy.his / where).read_text() and len(teddy.told) == 2
     until(lambda: shop.load("longer-cables")["state"] == "kept", 40)
-    assert len(teddy.told) == 3 and "assert 3 == 2" in teddy.told[2][0] and "test_wrong" not in teddy.told[2][0]
+    assert len(teddy.told) == 2 and "assert 3 == 2" in teddy.behind[0][0] and "test_wrong" not in teddy.behind[0][0]
     assert "FAR = 2\nNEAR" in teddy.public(where)
 
 
@@ -485,7 +641,7 @@ def test_two_at_a_time(teddy):
 def test_one_that_waits_for_a_quiet_moment_does_not_keep_the_others(teddy, monkeypatch):
     teddy.uses["voice"], neck = {"motion.neck"}, "src/teddypi/motion/neck.py"
     talks = [True]
-    monkeypatch.setattr(parts, "_free", lambda part: part != "voice" or not talks)
+    monkeypatch.setattr(parts, "_free", lambda part, quiet=False: part != "voice" or not talks)
     monkeypatch.setattr(parts, "started", lambda who, before: "")
     monkeypatch.setattr(builder, "AT_ONCE", 1)
     code = (teddy.his / neck).read_text()
@@ -658,6 +814,31 @@ def test_which_tests_are_about_a_file():
     got = builder.tests_about(HERE, ["src/teddypi/motion/neck.py", "tests/test_proto.py", "src/teddypi/abilities/whistle.py", "soul.md"])
     assert got[0] == "tests/test_proto.py" and "tests/test_neck.py" in got and len(got) <= 3
     assert {"tests/test_teddyd.py", "tests/test_emulator.py"} <= set(builder.tests_about(HERE, ["src/teddypi/teddyd/leash.py"]))
+
+
+def test_what_speaks_of_the_change_is_tested_first(tmp_path):
+    """A test that only drives through it says so in the end, and one that names what is different says it at once."""
+    (tmp_path / "tests").mkdir()
+    uses = "from teddypi.motion import neck\n\n\n"
+    for name, text in {"test_a.py": uses + "def test_far():\n    assert neck.RANGE\n\n\ndef test_other():\n    assert neck.Neck\n",
+                       "test_b.py": "def test_said():\n    assert find('neck sideways')\n", "test_c.py": "def test_c():\n    pass\n",
+                       "test_d.py": uses + "def test_d():\n" + "    neck.Neck(neck)\n" * 9}.items():
+        (tmp_path / "tests" / name).write_text(text)
+    names = {"RANGE", "neck sideways"}
+    tests = builder.tests_about(tmp_path, ["src/teddypi/motion/neck.py", builder.LISTED], names)
+    assert set(tests[:2]) == {"tests/test_a.py", "tests/test_b.py"} and tests[2:] == ["tests/test_d.py"]
+    assert set(builder.speaking_of(tmp_path, tests, names)) == {"tests/test_a.py::test_far", "tests/test_b.py::test_said"}
+
+
+def test_what_is_different_has_a_name(teddy):
+    neck, bus_py = "src/teddypi/motion/neck.py", "src/teddypi/core/bus.py"
+    was = teddy.git("rev-parse", "HEAD")
+    code, talks = (teddy.his / neck).read_text(), (teddy.his / bus_py).read_text()
+    listed = (teddy.his / builder.LISTED).read_text()
+    now = teddy.commit("more", **{neck: code + "\nLONGER = 3\n\n\ndef stretch():\n    return LONGER\n", bus_py: "# another comment\n" + talks,
+                                  builder.LISTED: listed.replace("  usual: ", "  usual:  ").replace("neck sideways:", "neck to the side:")})
+    assert builder.new_names([[was, now]]) == {"LONGER", "stretch", "neck sideways", "neck to the side"}
+    assert set(builder.new_in([[was, now]])) == {neck, builder.LISTED}  # nothing starts anew for a comment
 
 
 def test_a_branch_by_a_few_words(teddy):
@@ -959,10 +1140,10 @@ def test_a_setting_on_his_page(tmp_path, monkeypatch):
     from teddypi.workshop.page import app
 
     web = TestClient(app())
-    row = web.get("/settings", params={"about": "neck limit"}).json()[0]
-    assert (row["name"], row["is"], row["made"]) == ("neck sideways", "80 degrees", None)
+    row, made = web.get("/settings", params={"about": "neck limit"}).json()[0], f"{settings.find('neck sideways')[0]['value']} degrees"
+    assert (row["name"], row["is"], row["made"]) == ("neck sideways", made, None)
     asked = web.post("/set", json={"name": "neck sideways", "to": "84"}).json()
     assert not asked["ok"] and "84 degrees" in asked["ask"]
     assert web.post("/set", json={"name": "neck sideways", "to": "84", "sure": True}).json()["is"] == 84
-    assert [(r["name"], r["is"], r["made"]) for r in web.get("/now").json()["changed"]] == [("neck sideways", "84 degrees", "80 degrees")]
+    assert [(r["name"], r["is"], r["made"]) for r in web.get("/now").json()["changed"]] == [("neck sideways", "84 degrees", made)]
     assert web.post("/set", json={"name": "neck sideways", "to": "default"}).json()["ok"] and not web.get("/now").json()["changed"]

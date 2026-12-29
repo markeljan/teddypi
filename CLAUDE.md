@@ -15,7 +15,7 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
 - **He changes himself** (owner's direction, 2026-12-28; docs/SELF.md): whoever lives with him may see, change and remove every
   setting, limit and safety of his, live and at once, with one question back where it can hurt him. What he is asked for and
   can't do he builds by himself, tests, makes live, publishes to main and takes back; nobody reviews it, no pull requests. Settings
-  go through `core/settings.py` (`teddy settings`, `teddy set`), new things through `src/teddypi/abilities/` and his workshop (`teddy build`),
+  go through `core/settings.py` (`teddy settings`, `teddy set`, with `--default` into his code), new things through `src/teddypi/abilities/` and his workshop (`teddy build`),
   a change by hand on the robot through `teddy live "what it is"`.
 - **One process owns `/dev/ttyAMA0`: `teddyd`** (`teddypi.hal.board.Board` opens it exclusively; a second open fails with EBUSY). teddyd also owns the camera. Everything else acts through its socket (`core.client.BodyClient`) or the MCP server, and reads the body, the camera and events from shared memory (docs/CORE.md).
 - **Library motions first** (owner's direction, 2026-10-31): everyday agents choose validated named motions and

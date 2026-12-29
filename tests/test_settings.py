@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -80,33 +81,36 @@ def test_how_he_stands_around(monkeypatch):
     assert settings.change("own stand", "off") == {"ok": True, "name": "own stand", "was": True, "is": False, "show": "stand"}
     with pytest.raises(ValueError, match="nobody has shown me"):
         settings.change("own stand", "on")
+    assert settings.change("own stand", "off", default=True)["default"] == "That is how I am made already."
     assert settings.find("own stand")[0]["value"] is False and settings.lately()[0]["is"] is False
 
 
 def test_changed_and_back():
     from teddypi.motion import neck
 
-    n = neck.Neck(lambda ms, pulses: None, lambda: None)
+    n, was = neck.Neck(lambda ms, pulses: None, lambda: None), dict(neck.RANGE)
+    far = was["pan"][1]  # whoever gives him another default has no test to change
     overlay.follow("body")
     got = settings.change("neck sideways", "35 degrees", why="somebody wants to see more")
-    assert got == {"ok": True, "name": "neck sideways", "was": 80, "is": 35, "unit": "degrees", "show": "look_left"}
-    assert neck.RANGE["pan"] == (-35, 35) == n.range["pan"] and neck.RANGE["tilt"] == (-40, 25)
-    assert settings.find("neck limit")[0] | {"default": 80, "value": 35} == settings.find("neck limit")[0]
+    assert got == {"ok": True, "name": "neck sideways", "was": far, "is": 35, "unit": "degrees", "show": "look_left"}
+    assert neck.RANGE["pan"] == (-35, 35) == n.range["pan"] and neck.RANGE["tilt"] == was["tilt"]
+    assert settings.find("neck limit")[0] | {"default": far, "value": 35} == settings.find("neck limit")[0]
     assert [r["name"] for r in settings.find()] == ["neck sideways"]
     assert settings.lately()[0]["why"] == "somebody wants to see more"
-    assert settings.undo()["is"] == 80 and n.range["pan"] == (-80, 80) and not settings.find()
+    assert settings.undo()["is"] == far and n.range["pan"] == (-far, far) and not settings.find()
     with pytest.raises(ValueError, match="nothing to take back"):
         settings.undo()
 
 
 def test_what_can_hurt_him_he_asks_about_once():
+    far = settings.find("neck sideways")[0]["value"]
     ask = settings.change("neck sideways", "no limit")
     assert not ask["ok"] and "90 degrees" in ask["ask"]
     assert not settings.change("neck sideways", "no limit")["ok"], "nobody has said a word since"
     a_yes("neck sideways")
     assert settings.change("neck sideways", "no limit")["is"] == 90
-    assert settings.change("neck sideways", 60)["ok"], "less than he may do already"
-    assert settings.change("neck sideways", "default")["is"] == 80
+    assert settings.change("neck sideways", far - 5)["ok"], "less than he may do already"
+    assert settings.change("neck sideways", "default")["is"] == far
 
 
 def test_a_yes_to_one_thing_is_no_yes_to_another():
@@ -167,9 +171,12 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
         p.stdin.flush()
         return p.stdout.readline().strip()
 
+    from teddypi.motion import neck
+
+    made = f"{neck.RANGE['pan']} {neck.MS_PER_DEG}"
     first = start("voice")
     try:
-        assert sees(first) == "(-80.0, 80.0) 15"
+        assert sees(first) == made
         settings.change("neck sideways", 30)
         settings.change("neck speed", 30)
         assert sees(first) == "(-30.0, 30.0) 30"
@@ -177,7 +184,7 @@ def test_every_program_has_it_at_once_and_after_a_new_start(tmp_path):
         try:
             assert sees(second) == "(-30.0, 30.0) 30"
             settings.undo("neck sideways")
-            assert sees(first) == sees(second) == "(-80.0, 80.0) 30"
+            assert sees(first) == sees(second) == f"{neck.RANGE['pan']} 30"
         finally:
             second.kill()
     finally:
@@ -260,6 +267,88 @@ def test_he_answers_quickly():
     for _ in range(5):
         settings.find("neck limit")
     assert (time.perf_counter() - t) / 5 < 0.1
+
+
+@pytest.fixture
+def copy(tmp_path, monkeypatch):
+    """His code once more, for somebody to write in."""
+    here = shutil.copytree(overlay.SRC, tmp_path / "copy/src/teddypi", ignore=shutil.ignore_patterns("__pycache__", "vendor", "static"))
+    monkeypatch.setattr(overlay, "SRC", here)
+    return here
+
+
+def test_each_of_them_can_be_made_his_default(copy):
+    """Only what has to be another one in its line, and as people would have written it."""
+    for path in (at.lstrip("-") for s in LISTED for at in s.at):
+        file, made = overlay.path_of(overlay.where(path)[0]), overlay.now([path])[path][1]
+        before, new = file.read_text(), not made if isinstance(made, bool) else made + ("s" if isinstance(made, str) else 1)
+        assert overlay.write(path, new) == file and overlay.now([path])[path][1] == new, path
+        lines = [pair for pair in zip(before.splitlines(), file.read_text().splitlines(), strict=True) if pair[0] != pair[1]]
+        assert len(lines) == 1 and overlay.where(path)[1] in lines[0][1], path
+        file.write_text(before)
+
+
+@pytest.mark.parametrize("path, value, line, now", [
+    ("one:FAR", 12000, "FAR, NEAR = 12_000, 4  # cm", 12000), ("one:NEAR", 5, "FAR, NEAR = 3, 5  # cm", 5),
+    ("one:PAN.left.1", 40, 'PAN = {"left": (0, 40), "right": (0, 30)}', 40), ("one:SURE.tilt", 9, 'SURE = PAN | {"tilt": 9}', 9),
+    ("one:SURE.left.1", 7, 'SURE = PAN | {"tilt": 2, "left": (0, 7)}', 7), ("one:SAME.left.0", 1, 'SAME = PAN | {"left": (1, 30)}', 1),
+    ("one:ASKS", 2.5, 'ASKS = float(os.environ.get("TEDDYPI_ASKS", "2.5"))', 2.5),
+    ("one:ON", False, 'ON = os.environ.get("TEDDYPI_ON", "0") != "0"', False), ("one:TWICE", 9, "TWICE = 9", 9)])
+def test_wherever_it_stands(tmp_path, monkeypatch, path, value, line, now):
+    a_module(monkeypatch, "one", """import os
+
+FAR, NEAR = 3, 4  # cm
+PAN = {"left": (0, 30), "right": (0, 30)}
+SURE = PAN | {"tilt": 2}
+SAME = PAN
+ASKS = float(os.environ.get("TEDDYPI_ASKS", "1"))
+ON = os.environ.get("TEDDYPI_ON", "1") != "0"
+TWICE = 2 * NEAR
+FOUND = [n for n in range(NEAR)]
+""", tmp_path)
+    monkeypatch.setattr(overlay, "path_of", lambda module: tmp_path / "one.py")
+    monkeypatch.setenv("TEDDYPI_ASKS", "77")  # what this process has there is nobody's default
+    assert line in overlay.write(path, value).read_text().splitlines()
+    assert path not in ("one:FAR", "one:NEAR") or overlay.now([path])[path][1] == now
+
+
+def test_what_does_not_simply_stand_there_is_left_alone(copy):
+    file = overlay.path_of("teddypi.motion.neck")
+    before = file.read_text()
+    for path in ("motion.neck:RANGE.pan.7", "motion.neck:NOTHING"):
+        with pytest.raises(ValueError, match="made of something else"):
+            overlay.write(path, 3)
+    assert file.read_text() == before
+    with pytest.raises(ValueError, match="does not stand in one place"):
+        settings.write("own stand", "off")
+
+
+def test_the_new_default_and_what_still_speaks_of_the_old_one(copy):
+    far = settings.find("neck sideways")[0]["value"]
+    (copy.parents[1] / "docs").mkdir()
+    (copy.parents[1] / "docs/NECK.md").write_text(f"The neck turns {far} degrees to each side.\n\n\n\nHe walks {far} cm.\n")
+    got = settings.write("neck sideways", far - 5)
+    assert got | {"still": 0} == {"name": "neck sideways", "was": far, "is": far - 5, "unit": "degrees",
+                                  "files": ["src/teddypi/motion/neck.py"], "still": 0}
+    assert f"docs/NECK.md:1: The neck turns {far} degrees to each side." in got["still"]
+    assert not any("NECK.md:5" in line for line in got["still"]) and settings.write("neck sideways", far - 5)["was"] == far - 5
+    assert not settings.a_copy()
+    (copy.parents[1] / ".git").write_text("gitdir: elsewhere")
+    assert settings.a_copy()
+
+
+def test_what_the_code_says_since_a_moment_ago_reaches_a_running_program(tmp_path, monkeypatch):
+    """Then nothing starts anew only because a default is another one."""
+    one = a_module(monkeypatch, "one", "FAR = 3\n\ndef far():\n    return FAR\n", tmp_path)
+    monkeypatch.setattr(overlay, "path_of", lambda module: tmp_path / "one.py")
+    overlay._answer({"made": {"one:FAR": 5, "nobody.has.it:FAR": 1}}, "voice")
+    assert one.far() == 5
+    monkeypatch.setattr(overlay, "saved", lambda: {"now": {"one:FAR": 7}})
+    overlay._answer({"changed": ["one:FAR"]}, "voice")
+    assert one.far() == 7
+    monkeypatch.setattr(overlay, "saved", lambda: {"now": {}})
+    overlay._answer({"changed": ["one:FAR"]}, "voice")
+    assert one.far() == 5  # and that is what it is without a setting
 
 
 def test_from_a_shell_and_over_mcp(capsys):

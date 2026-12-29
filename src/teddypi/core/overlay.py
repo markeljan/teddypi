@@ -33,6 +33,7 @@ import socket
 import sys
 import threading
 import time
+import types
 import weakref
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -425,6 +426,11 @@ def refresh(module: str, name: str) -> list[list[str]] | None:
 
 def _answer(asked: dict, part: str) -> dict:
     places, wrong, values = [], [], {}
+    for path, value in asked.get("made", {}).items():
+        module, name, keys = where(path)
+        if hasattr(home := _here(module), name):
+            _own[module, name] = _put(_own.get((module, name), getattr(home, name)), keys, value, name)
+            refresh(module, name)
     for path in asked.get("changed", ()):
         try:
             places += refresh(*where(path)[:2]) or []
@@ -476,16 +482,18 @@ def follow(part: str) -> None:
     timer.start()
 
 
-def tell(changed: list[str] = (), values: list[str] = (), uses: list[str] = ()) -> list[dict]:
+def tell(changed: list[str] = (), values: list[str] = (), uses: list[str] = (), made: dict[str, object] | None = None) -> list[dict]:
     """Every program that follows hears what has changed, and says what these values are there and which of these modules it
-    has read. All at the same time, a few milliseconds; one that does not answer in time is left out."""
+    has read. made: what the code itself says there since a moment ago, which they have read as it was before. All at the same
+    time, a few milliseconds; one that does not answer in time is left out."""
     lines = []
     for path in (run_dir() / "settings").glob("*.sock"):
         line = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         line.settimeout(ANSWER_S)
         try:
             line.connect(str(path))
-            line.sendall((json.dumps({"changed": list(changed), "values": list(values), "uses": list(uses)}) + "\n").encode())
+            line.sendall((json.dumps({"changed": list(changed), "values": list(values), "uses": list(uses), "made": made or {}})
+                          + "\n").encode())
             lines.append(line)
         except ConnectionRefusedError:  # its process is gone
             line.close()
@@ -516,8 +524,8 @@ def late(answers: list[dict]) -> list[str]:
 class _Rest(dict):
     """The other names in the expression that a constant is made of: constants of the same module, or what Python has."""
 
-    def __init__(self, module: str) -> None:
-        super().__init__(__file__=str(path_of(module)), os=os, re=re, Path=Path, math=math, time=time)
+    def __init__(self, module: str, **own) -> None:
+        super().__init__({"__file__": str(path_of(module)), "os": os, "re": re, "Path": Path, "math": math, "time": time} | own)
         self.module = module
 
     def __missing__(self, name: str):
@@ -527,19 +535,26 @@ class _Rest(dict):
             raise KeyError(name) from None  # then Python looks among its own
 
 
+def _stands(tree: ast.Module, name: str) -> tuple[ast.expr, int | None]:
+    """The expression that this constant is made of, and which part of it when it makes several at once."""
+    for node in tree.body:
+        if name in _names(node) and getattr(node, "value", None) is not None:
+            goal = node.targets[0] if isinstance(node, ast.Assign) else node.target
+            several = isinstance(goal, (ast.Tuple, ast.List))
+            return node.value, [getattr(e, "id", None) for e in goal.elts].index(name) if several else None
+    raise NameError(name)
+
+
+def _value(tree: ast.Module, module: str, name: str, **own):
+    node, part = _stands(tree, name)
+    rest = _Rest(module, **own)
+    value = eval(compile(ast.Expression(node), str(path_of(module)), "eval"), rest, rest)  # noqa: S307 - his own code
+    return value if part is None else value[part]
+
+
 @functools.lru_cache(maxsize=4096)
 def _in_code(module: str, name: str, stamp: int):
-    path = path_of(module)
-    for node in _tree(str(path), stamp).body:
-        if name not in _names(node) or getattr(node, "value", None) is None:
-            continue
-        rest = _Rest(module)
-        value = eval(compile(ast.Expression(node.value), str(path), "eval"), rest, rest)  # noqa: S307 - his own code
-        goal = node.targets[0] if isinstance(node, ast.Assign) else node.target
-        if isinstance(goal, (ast.Tuple, ast.List)):
-            return value[[getattr(e, "id", None) for e in goal.elts].index(name)]
-        return value
-    raise NameError(name)
+    return _value(_tree(str(path_of(module)), stamp), module, name)
 
 
 def path_of(module: str) -> Path:
@@ -571,3 +586,89 @@ def now(paths: list[str]) -> dict[str, tuple]:
                     new = _put(new, k, value, name)
                 out[path] = plain(inside(new, keys)), plain(inside(own, keys))
     return out
+
+
+# ---- in the code itself ---------------------------------------------------------------------------------------------
+
+
+def write(path: str, value) -> Path:
+    """From now on the code itself says this: only the value in its line is written anew. The file, one of those that this
+    process runs from, so it is for a copy of him (teddypi/workshop). ValueError where it does not simply stand there."""
+    module, name, keys = where(path)
+    file, nobody = path_of(module), types.SimpleNamespace(environ={}, getenv=lambda _, default=None: default, path=os.path)
+    try:
+        text = file.read_text(encoding="utf-8")
+        whole = _put(_value(ast.parse(text), module, name, os=nobody), keys, value, name)
+        for new in _written(text, name, keys, whole):
+            with contextlib.suppress(Exception):  # one of several ways to write it, and not the right one
+                if plain(_value(ast.parse(new), module, name, os=nobody)) == plain(whole):
+                    file.write_text(new, encoding="utf-8")
+                    return file
+    except Exception as e:  # it is made of something that only a running program knows
+        log.info("%s can't be written: %r", path, e)
+    raise ValueError(f"{name} in {file.relative_to(SRC.parents[1])} is made of something else, and not just written there")
+
+
+def _written(text: str, name: str, keys: tuple[str, ...], whole) -> Iterator[str]:
+    """The ways to write it: the number where it stands, in a table beside what this one takes from elsewhere
+    (`SURE | {"pan": ...}`), or as what holds when the environment says nothing (`os.environ.get(..., "1")`)."""
+    node, part = _stands(ast.parse(text), name)
+    keys, at = (*(() if part is None else (str(part),)), *keys), 0
+    whole = whole if part is None else {str(part): whole}
+    while at < len(keys):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr) and _step(node.right, keys[at]) is not None:
+            node = node.right
+        if (inner := _step(node, keys[at])) is None:
+            break
+        node, at = inner, at + 1
+    value = inside(whole, keys[:at])
+    if at < len(keys):
+        if isinstance(value, dict) and at >= (part is not None):
+            key = next(k for k in value if str(k) == keys[at])
+            row, last = f"{_literal(key)}: {_literal(value[key])}", getattr(node, "right", None)
+            beside = isinstance(last, ast.Dict) and last.keys  # SURE | {"pan": ...} already: into the same table
+            has = ast.get_source_segment(text, last if beside else node)
+            yield _instead(text, last if beside else node, f"{has[:-1].rstrip(', ')}, {row}}}" if beside else f"{has} | {{{row}}}")
+        return
+    asks = [n for n in ast.walk(node) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") in ("get", "getenv")
+            and "env" in ast.unparse(n.func)]
+    for call in asks:
+        for said in ("1", "0") if isinstance(value, bool) else (f"{value:g}" if isinstance(value, float) else str(value),):
+            new = f"{ast.unparse(call.func)}({_literal(call.args[0].value)}, {_literal(said)})"
+            yield _instead(text, call, new)
+    if not asks:
+        yield _instead(text, node, _literal(value))
+
+
+def _step(node: ast.expr, key: str) -> ast.expr | None:
+    """Where that part of it is written."""
+    if isinstance(node, ast.Dict):
+        return next((v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and str(k.value) == key), None)
+    if isinstance(node, (ast.Tuple, ast.List)) and key.isdigit() and int(key) < len(node.elts):
+        return node.elts[int(key)]
+    return next((k.value for k in node.keywords if k.arg == key), None) if isinstance(node, ast.Call) else None
+
+
+def _instead(text: str, node: ast.expr, new: str) -> str:
+    """Python counts the columns in bytes."""
+    lines = text.encode().splitlines(keepends=True)
+    begin, end = (sum(map(len, lines[:line - 1])) + column for line, column in (
+        (node.lineno, node.col_offset), (node.end_lineno, node.end_col_offset)))
+    whole = b"".join(lines)
+    return (whole[:begin] + new.encode() + whole[end:]).decode()
+
+
+def _literal(value) -> str:
+    """As his code writes it: 10_900 and "double quotes"."""
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool) or value is None or isinstance(value, float):
+        return repr(value)
+    if isinstance(value, int):
+        return f"{value:_}" if abs(value) >= 10_000 else str(value)
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_literal(k)}: {_literal(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, (tuple, list)):
+        body = ", ".join(map(_literal, value))
+        return f"[{body}]" if isinstance(value, list) else f"({body}{',' * (len(value) == 1)})"
+    raise ValueError(f"nobody writes {type(value).__name__} like that")

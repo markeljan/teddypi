@@ -12,7 +12,8 @@ whole way.
 1. **How I am set** (a limit, a safety, a habit, a threshold): `settings({about: "neck limit"})`, then `settings({about: "neck
    sideways", to: "35"})`; in a shell `teddy settings neck`, `teddy set "neck sideways" 35`, `teddy unset`. It counts in every
    program at once and an update keeps it. `ask` in the answer is a question for my human; after their yes I call it again.
-   Never by editing the constant in the code.
+   "Make that your default", how I am made: `default: true` as well (`teddy set ... --default`), and my code says so too, without
+   an agent. Never by editing the constant in the code.
 2. **A gesture done differently, or as my usual one**: `change_move`.
 3. **Something I can't do yet, or in another way**: `build({what: "the whole wish", said: "the last lines of the talk"})` or `teddy
    build "..."`. It takes some minutes; my voice says when it is there. A further word on it: `then: "more"`. "How far are
@@ -44,12 +45,11 @@ whole way.
 
 ## Getting the newest version of me
 When the owner asks for it ("update yourself"), and never on my own:
-1. `teddy build --status`: nothing is just being put into me. `git -C /home/pi/teddypi status --short`: nothing by hand is left;
-   else `teddy live` first.
+1. `git -C /home/pi/teddypi status --short`: nothing by hand is left; else `teddy live` first.
 2. The robot tool `update_myself({})` as the last thing I do. It refuses while I move, says what is new, and begins 8 s
    later: until then I say in one sentence what is new and that I am gone for a minute or two, because it restarts my
-   body, my voice and me. My own changes go on top of the new version; what does not fit any more waits on a branch
-   `own/<commit>`.
+   body, my voice and me. While I am building something it comes after that by itself (`begins_after`). My own changes go on
+   top of the new version; what does not fit any more waits on a branch `own/<commit>`.
 Afterwards a notice tells me how it went, and I pass it on. More: `journalctl -u teddypi-update -n 60 -o cat`. It ends with
 a check of every part of me (`tools/health.py`) and the command for the way back.
 

@@ -85,6 +85,25 @@ def public(b: dict) -> bool:
     return len(b["live"]) <= b.get("published", 0)
 
 
+def settled(b: dict) -> bool:
+    """Are the tests that are about it through, and all that he has put right behind it?"""
+    return b.get("settled", len(b["live"])) >= len(b["live"])
+
+
+def last(b: dict) -> list[list[str]]:
+    """The last change of it that somebody wanted, with what he has put right behind it: from which commit to which."""
+    first = len(b["live"]) - 1
+    while first in b.get("behind", ()):
+        first -= 1
+    return b["live"][max(0, first):]
+
+
+def taken(b: dict) -> list[list[str]]:
+    """The same of what was taken back last."""
+    was = b.get("taken") or []
+    return [was] if was and isinstance(was[0], str) else was  # the second: until December 29, 2026 it was one change at most
+
+
 def alive(b: dict) -> bool:
     """Is somebody at work on it? Its process holds a lock as long as it is."""
     if time.time() - b.get("spawned", 0) < 15:
@@ -120,22 +139,34 @@ def lock(name: str, wait: bool = True) -> Iterator[bool]:
 # ---- what his mind asks for -----------------------------------------------------------------------------------------
 
 
-def start(what: str, said: str = "", by_hand: bool = False) -> dict:
+def start(what: str, said: str = "", by_hand: bool = False, short: str = "", **more) -> dict:
     """He begins to build it, and this returns at once: {"name", "says"}. said: the last lines of the talk, so that nothing
     they want gets lost. by_hand: it is there already, changed in his running code by one of his own minds, and only has to be
-    tried, put to work and published. The event `built` tells how it went."""
+    tried, put to work and published. short: what its name is made of. The event `built` tells how it went."""
     if not (what := " ".join(what.split())):
         raise ValueError("build what?")
     others = running()
-    name = _name(what)
+    name = _name(short or what)
     write(file(name), {"name": name, "wish": what, "said": said.strip()[-6000:], "state": "waiting", "t": time.time(),
-                       "live": [], "words": [], "by_hand": by_hand})
+                       "live": [], "words": [], "by_hand": by_hand} | more)
     for old in builds()[KEEPS:]:
         if old["state"] not in BUSY:
             file(old["name"]).unlink(missing_ok=True)
     spawn("run", name)
     return {"name": name, "says": "I am on it, and I tell you when it works." if len(others) < 2 else
             f"I begin with that as soon as I am through with {called(others[-1])}."}
+
+
+def default(setting: str, value, was, unit: str = "", after: list[str] = (), show: str = "") -> dict:
+    """He is made like that from now on: the value that a setting has got goes into his code (core/settings.py calls this). It is
+    at work already. So no agent is needed, and nothing starts anew but the programs `after`, which had no other way to it."""
+    from teddypi.core.settings import spoken
+
+    new, old = spoken(value, unit), spoken(was, unit)
+    got = start(f"Make {new} the default of the setting \"{setting}\", before it was {old}", short=f"{setting} {new}", yes=True,
+                title=f"the new default of {setting}", says=f"{sentence(setting)} is {new} by default now, before it was {old}.",
+                show={"move": show} if show else None, default={"setting": setting, "value": value, "was": was, "after": list(after)})
+    return got | {"says": "It goes into my code as the default, and to GitHub in ten minutes."}
 
 
 def wait(name: str, seconds: float = 600) -> str:
@@ -150,10 +181,12 @@ def wait(name: str, seconds: float = 600) -> str:
 
 def more(what: str, name: str = "") -> str:
     """A further word on something he is building or has built, also when it was taken back: a correction, a detail."""
-    b = _which(name, (*BUSY, "asks", "needs", "live", "kept", "failed", "stopped", "undone"), branches=False)
+    b = _which(name, (*BUSY, "asks", "needs", "live", "kept", "failed", "stopped", "undone"), built=True)
+    if to := b.get("default"):
+        raise ValueError(f"{to['setting']} is a setting: give it another value, and it has that at once")
     with lock("files"):
         b = load(b["name"])
-        if b.get("by_hand") and (was := b["live"] or [*filter(None, [b.get("taken")])]):
+        if b.get("by_hand") and (was := b["live"] or taken(b)):
             # one of his own minds has begun it, and from here an agent goes on
             b |= {"by_hand": False, "task": "This is in the code already, one of his own minds has written it, and it is to be different: "
                                             f"{b['wish']} (`git log -p {was[0][0][:9]}..{was[-1][1][:9]}`)."}
@@ -203,6 +236,11 @@ def undo(name: str = "") -> str:
     if not name and out and out["undone_at"] >= when(b):
         raise ValueError((f"the last change of {called(b)} is out already. Only if they want more of it out" if out["name"] == b["name"]
                           else f"{called(out)} is out already. Only if they want {called(b)} out as well") + f": name={b['name']!r}")
+    if b.get("default"):  # what it was before counts at once, and the code follows
+        from teddypi.core import settings
+
+        with contextlib.suppress(ValueError):  # it does already, and that is why it is to go from the code too
+            settings.undo(build=b["name"])
     if b["state"] in BUSY and alive(b):
         _flag(b["name"], "stop").touch()
         return "I have stopped, and I am as I was."
@@ -218,6 +256,12 @@ def redo(name: str = "") -> str:
     b = _which(name, taken=True)
     if b.get("branch"):
         return branch(b["branch"])["says"]
+    if to := b.get("default"):
+        from teddypi.core import settings
+
+        settings.change(to["setting"], to["value"], sure=True, default=True)
+        update(b["name"], taken=None)  # it has become a new one
+        return "I put it back in."
     update(b["name"], redo=True, by_hand=False)
     spawn("run", b["name"])
     return "I put it back in."
@@ -375,11 +419,11 @@ def when(b: dict) -> float:
     return max(b["t"], *(b.get(key, 0) for key in ("begun", "asked", "live_at", "undone_at")))
 
 
-def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, branches: bool = True) -> dict:
+def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, built: bool = False) -> dict:
     """The one of that name. Without a name what he is at now, or, of those in one of these states, the one that something
     happened with last: that is what "take that back" is about, also while he is at work on something else. taken: only what
-    was taken back."""
-    all_ = [b for b in builds() if (b.get("taken") or not taken) and (branches or not b.get("branch"))]
+    was taken back. built: no other version of him, and no setting unless it is named."""
+    all_ = [b for b in builds() if (b.get("taken") or not taken) and not (built and (b.get("branch") or not name and b.get("default")))]
     if name:
         words = set(re.findall(r"[a-z0-9]+", name.lower())) - EMPTY
         found = [b for b in all_ if b["name"] == name] or [

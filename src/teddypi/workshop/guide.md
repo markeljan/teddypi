@@ -11,6 +11,10 @@ commit nothing, push nothing, restart nothing and ask for no review.
 will say what should be different. Look only at what you need: `AGENTS.md` in this folder is the map of him, docs/CORE.md has his
 events and interfaces, and folders have an `AGENTS.md` of their own.
 
+**So you have two turns.** In the first you make what does it, and nothing else: no tests, no papers, no other places that only
+speak of it. End as soon as it works. He puts it to work at once, and while they try it, you get a second turn for all that, with the
+tests that fail since then. (An ability needs no second turn: nothing else speaks of it.)
+
 ## Where it goes: the first of these that fits
 1. **Something new he can do, or watch for**: a file of its own in `src/teddypi/abilities/` (below). He has it the moment the file
    is there, and nothing of him starts anew. Most wishes are this.
@@ -18,16 +22,17 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
    start anew by themselves, which takes some seconds.
 3. **A limit, a habit, a threshold**: it is there already, and nothing has to be built: `teddy settings WORDS` finds it. Say in
    `says` what it is called and what it can be set to, or give it a name and more words in `src/teddypi/config/settings.yaml`.
+   Where he is to be made with another number from now on, `teddy set NAME VALUE --default` writes it into this copy.
 4. **A movement**: docs/MOVES.md and docs/MOTION_LAB.md. A file in `data/moves/`, then `teddypi-lab check --write data/moves/NAME.json`
    (he does no move that has not been checked).
 
 ## How
-- Try what you have written once for real, as far as that goes here: run it, look at what comes out. A test only for what can
-  break without anybody seeing it, and then a short one.
+- Try what you have written once for real, as far as that goes here: run it, look at what comes out.
 - **He tests by himself what you hand him**: whether all of it starts and what protects him in the seconds before it goes to work, and
   every other test that is about it while they try it already. What fails comes back to you. So run no test files to be sure and
-  no long rounds (`tools/endurance.py`), whatever an `AGENTS.md` or a skill asks for: that is for people at a computer. Of the tests
-  that are there run only the one whose meaning you have changed: `pytest -q tests/test_x.py -k name`.
+  no long rounds (`tools/endurance.py`), whatever an `AGENTS.md` or a skill asks for: that is for people at a computer. In your second
+  turn run only the tests that you have changed: `pytest -q tests/test_x.py -k name`. A new one only for what can break without anybody
+  seeing it, and then a short one.
 - What you run, wait for in one go, with a time-out long enough. Nothing in the background that you look at again and again: every
   look costs some seconds, and they add up to minutes. When it does what they asked, end.
 - `python`, `pytest` and `teddy` in your shell use this copy, with a run and data folder of their own that are empty. His real
@@ -41,8 +46,8 @@ events and interfaces, and folders have an `AGENTS.md` of their own.
 - A program of its own is rarely needed: an ability runs in the background too. If it is, its service file in
   `provision/systemd/teddypi-NAME.service`, with an `[Install]`, is installed and started when it goes live.
 - Search the web for whatever may have changed since you learned it.
-- docs/HOW_I_WORK.md says in plain words how he works, and he answers people from it. When you make a sentence there wrong, put it
-  right, and add a question for a new part of him. Not for an ability: he knows those by themselves.
+- docs/HOW_I_WORK.md says in plain words how he works, and he answers people from it. When a sentence there has become wrong, put it
+  right in your second turn, and add a question for a new part of him.
 - Style: compact, clear names, type hints, lines of up to 120 characters, a docstring that says what for.
 - **The repository is public.** Nothing about the person he lives with goes into it: no names, nothing they said, no address, no
   pictures of their home. What he learns about them and their rooms belongs in `folder()` or his memory. No keys: read them from

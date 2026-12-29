@@ -18,6 +18,8 @@
   teddy settings [WORDS]                         what can be set about him, and how it is now: limits, safeties, habits,
                                                 every constant in his code. Without words: what was changed
   teddy set NAME VALUE [--why TEXT]              change one while he runs: a number, on, off, "no limit", default
+  teddy set NAME VALUE --default                 and he is made like that from now on: in his code, ten minutes later on GitHub.
+                                                In a copy of his code (his workshop): only there
   teddy unset [NAME]                             take the last change back, or the last one of NAME
   teddy do [NAME [ARG=VALUE ...]]                something he has taught himself; without a name: all of it
   teddy build WISH                               a coding agent builds it into him: on a branch, tried, live, published
@@ -250,14 +252,22 @@ def cmd_settings(args) -> int:
                                    + (f" (made as {settings.spoken(r['default'])})" if "default" in r else "") + f". {r['says']}"
                                    for r in rows) or ("nothing fits" if args.words else "nothing was changed"))
         return 0
+    if args.cmd == "set" and args.default and settings.a_copy():
+        got = settings.write(args.name, args.value)
+        _out(args, got, f"{got['name']}: {settings.spoken(got['is'], got['unit'])} in {', '.join(got['files'])}, before it was "
+             f"{settings.spoken(got['was'])}" + "".join(f"\n  {line}" for line in ["This may still speak of that:"] * bool(got["still"])
+                                                      + got["still"]))
+        return 0
     if args.cmd == "unset":
         got = settings.undo(" ".join(args.name))
     else:
-        got = settings.change(args.name, args.value, why=args.why)
+        how = {"why": args.why, "default": args.default}
+        got = settings.change(args.name, args.value, **how)
         if "ask" in got and sys.stdin.isatty() and input(f"{got['ask']} (yes or no) ").strip().lower() in ("y", "yes"):
-            got = settings.change(args.name, args.value, why=args.why, sure=True)
+            got = settings.change(args.name, args.value, **how, sure=True)
     _out(args, got, got.get("ask") or f"{got['name']}: {settings.spoken(got['is'], got.get('unit', ''))}, before it was "
-         f"{settings.spoken(got['was'])}" + (f". After a new start of {' and '.join(got['after'])}" if got.get("after") else ""))
+         f"{settings.spoken(got['was'])}" + (f". After a new start of {' and '.join(got['after'])}" if got.get("after") else "")
+         + (f". {got['default']}" if got.get("default") else ""))
     return 0 if got["ok"] else 1
 
 
@@ -390,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("name")
     st.add_argument("value")
     st.add_argument("--why", default="")
+    st.add_argument("--default", action="store_true", help="and he is made like that from now on")
     sub.add_parser("unset", parents=[js], help="take a change back").add_argument("name", nargs="*")
     do = sub.add_parser("do", parents=[js], help="something he has taught himself")
     do.add_argument("name", nargs="?", default="")
