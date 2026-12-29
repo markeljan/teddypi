@@ -115,7 +115,9 @@ def test_what_he_finds_becomes_a_move_that_waits_for_the_carpet(dreams, tmp_path
     assert row["gait"] == "walk_forward" and 1.3 < row["numbers"]["stride"] < 1.7 and usual.holds(HIS("new_walk_forward"))
     assert usual.of("walk_forward") == "walk_forward"  # his body has not tried it
     assert dreams._due() != "walk" and "search" not in kept(tmp_path / "steps.json")["walk"]
-    assert through(dreams, "walk") is None  # nothing is better than that
+    with bus.subscribe("dreamed") as told:
+        assert dreams.found("walk") == found and told.get(2).data == ev.data  # whoever asks later hears the same
+        assert through(dreams, "walk") is None and not dreams.found("turn")  # nothing is better than that
 
 
 def test_the_one_that_is_due_and_after_a_restart_he_goes_on(dreams, tmp_path):

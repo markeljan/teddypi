@@ -142,8 +142,11 @@ def test_one_request_does_not_reenable_idle_dreams(idle, monkeypatch):
 class Thinks:
     """Better steps (lab/steps.py), found in the third piece."""
 
-    def __init__(self) -> None:
-        self.about, self.over = [], False
+    def __init__(self, found: str | None = None) -> None:
+        self.about, self.over, self.known = [], False, found
+
+    def found(self, about):
+        return {"name": self.known} if self.known else None
 
     def think(self, about=None, until=None):
         self.about.append(about)
@@ -170,10 +173,11 @@ def test_better_steps_have_a_share_in_his_dreams(idle, monkeypatch):
     assert d.mind.rounds == 4 and d.steps.about == [None] * 3  # not after the second round
 
 
-def test_asked_for_better_steps_he_thinks_until_he_is_through(idle, monkeypatch):
+@pytest.mark.parametrize("known", [None, "new_walk_forward"])
+def test_asked_for_better_steps_he_thinks_until_he_is_through(idle, monkeypatch, known):
     d, _ = idle
     store.set_autonomy(dream_mode="off")
-    d.steps = Thinks()
+    d.steps = Thinks(known)
     d._asked.put({"about": "walk", "seconds": 60})
     monkeypatch.setattr(d.mind, "round", lambda *a, **kw: pytest.fail("nobody has asked for that"))
     monkeypatch.setattr(d, "harvest", lambda **kw: pytest.fail("nor for that"))

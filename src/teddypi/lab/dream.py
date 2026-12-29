@@ -70,7 +70,7 @@ LONGEST_MS = 20_000  # longer moves are no start for a dream, and none becomes l
 COOL_C, HOT_C = 58.0, 75.0  # in between he thinks less and less of the time, above not at all
 SAY_S, SCENE_S = 10.0, 4.0  # how often he says how far he is, and shows something of what he dreams
 TRY_WORLDS, FINAL_WORLDS, HOLDS_UP = 10, 64, 0.9
-MAKES_UP_S = 300.0  # a dance somebody asked for gets so long at most: he is through as soon as he has one
+MAKES_UP_S = 300.0  # so long at most for a dance somebody asked for, until he has one, and for better steps
 MOVES_DEG = 1.5  # joints that never move further than this are left out of a saved move
 LOOK_EVERY, STOOD = 14, 6  # simulator steps between two looks at a dream, and looks in a row, to call it standing
 OTHER = {"left": "right", "right": "left", "both": "both", "": ""}  # legs, seen in a mirror
@@ -660,8 +660,10 @@ class Dreamer:
             about = want.get("about")
             self.about, self.mind.wish, self.found = about if about in (*EFFECTS, *KINDS) else None, None, []
             seconds = min(600.0, float(want.get("seconds") or 60))
-            if self.about in EFFECTS and EFFECTS[self.about].composed:
+            if self.about in KINDS or self.about and EFFECTS[self.about].composed:
                 seconds = max(seconds, MAKES_UP_S)
+            if self.about in KINDS and (new := self.steps.found(self.about)):  # by himself, before anybody asked
+                self.found.append(new["name"])
             self.until = time.monotonic() + seconds
             if want.get("idea"):
                 try:
@@ -728,7 +730,7 @@ class Dreamer:
                         self.about = next_effect(self.mind.rounds)
                 self._say("thinking")
                 if self.about in KINDS:  # when his time is up he ends what he has begun
-                    if new := self.steps.think(self.about, self.until):
+                    if (new := self.steps.think(self.about, self.until)) and new["name"] not in self.found:
                         self.found.append(new["name"])
                     if self.steps.over:
                         self._through()

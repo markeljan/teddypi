@@ -44,7 +44,8 @@ NEW, MINE = "new", "my"  # new_walk_forward is only dreamed so far, my_walk_forw
 ROWS, WORLDS, HARD = 14, 8, 3  # rows of numbers in a round, worlds for each of them, and how many of these are hard
 FALL = 12.0  # what a fall costs, in walks as he does them now
 FIRST, ROUNDS = 0.08, 24  # how far he looks to begin with, as a share of what a number may be; rounds until he judges
-MEETS, COUNTS, MEET_SEED = 64, (3, 1, 5), 1_000_000  # worlds in which two rows meet, with each of these counts; which
+MEETS, COUNTS = 64, (3, 1, 5)  # worlds in which two rows meet, with each of these counts
+MEET_SEED = 1_000_000  # no search has seen these worlds, and every meeting has others
 BETTER, SURE = 0.05, 2.5  # so much better it has to be, and so many times more than chance would explain
 WAIT_S = 0.5  # between two looks whether the check is over
 OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the check has only those
@@ -231,8 +232,8 @@ class Steps:
 
     def think(self, about: str | None = None, until: float = math.inf) -> dict | None:
         """A second or two of it, about this kind of step or the one that is due. Returns what he has found when that
-        has just become a move of his (`_tell`). None: he is not that far yet. until (time.monotonic): then he looks what
-        has come of it."""
+        has just become a move of his. None: he is not that far yet. until (time.monotonic): then he looks what has come
+        of it."""
         self.until = until
         if self._work is None or about not in (None, self.about):
             self.about = about or self._due()
@@ -278,9 +279,12 @@ class Steps:
                 bus.publish("learned", {"what": about, "text": text})
         if usual.of(kind.moves[0]) == f"{NEW}_{kind.moves[0]}":  # somebody did not want to wait for his body to try it
             take(about)
-        if updated and (found := (yield from self._offers(about, kind.of(MOVES / f"{kind.moves[0]}.json"), made=True))):
-            return found  # what somebody has improved in how he walks may be better than his own way by now
-        known, row = kept(self.path, {}).get(about, {}), read_file(best(kind.moves[0]))
+        known = kept(self.path, {}).get(about, {})
+        if updated:  # what somebody has improved in how he walks may be better than his own way by now
+            was_made = kind.of(MOVES / f"{kind.moves[0]}.json")
+            if found := (yield from self._offers(about, was_made, known.get("ever", 0), made=True)):
+                return found
+        row = read_file(best(kind.moves[0]))
         search = Search(kind, kind.of(best(kind.moves[0])), known.get("ever", 0))
         if "search" in known and known.get("from") == row.get("numbers", {}):
             search.recall(known["search"])
@@ -296,21 +300,28 @@ class Steps:
             hard = hard[HARD:] + [w for w, n in zip(some, fell) if 1 < n < ROWS - 1]
             known |= {"from": row.get("numbers", {}), "search": search.to_json(), "hard": hard}
             self._keep(about, known)
-        found = (yield from self._offers(about, search.numbers())) if search.rounds else None
+        found = (yield from self._offers(about, search.numbers(), search.seed)) if search.rounds else None
         if found or search.rounds >= ROUNDS:
             self._keep(about, {"done": time.time(), "ever": search.seed})
         return found
 
-    def _offers(self, about: str, numbers: dict[str, float], made: bool = False) -> Generator[None, None, dict | None]:
+    def _offers(self, about: str, numbers: dict[str, float], seed: int,
+                made: bool = False) -> Generator[None, None, dict | None]:
         """Steps with these numbers meet the best he has. Better ones are a move of his from now on, and wait for his
-        carpet. made: they are how he was made to walk."""
+        carpet. seed: which worlds they meet in. made: they are how he was made to walk."""
         kind = KINDS[about]
-        if not (how := (yield from self._meet(kind, numbers))):
+        if not (how := (yield from self._meet(kind, numbers, MEET_SEED + 100 * seed))):
             return None
-        row = {"numbers": numbers, "author": "dream", "found": how,
+        if about in waiting():  # better than the last one, which was better than his usual steps
+            last = read_file(best(kind.moves[0]))["found"]["quicker"]
+            how["quicker"] = round((1 + how["quicker"] / 100) * (100 + last)) - 100
+        row = {"numbers": numbers, "author": "dream", "found": how | {"made": made},
                "description": f"{kind.says} my own way, {how['pace']:g} times as quickly as I was made to"}
-        files = {f"{NEW}_{move}": {"gait": read_file(best(move))["gait"]} | row for move in kind.moves}
-        return self._tell(about, how, made) if (yield from self._checked(files)) else None
+        if not (yield from self._checked({f"{NEW}_{m}": {"gait": read_file(best(m))["gait"]} | row for m in kind.moves})):
+            return None
+        new = self.found(about)
+        bus.publish("skill_saved", {"name": new["name"], "description": new["says"], "source": "dream"})
+        return new
 
     def _keep(self, about: str, row: dict) -> None:
         keep(self.path, kept(self.path, {}) | {about: row})
@@ -329,17 +340,17 @@ class Steps:
         return judge(*walked(self.world, row, self.cal, [drawn[k][i] for k, i in some], seed, count),
                      read_file(MOVES / f"{move}.json")["verified"], walk.heading if walk.seconds is None else None)
 
-    def _meet(self, kind: Kind, numbers: dict[str, float]) -> Generator[None, None, dict | None]:
+    def _meet(self, kind: Kind, numbers: dict[str, float], seed: int) -> Generator[None, None, dict | None]:
         """The best he has and what he has found now, in worlds that neither has seen: with a few steps, with one and
         with many. Returns how they did when the new one is better, or None."""
         was, now = [], []
         for k in range(MEETS // WORLDS):
-            some = [[MEET_SEED + k, i] for i in range(WORLDS)]
+            some = [[seed + k, i] for i in range(WORLDS)]
             for count in COUNTS:
                 for move in kind.moves:
-                    was.append(self._costs(move, None, some, MEET_SEED + k, count))
+                    was.append(self._costs(move, None, some, seed + k, count))
                     yield None
-                    now.append(self._costs(move, numbers, some, MEET_SEED + k, count))
+                    now.append(self._costs(move, numbers, some, seed + k, count))
                     yield None
             how = compared(*(np.concatenate(x, 1) for x in (was, now)))
             if k + 1 == MEETS // WORLDS // 4 and how["gain"] < BETTER:
@@ -371,16 +382,20 @@ class Steps:
         return holds
 
     @staticmethod
-    def _tell(about: str, how: dict, made: bool) -> dict:
-        kind, (was, now) = KINDS[about], how["falls"]
+    def found(about: str) -> dict | None:
+        """He tells (`dreamed`) what better steps of this kind he has found that his body has not tried, if he has."""
+        if about not in waiting():
+            return None
+        kind = KINDS[about]
         name, says = f"{NEW}_{kind.moves[0]}", f"a better way to {kind.says}"
+        how = read_file(usual.file(name))["found"]
+        was, now = how["falls"]
         why = (f"{how['quicker']} percent quicker, and in my head it throws me no more often" if how["quicker"] > 2 else
                f"in my head it throws me {now} times in {how['of']} instead of {was}")
-        text = (f"The way I was made to {kind.says} is better than my own since my last update: {why}. " if made else
+        text = (f"The way I was made to {kind.says} is better than my own since my last update: {why}. " if how["made"] else
                 f"Worked out {says} in a daydream: {why}. ") + f"My body has not tried it yet ({name})"
         bus.publish("dreamed", {"name": name, "effect": about, "value": how["quicker"], "unit": "%", "says": says,
                                 "holds_up": f"{how['of'] - now} of {how['of']}", "text": text})
-        bus.publish("skill_saved", {"name": name, "description": says, "source": "dream"})
         return {"name": name, "says": says}
 
 
