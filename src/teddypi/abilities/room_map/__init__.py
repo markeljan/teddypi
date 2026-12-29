@@ -187,6 +187,7 @@ def map_room() -> dict:
     began, eyes = time.time(), _begin()
     eyes.level, level = LEVEL, eyes.level
     pool, views, looks, asked, why = ThreadPoolExecutor(6), [], [], [], ""
+    ended = False
     try:
         with suppress(BodyError):
             eyes.glance(None, LEVEL)
