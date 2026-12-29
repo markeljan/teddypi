@@ -204,6 +204,34 @@ def test_after_an_update_his_own_steps_have_to_pass_again(dreams, monkeypatch):
     assert usual.of("walk_forward") == "walk_forward" and not HIS("my_walk_forward").exists()
 
 
+def test_his_own_steps_go_when_they_throw_him_again_and_again(dreams):
+    for about, move, own in (("walk", "walk_forward", "my_walk_forward"), ("side_step", "step_left", "my_step_right")):
+        through(dreams, about), steps.take(about)
+        went = lambda done, fell: lambda: [{"name": move}, {"name": own, "went": {"done": done, "fell": fell}}]  # noqa: B023, E731
+        steps.gives_up(own, went(0, 1))
+        steps.gives_up(own, went(18, 2))  # no more often than others
+        steps.gives_up(move, went(5, 2))  # that was not his own way
+        assert usual.of(move) == f"my_{move}"
+        with bus.subscribe("learned") as told:
+            steps.gives_up(own, went(5, 2))
+            assert told.get(2).data["text"] == (f"My own way to {KINDS[about].says} has thrown me 2 times in 7 tries. I "
+                                                "do it again the way I was made with.")
+        assert usual.of(move) == move and usual.holds(HIS(own))  # whoever wants it can still ask for it
+
+
+def test_what_he_has_given_up_goes_without_a_word_when_it_does_not_pass_again(dreams, monkeypatch):
+    def fails(rows):
+        yield None
+        return False
+
+    through(dreams, "walk"), steps.take("walk"), usual.change("walk_forward")
+    keep(HIS("my_walk_forward"), read_file(HIS("my_walk_forward")) | {"verified": {"digest": "of an older gait.py"}})
+    monkeypatch.setattr(Steps, "_checked", staticmethod(fails))
+    with bus.subscribe("learned") as told:
+        dreams.think("walk"), dreams.think("walk")
+        assert not HIS("my_walk_forward").exists() and told.get(0.3) is None
+
+
 def test_an_update_that_walks_better_than_he_does_gets_its_chance(dreams):
     through(dreams, "walk"), steps.take("walk")
     row = read_file(HIS("my_walk_forward"))

@@ -64,6 +64,20 @@ def test_a_walk_of_his_own_is_a_setting_like_any_other():
         settings.change("usual turn_left", "my_walk")
 
 
+def test_an_update_does_not_undo_a_choice():
+    path = user_dir() / "moves" / "my_walk.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(row := {"gait": "walk_forward", "numbers": {"lift": 24}}))
+    checked = json.dumps(row | {"verified": {"digest": file_digest(path)}})
+    path.write_text(checked)
+    usual.change("walk_forward", "my_walk")
+    path.write_text(json.dumps(row | {"verified": {"digest": "of an older gait.py"}}))
+    assert usual.of("walk_forward") == "walk_forward" and usual.wanted() == {"walk_forward": "my_walk"}
+    usual.change("wave", "wave_both")  # meanwhile
+    path.write_text(checked)
+    assert usual.of("walk_forward") == "my_walk" and usual.of("wave") == "wave_both"
+
+
 @pytest.mark.parametrize("name, move, why", [
     ("wave", "moonwalk", "no gesture called moonwalk"), ("moonwalk", "wave", "no gesture called moonwalk"),
     ("wave", "walk_fast", "walk fast"), ("walk_forward", "walk_fast", "walk forward"), ("stand", "bow", "stand"),

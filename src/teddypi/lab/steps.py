@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +32,7 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.motion import gait, usual
 from teddypi.motion.library import REPO_DATA_DIR
+from teddypi.teddyd.record import SELDOM
 
 from .check import STEPS, walked
 from .gate import FALL_DEG
@@ -284,11 +285,12 @@ class Steps:
     def _better(self, about: str) -> Generator[None, None, dict | None]:
         kind, updated = KINDS[about], False
         for who, files in self._doubtful(about).items():
+            his = who == MINE and usual.wanted().get(kind.moves[0]) in files  # not what he has given up
             if len(files) == len(kind.moves) and (yield from self._checked(files)):
-                updated |= who == MINE
+                updated |= his
                 continue
             drop(about, who)
-            if who == MINE:
+            if his:
                 text = f"My own way to {kind.says} does not hold up any more. I do it again the way I was made with."
                 bus.publish("learned", {"what": about, "text": text})
         if usual.of(kind.moves[0]) == f"{NEW}_{kind.moves[0]}":  # somebody did not want to wait for his body to try it
@@ -457,6 +459,21 @@ def take(about: str) -> None:
         keep(new.with_name(f"{MINE}_{move}.json"), read_file(new))
         usual.change(move, f"{MINE}_{move}")
         new.unlink()
+
+
+def gives_up(move: str, moves: Callable[[], list[dict]]) -> None:
+    """This one has just thrown him. When it is his own way to walk, and it has done so before and more often than once in
+    SELDOM times (teddyd/record.py), he walks as he was made to again, and says so. The file stays, for whoever asks for it.
+    moves: what his body says about all that he can do."""
+    about = next((k for k, kind in KINDS.items() if any(usual.of(m) == move == f"{MINE}_{m}" for m in kind.moves)), None)
+    if about is None or not (went := next((m.get("went") for m in moves() if m["name"] == move), None)):
+        return
+    if went["fell"] > 1 and went["fell"] * SELDOM > (n := went["done"] + went["fell"]):
+        for m in KINDS[about].moves:
+            usual.change(m)
+        text = (f"My own way to {KINDS[about].says} has thrown me {went['fell']} times in {n} tries. I do it again the way "
+                "I was made with.")
+        bus.publish("learned", {"what": about, "better": False, "text": text})
 
 
 def drop(about: str, who: str = NEW) -> None:

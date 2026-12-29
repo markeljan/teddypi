@@ -1012,6 +1012,19 @@ def test_a_warning_reaches_the_live_page(tmp_path, world):
 
 
 @needs_model
+def test_what_has_thrown_him_is_looked_at(tmp_path, world, monkeypatch):
+    from teddypi.lab import service
+
+    looked, robot = [], FakeRobot({})
+    robot.moves = lambda: []
+    monkeypatch.setattr(service, "gives_up", lambda move, moves: looked.append((move, moves())))
+    lab = service.Lab(world, robot, Calibration(), root=tmp_path, live=False)
+    for how in ({"recoveries": 0, "guard": None}, {"recoveries": 1, "guard": None}, {"recoveries": 0, "guard": "tilt"}):
+        lab._heard(bus.Event("moved", {"move": "my_walk_forward", **how}))
+    assert looked == [("my_walk_forward", [])] * 2
+
+
+@needs_model
 def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkeypatch):
     from starlette.testclient import TestClient
 

@@ -224,10 +224,12 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   each and always from his place, and quarter turns to the left and to the right. Before the first walk he looks whether
   the floor in front of him is free. What came of it the carpet tells that he sees (`placed`), or his legs and his gyro
   where he does not recognize it. The better one stays, as `my_walk_forward`, and whoever asks him to walk gets it
-  (`motion/usual.py`); `learned` has it in a sentence. When it throws him twice the old one has won. "Walk like before" is
-  `usual.change("walk_forward")`. After an update of how he walks he takes the steps he was made with, until his own have
-  passed the check again, which is the first thing he dreams of then. If the way he was made to walk is better than his
-  own by now, it gets its chance on the carpet like any other.
+  (`motion/usual.py`); `learned` has it in a sentence. When it throws him twice the old one has won. Four walks do not
+  show everything: when his own way throws him in everyday life for the second time, and more often than once in ten, he
+  walks as he was made to again and says so (`steps.gives_up`). "Walk like before" is `usual.change("walk_forward")`,
+  and "walk your own way again" `usual.change("walk_forward", "my_walk_forward")`. After an update of how he walks he
+  takes the steps he was made with, until his own have passed the check again, which is the first thing he dreams of
+  then. If the way he was made to walk is better than his own by now, it gets its chance on the carpet like any other.
 - **Practising** (`practice.py`): when somebody asks, his body does what he has only dreamed: better steps first, then the
   gentle things, and last what tipped him over before. A move has worked when he still stands a second after it; what tips
   him over twice, or does not hold up any more in the worlds he has come to know, he gives up. Every try teaches the twin, so

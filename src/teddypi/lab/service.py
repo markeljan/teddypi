@@ -36,7 +36,7 @@ from .physics import LYING
 from .practice import Practice
 from .robot import NoRobot, RobotError
 from .sim import LiveSim, radians, torso_up
-from .steps import KINDS, MINE
+from .steps import KINDS, MINE, gives_up
 from .vary import Changes, ways_to
 from .worlds import TYPICAL, Belief
 
@@ -104,6 +104,8 @@ class Lab:
         """What happens in the other processes, for the dashboard."""
         if ev.topic == "usual":
             self.by_heart.look()
+        if ev.topic == "moved" and (ev.data.get("recoveries") or ev.data.get("guard") == "tilt"):  # it threw him
+            gives_up(ev.data["move"], self.robot.moves)
         if ev.topic != "dream.scene":
             return self.emit(ev.topic, **{k: v for k, v in ev.data.items() if k != "frames"})
         if self.show_dreams and self.live.free():

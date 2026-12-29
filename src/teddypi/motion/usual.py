@@ -70,10 +70,16 @@ def _read(path: Path, _stamp: tuple) -> dict[str, str]:
     return kept(path, {})
 
 
-def chosen() -> dict[str, str]:
-    """Only what somebody has changed: {"wave": "wave_both"}. Without a move that is gone by now: he always has a wave."""
+def wanted() -> dict[str, str]:
+    """What somebody has changed: {"wave": "wave_both"}, also steps that wait for a new check after an update of how he
+    walks. Without a move that is gone by now: he always has a wave."""
     path = _path()
-    return {name: move for name, move in _read(path, stamp(path)).items() if (own := file(move)) and holds(own)}
+    return {name: move for name, move in _read(path, stamp(path)).items() if file(move)}
+
+
+def chosen() -> dict[str, str]:
+    """Of these, what he can do now."""
+    return {name: move for name, move in wanted().items() if holds(file(move))}
 
 
 def of(name: str) -> str:
@@ -169,7 +175,7 @@ def change(name: str, move: str | None = None) -> dict:
     if known[move].get("gait") != known.get(name, {}).get("gait"):
         raise ValueError(f"{move} is something else than {name}, so it cannot take its place".replace("_", " "))
     was = stands_for(name)
-    keep(_path(), {n: m for n, m in chosen().items() if n != name} | ({} if move == default else {name: move}))
+    keep(_path(), {n: m for n, m in wanted().items() if n != name} | ({} if move == default else {name: move}))
     bus.publish("usual", {"name": name, "move": move, "was": was})
     return _row(name, known) | {"was": was}
 
