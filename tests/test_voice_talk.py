@@ -43,7 +43,7 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, Audio, Speaker
-from teddypi.voice.changes import changes
+from teddypi.voice.changes import changes, further
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
@@ -1973,8 +1973,9 @@ def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
             def change(name, to, why, by):
                 goes(float(to))
                 return {"ok": True, "name": name, "was": 60, "is": int(to), "unit": "degrees", "show": "look_left"}
-            monkeypatch.setattr(talk, "settings", SimpleNamespace(change=change, spoken=settings.spoken, find=lambda words: [
-                {"name": "neck sideways", "value": 60, "unit": "degrees", "says": "How far his head turns."}]))
+            monkeypatch.setattr(talk, "settings", SimpleNamespace(
+                change=change, spoken=settings.spoken, AS_MADE=settings.AS_MADE, find=lambda words: [
+                    {"name": "neck sideways", "value": 60, "unit": "degrees", "says": "How far his head turns."}]))
             for deg in (70, 40):  # to the side to which he has just looked, also when that is less than now
                 got = await look(f"Let it go to {deg}.", -deg, "settings", about="neck sideways", to=str(deg))
                 assert got["you_show_it"] == (
@@ -1988,6 +1989,62 @@ def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
                 assert not got["ok"] and "`skip_turn`" in got["now"]
             assert RANGE["pan"] == (-40, 40)
     asyncio.run(run())
+
+
+def test_further_than_his_neck_is_set_to_go_is_for_him_to_change(house, neck, monkeypatch):
+    """"Can you turn it further than that?" was a no, a question for his deeper mind, or back to how he was made, 7 of 9 times
+    (2026-12-28)."""
+    changed, rows = [], [
+        {"name": "neck sideways", "value": 40, "unit": "degrees", "says": "How far his head turns."},
+        {"name": "neck speed", "value": 15, "unit": "milliseconds", "says": "How long it takes for a degree. Less is quicker."}]
+
+    def change(name, to, why, by):
+        changed.append((name, to))
+        return {"ok": True, "name": name, "was": 15, "is": to, "unit": "milliseconds"}
+    monkeypatch.setattr(talk, "settings", SimpleNamespace(change=change, spoken=settings.spoken, AS_MADE=settings.AS_MADE,
+                                                          find=lambda words: [s for s in rows if s["name"] == words]))
+    monkeypatch.setitem(RANGE, "pan", (-40, 40))
+
+    async def run():
+        async with house() as h:
+            h.teddy.d.head.neck.range = dict(RANGE)
+
+            def told():
+                return [m for m in h.eleven.got if m.get("text", "").startswith("<senses>They want it further")]
+
+            async def asks(words, tool, **args):
+                return (await ask(h, words, lambda e: e.calls(tool, **args)))["result"]
+            await ask(h, "How warm are you?", lambda e: e.speaks("Warm enough.", 0.3))
+            await ask(h, "Can you go any further?", lambda e: e.speaks("Further than what?", 0.3))
+            await asyncio.sleep(1)
+            assert not told()  # he has not been at its end
+            await asks("Look all the way to the right.", "look", to="right", degrees=90)
+            await soon(lambda: neck[-1:] and neck[-1][0] == -40 and not h.hub.live.talk.turning)
+            for tool, args in (("think", {"task": "How far does my neck go?"}), ("settings", {"about": "neck sideways"}),
+                               ("settings", {"about": "neck sideways", "to": "default"})):
+                got = await asks("Can you turn it further than that?", tool, **args)
+                assert 'call `settings` now, with about "neck sideways" and to "55"' in got["now"], got
+            await ask(h, "Can't you go further?", lambda e: e.speaks("Not as it is set.", 0.3))
+            assert 'to "55"' in (await soon(told))[0]["text"]
+            assert not changed
+            await asks("Then make it fifty.", "settings", about="neck sideways", to="50")
+            for words, to, ms in (
+                    ("Turn your head quicker.", "150", 11), ("Not so fast.", "default", 21), ("Even faster!", "5", 11),
+                    ("Ten milliseconds, that is quicker.", "10", "10"), ("Quicker, ten of them.", "100", 11),
+                    ("As fast as before.", "15", "15"), ("Do that in one go.", "9", "9")):
+                await asks(words, "settings", about="neck speed", to=to)
+                assert changed[-1] == ("neck speed", ms), words
+            assert changed[0] == ("neck sideways", "50")
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("words, yes", [
+    ("Can you turn it further than that?", True), ("Go further.", True), ("More!", True), ("A tiny bit more", True),
+    ("Look a bit more to the left.", True), ("Turn your head more than that.", True), ("How much further can you go?", False),
+    ("Why can't you go further?", False), ("Can you walk further than that?", False), ("Go and get some more.", False),
+    ("Tell me more about it.", False), ("Is there more?", False)])
+def test_whether_that_is_about_the_end_of_his_neck(words, yes):
+    assert further(words) == yes
 
 
 def test_to_look_aside_he_turns_his_head_alone(house, neck, monkeypatch):
@@ -2928,6 +2985,19 @@ def test_what_is_built_while_nobody_talks_he_tells_whoever_is_there(house, monke
             assert spoken == ["Shall I use it?"]
             assert "my whistle: \"I can whistle now.\" Nobody was there to hear it, so tell them." in h.hub.news[0]
             assert "You have told them. When they say yes, call `build` with about_it \"keep\"." in h.hub.news[1]
+
+            waits = []
+
+            async def pause(**_):
+                waits.append(True)
+                await asyncio.sleep(20)
+            await h.somebody_says("Good evening.", lambda e: e.speaks("Good evening.", 0.3))
+            monkeypatch.setattr(h.hub, "pause", pause)
+            bus.publish("built", {"ok": True, "what": "my purr", "says": "I can purr now."}, src="workshop")
+            await soon(lambda: waits)
+            told = len(h.hub.news)
+            await h.hub.live.talk.close()  # and it ends before he could tell it
+            await soon(lambda: "I can purr now." in "".join(h.hub.news[told:]))
     asyncio.run(run())
 
 
@@ -3015,6 +3085,7 @@ def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
     ("slower", {"tempo": 0.71}), ("a tiny bit slower", {"tempo": 0.8}), ("much slower", {"tempo": 0.5}),
     ("faster", {"tempo": 1.4}),
     ("half as fast", {"tempo": 0.5}), ("not so fast", {"tempo": 0.71}), ("that was too big", {"size": 0.71}),
+    ("don't move that fast", {"tempo": 0.71}), ("don't you want to do that faster", {"tempo": 1.4}),
     ("a little bigger, and slower", {"size": 1.25, "tempo": 0.71}), ("twice as big", {"size": 2.0}), ("deeper", {"size": 1.4}),
     ("smaller, and with the other hand", {"size": 0.71, "other_hand": True}), ("with your left hand", {"other_hand": True}),
     ("with your right hand", {}), ("five times to and fro", {"swings": 5}), ("only twice", {"swings": 2}),

@@ -86,7 +86,10 @@ from their own words (`angle` in `voice/changes.py`): he turned his head by the 
 it go further believed that nothing had changed (2026-12-28). So once that is set, a look without a number goes all the
 way, too. Told "44 degrees, and it goes 16 further", he took his head to be on its way still. Now it is "44 of the 60
 degrees", and `feel` says where his head is. When they want it further than it is set to go, the answer names the call of
-`settings` that lets it (`GO_FURTHER`).
+`settings` that lets it (`GO_FURTHER`). "Can you turn it further than that?" was a no all the same, 5 of 6 times. So he
+gets that line whatever he does about it instead, be it a no, a question for his deeper half, a look at how he is set, or
+back to how he was made. How much quicker his head is to turn comes from their words as well (`quicker`): of the
+milliseconds that it takes for a degree he made ten times more, 2 of 6 times.
 
 His body tells nobody when a look or a nod is over, so the voice waits for it itself, and "look left, then wave" gets to
 the wave. Some models make two calls of that instead of one: what he begins in one answer comes one after the other, and

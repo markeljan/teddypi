@@ -831,11 +831,11 @@ class Hub:
         else:
             self.live.happened(ev)
 
-    def about_himself(self, ev: bus.Event) -> None:
+    def about_himself(self, ev: bus.Event, ended: object = None) -> None:
         """What has become of what he builds, and of what he has taught himself (docs/SELF.md). While nobody talks with him it
         waits for the next talk. That something is built he says at once to whoever is still there, and at night to nobody who
-        lies still."""
-        name, talk = str(ev.data.get("ability") or ""), self.live.talk
+        lies still. ended: a talk that was over before he could tell it there."""
+        name, talk = str(ev.data.get("ability") or ""), self.live.talk if self.live.talk is not ended else None
         says, why = str(ev.data.get("says") or ""), str(ev.data.get("why") or "")
         if ev.topic == "broke":  # one that watches for something breaks again and again
             if name in self.broken:

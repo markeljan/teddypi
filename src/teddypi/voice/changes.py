@@ -16,7 +16,11 @@ MOODS = ((r"energ|enthusias|live|wild|excit|happ|cheer|joy", 1, 1), (r"gentl|sof
 A_BIT = r"\b(?:a|just) (?:(?:tiny|little) )?(?:bit|little|tad|touch)\b|\bslightly\b|\bsomewhat\b"
 MUCH = (r"\b(?:much|very|really|a lot|lots|way|far|extremely|super|as \w+ as (?:possible|you can)|twice|double|half"
         r"|\w+ times as)\b")
+# "not so fast" is slower, and so is "don't turn it that fast", but "don't you want to do that faster?" is not
+TOO = (r"\btoo\b|\bless\b|(?:\bnot|n['’]t) (?:so|that|as|too)\b"
+       rf"|\b(?:don['’]t|do not)\b.*\b(?:so|that) (?:{FASTER}|{SLOWER}|{BIGGER}|{SMALLER})(?!\w*er\b)")
 OFTEN = r"\b(twice|\w+(?= (?:times|swings|waves)\b))(?!(?: times)? as\b)"
+PARTS = r"[,;.!?]|\b(?:and|but|then)\b"
 TIMES = {when.number(n): n for n in range(2, 13)} | {"twice": 2}
 COMPARED = re.compile(r"\b(?:\w{3,}er|more|less|even|still|too|not (?:so|that|as))\b", re.I)  # with how he has just done it
 AS_EVER = re.compile(r"^\W*(?:(?:just|only|please|as|like|a|the|same|one|once|now|again|before|always|usual|normal(?:ly)?|time"
@@ -27,6 +31,12 @@ ALL_THE_WAY = re.compile(r"\ball the way\b|\bas far as (?:you|it|your|that)\b|\b
                          r"|\b(?:to|until|till) (?:the|your|its) (?:very )?(?:end|limit|stop)\b", re.I)
 FURTHER = re.compile(r"\b(?:more|further|farther|another|slightly|a (?:(?:little|tiny) )?(?:bit|little|tad|touch))\b", re.I)
 TO_ITS_END = 999  # degrees, wherever that is
+# about a head that is at its end, and not "how much further?", "walk further" or "go and get some more"
+MORE_OF_IT = re.compile(r"\b(?:further|farther)\b|(?:^|\b(?:turn|go|look|move|tilt)\b)\W*(?:(?:and|it|your|head|neck|that|a"
+                        r"|just|bit|little|tiny|even|still|much|to|the|left|right|up|down) )*more"
+                        r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$", re.I)
+OF_ANOTHER = re.compile(r"\bhow (?:much|far|many)\b|\bwhy\b|\b(?:walk|step|com(?:e|ing)|run|jump|kick|reach|bend|lean|squat"
+                        r"|arms?|hands?|legs?|forwards?|back(?:wards?)?)\b", re.I)
 
 
 def angle(text: str) -> tuple[int, bool]:
@@ -42,13 +52,18 @@ def angle(text: str) -> tuple[int, bool]:
     return said.pop() if len(said) == 1 else (0, not said and bool(FURTHER.search(text)))
 
 
+def further(text: str) -> bool:
+    """"Can't you go further?", "turn it a bit more", "more!", of a head that is at its end."""
+    return bool(MORE_OF_IT.search(text)) and not OF_ANOTHER.search(text)
+
+
 def changes(text: str, move: str = "") -> dict:
     """Nothing when none of it can be done to a move. move: what he does now ("wave with the left hand"), to know which hand
     is the other one."""
     out: dict = {}
-    for part in re.split(r"[,;.!?]|\b(?:and|but|then)\b", text.lower().replace("-", " ")):
+    for part in re.split(PARTS, text.lower().replace("-", " ")):
         by = 1.25 if re.search(A_BIT, part) else 2.0 if re.search(MUCH, part) else 1.4
-        turned = bool(re.search(r"\btoo\b|\bless\b|(?:\bnot|n['’]t) (?:so|that|as|too)\b", part))
+        turned = bool(re.search(TOO, part))
         words, before = re.sub(A_BIT, "", part), len(out)
         for what, more, less in (("tempo", FASTER, SLOWER), ("size", BIGGER, SMALLER)):
             up, down = (bool(re.search(rf"\b(?:{w})", words)) for w in (more, less))
@@ -64,3 +79,10 @@ def changes(text: str, move: str = "") -> dict:
                 re.search(r"\b(?:left|right)\b", move) and not re.search(rf"\b{side[1]}\b", move)):
             out["other_hand"] = True
     return out
+
+
+def quicker(text: str) -> float:
+    """So many times as quick as now they want it: 1.25 is "a bit quicker", 0.71 is "slower". 0 when they say nothing of the
+    kind, or something else about each of two things."""
+    said = {changes(part).get("tempo", 0) for part in re.split(PARTS, text)} - {0}
+    return said.pop() if len(said) == 1 else 0

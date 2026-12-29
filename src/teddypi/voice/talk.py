@@ -46,7 +46,7 @@ from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
-from teddypi.voice.changes import AS_EVER, COMPARED, FURTHER, TO_ITS_END, WAY, angle, changes
+from teddypi.voice.changes import AS_EVER, COMPARED, FURTHER, TO_ITS_END, WAY, angle, changes, further, quicker
 from teddypi.voice.hands import Hands
 from teddypi.voice.songs import SONGS
 
@@ -114,6 +114,10 @@ GO_FURTHER = ("They want it further than your neck is set to go. That is for you
               "\"{}\" and to \"{}\".")
 # "Can you turn it further than that?" was "no, that is where it stops" 3 of 3 times, and he did not even try (2026-12-28)
 FOR_MORE = "call `settings` with about \"{}\" and a higher number"
+# With that in the answer to his look it was still a no, 5 of 6 times, and once a question for his deeper mind. So whatever he
+# does about it instead, he hears what it takes
+AT_END_S = 120  # so long "further" is about the end of his neck, where he has looked or which he has told them
+ITS_END = "that is only how far your neck is set to go, and you can change it yourself"
 SWINGS = {"nod": "nodding", "shake_head": "shaking your head"}
 HEAD_ALONE = {*HEAD.values(), *SWINGS.values()}  # beside whatever the rest of him is doing
 BY_NUMBER = {*MADE_HERE, *TURNS, *HEAD_MOVES, *SWINGS}  # what their number says is not how often
@@ -159,6 +163,10 @@ IN_HIS_WORDS = "Answer what they have asked from that, in a sentence or two of y
 WHICH = ("Nothing has changed yet. Call `settings` again with the exact name of the one they mean. If it is none of these, "
          "`build` it.")
 NOW_SET = "Tell them what it is now, in one short sentence."
+# "Turn your head quicker": of milliseconds he made ten times more, 2 of 6 times (2026-12-28)
+LESS_IS_QUICKER = re.compile(r"\bless is quicker\b", re.I)  # what such a setting says of itself
+BACK_AGAIN = re.compile(r"\b(?:default|normal(?:ly)?|usual(?:ly)?|reset|original|standard|back|undo|again|before|was|were)\b",
+                        re.I)
 NOT_LIKE_THAT = "If they want something that this setting cannot do, `build` it now, with all they have said about it."
 AS_BEFORE = "It was that already, so nothing is different now. " + NOT_LIKE_THAT
 # "It asks me to check whether you really want that" (2026-12-28)
@@ -827,6 +835,7 @@ class Talk:
         self.their_word = False  # somebody has said something since he last felt something, or found his neck locked
         self.of_desk = False  # ... and that was a picture of the desk camera
         self.looked = ""  # which way he turned his head last
+        self.at_end = ("", 0, NEVER)  # the setting that ends it there, a value that lets it go further, and since when
         self.to_somebody = False  # what he says or does next answers what somebody said
         self.they_said: deque[str] = deque(maxlen=6)  # and that is what they said last
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
@@ -1165,6 +1174,8 @@ class Talk:
         what they wish for, and that is all. What he is told about it then."""
         if self.promised or self.only_a_word or self.row[1] or self.brain.answering():
             return ""
+        if not self.used - {"recall", "feel", "settings"} and (sets := self._sets_it_further()):
+            return f"<senses>{sets}</senses>"
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
         if WILL_BUILD.search(text) and not self.used & {"build", "think", "daydream", "practise"} or not self.called and (
                 PROMISE.search(last) or GIVEN.search(self.request) and READY.search(text)):
@@ -1208,6 +1219,8 @@ class Talk:
                         self.acts or self.holds or args.get("keep") or args.get("film") or self.sent_back is self.request) and (
                         args.get("eye") or "head") == "head":
                     result, self.sent_back = TAKE_FIRST, self.request
+                elif name == "think" and (sets := self._sets_it_further()):
+                    result = {"ok": False, "why": ITS_END, "now": sets}
                 else:
                     result = (NOT_FINISHED if name in ("settings", "build") and BROKEN_OFF.search(self.request)
                               else await self.brain.think(str(args.get("task") or "")) if name == "think"
@@ -1466,12 +1479,16 @@ class Talk:
                 found = settings.find(about) or about and settings.find(self.request)
                 rows = [{"name": s["name"], "is": settings.spoken(s["value"], s.get("unit", "")), "what": s["says"]}
                         | ({"can_be": s["options"]} if s.get("options") else {}) for s in found]
-                if to in (None, ""):
+                sets = self._sets_it_further()
+                if to in (None, "") or sets and settings.AS_MADE.match(str(to)):  # and he set it back to how it was made
+                    if s := next((s for s in found if s["name"] in NECKS.values()), None):
+                        self.at_end = (s["name"], min(round(s["value"]) + STEP_DEG, MOST_DEG), time.monotonic())
                     asks = about if HOW_HE_WORKS.search(about) else self.request
                     works = re.sub(r"^\[.*?\] ", "", myself.how(asks, 1)) if HOW_HE_WORKS.search(asks) else ""
                     return {"ok": True, **({"how_you_work": works} if works else {}),
                             "settings": rows or "nothing has been changed, you are as you were made",
-                            "now": IN_HIS_WORDS if works else IS_SET if A_QUESTION.search(self.request) else SET_OR_BUILD}
+                            "now": sets or (IN_HIS_WORDS if works else IS_SET if A_QUESTION.search(self.request)
+                                            else SET_OR_BUILD)}
                 word = about.lower().partition("usual ")[2]
                 if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), word and about)):
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
@@ -1480,6 +1497,7 @@ class Talk:
                     base, made = self._lately(its)
                     what = changes(str(to), made)  # "a bit slower", "like that"
                     to = self.body.vary(base, **what)["move"] if what else to if base == its else base
+                to = next((self._as_quick(s, to) for s in found if s["name"] == name), to)
                 got = settings.change(name, to, why=self.request, by="voice")
         except (ValueError, BodyError) as e:
             return {"ok": False, "why": str(e)} | ({} if undo else {"now": NOT_LIKE_THAT})
@@ -1497,6 +1515,23 @@ class Talk:
         return {"ok": True, got["name"]: now, "it_was": was, "now": NOW_SET if now != was else AS_BEFORE} | (
             {"you_show_it": ", ".join(filter(None, map(shows.get, ("doing", "how_far"))))} if shows.get("doing") else {}) | (
             {"but_only_after_a_new_start_of": got["after"]} if got.get("after") else {})
+
+    def _as_quick(self, setting: dict, to: object) -> object:
+        """"Quicker" is less of a setting that counts the time, and how much less follows from their words, too. What he makes
+        of it counts when they name a number and it goes the right way."""
+        times = LESS_IS_QUICKER.search(setting["says"]) and not BACK_AGAIN.search(self.request) and quicker(self.request)
+        if not times:
+            return to
+        with suppress(ValueError):
+            if re.search(r"\d", when.digits(self.request)) and (float(str(to)) < setting["value"]) == (times > 1):
+                return to
+        return round(setting["value"] / times)
+
+    def _sets_it_further(self) -> str:
+        """They want his head to go further than his neck is set to: what he is to do about it. Else nothing."""
+        name, to, since = self.at_end
+        wants = name and time.monotonic() - since < AT_END_S and further(self.request)
+        return GO_FURTHER.format(name, to) if wants else ""
 
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
         """What he cannot do yet he builds in his workshop (docs/SELF.md), and goes on talking."""
@@ -1534,15 +1569,23 @@ class Talk:
         self.built_t, says, ok = time.monotonic(), str(ev.data.get("says") or ""), bool(ev.data.get("ok"))
         show = (ok and not ev.data.get("asks") and ev.data.get("show")) or {}
 
+        async def news(text: str) -> None:
+            try:
+                await self.news(text)
+            except BaseException:
+                if self.over.is_set():  # this conversation has ended before he could tell it
+                    self.hub.about_himself(ev, self)
+                raise
+
         async def tells() -> None:
             self.taught = await asyncio.to_thread(self._can)
             if ok and ev.data.get("undone"):
                 return await self.tell(f"<senses>{says}</senses>", answer=False)
             if not ok:
-                return await self.news((HAS_TO_WAIT if ev.data.get("waits") else NOT_BUILT).format(
+                return await news((HAS_TO_WAIT if ev.data.get("waits") else NOT_BUILT).format(
                     f"{says} {ev.data.get('why') or ''}".strip()))
             if ev.data.get("asks"):
-                return await self.news(ASKS_FIRST.format(says))
+                return await news(ASKS_FIRST.format(says))
             step = str(show.get("move") or show.get("ability") or "")
             if step in self.taught:
                 self.given[step] = show.get("given") or ""
@@ -1551,7 +1594,7 @@ class Talk:
             if step:  # after what he is doing now, and after his words
                 self.row = (*self.row[:2], [*then, step]) if doing else (None, SAYING, [step])
             called = IS_CALLED.format("ability", f'the name "{step}"') if step in self.taught else IS_CALLED.format("act", step)
-            await self.news(IS_BUILT.format(says) + ((SHOWS_LATER if doing else SHOWS_IT) + called) * bool(step))
+            await news(IS_BUILT.format(says) + ((SHOWS_LATER if doing else SHOWS_IT) + called) * bool(step))
             if step and not doing:
                 await self._when_said(0)
         self.later(tells())
@@ -1761,6 +1804,8 @@ class Talk:
             try:
                 await work
             except Exception as e:
+                if self.over.is_set():
+                    return log.info("the conversation ended while he was at something: %s", e)
                 log.exception("what he was at")
                 await self.news(f"What you were at went wrong: {type(e).__name__}: {e}")
             finally:
@@ -2202,10 +2247,12 @@ class Talk:
                 usually = most
             goal = now + (deg or STEP_DEG) if more else deg or (usually if usually - now >= SAME_DEG else most)
             wish = min(goal, MOST_DEG) if deg != TO_ITS_END and (deg or most - now < SAME_DEG) else 0
-            if by_them and wish - most >= SAME_DEG:
-                said["now"] = GO_FURTHER.format(NECKS[way], round(wish))
-            elif by_them and goal >= most and most < MOST_DEG:
-                said["if_they_want_more"] = FOR_MORE.format(NECKS[way])
+            self.at_end = ("", 0, NEVER)
+            if by_them and goal >= most and most < MOST_DEG:
+                more_than_that = round(wish if wish - most >= SAME_DEG else min(most + STEP_DEG, MOST_DEG))
+                self.at_end = (NECKS[way], more_than_that, time.monotonic())
+                said |= {"now": GO_FURTHER.format(NECKS[way], more_than_that)} if wish - most >= SAME_DEG else {
+                    "if_they_want_more": FOR_MORE.format(NECKS[way])}
             goal = min(goal, most)
             said["how_far"] = (
                 f"{goal:.0f} degrees {self._side(axis, sign)}, as far as your neck {'is set to go' if by_them else 'goes'}"
