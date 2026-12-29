@@ -29,6 +29,7 @@ class FakeCamera(Camera):
     def __init__(self, board, fps=30):
         super().__init__(fps=fps)
         self.board, self.held_up = board, 0.0  # held_up: seconds that the next frame comes late
+        self.goes = 1.0  # so much of what its servos are told
 
     def _open(self):
         cam, seen = self, {}
@@ -37,7 +38,8 @@ class FakeCamera(Camera):
             def read(self):
                 late, cam.held_up = cam.held_up, 0.0
                 time.sleep(1 / cam.fps + late)
-                at = tuple((cam.board.head.get(ch, CENTRE_US[a]) - CENTRE_US[a]) / US_PER_DEG for a, ch in (("pan", 2), ("tilt", 1)))
+                at = tuple(cam.goes * (cam.board.head.get(ch, CENTRE_US[a]) - CENTRE_US[a]) / US_PER_DEG
+                           for a, ch in (("pan", 2), ("tilt", 1)))
                 if at not in seen:
                     seen[at] = cv2.cvtColor(view(*at), cv2.COLOR_GRAY2BGR)
                 return True, seen[at]

@@ -320,9 +320,9 @@ def perceive(mode: Literal["snapshot", "context"] = "snapshot") -> list:
 
 @_tool()
 def look_around(keep: StrictBool = False) -> list:
-    """The room in one picture, about 120 degrees wide, with a scale in degrees on top: what stands at "30 left" he faces
-    after turning 30 degrees to the left. His head turns left, right and back, about 10 s; while his neck may not turn,
-    all of him does, 170 degrees in 33 s. `stop` ends it. To see what is further to a side or behind him, `turn` first.
+    """Half of the room in one picture, about 195 degrees wide, with a scale in degrees on top: what stands at "30 left" he
+    faces after turning 30 degrees to the left. His head turns left, right and back, about 10 s, and no foot moves; while his
+    neck may not turn, all of him does, 155 degrees in 33 s. `stop` ends it. To see what is behind him, `turn` first.
     keep=true when his human asked for a picture: it goes to his others."""
     with _robot():
         got = body.look_around()

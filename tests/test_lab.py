@@ -895,25 +895,25 @@ def test_the_chat_can_change_all_of_him(tmp_path, monkeypatch):
 
     monkeypatch.setattr("teddypi.core.settings.READ_S", 0.0)
     client = FakeClaude([])
-    agent, neck = module.LabAgent(Lab(), client=client), ("settings", {"about": "neck sideways", "to": "60"})
+    agent, neck = module.LabAgent(Lab(), client=client), ("settings", {"about": "neck sideways", "to": "90"})
 
     client.script = [uses(("settings", {"about": "neck sideways"}), neck, neck), says("Do you really want that?")]
-    agent.chat("Let your head turn 60 degrees to each side.")
+    agent.chat("Let your head turn 90 degrees to each side.")
     before, asks, again = answers()
-    assert before["settings"][0]["value"] == 20 and "really want" in asks["ask"] and "ask" in again  # no answer of his own counts
+    assert before["settings"][0]["value"] == 80 and "really want" in asks["ask"] and "ask" in again  # no answer of his own counts
     assert {"settings", "ability", "build", "how_i_work", "recall", "change_move"} <= {t["name"] for t in client.requests[0]["tools"]}
     assert "Teddy" in client.requests[0]["system"] and "{" not in client.requests[0]["system"].partition("How bodies")[0]  # his soul
-    client.script = [uses(neck), says("It is 60 now.")]
+    client.script = [uses(neck), says("It is 90 now.")]
     agent.chat("Yes.")
-    assert answers()[0]["is"] == 60
-    assert [e["text"] for e in memory().events(("heard", "said"))][-2:] == ["Yes.", "It is 60 now."]
+    assert answers()[0]["is"] == 90
+    assert [e["text"] for e in memory().events(("heard", "said"))][-2:] == ["Yes.", "It is 90 now."]
 
     built = []
     monkeypatch.setattr(workshop, "start", lambda what, said="": built.append((what, said)) or {"name": "stand", "says": "I am on it."})
     client.script = [uses(("build", {"what": "Stand upright when there is nothing to do."})), says("I am on it.")]
     agent.chat("Change how you stand around to your move stand.")
     assert built == [("Stand upright when there is nothing to do.", "\n".join(agent.lines[:-1]))]
-    assert built[0][1].endswith("You: It is 60 now.\nThey: Change how you stand around to your move stand.")
+    assert built[0][1].endswith("You: It is 90 now.\nThey: Change how you stand around to your move stand.")
     bus.publish("built", {"ok": True, "says": "I stand upright now.", "why": ""}, src="workshop")
     client.script = [says("Good."), says("Yes.")]
     agent.chat("Good.")
@@ -982,6 +982,9 @@ def test_dashboard_api(tmp_path, world):
         assert locked.get("/api/status").status_code == 401 and "needs Teddy's key" in locked.get("/live").text
         assert locked.get("/api/joints?token=secret").status_code == 200
         assert "<svg" in locked.get("/api/phone.svg").text and locked.get("/desk/").status_code == 200
+        page = {"accept": "text/html,*/*"}  # whoever opens it now and then never needs the link again
+        assert "Max-Age=34560000" in locked.get("/live", headers=page).headers["set-cookie"]
+        assert "set-cookie" not in locked.get("/api/status").headers
         assert TestClient(app).get("/desk/").status_code == 200 and TestClient(locked.app).get("/desk/").status_code == 401
     finally:
         lab.live.running = False

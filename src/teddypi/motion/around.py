@@ -36,7 +36,8 @@ from teddypi.motion import neck
 from teddypi.motion.library import REPO_DATA_DIR
 
 GLANCE_DEG, SHORT_DEG = 60.0, 4.0  # to look around his head turns so far to each side, and never quite to where it has to end
-LOOK_S, THERE_DEG = 15.0, 3.0  # so long a look may take, and so close it has arrived
+LOOK_S, THERE_DEG, SHARE = 15.0, 3.0, 0.2  # so long a look may take, and so close it has arrived, or within this share of it:
+# his head goes a tenth less far than its servo is told (neck.GOES), and how far it went he sees
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
 LEVEL_DEG = 15.0  # his head held so high, his camera looks straight ahead: it sits that far down on it (neck.Lens.seat).
@@ -185,9 +186,9 @@ class Turning:
             raise BodyError("my neck does not answer")
         if "stop" in (why := end.data["why"]):  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
-        if any(abs(end.data[axis] - deg) > THERE_DEG for axis, deg in asked.items()):
+        if any(abs(end.data[axis] - deg) > max(THERE_DEG, SHARE * abs(deg)) for axis, deg in asked.items()):
             self._head = None  # it stays where it got to
-            raise BodyError(why)
+            raise BodyError(why or "my head did not get there")
         return self._seen()
 
     def straighten(self) -> None:

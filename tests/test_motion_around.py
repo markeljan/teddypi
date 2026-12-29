@@ -202,10 +202,12 @@ def in_a_room(watching, monkeypatch):  # noqa: F811
 
 def test_the_picture_he_makes_with_his_neck_is_the_room(in_a_room):
     teddy, client = in_a_room
+    teddy.d.camera.goes = neck.GOES  # as his own neck
+    teddy.d.head.neck.clear["pan"] = (-80.0, 80.0)  # he has been everywhere before
     got = look_around(client)
-    assert got.why is None and [v.pan for v in got.views] == pytest.approx(GLANCES, abs=1.2)
+    assert got.why is None and [v.pan for v in got.views] == pytest.approx([0, 54, -54], abs=1.5)
     pans = [(us[2] - neck.CENTRE_US["pan"]) / neck.US_PER_DEG for us in heads(teddy) if 2 in us]
-    assert pans == pytest.approx([0, 16, -16, 0], abs=1.2)  # in one go each
+    assert pans == pytest.approx([0, 60, -60, 0], abs=1.2)  # in one go each
     assert not teddy.moves()
     room = cv2.cvtColor(got.wide, cv2.COLOR_BGR2GRAY)[around.SCALE_PX:]
     first = max(v.heading for v in got.views) + around.sides()[0]

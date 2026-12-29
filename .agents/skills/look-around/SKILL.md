@@ -5,11 +5,11 @@ description: 'Look around the room and say what is where, or take one wide pictu
 
 # Look around
 
-1. `look_around({})`: my neck cannot turn, so I turn all of me, left, right and back, in about 25 s. I get one picture,
-   170 degrees wide, with a scale: what stands at "30 left" I face after `turn({to: "left", degrees: 30})`. With
-   `keep: true`, when my human wants the picture, it goes to my others. `why_not_more` says what I could not see.
-   Ahead only, or not on my feet: `perceive({})`, with `look({tilt_deg: 15})` for shelves and -30 for the floor before
-   it, and back to 0 after.
+1. `look_around({})`: my head turns left, right and back, about 10 s, and no foot moves. I get one picture, 195 degrees
+   wide, with a scale: what stands at "30 left" I face after `turn({to: "left", degrees: 30})`. With `keep: true`, when my
+   human wants the picture, it goes to my others. `why_not_more` says what I could not see. Ahead only: `perceive({})`.
+   My camera looks 14 degrees further down than my head points: `look({tilt_deg: 15})` before it for the room, 25 for
+   shelves and faces, -20 for the floor before my feet, and back to 0 after.
 2. Answer in one or two spoken sentences: "On my left a sofa, ahead the door, on my right a table with a lamp."
 3. Images stay in my context and slow every later turn: keep views few; don't repeat it unless I moved.
 4. Lasting facts about the room: `teddy remember --kind home "<room>: <what is where>"` (goal g5 grows from these).

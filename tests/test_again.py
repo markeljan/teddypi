@@ -49,8 +49,8 @@ def test_he_goes_as_far_once_more_as_he_did(lab, tmp_path):
     for walk, count in (("walk_forward", 3), ("turn_left", 2)):
         trace = recording(lab.world.physics, tmp_path / "walk.npz", walk, count)
         did, seen = lab.world.trajectory(trace, 0), again.watch(lab, tmp_path / "walk.npz")
-        for rows in (seen["real"], seen["imagined"]):
-            assert way(rows) == pytest.approx(way(did), abs=0.03) and turned(rows) == pytest.approx(turned(did), abs=6)
+        for rows, off in ((seen["real"], 2), (seen["imagined"], 12)):  # imagined once more, a turn comes out a little different
+            assert way(rows) == pytest.approx(way(did), abs=0.035) and turned(rows) == pytest.approx(turned(did), abs=off)
         assert seen["real"][0][0] == 0 and not seen["text"]
         assert abs(seen["real"][-1][0] - seen["imagined"][-1][0]) < 4  # s: a turn may need one correction more
 

@@ -317,6 +317,7 @@ class He(BodyClient):
         self.room, self.eyes, self.light = room, eyes or self._drawer.submit(Eyes, room).result(), light
         self.teddyd = _Teddyd(self)
         self.at, self.head = room.start, {"pan": 0.0, "tilt": 0.0}
+        self.goal, self.goes = dict(self.head), 1.0  # where his head was told to go, and so much of that it goes aside
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
         self.body_s, self.dice = 0.0, random.Random(room.seed)
@@ -348,18 +349,19 @@ class He(BodyClient):
     def _state(self) -> dict:
         return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
-                "head": {"locked": {}, "goal_deg": dict(self.head), "range_deg": {"pan": [-35, 35], "tilt": [-40, 25]}},
+                "head": {"locked": {}, "goal_deg": dict(self.goal), "range_deg": {"pan": [*neck.RANGE["pan"]], "tilt": [-40, 25]}},
                 "tether": {"on": False}}
 
     def _look(self, pan: float | None, tilt: float | None) -> dict:
         for axis, deg, (low, high) in (("pan", pan, neck.RANGE["pan"]), ("tilt", tilt, (-40, 25))):
             if deg is not None:
-                self.head[axis] = round(min(high, max(low, float(deg))), 1)
+                self.goal[axis] = round(min(high, max(low, float(deg))), 1)
+                self.head[axis] = self.goal[axis] * (self.goes if axis == "pan" else 1)
         self.body_s += 0.8
         self.did.append(("look", 1))
         self._picture = self.sees()
         bus.publish("looked", {**self.head, "why": ""})
-        return dict(self.head)
+        return dict(self.goal)
 
     def _do(self, move: str, count: int, job: int) -> dict:
         if move not in self.can:

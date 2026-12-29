@@ -92,7 +92,7 @@ def test_hidden_tool_cannot_be_called_through_everyday_mcp():
 
 @pytest.mark.parametrize('call', [lambda: server.move('jump'), lambda: server.move('forward', 0),
     lambda: server.move('forward', True), lambda: server.posture('somersault'), lambda: server.gesture('random'),
-    lambda: server.look(float('nan'), 0), lambda: server.look(61, 0), lambda: server.perceive('upload'),
+    lambda: server.look(float('nan'), 0), lambda: server.look(91, 0), lambda: server.perceive('upload'),
     lambda: server.say(''), lambda: server.run_skill('wave', wait='false')])
 def test_validation_refuses_before_any_daemon_call(monkeypatch, call):
     class NoRobot:

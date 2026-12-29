@@ -181,8 +181,7 @@ def test_a_look_that_ends_a_bit_beside_will_do(he, monkeypatch):
     """The camera measures the wide turns of his neck a few degrees off, and then `glance` says that it is not there."""
     _neck(monkeypatch, 80)
     him = he(("the plant", 0.1, 0.9, 0.1))
-    looks = playroom.He._look
-    monkeypatch.setattr(him, "_look", lambda pan, tilt: looks(him, pan and 0.85 * pan, tilt) and {"pan": pan or 0.0, "tilt": tilt or 0.0})
+    him.goes = 0.85
     assert things.find_thing("the plant")["found"] == "the plant" and not any(m.startswith("turn_") for m, _ in him.did)
 
 
@@ -198,7 +197,7 @@ def test_what_is_not_there_he_does_not_find(he):
     with pytest.raises(AbilityError, match="don't see the red ball"):
         things.find_thing("the red ball")
     assert 5 <= him.asked["point"] <= 12 and him.at[2] > 200  # once around
-    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})  # to look at whoever has asked him
+    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 15.0})  # to look at whoever has asked him
 
 
 def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):
