@@ -207,8 +207,9 @@ def main(argv=None) -> None:
         agent = LabAgent(lab, model=args.model or MODEL, effort=args.effort)
         loopback = args.host in ("127.0.0.1", "localhost", "::1")
         token = os.environ.get("TONYPI_LAB_TOKEN") or (None if loopback else lab_token(lab.library.root))
-        url = f"http://{'127.0.0.1' if loopback else args.host}:{args.port}/" + (f"?token={token}" if token else "")
-        print(f"Motion Lab: {url}  (robot: {'connected' if lab.robot.available else 'simulator only'})", flush=True)
+        where = f"http://{'127.0.0.1' if loopback else args.host}:{args.port}/"
+        key = "; the address with its key: tonypi-lab link" if token else ""  # never here: this goes into the system's log
+        print(f"Motion Lab: {where}  (robot: {'connected' if lab.robot.available else 'simulator only'}{key})", flush=True)
         overlay.follow("lab")
         serve(lab, agent, args.host, args.port, token)
         return

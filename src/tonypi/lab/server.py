@@ -3,7 +3,7 @@ does, his cameras, and every move to try. The dashboard at / is the workshop: ch
 author/simulate/run/save moves, learn new ones and calibrate the servos.
 
     uv run --extra lab tonypi-lab serve                 # on the Pi, http://127.0.0.1:8770
-    uv run --extra lab tonypi-lab serve --host 0.0.0.0  # LAN; requires the token printed at start
+    uv run --extra lab tonypi-lab serve --host 0.0.0.0  # LAN; asks for the key, `tonypi-lab link` prints it
 
 Every body action goes through Lab (simulate -> gate -> tonyd). The dashboard's "arm body" switch only lets runs through
 the gate; it never skips it. The live page asks by name, as a brain does. STOP is always enabled.
