@@ -1,9 +1,12 @@
 #!/bin/bash
-# Did the last boot end in a failure (hang -> watchdog reboot, hardware reset, power cut)? Then the end of its log and his
+# Did the last boot end in a failure (a hang, until one of his watchdogs started him again)? Then the end of its log and his
 # pulse of the last hour before it are kept in /var/log/teddypi/crash-*.log, and he hears what happened to him: a `warn`
 # event, so his voice can tell it and his memory keeps it.
+# His switch is how he is turned off, and that is no news to whoever did it: he only remembers it (`felt`), in case somebody
+# asks him.
 # `stop` runs at every clean shutdown (teddypi-bootcheck.service ExecStop) and leaves the marker behind.
 MARK=/var/lib/teddypi/clean-shutdown
+RSTS=/proc/device-tree/chosen/bootloader/rsts # why his computer was reset, as its firmware says. Bit 12: it had no power
 REPO=/home/pi/teddypi
 PULSE=/home/pi/.local/share/teddypi/pulse.csv
 VOICE_SOCK=/run/teddypi/voice.sock
@@ -12,16 +15,17 @@ if [[ $1 == stop ]]; then date -Is > "$MARK"; exit 0; fi
 
 last=$(journalctl -b -1 -q -n 1 -o short-iso --no-pager 2>/dev/null | cut -d' ' -f1)
 [[ -n $last ]] && at=$(date -d "$last" '+ at %-I:%M %p on %A')
-warm=$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000))
-reason=""
+warm=$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000)) # 55 to 65 degrees while it runs, 29 after a night without power
+rsts=$(od -An -tx1 "$RSTS" 2>/dev/null | tr -d ' \n')
+reason="" topic=warn
 if journalctl -b -1 -q -t watchdog 2>/dev/null | grep -qiE "shutting down|reboot|returned"; then
   reason="the watchdog restarted him after a freeze"
   text="My computer froze$at, and its watchdog has just woken me up again."
-elif [[ ! -e $MARK ]] && ((warm < 40)); then  # it has 55 to 65 degrees while it runs, and 29 after a night without power
-  reason="he had no power for a while: his computer has $warm degrees"
-  text="My power went away$at, and I have just woken up again."
+elif [[ ! -e $MARK ]] && ((warm < 40 || 16#${rsts:-1000} & 0x1000)); then
+  reason="he had no power: his computer has $warm degrees, and its firmware says ${rsts:-nothing}"
+  text="I lost my power$at, most likely because somebody switched me off, and I have just woken up again." topic=felt
 elif [[ ! -e $MARK ]]; then
-  reason="the last shutdown wasn't clean (hang, reset or power cut)"
+  reason="the last shutdown wasn't clean (hang or reset)"
   text="My computer went off without warning$at, and I have just woken up again."
 fi
 rm -f "$MARK"
@@ -33,12 +37,12 @@ log=/var/log/teddypi/crash-$(date +%Y%m%d-%H%M%S).log
   [[ -f $PULSE ]] && { head -1 "$PULSE"; tail -n +2 "$PULSE" | tail -n 60; }
   journalctl -b -1 -n 300 --no-pager -o short-iso
 } > "$log" 2>&1
-echo "previous boot ended in a failure: $reason (log: $log)"
+echo "previous boot did not end cleanly: $reason (log: $log)"
 
 for _ in $(seq 60); do  # until his voice listens, about 20 s after the start
   if [[ -S $VOICE_SOCK ]]; then
     sleep 5
-    cd "$REPO" && runuser -u pi -- .venv/bin/python -m teddypi.core.bus warn "$text" restart && echo "told him: $text"
+    cd "$REPO" && runuser -u pi -- .venv/bin/python -m teddypi.core.bus $topic "$text" restart && echo "told him ($topic): $text"
     exit 0
   fi
   sleep 3

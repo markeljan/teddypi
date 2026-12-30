@@ -136,7 +136,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `stopped` | teddyd | `latched` |
 | `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
 | `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
-| `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer went off, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |
+| `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer froze, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |
 | `foreseen` | the twin | He will probably fall in a moment: `job`, `move`, `p_fall`, `in_s`, `turn_deg`, `tilt_deg` |
 | `compared` | the twin | A second after a job, or when the next one begins: `job`, `move`, `expected` and `real` (`turn_deg`, `tilt_deg`, fall), `surprise` (above 3: none of his worlds explains it), `late_ms` |
 | `learned` | the twin | His moves showed that he, or his floor, is not as he thought: `what` (`ahead`, `stiffness`, `friction`, `soft`, `lean`), `text` (a sentence), `believes`, `give_or_take`, `before`, `unit` |

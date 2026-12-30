@@ -258,7 +258,7 @@ do not talk along and he does not look up by himself (`engine.handled`): somebod
 that from now on he keeps it (the voice's tool `keep_stance`), and when hands move him after that he learns it, or he would
 take the next "stand like this" for the pose he has kept already.
 
-What is wrong with his body (`warn`: battery, charger, heat, camera, neck, a fall, his computer went off) he says when
+What is wrong with his body (`warn`: battery, charger, heat, camera, neck, a fall, his computer froze) he says when
 somebody is there who can help: seen, heard talking to him or felt in the last 150 s, and nobody in the middle of a
 sentence. Until then it waits, the newest of each kind with its time. He does not talk into an empty room at night. Each
 is a line of its own that says what he has noticed and whom to tell: run together with something else, he took "I'd rather

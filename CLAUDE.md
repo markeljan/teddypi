@@ -47,8 +47,9 @@ is the full hardware/service reference for Claude Code and for Teddy when he nee
   Check `free -m` before anything big (second llama-server, builds) and run it under `flock /run/lock/teddypi-robot.lock`.
 - **Hang recovery**: the `watchdog` daemon (`provision/files/watchdog.conf`, real-time, owns `/dev/watchdog`; systemd's
   RuntimeWatchdog is off) reboots the Pi if sshd stops answering for 3 min, and the hardware resets it 15 s after the
-  daemon itself stalls. When the last boot didn't end cleanly, `teddypi-bootcheck.service` tells him so
-  (a `warn` event) and saves the end of that boot's log to `/var/log/teddypi/crash-*.log`. Journal is persistent;
+  daemon itself stalls. When the last boot didn't end cleanly, `teddypi-bootcheck.service` saves the end of its log to
+  `/var/log/teddypi/crash-*.log` and tells him: a hang as a `warn`; that he was switched off, which is how he is
+  turned off, as `felt`, which he only remembers. Journal is persistent;
   earlyoom logs memory every minute; `psi=1` enables `/proc/pressure`. teddyd's `pulse.csv` (user dir) has a row a minute
   about battery, heat, memory and network. `teddypi-net.service` (only where the owner turned it on) mends the Pi 5's
   network port when it stops sending without a trace and joins his Wi-Fi again when he has lost it; without it, pull the cable
