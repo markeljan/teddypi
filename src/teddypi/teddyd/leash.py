@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -52,6 +52,8 @@ class Step(NamedTuple):
     seconds: float = 1.0
     sways_s: float = 0.0  # before the first one and after the last, together: once in a walk, however many there are
     once: bool = False  # it takes him this far in its first `seconds`, and a count of more than one no further
+    move: str = ""  # which one that is, and which version of it
+    version: str | None = None
 
     def times(self, count: float) -> float:
         return 1 if self.once else count
@@ -122,15 +124,19 @@ def older(name: str) -> Step:
 
 
 class Leash:
-    def __init__(self, settings: Path, reckoning: Path) -> None:
-        """reckoning: in the run dir, so that it outlives this process but not a restart of the computer."""
+    def __init__(self, settings: Path, reckoning: Path, version: Callable[[str], str | None] | None = None) -> None:
+        """reckoning: in the run dir, so that it outlives this process but not a restart of the computer. version: which one
+        of a move he has now."""
         self.settings, self.reckoning = settings, reckoning
         self.set = DEFAULT | kept(settings, {})
         at = kept(reckoning, {})
         self.x, self.y, self.turned, self.walked = (at.get(k, 0.0) for k in ("x", "y", "turned", "walked"))
         self.laid = 0  # how often he began anew
-        # by `kind`: so much further than his legs said his last walks took him, metres ahead and to the left
-        self.walks: dict[str, list] = kept(settings.with_name("walks.json"), {})
+        # by `kind`: so much further than his legs said his last walks took him, metres ahead and to the left, and which move
+        # that was. When that has other steps now, they tell nothing any more
+        self.walks: dict[str, list] = {
+            kind: rows for kind, all_of_them in kept(settings.with_name("walks.json"), {}).items()
+            if (rows := [r for r in all_of_them if len(r) == 4 and (version is None or version(r[2]) == r[3])])}
         # each move since he last looked at the carpet, how far his legs said it took him, and how he faced when it began
         self.strode: list[tuple[Step, At | None, float]] = []
         self.heading: float | None = None  # what his gyro said when `turned` was last counted
@@ -170,7 +176,7 @@ class Leash:
 
     def _further(self, kind: str) -> tuple[float, float]:
         """So much further than his legs say a walk that way takes him, metres ahead and to the left."""
-        ahead, left = zip([0.0, 0.0], *self.walks.get(kind, []))  # one walk alone does not convince him yet
+        ahead, left = zip([0.0, 0.0], *(row[:2] for row in self.walks.get(kind, [])))  # one alone does not convince him yet
         return statistics.median(ahead), statistics.median(left)
 
     def carried(self, step: Step, way: At | None) -> At | None:
@@ -191,7 +197,7 @@ class Leash:
         way = at.since(last._replace(turned=faced))
         off = [round(way.x - felt.x, 3), round(way.y - felt.y, 3)]
         if math.hypot(*off) < WRONG_M:
-            self.walks[step.kind] = [*self.walks.get(step.kind, []), off][-WALKS:]
+            self.walks[step.kind] = [*self.walks.get(step.kind, []), [*off, step.move, step.version]][-WALKS:]
             keep(self.settings.with_name("walks.json"), self.walks)
 
     def since(self, heading: float) -> float:

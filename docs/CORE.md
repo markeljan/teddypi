@@ -205,7 +205,8 @@ On the real carpet he recognized it after 45 of 54 moves (2026-12-29), and so it
 walk ahead takes him 5 or 6 cm further than they say, one step as much as five, steps to the side 5 cm less far, steps back 1
 or 2. His recorded joints and his balance show nothing of it, neither on the way nor after it: both his feet must slide. So
 he learns from the carpet how much each way to walk adds, from his last nine walks that way between two looks (`walks.json`
-in the user dir; `tether.further_cm`), and all who ask how far he is or how many steps to take count with it. On the walks of
+in the user dir; `tether.further_cm`), and all who ask how far he is or how many steps to take count with it. What he has
+learned with a move that has other steps now (another `verified.digest`) counts no more when teddyd starts. On the walks of
 that day, taken one after the other, it leaves 4 cm of 6.9 ahead, 2.8 of 5.3 to the side and 2.4 of 3.1 back. Not known yet:
 whether he slides the same way when he faces the other way, or always where the carpet's pile points.
 

@@ -459,7 +459,8 @@ class MoveBook:
         if "gait" in row:  # he sways before the first step and after the last, however many there are
             walk = gait.made(row)
             one = walk.seconds or abs(walk.heading) / walk.spinning.max_turn
-        return Step(*(t[k] / n for k in ("forward_m", "left_m", "turn_deg")), one, max(0.0, whole - n * one))
+        return Step(*(t[k] / n for k in ("forward_m", "left_m", "turn_deg")), one, max(0.0, whole - n * one),
+                    move=name, version=self.version(name))
 
     def recovery(self, state) -> list[str] | None:
         """The get-up for how he lies (motion/recovery.py), or None when none fits."""

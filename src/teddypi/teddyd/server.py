@@ -173,7 +173,7 @@ class Teddyd:
         self.ended: Job | None = None  # and the last one that is over
         self.stop_latched = self.latch_file.exists()
         self.head.overrule(blocked=self.stop_latched)
-        self.leash = Leash(body.studio.user_dir / "tether.json", self.run_dir / "leash.json")
+        self.leash = Leash(body.studio.user_dir / "tether.json", self.run_dir / "leash.json", body.book.version)
         self.place = self.leash.at  # at this moment, also in the middle of a move
         self.record = Record(body.studio.user_dir / "record.json")
         self.places, self.eye, self.exposure, self.looked = Places(self.leash), Eye("head"), Exposure(), -1e9
