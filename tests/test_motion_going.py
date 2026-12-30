@@ -326,11 +326,11 @@ def test_what_the_picture_shows_stops_him_in_the_middle_of_a_step():
     assert not got.there and got.why == str(dark) and 0 < got.walked_cm < UNREAD_CM
 
 
-def test_in_a_hurry_he_begins_with_two_steps_as_always():
+def test_in_a_hurry_he_begins_with_a_few_steps_as_always():
     body = Walker()
     who = Somebody(body, 1.8, 0.0)
     assert come(body, who, ahead=reads(sees_their_feet(who)), quick=True).there and NEAR_M - 0.1 < who.far() <= THERE_M
-    assert body.did[0] == (AHEAD, 2) and body.did[1][0] == "walk_fast" and "ready" not in dict(body.did[:-1])
+    assert body.did[0] == (AHEAD, 3) and body.did[1][0] == "walk_fast" and "ready" not in dict(body.did[:-1])
 
 
 def test_nobody_reads_it_in_time_so_he_waits():

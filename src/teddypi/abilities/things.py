@@ -322,7 +322,7 @@ def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
                 now = spot(what, eyes.glance(0.0 if eyes.neck_turns else None, LEVEL))
                 if now is None:
                     raise AbilityError(f"I don't see {what} any more")
-            each = eyes.per_count.setdefault(going.AHEAD, 100 * measured(going.AHEAD))
+            each = eyes.per_count.setdefault(going.AHEAD, 100 * measured(going.AHEAD)) + going.further(eyes.body, going.AHEAD)
             held = cm is not None and (cm < each / 2 or sure and now.far is not None and 100 * (now.far - seen.far) > max(8, 0.6 * cm))
             sure, cm, seen = now.far is not None, None, now if now.far is not None else replace(now, far=UNKNOWN_M)
             left_cm = 100 * (seen.far - NEAR_M)

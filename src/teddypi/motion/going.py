@@ -52,7 +52,7 @@ FAR_CM = 60  # from further away, which no cable allows, he turns to his place a
 CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little to spare. Beyond that he goes backwards
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
 FAST_SPARE_CM = 20  # ... when he walks fast: that takes him a third further or less far than he means to
-UNREAD_CM = 12  # so far he goes before somebody has read his picture of the floor: nothing in it is nearer than BLIND_CM
+UNREAD_CM = 16  # so far he goes before somebody has read his picture of the floor: nothing in it is nearer than BLIND_CM
 STOPS_CM = 1  # so far he still goes when he stops in the middle of a step
 AGAIN_CM = 30  # with so little left of the floor he has seen he looks again, unless he knows what is there
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
@@ -359,9 +359,9 @@ def _meanwhile(turning: Turning, floor: Look, cm: float, was: Free | None = None
     """Somebody still reads his picture of the floor. He walks on, up to so many cm: as far as he knows the floor already
     (`was`), and once it is read as far as it lets him. Says how far that was."""
     known = 0.0 if _at_his_toes(was) else UNREAD_CM if was is None else max(UNREAD_CM, was.cm - SPARE_CM)
-    moves, more = [walks.get(AHEAD, AHEAD), AHEAD], _further(turning, AHEAD)
+    moves, more = [walks.get(AHEAD, AHEAD), AHEAD], further(turning.body, AHEAD)
     each = [turning.per_count.setdefault(move, 100 * measured(move)) for move in moves]
-    few = 3 * each[0] > known  # with a fast walk he would be there before it is read: first two of his usual steps
+    few = 3 * each[0] > known  # with a fast walk he would be there before it is read: first a few of his usual steps
     count = min(MOST, round((cm - more) / each[few]), int((known - more) / each[few]) if few and moves[0] != AHEAD else MOST)
     if floor.done() or more + each[few] > known or count < 1:
         return 0.0
@@ -369,14 +369,14 @@ def _meanwhile(turning: Turning, floor: Look, cm: float, was: Free | None = None
                   lambda gone: gone >= (floor.lets(how) if floor.done() else known) - STOPS_CM)
 
 
-def _further(turning: Turning, move: str) -> float:
+def further(body: BodyClient, move: str) -> float:
     """So many cm each walk that way takes him further than its steps, or less far: his carpet has taught him that."""
-    return turning.body.teddyd.state().get("tether", {}).get("further_cm", {}).get(WAYS[move], 0.0)
+    return body.teddyd.state().get("tether", {}).get("further_cm", {}).get(WAYS[move], 0.0)
 
 
 def _walk(turning: Turning, move: str, cm: float, free: Free | None = None, walks: dict[str, str] = {}) -> float:
     """So far at once, or as far as the floor is free and his cable lets him. Says how far that was, as his legs tell."""
-    usual, more = move, _further(turning, move)
+    usual, more = move, further(turning.body, move)
     for move in (walks.get(usual, usual), usual):  # his usual steps, where there is no room for one of the others
         each = turning.per_count.setdefault(move, 100 * measured(move))
         room = free.cm - (FAST_SPARE_CM if move in FAST.values() else SPARE_CM) if free else math.inf
@@ -389,7 +389,7 @@ def _walk(turning: Turning, move: str, cm: float, free: Free | None = None, walk
 
 
 def _steps(turning: Turning, move: str, count: int, more: float, enough: Callable[[float], bool] | None = None) -> float:
-    """So many of them, or as many as his cable lets him. more: see `_further`. enough: see `Turning.act`."""
+    """So many of them, or as many as his cable lets him. more: see `further`. enough: see `Turning.act`."""
     while True:
         try:
             went = math.hypot(*(job := turning.act(move, count, enough=enough))["went_cm"])

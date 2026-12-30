@@ -282,11 +282,14 @@ still knows how the move will end.
   **He corrects it only from 7 degrees on, three times at most, and gives up when he does not get on:** when four
   seconds bring him less than 8 degrees closer, on a slippery floor or with a weak battery, or when his feet have taken
   him 8 degrees the wrong way (`WRONG_DEG`), by the mean of a whole step cycle. Every correction costs 3 seconds.
-- In side steps his feet stay 14 mm further apart than in walking (`side_wide`). Closer together they touched now and
-  then. **They have numbers of their own** (29 December, not yet on the real carpet): with those of the walk two counts to the
-  left had hardly moved him there. Now his feet come up higher and his steps are longer (`stride` 1.8), so each count takes him
-  5 cm in the same time, not 2.5. In 1,728 tries on carpets of three kinds he fell 26 times, and 28 times with the walk's
-  numbers.
+- In side steps his feet stay 16 mm further apart than in walking (`side_wide`). Closer together they touched now and
+  then. **They have numbers of their own**, found twice on 29 December. With the walk's numbers two counts to the left had
+  hardly moved him. The first own ones took him 5 cm a count in every simulated world, and on the real carpet that afternoon
+  1 cm. The recordings of it, played again in the simulator, showed why, once its floor and his joints gave way as much as
+  his: he tips back onto the foot that is just coming after, so it lands where it stood. The second ones, found in worlds
+  like that, keep both feet down for longer, take 1.3 s for a left and a right step, not 1.1, and lift them less. There each
+  count takes him 4.5 cm (the first ones 3), and 3 where the first ones get him 1.5; in his usual worlds nearly 6. He fell 15
+  times in 1,152 tries on carpets of three kinds, with the first ones 17 times. **Not yet on the real carpet.**
 - **A walk can have numbers of its own:** `{"gait": "turn_left", "numbers": {"lift": 28, "period": 1.2}}` is a move file
   like any other, with every number of `Gait` in `motion/gait.py`. So he can try his own way to step, `teddypi-lab
   check` it and keep it, without a new line of code. `"stride": 1.4` makes his steps so much longer, in the
@@ -308,8 +311,8 @@ two of three stay within; in eight of these worlds he cannot even stand):
 |---|---|---|---|---|
 | `walk_forward`, five counts | 9 | 24 ± 6 cm | 1 ± 10 degrees | 8 s |
 | `walk_backward`, five counts | 8 | 23 ± 4 cm | 0 ± 6 degrees | 8 s |
-| `step_left`, five counts | 11 | 26 ± 7 cm | 1 ± 7 degrees | 8 s |
-| `step_right`, five counts | 11 | 25 ± 6 cm | 2 ± 8 degrees | 8 s |
+| `step_left`, five counts | 15 | 28 ± 6 cm | 1 ± 7 degrees | 9 s |
+| `step_right`, five counts | 16 | 27 ± 6 cm | 2 ± 8 degrees | 9 s |
 | `step_in_place`, five counts | 13 | 1 ± 3 cm | 1 ± 5 degrees | 11 s |
 | `walk_fast`, five counts | 12 | 50 ± 16 cm | 1 ± 14 degrees | 7 s |
 | `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
@@ -324,9 +327,10 @@ two of three stay within; in eight of these worlds he cannot even stand):
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
 and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
 
-**Walking twice as quickly** (`walk_fast`, with new numbers since 29 December, not yet on the real carpet) is the same
-formula with the numbers `QUICK`. A left and a right step take 0.51 s, not 1.06, and one count is two of each, about 10 cm.
-At full speed he gets on by 10 cm a second, and by 6.5 in worlds like his real walks, where the slow walk does 4.
+**Walking twice as quickly** (`walk_fast`, with new numbers since 29 December; the same afternoon it worked on his real
+carpet) is the same formula with the numbers `QUICK`. A left and a right step take 0.51 s, not 1.06, and one count is two of
+each, about 10 cm. At full speed he gets on by 10 cm a second, and by 6.5 in worlds like his real walks, where the slow walk
+does 4.
 
 - **His feet come up**, by 10 mm in the body that his own lab believes in and by 5 in the one that fits his real walks.
   With the numbers of 28 December it was 2 and 0: they scraped.
@@ -890,14 +894,18 @@ cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn 
 Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
 
 **He does not wait for the answer** since 29 December. A model takes some 3 s to read such a picture, and he stood there
-with his head down before every walk. Now he walks on as soon as he has the picture (`going.Look`, `_meanwhile`): 11 cm,
+with his head down before every walk. Now he walks on as soon as he has the picture (`going.Look`, `_meanwhile`): 15 cm,
 because nothing in it is nearer to his toes than 18, or as far as an earlier look has shown him. When the answer comes he
 goes on, or stops in the middle of a step: something lies there, they stand elsewhere, or nobody could tell. His legs say
 all the time how far he has come. Four ways to somebody 1 to 1.3 m away took the whole simulated Teddy 13 to 22 seconds
 instead of 20 to 41. Such a stop is `ready`, which takes over from the walk; in 720 simulated walks broken off at any
 moment he fell 19 times, in the same walks to their end 14 times, and he goes on for 3 to 6 mm, 2 cm at most. The fast
 walk he would have to break off nearly every time, before the answer is there, and then he falls twice as often (21 of
-576 instead of 11). So in a hurry he begins with two of his usual steps, and takes the fast ones when he knows the floor.
+576 instead of 11). So in a hurry he begins with a few of his usual steps, and takes the fast ones when he knows the floor.
+
+**Walking ahead he gets further than his legs feel**: 6 cm on his real carpet, after one count as after three. Of the 8 cm
+that he means to keep before a shoe that left 2. He learns it from the carpet that he sees, and side steps and steps back,
+too (docs/CORE.md, "Where he stands"), and counts his steps by it (`going.further`).
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
 the way he did there. He walks back or ahead, then sideways, and turns last, because walking turns him a little, too; only
@@ -1001,6 +1009,25 @@ degrees:
 
 Only where he goes meanwhile his legs do not know: both feet slide in a twist. The two quarter turns took him 14 cm to his
 right, and his reckoning was off by 13 cm until he recognized the carpet (in the simulator by 2).
+
+**The same day, 4:58 to 5:38 pm, walking**, alone, on his charger, no fall. `go_to` for the first time: a spot 27 cm ahead,
+he stood 28 cm ahead and 1 to the side after 16 seconds, and looked at the floor while he walked. Then a new walk against his
+usual one, as he practises it (docs/MOTION_LAB.md, "Better steps"), eight walks of three counts in turn. The new one won, 43
+cm in ten seconds instead of 31, and is his usual walk since. Then `walk_fast`, one count and two.
+
+| | seconds | by his legs (cm) | by the carpet (cm) | leaned at most |
+|---|---|---|---|---|
+| usual walk, three counts, four times | 5.5 | 15 to 18 | 21.5 to 22 | 7 to 9 |
+| new walk, three counts, four times | 5.8 | 24 to 26 | 30, 38 | 10 to 14 |
+| `walk_fast`, one count, two | 3.4, 4.4 | 7, 21 | 11, not seen | 9 |
+| `walk_backward`, five counts | 7.6 | 15 | 21 | 8 |
+
+- **Each walk ahead took him 6 cm further than his legs felt**, whether it was one count or three; on the way back both
+  agreed. The simulated Teddy gets as far as his legs feel. Since that evening he learns it from the carpet that he sees.
+- **Steps to the side did not work**: ten times one count of `step_right`, on the way back to his place, took him 1 cm to
+  the right each, not 5, and 2 cm ahead, and turned him 10 degrees to the right. He tips over to the foot that is just coming
+  after, so it lands again nearly where it stood. That evening he got other numbers for them ("Walking").
+- Two minutes of walking warm his knees from 41 to 62 °C. Five to six minutes later they are cool again.
 
 **How far he turned without meaning to**, by his gyro, in the recordings of that day: 34 gestures of the arms alone left
 him within 0.13 degrees of where he had faced, `crouch`, `squat`, `twist`, `bow`, `dance` and most poses within 1.4,

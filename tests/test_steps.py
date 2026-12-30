@@ -85,6 +85,11 @@ def test_who_needs_long_to_stop_goes_far_after_a_stop():
 # ---- what becomes of it -------------------------------------------------------------------------------------------------
 
 
+def made(move):
+    """So many times as long as in the walk he was made to take these steps."""
+    return read_file(MOVES / f"{move}.json").get("numbers", {}).get("stride", 1.0)
+
+
 def passed(path, row, longer):
     """The file of steps that have passed the check: a count goes so many times as far as with those he was made with."""
     everyday = read_file(MOVES / f"{row['gait']}.json")["verified"]
@@ -96,7 +101,7 @@ def passed(path, row, longer):
 def checked(rows):
     """Stands in for the check of 64 worlds: everything passes, and a count goes as far as its stride."""
     for name, row in rows.items():
-        passed(HIS(name), row, row["numbers"].get("stride", 1.0))
+        passed(HIS(name), row, row["numbers"].get("stride", 1.0) / made(row["gait"]))
     yield None
     return True
 
@@ -106,7 +111,7 @@ def dreams(tmp_path, monkeypatch):
     """He walks in his head without a simulator there: the longer his steps, the better, until `right` times as long."""
     def costs(self, move, numbers, some, seed, count=3):
         self.tried += len(some)
-        longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0)
+        longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0) / made(move)
         return ways(abs(longer - self.right) - 1.5, pace=longer, n=len(some))
 
     monkeypatch.setattr(Steps, "_costs", costs)
@@ -282,8 +287,7 @@ def asks(monkeypatch):
     def check(world, files, write):
         for path in files:
             asks.checked.append(path.stem)
-            made = read_file(MOVES / f"{(row := read_file(path))['gait']}.json").get("numbers", {}).get("stride", 1.0)
-            if (longer := row["numbers"]["stride"] / made) <= 1.6:
+            if (longer := (row := read_file(path))["numbers"]["stride"] / made(row["gait"])) <= 1.6:
                 passed(path, row, min(longer, 1.0) if row["gait"] == "walk_fast" else longer)
 
     def asks(name, usually=False, **how):
@@ -342,11 +346,11 @@ def test_he_has_tried_the_likely_ones_before_anybody_asks(asks, monkeypatch):
 
 
 def test_from_now_on_to_both_sides_and_whatever_he_has_dreamed_is_void(asks, dreams):
-    made = measured("step_right")
+    went = measured("step_right")
     through(dreams, "side_step")
     row = asks("step_left", usually=True, size=0.71)["usual"]
     assert (row["name"], row["value"], row["was"]) == ("step_left", "step_left_70", "step_left") and not steps.waiting()
-    assert usual.of("step_right") == "step_right_70" and measured("step_right") == pytest.approx(made * 0.7)
+    assert usual.of("step_right") == "step_right_70" and measured("step_right") == pytest.approx(went * 0.7, rel=0.01)
     assert asks("step_right", usually=True, size=1.4)["usual"]["value"] == "step_right" and not usual.wanted()
 
 

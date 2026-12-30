@@ -539,7 +539,7 @@ def _walk(kind: Kind, path: Path, goal: float) -> tuple[str, dict]:
     """The same before the check, or with `tested` when he knows already what comes of it."""
     walk = (row := read_file(path))["gait"]
     everyday, made = read_file(file := MOVES / f"{walk}.json"), kind.of(file)["stride"]
-    numbers = row.get("numbers", {}) | {"stride": round(goal * made, 2)}
+    numbers = row.get("numbers", {}) | {"stride": round(goal * made, 3)}
     if numbers == everyday.get("numbers", {}) | {"stride": made}:
         return walk, everyday | {"tested": as_now(file)}
     name, more = f"{walk}_{100 * goal:.0f}", round(100 * goal) - 100
