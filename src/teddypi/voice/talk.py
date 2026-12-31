@@ -860,7 +860,7 @@ def in_goes(step: str, own: set[str]) -> list[str]:
         return [step]
     if name in own or name.startswith(TO_THE_FLOOR) and name not in IN_ONE_PIECE:
         return [name] * (n if name in own else 1)
-    most = IN_ONE_PIECE.get(name, AT_ONCE)
+    most = MOST if "walk_" in name else IN_ONE_PIECE.get(name, AT_ONCE)  # he falls as he begins and stops, not on the way
     return [f"{name} {min(most, n - done)}" for done in range(0, n, most)]
 
 
@@ -3064,11 +3064,12 @@ class Talk:
             if part == again.part:
                 again.fell = False
                 if "gait" in ev.data:
-                    how = gait.made(ev.data).walking  # he may have found a quicker way
-                    self.go(self._counts_along(again, job, FEELS_S + how.rock * how.period, how.period / (1 + (part == MARCH))))
+                    how, steps = gait.made(ev.data).walking, 1 + (part == MARCH)  # he may have found a quicker way
+                    self.go(self._counts_along(again, job, min(again.goes, steps * ev.data["count"]),
+                                               FEELS_S + how.rock * how.period, how.period / steps))
                 elif part in IN_ONE_PIECE:
                     with suppress(OSError, KeyError):  # he has made that move otherwise
-                        self.go(self._counts_along(again, job, *beat(part)))
+                        self.go(self._counts_along(again, job, again.goes, *beat(part)))
 
     def _counts(self, again: Repeats, n: int) -> None:
         """He has done it so often. While he or somebody else talks he leaves the number out."""
@@ -3088,12 +3089,13 @@ class Talk:
         except Exception as e:  # that is no reason to end the conversation
             log.warning("he does not count aloud: %s", e)
 
-    async def _counts_along(self, again: Repeats, job: int | None, first: float, each: float) -> None:
+    async def _counts_along(self, again: Repeats, job: int | None, goes: int, first: float, each: float) -> None:
         """For his body a walk is one part, and it begins and ends with swaying from side to side, and so are ten push-ups. Here
-        he goes by the clock: the first of them begins after so many seconds. After a fall he does all of it once more."""
-        done = again.done = again.until - again.goes
+        he goes by the clock: the first of them begins after so many seconds. After a fall he walks what is left (`goes`), and
+        does his push-ups once more."""
+        done = again.done = again.until - goes
         began = time.monotonic() + first
-        for n in range(1, again.goes + 1):
+        for n in range(1, goes + 1):
             await asyncio.sleep(began + n * each - time.monotonic())
             if self.repeats is not again or again.job != job or again.fell:
                 return  # he does something else by now

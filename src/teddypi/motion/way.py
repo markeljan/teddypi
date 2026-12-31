@@ -12,6 +12,11 @@ either. What lies less than 15 cm from his toes he does not see. tools/way_eval.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
 toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.
+
+He need not stand still for it (`passing`): he takes the calmest picture of a whole step. What his joints and his balance said
+right then tells how he held his eyes, and in simulated walks that put a line on the floor 80 cm before his toes in the right
+place to 2 or 3 cm, to 5 in nine of ten pictures, and to 9 with his longest strides; at 50 cm it is less than half as much, so
+he looks again when he is nearer. In dim light one picture is not enough, so there he has to stop.
 """
 
 from __future__ import annotations
@@ -23,12 +28,13 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from teddypi.core.client import BodyError
-from teddypi.motion.around import THERE_DEG, Turning, View, _jpeg, pixels, sight
+from teddypi.motion.around import Turning, View, _jpeg, arrived, pixels, sight
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
 TOES, HALF, MARK = 0.055, 0.10, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip; a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
+ASIDE_DEG = 20.0  # so far to one side the strip may lead at most
 YELLOW, BLACK = (0, 255, 255), (0, 0, 0)
 FLAT_DEG = 4.0  # so little below the horizon the floor is 5 m away: that is nobody's feet
 WAIT_S, HOLD_S = 20, 12  # for the model; and he keeps his knees bent so long, to walk as soon as he knows
@@ -60,26 +66,41 @@ class Free:
     what: str = ""  # and what is there; "" = nothing as far as he sees
     somebody: bool = False
     feet: tuple[float, float] | None = None  # of whoever is there: metres from the middle of his soles, degrees to his left
+    at: tuple[float, float, float] | None = None  # where he stood when he saw that, as `now().place` counts
+    off: float = 0.0  # so many degrees to his left the strip leads
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
           ask: Callable[[str, bytes], dict] | None = None, seen: Callable[[], None] = lambda: None,
-          on: str | None = None) -> Free:
+          on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False) -> Free:
     """The floor in front of him, `half` metres to each side, as he sees it when he looks down. BodyError when he cannot:
     his neck is locked, his camera is gone, it is too dark, no model answers. Ended when somebody wants something else of
     him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. on: what he
-    has to stay on; None: the "walking place" of his settings."""
+    has to stay on; None: the "walking place" of his settings. to: the spot he walks to, metres as `now().place` counts: the
+    strip leads there. passing: he walks, with his head down already, and does not stop for it."""
     from teddypi.home import settings
 
-    turning.bend(HOLD_S)
-    view = turning.view() if abs(turning.tilt - TILT) < THERE_DEG else turning.glance(tilt=TILT)
-    view = replace(view, bgr=_lit(turning, view))
+    if passing:
+        view = turning.passing()
+        if not arrived(view.tilt, TILT) or _light(view) < BRIGHT:
+            raise BodyError("I can't see the floor clearly while I walk")
+    else:
+        turning.bend(HOLD_S)
+        view = turning.view() if arrived(turning.tilt, TILT) else turning.glance(tilt=TILT)
+        view = replace(view, bgr=_lit(turning, view))
     seen()
-    said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()), _jpeg(replace(view, bgr=drawn(view, half))))
+    off = max(-ASIDE_DEG, min(ASIDE_DEG, towards(view.place, to)[1])) if to else 0.0
+    said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()), _jpeg(replace(view, bgr=drawn(view, half, off))))
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
     return Free(float(min(LINES[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
-                place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None)
+                place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off)
+
+
+def towards(at: tuple[float, float, float], spot: tuple[float, float]) -> tuple[float, float]:
+    """From where he stands to this spot, both as `now().place` counts: metres, and degrees to his left."""
+    x, y = spot[0] - at[0], spot[1] - at[1]
+    return math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
 
 
 def _ask(prompt: str, jpeg: bytes) -> dict:
@@ -91,9 +112,14 @@ def _ask(prompt: str, jpeg: bytes) -> dict:
         raise BodyError(f"I can't make out the floor in front of me: {e}") from e
 
 
+def _light(view: View) -> float:
+    """How bright the floor is, of 255."""
+    return float(view.bgr[len(view.bgr) // 2:].mean())
+
+
 def _lit(turning: Turning, view: View) -> np.ndarray:
     """In the dark one picture is mostly noise, so he lays several on top of each other, like teddyd (`place.Exposure`)."""
-    light = float(view.bgr[len(view.bgr) // 2:].mean())
+    light = _light(view)
     if light < DARK:
         raise BodyError("it is too dark for me to see the floor")
     if light >= BRIGHT:
@@ -107,7 +133,7 @@ def _lit(turning: Turning, view: View) -> np.ndarray:
 def spot(view: View, ahead_m, left_m) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Where in his picture he sees these places on the floor, metres ahead of the middle of his soles and to the left of
     it: x, y, and whether he sees them at all."""
-    x, y, z = seen_from(view.up, view.pan, view.tilt)
+    x, y, z = seen_from(view.up, view.pan, view.tilt, view.joints)
     far, side = np.asarray(ahead_m, float) - x, np.asarray(left_m, float) - y
     below = np.degrees(np.arctan2(z, np.hypot(far, side)))
     return pixels(view, view.heading - view.pan + np.degrees(np.arctan2(side, far)), -below)
@@ -119,22 +145,22 @@ def place(view: View, x: float, y: float) -> tuple[float, float] | None:
     side, up = sight(x, y, view)
     if up > -FLAT_DEG:
         return None
-    ahead, left, high = seen_from(view.up, view.pan, view.tilt)
+    ahead, left, high = seen_from(view.up, view.pan, view.tilt, view.joints)
     far, side = high / math.tan(math.radians(-up)), math.radians(view.pan + side)
     ahead, left = ahead + far * math.cos(side), left + far * math.sin(side)
     return math.hypot(ahead, left), math.degrees(math.atan2(left, ahead))
 
 
-def drawn(view: View, half: float = HALF) -> np.ndarray:
-    """His picture with the strip on it."""
+def drawn(view: View, half: float = HALF, off: float = 0.0) -> np.ndarray:
+    """His picture with the strip on it, which leads so many degrees to his left."""
     import cv2
 
     out, along = view.bgr.copy(), np.linspace(0, LINES[-1] / 100, 80) + TOES
     lines = [(along, np.full_like(along, side)) for side in (half, -half)]
     lines += [(np.full(2, cm / 100 + TOES), side * np.array([half, half + MARK])) for side in (1, -1) for cm in LINES]
-    shown = []
-    for where in lines:
-        x, y, seen = spot(view, *where)
+    shown, c, s = [], math.cos(math.radians(off)), math.sin(math.radians(off))
+    for ahead, left in lines:
+        x, y, seen = spot(view, c * ahead - s * left, s * ahead + c * left)
         shown.append(np.stack([x, y], 1)[seen].round().astype(np.int32))
     for ink, wide, letter in ((BLACK, 3, 4), (YELLOW, 1, 1)):
         for points in shown:

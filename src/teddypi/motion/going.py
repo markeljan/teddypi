@@ -5,17 +5,19 @@
     go_back(BodyClient())        # "go back to your place": where his cables are laid out, looking the way he did there
     go_to(BodyClient(), 0.3, -0.1)  # 30 cm ahead of that place and 10 cm to the right of it, as `now().place` counts
 
-After every few steps he looks again, or reckons where he is by now: people move, and steps come out a little different
-every time. How long they are on this floor his legs tell him, and that is how he counts the next ones. Before he walks up
-to somebody he looks at the floor between them (motion/way.py), and he goes no further than it is free. In the same picture
-he sees their feet, and with those in his eyes he need not raise his head until he is there. His cable, the stop and his
+Before he walks he looks at the floor in front of him (motion/way.py), and he goes no further than it is free. In the same
+picture he sees their feet, and with those in his eyes he need not raise his head until he is there.
+
+He does not stop for the next look (`Floor`). What throws him is beginning and stopping, and somebody needs some 4 s to read
+such a picture. So he takes the next one in passing, early enough, keeps to the strip of floor that has been read, and turns
+to where they are by now step by step. His legs are never told to go further than somebody has seen: should nobody read the
+next picture in time, or nobody be there any more to tell them to go on, they stop by themselves. Then he stands and looks.
+Where he only reckons, back, to the side and close to his place, he takes a few steps at a time. His cable, the stop and his
 balance watch over each step, as always. Whoever sends him somewhere else meanwhile ends it.
 
-A model takes some 3 s to read such a picture. He does not stand and wait for it: he walks on as far as he knows the floor
-from before, or as far as he cannot see it anyway, right before his toes (`_meanwhile`). Is something there, or do they
-stand elsewhere, he stops in the middle of a step.
-
-"Come here, quick!" is quick=True: he turns in big twists and walks fast. "Walk to me with long strides" is walks=
+"Come here, quick!" is quick=True: he turns in big twists, and what he need not look at the floor for he walks fast. For the
+rest he is quickest with his usual steps: the fast ones take him to the end of what he sees before somebody has read his next
+picture, and then he stands there and waits. "Walk to me with long strides" is walks=
 {"walk_forward": "walk_forward_140"}, the steps that he takes instead of his usual ones (`BodyClient.vary` makes them). Where
 the way is too short for such steps, or when they have thrown him, he takes his usual ones after all.
 """
@@ -25,24 +27,25 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from threading import Event, Thread
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.motion.around import THERE_DEG, Ended, Turning, _jpeg, bearing, falls, find, measured
-from teddypi.motion.way import BLIND_CM, Free
+from teddypi.core.feed import BodyState
+from teddypi.motion.around import THERE_DEG, Ended, Turning, _jpeg, _now, bearing, falls, find, measured
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TOES, Free, towards
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
-ABOUT_M = 0.03  # that is near enough to it: half a step
+ABOUT_M = 0.05  # that is near enough to it: a step
 SHARE = 0.8  # of the way that is left at once: how far away somebody is he can only guess while he does not see their feet
 UNKNOWN_M = 1.2  # so far away is who comes without a guess
-ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on
-MOST = 5  # steps at once, then he looks
-TRIES = 12  # so many looks, turns and walks in a row may bring him no nearer, then he gives up
+ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on, where nobody steers him while he walks
+MOST, FAR = 5, 40  # steps at once where he does not see the floor, and where he does
+TRIES = 6  # so many turns and walks in a row may bring him no nearer, then he gives up
 NEARER_M = 0.05  # that is nearer: one step
 CLOSE_CM = 4.5  # about one step
 SPOT_CM = 7  # so near to a spot on the floor he is there
@@ -54,7 +57,17 @@ SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his
 FAST_SPARE_CM = 20  # ... when he walks fast: that takes him a third further or less far than he means to
 UNREAD_CM = 16  # so far he goes before somebody has read his picture of the floor: nothing in it is nearer than BLIND_CM
 STOPS_CM = 1  # so far he still goes when he stops in the middle of a step
-AGAIN_CM = 30  # with so little left of the floor he has seen he looks again, unless he knows what is there
+AGAIN_CM = 30  # with so little left of the floor he has seen he stands and looks, unless he knows what is there
+LEAST_CM = 100 * ABOUT_M  # for less than that he does not begin to walk
+READ_S, EARLY_S = 4.0, 3.0  # so long until somebody has read a picture; and he takes the next one that much earlier still
+STEP_S, SWAYS_S = 1.0, 0.8  # a step of any walk; and before the first one he only shifts his weight
+FOLLOW_CM = 30  # so far after the last picture he takes the next one, where somebody's feet may be or something lies
+MISSED = 2  # so many times in a row he does not see their feet, or nothing at all, before he believes it
+STUCK_S = 5.0  # not a step further in so long: his legs get him nowhere, or he does not feel how far they do
+AFTER = 1.2  # times as far as somebody was when he first saw their feet he goes after them at most, before he looks at them
+TELL_S, CARROT_M = 0.5, 0.35  # so often he tells his legs how far and where to: to the strip's middle so far ahead of him
+OFF_CM, OFF_DEG = 8.0, 8.0  # so far beside the strip, or so differently, leads his way before nobody has seen the floor there
+FELL_DEG = 45.0  # tipped further than that he lies, or will
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
 SOON = 5  # times 50 ms, until everybody has heard what that has shown
 MOVES = 20  # so many of his last moves he goes through for the one that took him where he stands
@@ -74,35 +87,23 @@ class Went:
     person: dict | None = None  # what the last look said about them; None = he saw nobody
 
 
+def _blindly(turning: Turning, seen: Callable[[], None], **how) -> Free:
+    """Nobody looks at the floor, and he walks on it all the same."""
+    return Free()
+
+
 def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = None,
-         may_turn: Callable[[], None] = lambda: None, ahead: Callable[..., Free] = lambda turning, seen: Free(),
+         may_turn: Callable[[], None] = lambda: None, ahead: Callable[..., Free] = _blindly,
          quick: bool | None = None, walks: dict[str, str] = {}) -> Went:
-    """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x and may_turn: see
+    """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x, may_turn and quick: see
     `around.face`. ahead says how far the floor in front of him is free and where their feet are (`way.ahead`): he looks
-    before he walks, and again after every turn. quick: in a hurry, or (False) he turns step by step; None: as he always
-    does. walks: other steps than his usual ones."""
-    turning, walks = Turning(body, may_turn, quick), walks or (FAST if quick else {})
-    faced = find(turning, look, x)
+    before he walks, and again on the way. walks: other steps than his usual ones."""
+    faced = find(turning := Turning(body, may_turn, quick), look, x)
     out, free = Went(person=faced.person, why=faced.why or (None if faced.found else "I don't see anybody")), None
-    them = faced.person and (_guess(faced.person, out), 0.0)  # metres away, degrees to his left; None = he has to look
-    turned, far = False, None
+    them = _guess(faced.person or {}, out), turning.goal - turning.heading  # metres, degrees to his left; None = he has to look
+    far, sure = None, False  # sure: he has seen their feet
     try:
         for _ in () if out.why else _nearer(lambda: far):
-            went = 0.0
-            if them and them[0] <= NEAR_M + ABOUT_M:
-                out.there = True
-                break
-            if free is None or turned or free.feet and not _at_his_toes(free) or not free.what and free.cm < AGAIN_CM:
-                was, turned = free if _at_his_toes(free) or not turned else None, False
-                floor = Look(ahead, turning)
-                if them:
-                    much = 100 * (them[0] - NEAR_M) * (1 if was and was.feet else SHARE)
-                    out.walked_cm += (went := _meanwhile(turning, floor, much, was, _up_to_them, walks))
-                free = floor.free()
-                if _at_his_toes(was):  # it lies there still, too near for his eyes
-                    free = replace(free, cm=was.cm, what=was.what, somebody=was.somebody)
-                free = _on(free, went)
-                them = free.feet or (None if went else them)
             if them is None:
                 turning.straighten()
                 view = turning.view()
@@ -111,18 +112,19 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
                 out.person = min(people, key=lambda p: abs(bearing(p["x"], view)))  # still the same one
                 them = _guess(out.person, out), bearing(out.person["x"], view)
             far, off = them
-            if abs(off) > ASTRAY_DEG:
-                turning.to(turning.heading + off)
-                them, turned = (far, 0.0), True
-                continue
-            if far <= NEAR_M + ABOUT_M or free.somebody and free.cm <= 100 * NEAR_M:
+            if far <= NEAR_M + ABOUT_M or free and free.somebody and free.cm <= 100 * NEAR_M:
                 out.there = True
                 break
-            if went and free.feet:  # he has come nearer while somebody read his picture, and looks again
-                continue
-            out.walked_cm += (went := _walk(turning, AHEAD, 100 * (far - NEAR_M) * (1 if free.feet else SHARE), free, walks))
-            free = _on(free, went)
-            them = free.feet
+            if abs(off) > ASIDE_DEG:
+                turning.to(goal := turning.heading + off)
+                them = far, _wrap(goal - turning.heading)
+                free = replace(free, feet=None) if _at_his_toes(free) else None  # it lies there still, too near for his eyes
+            most = math.inf if sure else max(LEAST_CM, 100 * SHARE * (far - NEAR_M))
+            floor = Floor(turning, ahead, _spot(_now(body).place, them), free, NEAR_M, most)
+            out.walked_cm += (went := floor.walk(walks))
+            free = floor.here()
+            sure = free is not None and free.feet is not None
+            them = free.feet if sure else None if went else them
         else:
             out.why = out.why or "I walked and walked, and they are still not near"
     except Ended as e:
@@ -130,8 +132,8 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
         return out
     except BodyError as e:
         out.why = str(e)
-    if free and free.feet:
-        out.person = (out.person or {}) | {"distance_m": round(free.feet[0], 2)}
+    if sure:
+        out.person = (out.person or {}) | {"distance_m": round(them[0], 2)}
     with suppress(BodyError):
         # There he looks up as far as his neck goes: their face is far above him.
         high = body.teddyd.state()["head"]["range_deg"]["tilt"][1] if out.there else turning.level
@@ -145,13 +147,13 @@ def _guess(person: dict, out: Went) -> float:
 
 
 def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None,
-            walks: dict[str, str] = {}, ahead: Callable[..., Free] = lambda turning, seen: Free()) -> Went:
+            walks: dict[str, str] = {}, ahead: Callable[..., Free] = _blindly) -> Went:
     """Back to where his cables were laid out or somebody set him down, looking the way he did there. He knows that from
     the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
     made, so about. quick, walks and, from further away, ahead: see `come`."""
     from_afar, there = None, _to(0.0, 0.0, ahead)
 
-    def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
+    def step(at: dict, turning: Turning, walk: Callable[..., None]) -> bool:
         nonlocal from_afar
         if from_afar is None:
             from_afar = not at["on"] and math.hypot(at["ahead_cm"], at["left_cm"]) > FAR_CM
@@ -173,7 +175,7 @@ def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None,
     return _on_his_way(body, step, lambda at: math.hypot(at["ahead_cm"], at["left_cm"]) / 100, may_go, quick, walks)
 
 
-def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., Free] = lambda turning, seen: Free(),
+def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., Free] = _blindly,
           quick: bool | None = None, walks: dict[str, str] = {}) -> Went:
     """To a spot on the floor, so far ahead of his place and to the left of it, as `now().place` and his maps count. He turns
     to it and walks; what is close beside or behind him, or where his cables let him turn no further, he reaches with side
@@ -184,19 +186,19 @@ def go_to(body: BodyClient, ahead_m: float, left_m: float, ahead: Callable[..., 
     return _on_his_way(body, _to(ahead_m, left_m, ahead), far, quick=quick, walks=walks)
 
 
-def _to(ahead_m: float, left_m: float, ahead: Callable[..., Free]) -> Callable[[dict, Turning, Callable[..., float]], bool]:
+def _to(ahead_m: float, left_m: float, ahead: Callable[..., Free]) -> Callable[[dict, Turning, Callable[..., None]], bool]:
     """The `step` of `_on_his_way` that takes him to this spot."""
     free: Free | None = None
 
-    def step(at: dict, turning: Turning, walk: Callable[..., float]) -> bool:
+    def step(at: dict, turning: Turning, walk: Callable[..., None]) -> bool:
         nonlocal free
         x, y = 100 * ahead_m - at["ahead_cm"], 100 * left_m - at["left_cm"]
         if (far := math.hypot(x, y)) <= SPOT_CM:
             return True
         front, left = _from_him(at, 100 * ahead_m, 100 * left_m)
         if far <= BEHIND_CM and abs(left) > abs(front):
-            walk(LEFT if left > 0 else RIGHT, left)
             free = None
+            walk(LEFT if left > 0 else RIGHT, left)
             return False
         faces, on = math.degrees(math.atan2(y, x)), at["on"]
         turns = [deg - at["turned_deg"] for deg in (faces, _wrap(faces + 180))]  # until it is in front of him, or behind him
@@ -209,13 +211,9 @@ def _to(ahead_m: float, left_m: float, ahead: Callable[..., Free]) -> Callable[[
         elif backwards:
             walk(BACK, far)
         else:
-            if free is None or not free.what and free.cm < AGAIN_CM:
-                floor = Look(ahead, turning)
-                went = walk(AHEAD, far, free, floor)
-                free = _on(floor.free(), went)
-                if went:
-                    return False
-            free = _on(free, walk(AHEAD, far, free))
+            floor = Floor(turning, ahead, (ahead_m, left_m), free)
+            walk(AHEAD, far, floor)
+            free = floor.here()
         return False
 
     return step
@@ -231,6 +229,10 @@ def _wrap(deg: float) -> float:
     return (deg + 180) % 360 - 180
 
 
+def _clip(x: float, limit: float) -> float:
+    return max(-limit, min(limit, x))
+
+
 def _nearer(far: Callable[[], float | None]) -> Iterator[None]:
     """One turn or walk after the other, as long as they take him nearer. far: how many metres he still has to go."""
     nearest, tries = math.inf, 0
@@ -241,19 +243,17 @@ def _nearer(far: Callable[[], float | None]) -> Iterator[None]:
             nearest, tries = left, 0
 
 
-def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., float]], bool], far: Callable[[dict], float],
+def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., None]], bool], far: Callable[[dict], float],
                 may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None,
                 walks: dict[str, str] = {}) -> Went:
     """One turn or walk after the other, each by where he is by then, until `step` says that he is there. far: how many
     metres it still is from where he is."""
-    out, turning, walks = Went(), Turning(body, lambda: may_go(TURN), quick), walks or (FAST if quick else {})
+    out, turning = Went(), Turning(body, lambda: may_go(TURN), quick)
     up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
 
-    def walk(move: str, cm: float, free: Free | None = None, floor: Look | None = None) -> float:
+    def walk(move: str, cm: float, floor: Floor | None = None) -> None:
         may_go(move)
-        went = _meanwhile(turning, floor, cm, free, walks=walks) if floor else _walk(turning, move, abs(cm), free, walks)
-        out.walked_cm += went
-        return went
+        out.walked_cm += floor.walk(walks) if floor else _walk(turning, move, abs(cm), walks=walks or (FAST if quick else {}))
 
     try:
         if up is not None:
@@ -306,67 +306,164 @@ def _took_him(moved: dict) -> bool:
 
 class Look:
     """A look at the floor in front of him, `ahead` of `come`. It is made as soon as he has the picture. Until somebody has
-    read it, which `free` waits for, he may move."""
+    read it, which `free` waits for, he may move. passing: it is made while he walks, and nobody waits for the picture."""
 
-    def __init__(self, ahead: Callable[..., Free], turning: Turning) -> None:
-        self._seen, self._says = Event(), Future()
+    def __init__(self, ahead: Callable[..., Free], turning: Turning, to: tuple[float, float], passing: bool = False) -> None:
+        self.passing, self._to, self._seen, self._says = passing, to, Event(), Future()
         Thread(target=self._read, args=(ahead, turning), name="floor", daemon=True).start()
-        self._seen.wait()
+        if not passing:
+            self._seen.wait()
+        self.at = _now(turning.body).place
 
     def _read(self, ahead: Callable[..., Free], turning: Turning) -> None:
         try:
-            self._says.set_result(ahead(turning, seen=self._seen.set))
+            self._says.set_result(ahead(turning, seen=self._seen.set, to=self._to, passing=self.passing))
         except Exception as e:  # for whoever asks what he sees
             self._says.set_exception(e)
         finally:
             self._seen.set()
 
+    def wait(self, s: float) -> None:
+        """Until somebody has read it, but no longer than so many seconds."""
+        wait([self._says], max(0.0, s))
+
     def done(self) -> bool:
         return self._says.done()
 
     def free(self) -> Free:
-        return self._says.result()
+        free = self._says.result()  # whoever has not looked himself does not know where he stood
+        return free if free.at else replace(free, at=self.at, off=_clip(towards(self.at, self._to)[1], ASIDE_DEG))
 
-    def lets(self, how: Callable[[Free], float]) -> float:
-        """How far he may go by it, cm, as `how` reckons."""
-        return 0.0 if self._says.exception() else how(self.free())
+
+class Floor:
+    """What he walks on to a spot: the strip of floor that was read off his last picture. It tells his legs where the strip
+    leads and how far, takes the next picture in time, and stops him where nobody has seen yet whether the floor is free.
+
+    to: metres as `now().place` counts. free: what he knows of the floor from where he stands. near_m: somebody stands there,
+    he stops so far in front of them, and goes to where he sees their feet. most_cm: no further than that before he does."""
+
+    def __init__(self, turning: Turning, ahead: Callable[..., Free], to: tuple[float, float], free: Free | None = None,
+                 near_m: float = 0.0, most_cm: float = math.inf) -> None:
+        self.turning, self.ahead, self.to, self.near_m, self.most_cm = turning, ahead, to, near_m, most_cm
+        self.move, self.stands = AHEAD, _now(turning.body).place
+        self.look: Look | None = None  # one that nobody has read yet
+        self.sees = self.fell = False  # their feet; he has tipped over on the way
+        self.missed, self.lost, self.told = 0, 0, 0.0  # looks in a row that showed nothing, no feet; when he told his legs
+        self.step = math.inf, (math.inf, math.inf)  # when and where he had come a step further
+        self.wrong: Exception | None = None  # why he does not see the floor
+        off = towards(self.stands, to)[1]
+        known = free is not None and (_at_his_toes(free) or abs(off - free.off) <= OFF_DEG)
+        if not known or not free.what and free.cm < AGAIN_CM:
+            self.look = Look(ahead, turning, to)
+            self.stands = self.look.at
+            free = Free(max(UNREAD_CM + SPARE_CM, free.cm if known else 0.0), off=_clip(off, ASIDE_DEG))
+        self.free, self.began = replace(free, at=self.stands), self.stands[:2]
+
+    def walk(self, walks: dict[str, str]) -> float:
+        """As far as he may. Says how many cm that was, as his legs tell."""
+        body, went, more = self.turning.body, 0.0, further(self.turning.body, AHEAD)
+        for self.move in walks.get(AHEAD, AHEAD), AHEAD:  # his usual steps, where there is no room for one of the others
+            each = self.turning.per_count.setdefault(self.move, 100 * measured(self.move))
+            if more + each <= (left := self._left(self.stands)):
+                break
+        if self.look:  # he begins so late that somebody has read it before he would have to stop again
+            self.look.wait(READ_S - SWAYS_S - STEP_S * (left - more) / each)
+        if left >= LEAST_CM:
+            went = _steps(self.turning, self.move, max(1, min(FAR, math.ceil((left - more) / each))), more, self)
+            self.stands = _now(body).place  # as he counted: he has not looked at the carpet yet
+        if self.look and self._way(self.stands) >= LEAST_CM:
+            self._take()
+        if not went and self._way(self.stands) >= LEAST_CM > self._floor(self.stands):
+            self.wrong = self.wrong or BodyError(f"{self.free.what or 'something'} is right in front of me")
+        return went
+
+    def here(self) -> Free | None:
+        """What he knows of the floor from where he stands now. None after a fall. BodyError: he does not see it, or
+        something is right in front of him."""
+        if self.wrong:
+            raise self.wrong
+        if self.fell:
+            return None
+        gone, aside = self._gone(self.stands)
+        return replace(self.free, cm=0.0 if abs(aside) > OFF_CM else self.free.cm - gone, at=None,
+                       off=_wrap(self.free.at[2] + self.free.off - self.stands[2]),
+                       feet=towards(self.stands, self.to) if self.sees and not self.lost else None)
+
+    def __call__(self, now: BodyState, job: int) -> bool:
+        """On the way, all the time: whether he has come as far as he may."""
+        self.fell = self.fell or now.tilt > FELL_DEG
+        if self.look and self.look.done():
+            self._take()
+        place, each = now.place, self.turning.per_count[self.move]
+        left, (gone, aside), t = self._left(place), self._gone(place), time.monotonic()
+        if math.dist(place[:2], self.step[1]) > ABOUT_M:
+            self.step = t, place[:2]
+        if (self.fell or self.wrong or self.lost >= MISSED or left <= STOPS_CM or abs(aside) > OFF_CM
+                or t > self.step[0] + STUCK_S or self.near_m and self._leads(place) > ASIDE_DEG):
+            return True
+        ends = not self.free.what and self._floor(place) < min((READ_S + EARLY_S) / STEP_S * each, self._way(place))
+        if self.look is None and self.missed < MISSED and (ends or gone > FOLLOW_CM and (self.near_m or self.free.what)):
+            self.look = Look(self.ahead, self.turning, self.to, passing=True)
+        if t >= self.told + TELL_S:
+            self.told = t
+            strip = self.free.at[2] + self.free.off - math.degrees(math.atan2(aside / 100, CARROT_M))
+            with suppress(BodyError):  # he does not walk yet, or puts his feet down already
+                self.turning.body.steer(now.heading + _wrap(strip - place[2]), min(FAR, math.ceil(left / each)), job)
+        return False
+
+    def _take(self) -> None:
+        """Somebody has read his last picture."""
+        look, self.look = self.look, None
+        try:
+            free = look.free()
+        except (BodyError, Ended) as e:
+            self.missed += 1
+            self.wrong = None if look.passing else e
+            return
+        if free.cm == math.inf:  # nobody sees how far it is
+            free = replace(free, cm=MOST * self.turning.per_count[self.move] + SPARE_CM)
+        if self.free.what and (cm := self.free.cm - self._gone(free.at)[0]) < BLIND_CM:  # there still, too near for his eyes
+            free = replace(free, cm=cm, what=self.free.what, somebody=self.free.somebody)
+        self.free, self.missed = free, 0
+        if self.near_m and free.feet:
+            self.to, self.lost = _spot(free.at, free.feet), 0
+            if not self.sees:
+                self.sees, self.most_cm = True, 100 * AFTER * math.dist(self.to, self.began)
+        elif self.sees:
+            self.lost += 1
+
+    def _gone(self, place: tuple) -> tuple[float, float]:
+        """So many cm he has come along the strip since he saw it, and so many he is to the left of its middle."""
+        x, y, a = place[0] - self.free.at[0], place[1] - self.free.at[1], math.radians(self.free.at[2] + self.free.off)
+        return 100 * (x * math.cos(a) + y * math.sin(a)), 100 * (y * math.cos(a) - x * math.sin(a))
+
+    def _leads(self, place: tuple) -> float:
+        """So many degrees off the strip leads the way from there."""
+        return abs(_wrap(place[2] + towards(place, self.to)[1] - self.free.at[2] - self.free.off))
+
+    def _way(self, place: tuple) -> float:
+        """So many cm it is still to where he wants to be."""
+        far = 100 * towards(place, self.to)[0]
+        return far - 100 * self.near_m if self.near_m else far * math.cos(math.radians(self._leads(place)))
+
+    def _floor(self, place: tuple) -> float:
+        """So many cm the floor is free, with some to spare."""
+        near = 100 * (self.near_m - ABOUT_M) if self.near_m and self.free.somebody and not self.free.feet else 0.0
+        return self.free.cm - max(SPARE_CM, near) - self._gone(place)[0]
+
+    def _left(self, place: tuple) -> float:
+        return min(self._way(place), self._floor(place), self.most_cm - 100 * math.dist(place[:2], self.began))
+
+
+def _spot(at: tuple[float, float, float], seen: tuple[float, float]) -> tuple[float, float]:
+    """What is so many metres away and so many degrees to his left, as `now().place` counts."""
+    a = math.radians(at[2] + seen[1])
+    return at[0] + seen[0] * math.cos(a), at[1] + seen[0] * math.sin(a)
 
 
 def _at_his_toes(free: Free | None) -> bool:
     """Something lies so near before him that he does not see it any more."""
     return free is not None and bool(free.what) and free.cm < BLIND_CM
-
-
-def _on(free: Free, went: float) -> Free:
-    """The same floor, so many cm further on."""
-    if free.feet:
-        far, off = free.feet[0], math.radians(free.feet[1])
-        x, y = far * math.cos(off) - went / 100, far * math.sin(off)
-        free = replace(free, feet=(math.hypot(x, y), math.degrees(math.atan2(y, x))))
-    return replace(free, cm=free.cm - went)
-
-
-def _up_to_them(free: Free) -> float:
-    """So many cm he may go by what he sees there: not into anything, and hardly nearer to them than NEAR_M."""
-    if free.feet and abs(free.feet[1]) > ASTRAY_DEG:
-        return 0.0
-    them = free.feet[0] if free.feet else free.cm / 100 if free.somebody else math.inf
-    return min(free.cm - SPARE_CM, 100 * (them - NEAR_M + ABOUT_M))
-
-
-def _meanwhile(turning: Turning, floor: Look, cm: float, was: Free | None = None,
-               how: Callable[[Free], float] = lambda free: free.cm - SPARE_CM, walks: dict[str, str] = {}) -> float:
-    """Somebody still reads his picture of the floor. He walks on, up to so many cm: as far as he knows the floor already
-    (`was`), and once it is read as far as it lets him. Says how far that was."""
-    known = 0.0 if _at_his_toes(was) else UNREAD_CM if was is None else max(UNREAD_CM, was.cm - SPARE_CM)
-    moves, more = [walks.get(AHEAD, AHEAD), AHEAD], further(turning.body, AHEAD)
-    each = [turning.per_count.setdefault(move, 100 * measured(move)) for move in moves]
-    few = 3 * each[0] > known  # with a fast walk he would be there before it is read: first a few of his usual steps
-    count = min(MOST, round((cm - more) / each[few]), int((known - more) / each[few]) if few and moves[0] != AHEAD else MOST)
-    if floor.done() or more + each[few] > known or count < 1:
-        return 0.0
-    return _steps(turning, moves[few], count, more,
-                  lambda gone: gone >= (floor.lets(how) if floor.done() else known) - STOPS_CM)
 
 
 def further(body: BodyClient, move: str) -> float:
@@ -388,12 +485,13 @@ def _walk(turning: Turning, move: str, cm: float, free: Free | None = None, walk
     return _steps(turning, move, count, more)
 
 
-def _steps(turning: Turning, move: str, count: int, more: float, enough: Callable[[float], bool] | None = None) -> float:
+def _steps(turning: Turning, move: str, count: int, more: float,
+           enough: Callable[[BodyState, int], bool] | None = None) -> float:
     """So many of them, or as many as his cable lets him. more: see `further`. enough: see `Turning.act`."""
     while True:
         try:
             went = math.hypot(*(job := turning.act(move, count, enough=enough))["went_cm"])
-            if (each := (went - more) / count) > 1 and not job.get("cut"):
+            if enough is None and (each := (went - more) / count) > 1:
                 turning.per_count[move] = each
             if move not in (AHEAD, BACK, LEFT, RIGHT) and falls(job):
                 turning.per_count[move] = math.inf  # the rest of the way as always

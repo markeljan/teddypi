@@ -895,27 +895,36 @@ the right, 17 to 21 for each quarter of the picture.
 `come(BodyClient(), look)` is "come here": he finds somebody like `face` and then looks down at the floor between them
 (`motion/way.py`): knees bent, head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with
 marks beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
-He walks up at most five steps at a time, stops 8 cm before whatever is in his way, and looks again after each walk. With
-their feet in the picture he knows how far away they are and keeps his head down until he is there; without them he goes
-0.8 of the way that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer
-steps he makes those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in
-front of me". Without cables he comes from the other end of the room, too: he goes on as long as he gets nearer, and gives
-up after twelve looks, turns and walks in a row that brought him no nearer, because they walk ahead of him, for instance.
+He walks up to them, looks at the floor again on the way, and stops 8 cm before whatever is in his way. With their feet in
+the picture he knows how far away they are and keeps his head down until he is there; without them he goes 0.8 of the way
+that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer steps he makes
+those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in front of me".
+Without cables he comes from the other end of the room, too: he goes on as long as he gets nearer, and gives up after six
+turns and walks in a row that brought him no nearer, because they walk ahead of him, for instance.
 
 On a simulated Teddy in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
 cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn rooms with cables, boxes, edges and legs.
 Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
 
-**He does not wait for the answer** since 29 December. A model takes some 3 s to read such a picture, and he stood there
-with his head down before every walk. Now he walks on as soon as he has the picture (`going.Look`, `_meanwhile`): 15 cm,
-because nothing in it is nearer to his toes than 18, or as far as an earlier look has shown him. When the answer comes he
-goes on, or stops in the middle of a step: something lies there, they stand elsewhere, or nobody could tell. His legs say
-all the time how far he has come. Four ways to somebody 1 to 1.3 m away took the whole simulated Teddy 13 to 22 seconds
-instead of 20 to 41. Such a stop is `ready`, which takes over from the walk; in 720 simulated walks broken off at any
-moment he fell 19 times, in the same walks to their end 14 times, and he goes on for 3 to 6 mm, 2 cm at most. The fast
-walk he would have to break off nearly every time, before the answer is there, and then he falls twice as often (21 of
-576 instead of 11). So in a hurry he begins with a few of his usual steps, and takes the fast ones when he knows the floor.
+**He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
+and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing
+in it is nearer to his toes than 18. The next ones he takes in passing, each time the calmest one of a whole step
+(`Turning.passing`), seven steps before the floor ends that somebody has seen, and every 30 cm of somebody's feet and of
+what lies in his way. Twice a second he tells his legs how far they may go and where the strip leads (`BodyClient.steer`),
+so when nobody reads a picture in time, or nobody is there any more to tell them, they stop by themselves with both feet on
+the floor. He also stops where he does not see the floor clearly, 8 cm beside the strip, when somebody's feet have moved
+more than 20 degrees aside, after a fall, and when his legs get him nowhere for 5 s. Then he stands, turns and looks.
+
+The whole simulated Teddy, with stand-ins for his camera and the models, was in front of somebody 3.5 m away after 66 s in
+one walk with eight looks in passing, and on a carpet as hard for him as the real one after 74 s; when he stopped every five
+steps it was 130 and 264 s. In dim light he still has to stop, because one picture is not enough then.
+
+How well he sees the floor in passing depends on his balance: what lies 80 cm before his toes he puts 2 cm off, 5 in one of
+ten pictures, in his longest strides 3 and 9, in the fast walk 3 and 11, and at 50 cm less than half as much. In the fast
+walk even the calmest picture of a step is blurred by some 10 pixels, too much for a thin cable. And with that walk he would
+be at the end of what he sees before the next picture has been read, and have to wait there. So in a hurry he takes his usual
+steps on the way, too, and gets there sooner.
 
 **Walking ahead he gets further than his legs feel**: 6 cm on his real carpet, after one count as after three. Of the 8 cm
 that he means to keep before a shoe that left 2. He learns it from the carpet that he sees, and side steps and steps back,
@@ -938,8 +947,8 @@ does not turn into his cables. `go_back` asks `may_go(move)` before every walk, 
 simulator, he was back at his place after 19 to 21 seconds instead of 25, and at a spot 20 to 45 cm away after 18 to 20
 instead of 22 to 24. To such a spot (`go_to`) he turns only where he would miss it by more than 7 cm, and what is
 within 20 cm beside him or behind him he reaches with side steps or backwards. **"Come here, quick!"** (`quick=True`) is
-quick turns and `walk_fast`, with 20 cm to spare before whatever lies ahead instead of 8. When that throws him, or for the
-last bit of the way, he takes his usual steps.
+quick turns, and `walk_fast` only for a bit of the way ahead for which he need not look at the floor. When that throws him he
+takes his usual steps.
 
 ## The neck
 

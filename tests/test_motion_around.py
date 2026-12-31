@@ -12,6 +12,7 @@ from conftest import until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.feed import BODY_DTYPE, UNKNOWN
 from teddypi.motion import around, neck
 from teddypi.motion.around import (
     LEVEL_DEG, NEAR_DEG, NEAR_QUICK, STOPS, View, bearing, face, look_around, pixels, turn_by, wide)
@@ -113,7 +114,8 @@ class Body:
         self.pan, self.high, self.why, self.looks, self.goal = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}
 
     def now(self):
-        return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0)
+        return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0,
+                               place=(0.0, 0.0, 0.0))
 
     def state(self):
         return {"head": {"locked": self.locked, "goal_deg": self.goal, "range_deg": {"pan": [-self.goes, self.goes]}}}
@@ -270,6 +272,31 @@ def test_a_picture_belongs_to_where_he_looks_when_it_is_taken(monkeypatch):
     monkeypatch.setattr(around, "Eye", Eye)
     monkeypatch.setattr(around, "QUIET_S", 0.0)
     assert around.Turning(body).view().heading == 1.5
+
+
+def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypatch):
+    body, rows, t = Body(), np.zeros(101, BODY_DTYPE), np.arange(101) / 100
+    rows["mono"], rows["heading"], rows["up"], rows["head"], rows["joints"] = t, 100 + 20 * t, (-1, 0, 0), (0, -32), 500
+    rows["gyro"][:, 1], rows["place"][:, 0] = 60 * np.cos(2 * math.pi * t), t / 10  # in every step he nods, and gets 10 cm on
+    body.feed, frames = SimpleNamespace(window=lambda seconds: rows), [(0.1, {}), (0.25, {"head_moving": True}), (-9.0, {})]
+
+    class Eye:
+        def __init__(self, name):
+            pass
+
+        def next(self, after, timeout):
+            return SimpleNamespace(bgr=BLANK, seq=after + 1, mono=frames[after][0], meta=frames[after][1]) if frames[after:] else None
+
+    monkeypatch.setattr(around, "Eye", Eye)
+    with pytest.raises(BodyError, match="nothing clearly while I walk"):
+        around.Turning(body).passing()
+    frames[:0] = [(0.7, {})]
+    frames += [(0.75, {}), (0.8, {})]
+    view = around.Turning(body).passing()
+    assert (view.heading, view.tilt, view.pan, view.place) == (pytest.approx(15), -32, 0, pytest.approx((0.075, 0, 0)))
+    assert len(view.joints) == 16 and 40 < abs(view.joints["left_knee"] - view.joints["right_knee"]) + 90
+    rows["joints"][75, 3] = UNKNOWN
+    assert around.Turning(body).passing().joints is None
 
 
 def test_a_stop_ends_it_at_once(views):

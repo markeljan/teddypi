@@ -167,7 +167,7 @@ def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, tedd
 def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(client, teddy, monkeypatch):
     eye, sees, places = Desk(monkeypatch, None, {}), [way.Free(42.0, "a black cable")], []
 
-    def ahead(turning, seen=None, on=None):
+    def ahead(turning, seen=None, on=None, to=None, passing=False):
         places.append(on)
         if isinstance(got := sees[0], str):
             raise BodyError(got)
@@ -182,9 +182,11 @@ def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(cli
         client.room_ahead(None)
     client.teddyd.call("tether", on=False)
     assert client.room_ahead(None).cm == math.inf  # without cables nobody holds him back
+    with pytest.raises(BodyError, match="too dark"):  # but he stops for a better look
+        client.room_ahead(None, passing=True)
     sees[0] = way.Free(42.0, "a toy")
     assert client.room_ahead(None).cm == 42 and eye.asked == ["old"] * 2  # but what lies in his way he does not run into
-    assert places == [None] * 3 + ["the floor"] * 2  # and his place is no longer all that he may walk on
+    assert places == [None] * 3 + ["the floor"] * 3  # and his place is no longer all that he may walk on
 
 
 def test_an_old_yes_is_enough_to_walk_but_an_old_no_is_worth_a_new_look(client, teddy, monkeypatch):

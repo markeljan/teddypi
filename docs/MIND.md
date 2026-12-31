@@ -75,9 +75,9 @@ degrees"). One that is to be quick is another move, `quick_left`, in half the ti
 Asked for a quick turn he had called the plain one (2026-12-28). So the code reads the pace from their words
 (`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it, or he just goes on and says that
 this is as quick as he goes. "And back" is as quick or as slow, without a word of pace, and goes to where he faced before,
-also when he was stopped halfway. "Turn to me, quickly" turns him as quickly, and with "come here, quick" he walks fast,
-too (docs/MOVES.md). On the way back to his place only his turns are quicker, because he walks backwards there, and he says
-so. When nobody says how, he turns quickly too since 2026-12-29, as long as that works on his floor
+also when he was stopped halfway. "Turn to me, quickly" turns him as quickly, and so does "come here, quick". To them he
+walks with his usual steps, because he looks at the floor on the way and need not stop for it then (docs/MOVES.md). On the
+way back to his place only his turns are quicker, too, and he says so. When nobody says how, he turns quickly too since 2026-12-29, as long as that works on his floor
 (`motion.around.turns_quickly`). The setting "quick turns" switches it off, and "slowly" always counts.
 For what is on his left or right his head turns there, 16 degrees are enough for a lens that sees 45 to each side, takes a
 picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck may not turn, all of him

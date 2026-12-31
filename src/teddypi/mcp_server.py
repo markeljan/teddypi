@@ -33,6 +33,7 @@ from teddypi.mind import tools as mind_tools
 from teddypi.motion import usual
 from teddypi.motion.library import REPO_DATA_DIR
 from teddypi.teddyd.client import TeddydClient, TeddydError
+from teddypi.teddyd.movebook import MOST_STEPS
 from teddypi.video_context import FrameHistory
 from teddypi.workshop import tools as self_tools
 
@@ -74,7 +75,7 @@ teddyd, lab = body.teddyd, body.lab
 PROFILE = os.environ.get("TEDDYPI_MCP_PROFILE", "everyday")
 if PROFILE not in ("everyday", "learning"):
     raise ValueError("TEDDYPI_MCP_PROFILE must be everyday or learning")
-StepCount = Annotated[int, Field(strict=True, ge=1, le=5)]
+StepCount = Annotated[int, Field(strict=True, ge=1, le=MOST_STEPS)]  # teddyd knows how often he does which move at once
 EVERYDAY_TOOLS = {"move", "turn", "go", "posture", "get_up", "gesture", "look", "look_around", "perceive", "say", "stop",
                   "status", "run_skill", "change_move", "update_myself",
                   # Motion Lab (owner, 2026-12-10): Teddy designs his own moves; MuJoCo gates every body run.
@@ -94,8 +95,8 @@ def _tool():
 
 
 def _execute(skill: str, count: int, wait: bool) -> dict:
-    if type(count) is not int or not 1 <= count <= 10:  # teddyd knows for each move how often he does it at once
-        raise ToolError("steps/count must be an integer from 1 to 10")
+    if type(count) is not int or not 1 <= count <= MOST_STEPS:
+        raise ToolError(f"steps/count must be an integer from 1 to {MOST_STEPS}")
     if type(wait) is not bool:
         raise ToolError("wait must be boolean")
     with _robot():
@@ -104,8 +105,9 @@ def _execute(skill: str, count: int, wait: bool) -> dict:
 
 @_tool()
 def move(direction: Literal["forward", "backward", "turn_left", "turn_right", "side_left", "side_right"], steps: StepCount = 1, wait: StrictBool = True) -> dict:
-    """Move in 1..5 open-loop steps. direction: forward, backward, turn_left, turn_right, side_left, side_right.
-    No distance conversion until measured on hardware; use status and perceive after a short leg."""
+    """So many steps in one go, straight on by his gyro: up to 40 ahead or back, about 6 cm each and one a second, 5 to a
+    side, 12 of a turn. Better all of them at once than a few again and again: he falls as he begins and as he stops. He does
+    not see where he walks: look first, or use go, which watches the floor."""
     names = {"forward": "walk_forward", "backward": "walk_backward", "turn_left": "turn_left",
              "turn_right": "turn_right", "side_left": "step_left", "side_right": "step_right"}
     if direction not in names:
@@ -126,11 +128,11 @@ def turn(to: Literal["left", "right", "somebody"], degrees: Annotated[float, Fie
 
 @_tool()
 def go(to: Literal["somebody", "my_place"], quick: StrictBool | None = None) -> dict:
-    """somebody ("come here"): he turns to whoever looks at him, looks down at the floor between them, walks up a few steps
-    at a time and no further than it is free, looking again after each walk, and stops 70 cm in front of them. On his
-    cables he goes only as far as they reach. my_place ("go back"): to where his cables were laid out, looking the way he
-    did there. Up to two minutes; stop ends it. quick: true when somebody is in a hurry, he turns in big twists and walks
-    fast; false: he turns step by step; without it he goes as he always does. why: what kept him from getting there."""
+    """somebody ("come here"): he turns to whoever looks at him, looks down at the floor between them, walks up to them no
+    further than it is free, looking at it again on the way, and stops 70 cm in front of them. On his cables he goes only as
+    far as they reach. my_place ("go back"): to where his cables were laid out, looking the way he did there. Up to two
+    minutes; stop ends it. quick: true when somebody is in a hurry, he turns in big twists; false: he turns step by step;
+    without it he goes as he always does. why: what kept him from getting there."""
     with _robot():
         return body.come(quick=quick) if to == "somebody" else body.go_back(quick=quick)
 
@@ -358,8 +360,8 @@ def list_skills() -> dict:
 
 
 @_tool()
-def run_skill(skill: str, count: Annotated[int, Field(strict=True, ge=1, le=10)] = 1, wait: StrictBool = True) -> dict:
-    """Run any move that status lists. count: how often, 5 at most (steps of a walk or a turn, squats), push-ups 10."""
+def run_skill(skill: str, count: StepCount = 1, wait: StrictBool = True) -> dict:
+    """Run any move that status lists. count: how often, 5 at most, but 40 steps of a walk, 12 of a turn and 10 push-ups."""
     if type(count) is not int or not 1 <= count <= 10 or type(wait) is not bool:
         raise ToolError("count must be an integer from 1 to 10 and wait must be boolean")
     return _execute(skill, count, wait)

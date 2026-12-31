@@ -1,6 +1,7 @@
 """He looks at the floor in front of him before he walks (motion/way.py)."""
 
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from teddypi.core.client import BodyError
 from teddypi.motion import neck, way
 from teddypi.motion.around import View
-from teddypi.motion.way import FREE, LINES, TILT, TOES, Free, ahead, drawn, place, spot
+from teddypi.motion.way import ASIDE_DEG, FREE, LINES, TILT, TOES, Free, ahead, drawn, place, spot, towards
 from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
@@ -26,11 +27,13 @@ def looks(lean=0.0, tilt=TILT, pan=0.0, light=150):
     return View(np.full((480, 640, 3), light, np.uint8), 30.0 + pan, up, tilt, pan), at
 
 
-@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": TILT - 3}, {"pan": 9.0}])
+@pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": TILT - 3}, {"pan": 9.0}, {"off": 12.0}])
 def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
+    off = how.pop("off", 0.0)
     view, at = looks(**how)
-    blue, _, red = np.moveaxis(drawn(view), 2, 0).astype(int)
-    x, y = at[red - blue > 120].T  # yellow on grey
+    blue, _, red = np.moveaxis(drawn(view, off=off), 2, 0).astype(int)
+    c, s = math.cos(math.radians(off)), math.sin(math.radians(off))
+    x, y = np.array([[c, s], [-s, c]]) @ (at[red - blue > 120] + (TOES, 0)).T - [[TOES], [0]]  # yellow on grey
     assert abs(y).min() > way.HALF - 0.005  # nothing in the strip is covered
     edge = abs(y) < way.HALF + 0.005
     assert -0.01 < x[edge].min() < 0.2 and x[edge].max() == pytest.approx(LINES[-1] / 100, abs=0.02)
@@ -82,16 +85,40 @@ def test_he_looks_down_and_says_how_far_the_floor_is_free():
         asked.append((prompt, cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)))
         return SAID
 
-    assert ahead(him, ask=ask) == Free(42.0, "a black cable") and him.did == ["bends", TILT]
+    assert ahead(him, ask=ask) == Free(42.0, "a black cable", at=(0.0, 0.0, 0.0)) and him.did == ["bends", TILT]
     (prompt, picture), = asked
     assert "on the carpet" in prompt and picture.shape == (480, 640, 3)
     assert np.abs(picture.astype(int) - drawn(looks()[0])).mean() < 3  # the strip is on it
-    assert ahead(him, ask=lambda *_: SAID | {"free_cm": 900, "what": ""}) == Free(LINES[-1])  # no further than he has seen
+    far = ahead(him, ask=lambda *_: SAID | {"free_cm": 900, "what": ""})
+    assert (far.cm, far.what) == (LINES[-1], "")  # no further than he has seen
     assert set(SAID) == set(FREE["required"]) == set(FREE["properties"])
     ahead(him, "lie down on his front", 0.36, ask)
     assert "He wants to lie down on his front and" in asked[-1][0]
     wide, narrow = (np.abs(asked[-1][1].astype(int) - drawn(looks()[0], half)).mean() for half in (0.36, 0.1))
     assert wide < 3 < narrow
+
+
+def test_the_strip_leads_to_where_he_wants_to_go():
+    asked, ask = [], lambda prompt, jpeg: asked.append(cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)) or SAID
+    assert towards((1.0, 0.0, 90.0), (1.0, 2.0)) == (2.0, 0.0) and towards((0.0, 0.0, 170.0), (-1.0, -1.0))[1] == pytest.approx(55)
+    for to, off in (((1.0, 0.2), 11.3), ((1.0, -0.2), -11.3), ((0.0, 1.0), ASIDE_DEG)):  # no further aside than he sees it
+        free = ahead(Him(), ask=ask, to=to)
+        assert free.off == pytest.approx(off, abs=0.05) and free.at == (0.0, 0.0, 0.0)
+        there, straight = (np.abs(asked[-1].astype(int) - drawn(looks()[0], off=deg)).mean() for deg in (free.off, 0.0))
+        assert there < 3 < straight
+
+
+def test_in_passing_he_neither_stops_nor_moves_his_head():
+    def walks(light=150, tilt=TILT):
+        him = Him(light)
+        him.passing = lambda: him.did.append("walks on") or replace(him._seen(), tilt=tilt, place=(0.4, 0.1, 5.0))
+        return him
+
+    free = ahead(him := walks(), ask=lambda *_: SAID, passing=True)
+    assert him.did == ["walks on"] and (free.cm, free.what, free.at) == (42, "a black cable", (0.4, 0.1, 5.0))
+    for dim in (walks(light=25), walks(tilt=0.0)):  # one picture is not enough, or shows him the wall
+        with pytest.raises(BodyError, match="clearly while I walk"):
+            ahead(dim, ask=lambda *_: SAID, passing=True)
 
 
 def test_he_knows_how_far_away_somebodys_feet_are_and_keeps_his_head_down():

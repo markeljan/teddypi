@@ -35,7 +35,7 @@ import numpy as np
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import Eye
+from teddypi.core.feed import UNKNOWN, BodyState, Eye
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.motion import neck, usual
@@ -55,6 +55,8 @@ SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhe
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
+PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
+SHAKY_DPS, SAME_S = 40.0, 0.03  # turning or tipping faster than that he sees nothing clearly; so well a pose fits a picture
 UPRIGHT_DEG = 20.0  # leaning more than this he gets up before he looks
 PX_PER_DEG, UP_DEG, DOWN_DEG = 6, 40, 40  # of the wide picture
 SIDE_DEG = 30  # so far to each side he sees at least (`sides`)
@@ -70,6 +72,8 @@ class View:
     up: tuple = (-1.0, 0.0, 0.0)  # which way is up for his balance sensor (x down, y right, z backward)
     tilt: float = 0.0  # of his head, degrees, + = up
     pan: float = 0.0  # the same, + = left: his body faces heading - pan
+    place: tuple = (0.0, 0.0, 0.0)  # where he stood, as `BodyState.place` counts
+    joints: dict | None = None  # degrees, by name; None: he stood with his knees bent
 
 
 LEVEL = View(None, 0.0)
@@ -142,6 +146,7 @@ class Turning:
         self._head: dict | None = None  # where he was last told to look, by this
         self.level = high if "tilt" in locked else max(LEVEL_DEG, high)  # so high he holds his head to see people, + = up
         self._bent = 0.0  # until then he keeps his knees bent
+        self.goal = 0.0  # this is where he last turned to: he may have got there within some degrees
 
     def _go(self, quick: bool) -> None:
         """In big twists from now on, or step by step."""
@@ -174,9 +179,11 @@ class Turning:
         if others or _now(self.body).job not in (0, self._job):
             raise Ended("I was given something else to do")
 
-    def act(self, move: str, count: int = 1, hold_s: float = NEXT_S, enough: Callable[[float], bool] | None = None) -> dict:
-        """What the job says when it is done. enough: asked all the time whether so many cm are as far as he may walk. Then
-        he puts his feet down where they are, and the job is "cut"."""
+    def act(self, move: str, count: int = 1, hold_s: float = NEXT_S,
+            enough: Callable[[BodyState, int], bool] | None = None) -> dict:
+        """What the job says when it is done. enough: asked all the time while he walks, with his state and the number of the
+        job, whether that is as far as he may go. Then he puts his feet down side by side, and the job is "cut". Meanwhile it
+        may steer him (`BodyClient.steer`)."""
         self._still_mine()
         job = (self.body.act(move, count, wait=True, hold_s=hold_s) if enough is None else
                self._until(enough, move, count, hold_s))
@@ -188,15 +195,28 @@ class Turning:
         self._bent = self._since + hold_s
         return job
 
-    def _until(self, enough: Callable[[float], bool], move: str, count: int, hold_s: float) -> dict:
+    def _until(self, enough: Callable[[BodyState, int], bool], move: str, count: int, hold_s: float) -> dict:
         with bus.subscribe("moved") as ends:
-            began, job = _now(self.body).place, self.body.act(move, count, hold_s=hold_s)
-            how = lambda: self.body.teddyd.call("job", id=job["id"])["job"]  # noqa: E731
-            while (end := ends.get(TICK_S)) is None or end.data["job"] != job["id"]:
-                if (now := _now(self.body)).job == job["id"] and enough(100 * math.dist(now.place[:2], began[:2])):
-                    stands = self.body.act("ready", wait=True, hold_s=hold_s)  # it takes over in the middle of a step
-                    return how() | {key: stands.get(key) for key in ("id", "state", "error")} | {"cut": True}
-            return how()
+            job, cut = self.body.act(move, count, hold_s=hold_s)["id"], False
+            try:
+                while (end := ends.get(TICK_S)) is None or end.data["job"] != job:
+                    if not cut and (now := _now(self.body)).job == job and enough(now, job):
+                        cut = self._stop_walking(job)
+            except BaseException:  # nobody watches his way any more
+                self._stop_walking(job)
+                raise
+        did = self.body.teddyd.call("job", id=job)["job"]
+        if (did.get("params") or {}).get("guard") == "cables":  # he has stopped by himself, on both feet
+            did, cut = did | {"state": "done"}, True
+        return did | {"cut": cut}
+
+    def _stop_walking(self, job: int) -> bool:
+        """With the next step. False: he has not begun to walk yet, or is about to stop anyway."""
+        try:
+            self.body.steer(count=0, job=job)
+        except BodyError:
+            return False
+        return True
 
     def bend(self, hold_s: float = NEXT_S) -> None:
         """He stands with his knees bent, as after every step, and for a while: every picture from the same height."""
@@ -206,7 +226,7 @@ class Turning:
     def to(self, goal: float) -> None:
         """BodyError when he may not turn there (his cable, no room, told to stop) or does not get round, Ended when
         somebody ended it."""
-        left, turned = TRIES, False
+        left, turned, self.goal = TRIES, False, goal
         while left and abs(off := goal - self.heading) >= (self.near if turned else NEAR_DEG):
             way = "left" if off > 0 else "right"
             self.may_turn()
@@ -256,7 +276,7 @@ class Turning:
             raise BodyError("my neck does not answer")
         if "stop" in (why := end.data["why"]):  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
-        if any(abs(end.data[axis] - deg) > max(THERE_DEG, SHARE * abs(deg)) for axis, deg in asked.items()):
+        if not all(arrived(end.data[axis], deg) for axis, deg in asked.items()):
             self._head = None  # it stays where it got to
             raise BodyError(why or "my head did not get there")
         return self._seen()
@@ -280,7 +300,26 @@ class Turning:
                 raise BodyError("the camera in my head gives no picture")
             time.sleep(0.03)
         s, pan = _now(self.body), self.pan
-        return View(frame.bgr, s.heading - self._began + pan, tuple(s.up), s.head[1], pan)
+        return View(frame.bgr, s.heading - self._began + pan, tuple(s.up), s.head[1], pan, tuple(s.place))
+
+    def passing(self) -> View:
+        """What he sees in the middle of a walk, at the calmest moment of a whole step: his head turns and tips by up to 60
+        degrees a second, then by 10 to 20, and that blurs his picture by 3 to 5 pixels. BodyError: he sees nothing clearly."""
+        eye, seq, end, calm, best = Eye("head"), 0, time.monotonic() + PASSING_S, SHAKY_DPS, None
+        while (frame := eye.next(seq, max(0.0, end - time.monotonic()))) is not None:
+            seq, rows = frame.seq, self.body.feed.window(0.5)
+            if frame.meta.get("head_moving") or not len(rows):
+                continue
+            at = int(np.abs(rows["mono"] - frame.mono).argmin())
+            # over some samples: a single one of its coarse axis says little
+            turns = float(np.linalg.norm(rows["gyro"][max(0, at - 2):at + 3].mean(0)))
+            if turns < calm and abs(rows["mono"][at] - frame.mono) < SAME_S:
+                calm, best = turns, (frame.bgr, rows[at])
+        if best is None:
+            raise BodyError("I see nothing clearly while I walk")
+        (bgr, row), pan = best, self.pan
+        return View(bgr, float(row["heading"]) - self._began + pan, tuple(map(float, row["up"])), float(row["head"][1]), pan,
+                    tuple(map(float, row["place"])), degrees(row["joints"]))
 
 
 def look_around(body: BodyClient, stops: Sequence[float] = (), may_turn: Callable[[], None] = lambda: None) -> Around:
@@ -388,6 +427,22 @@ def _now(body: BodyClient):
     if (s := body.now()) is None:
         raise BodyError("my body does not answer")
     return s
+
+
+def arrived(deg: float, goal: float) -> bool:
+    """His head has got to where it was to look, as well as his neck knows that."""
+    return abs(deg - goal) <= max(THERE_DEG, SHARE * abs(goal))
+
+
+def degrees(counts: Sequence[int]) -> dict[str, float] | None:
+    """His joints as the feed has them, as angles by name. None: one of them has not answered yet."""
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.joints import JOINTS
+
+    if UNKNOWN in counts:
+        return None
+    cal = Calibration.load(user_dir() / "lab" / "calibration.json")
+    return {j.name: cal.to_deg(i, float(counts[i - 1])) for i, j in JOINTS.items()}
 
 
 def measured(move: str) -> float:

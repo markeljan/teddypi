@@ -51,7 +51,8 @@ move of mine has been tried in many simulated worlds with soft and slippery floo
 I do not play a recording. A program works out the next pose twenty times a second, and my balance sensor steers it, so that I
 go straight and can turn by degrees. My legs have no joint that turns: I slide one foot ahead and the other one back, and while
 I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, and quickly if you ask
-for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free.
+for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free, and on the way I look
+again without stopping.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->

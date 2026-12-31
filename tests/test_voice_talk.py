@@ -2820,6 +2820,8 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
         asked.clear()
         assert in_goes("push_ups 24", set()) == ["push_ups 10", "push_ups 10", "push_ups 4"] and in_goes("push_ups", set()) == [
             "push_ups 3"]
+        assert in_goes("walk_forward 20", set()) == ["walk_forward 20"]  # beginning and stopping is what throws him
+        assert in_goes("step_left 7", set()) == ["step_left 5", "step_left 2"]
         assert in_goes("step_in_place", set()) == ["step_in_place 8"] and talk._act("step_in_place", 5, [])["ok"]
         assert asked.pop() == ("step_in_place", 3)  # "March five steps": two of them are one for his body
         assert talk._act("push_ups", 4, [], aloud=True)["you_count"] == COUNTS and asked == [("push_ups", 4)]
@@ -2841,19 +2843,19 @@ def test_he_counts_what_his_body_has_done(monkeypatch):
         asked.clear()
         talk._act("walk_forward", 4, [], aloud=True)
         step = partial(body, "moving", "walk_forward", gait="walk_forward")
-        await step()  # all of it is one part
+        await step(count=4)  # all of it is one part
         await soon(lambda: words == NUMBERS[:2])
         await body("fell")
         await asyncio.sleep(0.3)
         assert words == NUMBERS[:2]
         await body("moving", "get_up_back")
-        await step()
-        await soon(lambda: words[2:] == NUMBERS[:4])  # the last one, too, before he has come to rest
+        await step(count=2)  # he walks what is left
+        await soon(lambda: words == NUMBERS[:4])  # the last one, too, before he has come to rest
         assert await body("moved", "walk_forward", result="done", recoveries=1) == ", 4 steps, and you have counted them aloud"
         talk._act("walk_forward", 4, [], aloud=True)
-        await step()
-        await soon(lambda: len(words) == 7)
-        assert await body("moved", "walk_forward", result="failed") == " (1 of 4 done)" and len(words) == 7
+        await step(count=4)
+        await soon(lambda: len(words) == 5)
+        assert await body("moved", "walk_forward", result="failed") == " (1 of 4 done)" and len(words) == 5
     asyncio.run(run())
 
 

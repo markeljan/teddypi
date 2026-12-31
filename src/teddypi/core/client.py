@@ -312,37 +312,39 @@ class BodyClient:
         return _plain(face(self, _who, x, quick=quick))
 
     def come(self, x: float | None = None, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
-        """Up to them, and he stops 70 cm in front of them: up to two minutes. First he looks at the floor before his feet,
-        and he walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
+        """Up to them, and he stops 70 cm in front of them: up to two minutes. First he looks at the floor before his feet and
+        again on the way, and he walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
         from teddypi.motion.going import TURN, come
 
         return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick, walks))
 
     def go_back(self, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
         """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it. From
-        the other end of the room he looks at the floor before he walks. Answers like `come`."""
+        the other end of the room he looks at the floor before he walks and on the way. Answers like `come`."""
         from teddypi.motion.going import go_back
 
         return _plain(go_back(self, quick=quick, walks=walks, ahead=self.room_ahead))
 
     def go_to(self, ahead_m: float, left_m: float, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
         """To a spot on the floor: metres ahead of where his cables were laid out or somebody set him down, and to the left of
-        it, as `now().place` counts. Before he walks he looks at the floor. Answers like `come`."""
+        it, as `now().place` counts. Before he walks and on the way he looks at the floor. Answers like `come`."""
         from teddypi.motion.going import go_to
 
         return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
 
-    def room_ahead(self, turning=None, seen=lambda: None):
+    def room_ahead(self, turning=None, seen=lambda: None, to: tuple[float, float] | None = None, passing: bool = False):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
-        Without cables he may leave his place, and where he cannot see the floor he walks all the same. seen: see
-        `way.ahead`."""
+        Without cables he may leave his place, and where he cannot see the floor he walks all the same, some steps at a
+        time. seen, to, passing: see `way.ahead`; what he does not see in passing he has to stop for (BodyError)."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
         on_cables = self.teddyd.state()["tether"]["on"]
         try:
-            return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen)
+            return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen, to=to, passing=passing)
         except BodyError as e:
+            if passing:
+                raise
             if not on_cables:
                 return way.Free()
             try:
@@ -421,8 +423,8 @@ class BodyClient:
             Tool("act", "Do something with your body, now. It starts at once and takes over from what you were doing. "
                  f"Your moves: {known}", {
                      "move": {"type": "string", "enum": sorted(can) or ["none"]},
-                     "count": {"type": "integer", "minimum": 1, "maximum": 10,
-                               "description": "How often: steps of a walk or a turn, 5 at most, or push-ups, 10 at most."}},
+                     "count": {"type": "integer", "minimum": 1, "description":
+                               "How often: 40 steps of a walk at most, 12 of a turn, 10 push-ups, and 5 of anything else."}},
                  ("move",)),
             Tool("stop", "Stand still at once and do not move again until your human asks you to.", {}, ()),
             Tool("look", "Turn your head.", {"to": {"type": "string", "enum": list(LOOKS)}}, ("to",)),
