@@ -17,6 +17,7 @@ _TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ni
 _WORDS = (*_ONES, *(f"{t}-{one}".strip("-") for t in _TENS for one in _ONES[:10]))  # _WORDS[45] is "forty-five"
 _DIGITS = {w: str(n) for n, w in enumerate(_WORDS) if w}
 _APART = re.compile(rf"\b({'|'.join(_TENS)}) (?=(?:{'|'.join(_ONES[1:10])})\b)")  # "sixty five"
+_HUNDREDS = re.compile(r"\b(?:(\d\d?|an?) )?hundred\b(?:(?: and)? (\d\d?)\b)?")
 _UNIT = {"minute": 60, "min": 60, "hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400,
          "year": 365 * 86400}
 EVERY = ("day", "weekday", "week")  # how often a reminder may come again, or after a length: "2 hours"
@@ -248,8 +249,9 @@ def window(text: str, now: float | None = None, loosely: bool = False) -> tuple[
 
 
 def digits(text: str) -> str:
-    """Its numbers, up to 99, as digits: "sixty-five degrees" is "65 degrees"."""
-    return re.sub(r"[a-z]+(-[a-z]+)?", lambda m: _DIGITS.get(m[0], m[0]), _APART.sub(r"\1-", text.lower()))
+    """Its numbers, up to 999, as digits: "sixty-five degrees" is "65 degrees", and "a hundred and eighty" is "180"."""
+    text = re.sub(r"[a-z]+(-[a-z]+)?", lambda m: _DIGITS.get(m[0], m[0]), _APART.sub(r"\1-", text.lower()))
+    return _HUNDREDS.sub(lambda m: str(100 * int(m[1] if (m[1] or "a").isdigit() else 1) + int(m[2] or 0)), text)
 
 
 def length(text: str) -> float | None:

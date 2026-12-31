@@ -48,21 +48,22 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
-from teddypi.voice.changes import changes, further, how_many, on_his_way, strides
+from teddypi.voice.changes import changes, further, how_many, on_his_way, round_to, strides
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AS_IT_PLAYS, AS_THEY_SAY, AT_HIS_BEST, AT_IT, AT_THAT,
-    BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DANCE_ENDS, DANCING, DID, ENOUGH,
+    ABOUT_TO, AFTER_THAT, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AS_IT_PLAYS, AS_THEY_SAY, AT_HIS_BEST, AT_IT,
+    AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DANCE_ENDS, DANCING, DID, ENOUGH,
     FEET_TOGETHER, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO,
     IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LISTENING, LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE,
-    NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE,
-    PROMISED, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES,
-    SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE, THERE,
-    TOOLS, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows, learning, moves_text,
-    sentences, spelled, turned, values)
+    NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, PROMISED,
+    READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S,
+    SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS,
+    UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows, learning, moves_text, sentences,
+    spelled, turned, turned_on, values,
+)
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
 PCM = base64.b64encode(pcm(0.2)).decode()
@@ -2910,6 +2911,7 @@ def test_he_owns_up_before_he_counts_his_steps(house):
     ("Go on a bit.", {"steps": 20}), ("Keep going until I say stop.", {"steps": 40}), ("Don't stop.", {"steps": 40}),
     ("A bit to the left, and then ten more steps.", {"side": "left", "deg": 20, "steps": 10}),
     ("That's far enough.", {"steps": 0}), ("That will do, thanks.", {"steps": 0}), ("How many steps are left?", {}),
+    ("Turn a hundred and eighty degrees.", {"deg": 180}), ("Good enough!", {"steps": 0}),
     ("You are too far to the left.", {}), ("Stop there.", None), ("Wait, more to the left.", None), ("Stand still.", None),
     ("Turn left on the spot.", None), ("Faster!", None), ("Bigger steps.", None)])
 def test_what_they_want_who_say_this_while_he_walks(words, wants):
@@ -3077,8 +3079,8 @@ def test_clear_words_about_his_way_his_body_has_before_he_answers(house):
                 return round((job.get("params") or {}).get("heading", 0)), job["count"]
 
             def told():
-                notes = [re.match(AS_THEY_SAY.replace("{}", "(.*)"), m.get("text", "")) for m in h.eleven.got]
-                return [note[1] for note in notes if note]
+                note = AS_THEY_SAY.format("(.*)" + AFTER_THAT.format("bow"))
+                return [got[1] for m in h.eleven.got if (got := re.match(note, m.get("text", "")))]
 
             async def talks(e):
                 was = body()
@@ -3104,6 +3106,125 @@ def test_clear_words_about_his_way_his_body_has_before_he_answers(house):
             await ask(h, "That's far enough.", talks)
             await soon(lambda: h.hub.body_now().move == "bow", 4)
             assert told()[3:] == [FEET_TOGETHER]
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("deg, words, wants", [
+    (90, "A bit further.", 110), (-90, "A bit further.", -110), (90, "Further!", 135), (90, "Keep turning.", 450),
+    (-90, "Don't stop.", -450), (90, "Ninety degrees more.", 180), (90, "Turn a bit further, say thirty degrees.", 120),
+    (90, "Another quarter turn.", 180), (45, "Half a turn.", 180), (90, "All the way around.", 360),
+    (180, "Only ninety degrees.", 90), (90, "Two more steps.", 120), (90, "A bit more to the left.", 110),
+    (90, "That's enough, thank you.", 0), (-90, "Okay, that will do.", 0), (90, "Enough!", 0), (90, "Not far enough.", None),
+    (90, "Stop.", None), (90, "Wait, a bit more.", None), (90, "Faster!", None), (90, "Turn left.", None),
+    (90, "A bit to the right.", None), (-90, "To the left.", None), (90, "The other way around!", None),
+    (90, "Turn back a bit.", None), (90, "Once more.", None), (90, "Straight on now.", None), (90, "Ten more steps.", None),
+    (90, "Not that far.", None), (90, "How far have you turned?", None)])
+def test_what_they_want_who_say_this_while_he_turns(deg, words, wants):
+    assert round_to(words, deg) == wants
+
+
+def test_what_he_does_about_a_turn_that_he_is_in_and_what_not(monkeypatch):
+    async def run():
+        talk, sent, does, steers = ElevenTalk(Brain(), ROUTE, Account(ROUTE)), [], [], [True]
+        talk.loop = asyncio.get_running_loop()
+
+        def call(op, job, **how):
+            if not steers[0]:
+                raise BodyError("I'm not walking")
+            sent.append(how)
+        talk.body = SimpleNamespace(teddyd=SimpleNamespace(call=call), now=lambda: SimpleNamespace(heading=40.0, job=12),
+                                    moves=lambda: [{"name": n} for n in ("bow", "wave", "stand", "turn_left", "turn_right")])
+        talk._begin = lambda move, count, then: does.append(move) or setattr(talk, "row", (13, move, then)) or {"ok": True}
+
+        def turns(doing, then, turn, **more):
+            does.append((turn.func, turn.args[1:]))
+            talk.row = talk._whole(doing, then), doing, then
+            return {"ok": True}
+        talk._turns = turns
+
+        def says(words, move, *then, doing="turning left", deg=90, new=True, **args):
+            """He has turned 30 degrees to the left, from 10, and is to bow after it. What his body is told, what comes of it,
+            and what he does then."""
+            sent.clear()
+            does.clear()
+            talk.at_it.clear()
+            if new:
+                talk.row, talk.last_turn = (-1, doing, ["bow"]), (doing, deg, 10.0 + deg, time.monotonic(), -1)
+                talk.they_said.append("".join(words))
+            got = talk._on_the_way(move, [*then], args)
+            return got and (sent[0] if sent else None, does[0] if does else None, talk.row[2], got["without_a_stop"])
+        assert says("A bit further.", "turn_left") == (
+            {"turn": 20}, (turned_on, (12, "turn_left", 10.0, 120.0, False)), ["bow"],
+            "you turn on, 110 degrees in all instead of 90")
+        assert talk.last_turn[1:3] == (110, 120.0)
+        assert says("A bit further.", "turn_left 20", new=False) == (
+            None, None, ["bow"], "you turn on, 110 degrees in all instead of 90")
+        assert says("And a bit more, and then wave.", "turn_left", "wave", deg=110)[0::2] == ({"turn": 20}, ["bow", "wave"])
+        assert says("Keep turning.", "turn_left")[0::3] == (
+            {"turn": 360}, "you turn on, once all the way round, or until they say that it is enough")
+        assert says("Only forty-five degrees.", "turn_left 45", deg=180)[:2] == (
+            {"turn": -135}, (turned_on, (12, "turn_left", 10.0, 55.0, False)))
+        assert says("That's enough.", "stand") == (
+            {"count": 0}, (turned_on, (12, "turn_left", 10.0, None, False)), ["bow"], FEET_TOGETHER)
+        assert says("That's enough.", "stand", new=False) == (None, None, ["bow"], FEET_TOGETHER)
+        steers[0] = False  # before his first step, or as good as there
+        assert says("A bit further.", "turn_left")[1] == (turned, ("turn_left", 80.0, 30.0, False))
+        assert says("That's enough.", "stand")[1:] == ("stand", ["bow"], FEET_TOGETHER)
+        assert says("That's close enough.", "stand", doing="walking to your human")[1:3] == ("stand", ["bow"])
+        for words, move, args in (
+                ("A bit further.", "turn_left", {"doing": "walking to your human"}), ("Bow.", "bow", {}),
+                ("Stop.", "stand", {}), ("A bit to the right.", "turn_right", {}), ("Turn left.", "turn_left", {}),
+                ("Faster!", "turn_left", {}), ("A bit further, and film it.", "turn_left", {"film": True}),
+                ("And then turn another ninety degrees.", "turn_left 90", {"after": True}),
+                ("Walk a bit further.", "walk_forward", {})):
+            assert says(words, move, **args) is None and not does, words
+        talk.last_turn = *talk.last_turn[:4], -7  # with a locked neck he looks aside like that, and that is no turn of theirs
+        assert talk._on_the_way("turn_left", [], {}, "A bit further.") is None
+    asyncio.run(run())
+
+
+def test_told_to_turn_further_he_turns_on_and_then_does_the_rest(house, monkeypatch):
+    """A new turn by so much had begun where he was just then, and what was to come after the first one was lost."""
+    faces, now = [0.0], BodyClient.now
+    monkeypatch.setattr(BodyClient, "now", lambda body: (s := now(body)) and replace(s, heading=faces[0]))
+
+    async def run():
+        async with house() as h:
+            h.teddy.c.call("tether", on=False)
+            h.eleven.patience_s = 0.7  # as in his own ears, the second pair is the quicker one
+
+            def told():
+                note = AS_THEY_SAY.format("(.*)" + AFTER_THAT.format("bow"))
+                return [got[1] for m in h.eleven.got if (got := re.match(note, m.get("text", "")))]
+
+            async def turns(words, **args):
+                got = (await ask(h, words, lambda e: e.calls("act", **args)))["result"]
+                assert got["doing"].startswith("turning") and got["then"] == ["bow"]
+                await soon(lambda: (s := h.hub.body_now()).busy and s.move.startswith(("turn", "quick")), 5)
+                await asyncio.sleep(1.8)
+                h.eleven.answers.clear()
+                return h.hub.body_now().job
+
+            async def then_bows(job, text):
+                await soon(lambda: h.hub.body_now().move == "bow", 15)
+                assert h.hub.body_now().job == job + 1  # nobody has turned him back
+                await soon(lambda: any(text in m.get("text", "") for m in h.eleven.got), 3)
+                await soon(lambda: not h.hub.live.talk.row[1], 8)
+            job = await turns("Turn left by ninety degrees, and then bow.", move="turn_left", count=90, then=["bow"])
+            faces[0] = 40.0
+            await ask(h, "A bit further.", lambda e: e.speaks("Very well."))
+            assert told() == ["you turn on, 110 degrees in all instead of 90"] and h.hub.body_now().job == job
+            assert h.teddy.c.call("job", id=job)["job"]["params"]["heading"] == 110
+            faces[0] = 108.0
+            await then_bows(job, "You have turned 108 degrees to the left.")
+
+            job = await turns("Turn around, and then bow.", move="turn_right", count=180, then=["bow"])
+            faces[0] = 60.0
+            began = time.monotonic()
+            await ask(h, "That's enough.", lambda e: e.speaks("Very well."))
+            assert told()[1:] == [FEET_TOGETHER] and not h.hub.body_now().latched
+            await then_bows(job, "You have turned 48 degrees to the right.")
+            assert time.monotonic() - began < 12
     asyncio.run(run())
 
 

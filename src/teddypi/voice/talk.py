@@ -16,6 +16,7 @@ import itertools
 import json
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -78,6 +79,7 @@ from teddypi.voice.changes import (
     how_many,
     on_his_way,
     quicker,
+    round_to,
     strides,
 )
 from teddypi.voice.hands import Hands
@@ -132,6 +134,7 @@ LONG_ENOUGH = "that was long enough"
 ENOUGH_NOW = {"the music is over": " Then the music was over.",
               LONG_ENOUGH: " Then you had danced enough for one go. For more of it they only have to say so."}
 WHEN_OVER = re.compile(r"\b(?:then|after\w*|when|once|finish\w*|done|over|ends?)\b", re.I)
+AS_NEXT = re.compile(rf"\W*(?:(?:and|ok|okay|yes|teddy|tony)\W+)*{WHEN_OVER.pattern}", re.I)  # "And then turn some more"
 DANCE_ENDS = "you do it at once, so your dance is over now. Tell them so"  # "Waving, when the dancing is done."
 IN_THE_ROOM = "You hear music in the room, about {} beats a minute. Which song it is you cannot tell."
 OTHER_BEAT = 1.1  # it is another song when it is so many times as quick
@@ -168,6 +171,7 @@ TURNS_HIMSELF = re.compile(r"\b(?:turn|face|rotate)", re.I)  # walking back, "a 
 WHERE_HE_WAS = re.compile(r"(?<!\byour )\bback\b(?!.*(?:\d|\b(?:degrees|half|quarter|little|bit|steps?|slightly)\b))", re.I)
 TURNS = {"turn_left": "turning left", "turn_right": "turning right", BACK: "turning back",  # by degrees, not by steps
          "quick_left": "turning left quickly", "quick_right": "turning right quickly"}
+ROUND = {TURNS[move]: move for move in TURNS if move != BACK}
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
 ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
 ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"} | dict.fromkeys(QUICK_TURNS, "turn")
@@ -525,8 +529,11 @@ MOST_CURVE, CURVE_DPS = 90, 14  # degrees that he turns while he walks on, and s
 # Without the last sentence he stopped at once for "that's far enough", in the middle of a step, 3 of 3 times (2026-12-31)
 AS_THEY_SAY = ("<senses>Your body has heard what they have just said about your way, and does it by itself: {}. There is "
                "nothing left to do about it.</senses>")
-FEET_TOGETHER = "with your next step you put your feet together and stand"
-ABOUT_HIS_WAY = re.compile(r"\b(?:left|right|straight|ahead|forwards?|onwards|far|steps?|walk\w*)\b", re.I)
+# "With your next step you put your feet together": he used `stop` as well at "That's enough.", 4 of 12 times (2026-12-31)
+FEET_TOGETHER = "you are stopping already, one more step and you stand"
+AFTER_THAT = ", and after that comes: {}"  # or he said "No bow, then.", and bowed
+ABOUT_HIS_WAY = re.compile(r"\b(?:left|right|straight|ahead|forwards?|onwards|far|further|farther|steps?|degrees?"
+                           r"|(?:walk|turn)\w*)\b", re.I)
 HAD_S, READ_TOO_S = 5.0, 1.5  # so much later his voice may get words that his body has done, or his body those of his voice
 OF_HIS_HEAD = re.compile(r"\b(?:look|head|neck|eyes?|face|see|glance|watch|what|who|where)", re.I)
 # Squats beside a story he wants to count, too, 4 of 5 times. When the story was over "Four." came out of nowhere (2026-12-25)
@@ -867,7 +874,8 @@ AS_HE_WENT = stems("faster quicker quick quickly fast slow slowly speed any can 
 HIS_WAY = stems(" ".join(when.number(n) for n in range(1, 100))) | stems(
     "teddy tony no yes ok okay all now again still just can could would will ll s t is don not do stop say tell until till"
     " straight forward forwards ahead onwards further farther longer far long enough bit little touch tad slightly more keep go"
-    " walk carry move continue stay turn bear head steer veer curve step steps degree degrees")
+    " walk carry move continue stay turn bear head steer veer curve step steps degree degrees hundred another close near good"
+    " half quarter full whole circle only by thank thanks")
 
 
 def in_goes(step: str, own: set[str]) -> list[str]:
@@ -936,6 +944,19 @@ def turned(body: BodyClient, move: str, deg: float, came: float = 0.0, slowly: b
     if abs(went) <= 3:
         return False, f"You have not turned: {why}"
     return False, f"{text}: {why.removesuffix('. I can turn the other way')}"  # it leads nowhere near there, and he tried
+
+
+def turned_on(body: BodyClient, job: int, move: str, began: float, end: float | None, slowly: bool) -> tuple[bool, str]:
+    """The same when somebody has changed that turn on its way: his body has been told so and ends the part of it that it is
+    in, and then comes what is left. began, end: which way he faced, and is to face. None: that is enough, wherever it is."""
+    bus.publish("errand", {"by": f"{os.getpid()}-{threading.get_ident()}"})  # who has led him until now would turn him back
+    while (s := body.now()) and s.job == job or (did := body.teddyd.job(job))["state"] in ("queued", "running"):
+        time.sleep(0.05)
+    if did["state"] != "done":
+        raise BodyError(did.get("error") or "I was given something else to do")
+    at = s.heading if s else began
+    off = 0.0 if end is None else end - at
+    return turned(body, f"{move.partition('_')[0]}_{'left' if off > 0 else 'right'}", abs(off), at - began, slowly)
 
 
 def begun(doing: str, then: Iterable[str] = (), now: str = SAID, **more) -> dict:
@@ -1314,7 +1335,8 @@ class Talk:
         self.pace = Pace()  # of what he has just begun
         self.hurries: bool | None = None  # whether they want it quickly or slowly, if they have said so
         self.at_his_best = False  # ... and he has just been as quick as he can be
-        self.last_turn = "", 0, 0.0, NEVER  # what he was doing, so many degrees, + = left, which way he faces then, and when
+        # what he was doing, so many degrees, + = left, which way he faces then, when that was, and its number in `row`
+        self.last_turn = "", 0, 0.0, NEVER, 0
         self.faced = 0.0  # ... and which way before that
         self.astray = False  # he has left out a walk or a turn, and nobody has said anything to him since
         self.hears_beat = 0.0  # how many a minute, as he was told last. 0: there is no music
@@ -1522,7 +1544,7 @@ class Talk:
             part = "step" if again and again.steps else "number"
             of = f", {part} {at} of {again.n}, and {again.n - at or 'none'} more after it" if at else ""
             self.go(self.tell(AT_IT.format(feet, doing.replace("_", " ") + of), answer=False, about="move"))
-        if paused and WAYS.get(self.row[1]) in ("forward", "back"):
+        if paused and self.goes_somewhere:
             self.go(self._goes_as_they_say(text))
 
     def doubted(self) -> None:
@@ -1579,7 +1601,7 @@ class Talk:
         if text := text.strip():
             self._answers()
             self.saying = text
-            if WAYS.get(self.row[1]) in ("forward", "back") and not (self.called or self.n_said):
+            if self.goes_somewhere and not (self.called or self.n_said):
                 self.go(self._goes_as_they_say(self.request, text))
             self.n_said += len(text.split())
             self.has_said += f" {text}"
@@ -2677,17 +2699,17 @@ class Talk:
         """"A bit to the left", "straight on now", "ten more steps", "that's far enough", while he walks ahead or back: he does
         that without a stop, and what is to come after his walk still comes. None: it is something else, or he has to stop for
         it, as for a turn by more than 90 degrees. `heard`: words that his voice has done nothing about yet."""
-        if WAYS.get(self.row[1]) not in ("forward", "back"):
+        if not self.goes_somewhere:
             return None
-        words = heard or self.request
+        words, does = heard or self.request, self._steered if self.row[1] in WAYS else self._turns_on
         with self.steers:  # the second pair of ears and his voice bring the same words, one a moment after the other
             before, new, known = self.sent, words is not self.sent[0], words is self.request
             if heard and not new:
                 return None
             if new:
                 self.sent = words, NEVER if known else time.monotonic()
-            got = self._steered(move, then, args, words, new, known)
-            if new and not got:
+            got = does(move, then, args, words, new, known)
+            if new and not (got and "without_a_stop" in got):
                 self.sent = before
         return got
 
@@ -2745,15 +2767,70 @@ class Talk:
             self._goes_on_to("turn_")
             self.side = way
         self._has_asked_for(move, *then)
-        got = {"ok": True}
-        if rest and self.row[0] == job and (got := self._act(doing, 0, rest, after=True))["ok"]:
-            del self.row[2][len(row)]  # his walk itself: he is at that
+        wrong = self._adds(doing, rest) if self.row[0] == job else {}
         goes = [f"{deg} degrees further to the {way}"] if way else ["straight on from here"] * straight
         goes += [f"{steps + more} steps from now on" if steps else FEET_TOGETHER] * (steps is not None)
         self.sent_so = ", ".join(goes) or self.sent_so * (not new)
         counts = self.repeats and self.repeats.job == job and self.repeats.aloud
-        return begun(doing, self.row[2], without_a_stop=self.sent_so, you_count=counts and COUNTS) | (
-            {} if got["ok"] else got)
+        return begun(doing, self.row[2], without_a_stop=self.sent_so, you_count=counts and COUNTS) | wrong
+
+    def _turns_on(self, move: str, then: list[str], args: dict, heard: str, new: bool, known: bool) -> dict | None:
+        """"A bit further", "keep turning", "only ninety degrees", while he turns on the spot, and "that's enough", also when
+        he comes to somebody. `Turning` measures how far he has come and would turn him back to where he was to go."""
+        (job, doing, row), (_, deg, end, _, number), s = self.row, self.last_turn, self.body.now()
+        turn, side = ROUND.get(doing, "") if job == number else "", A_SIDE_WAY.fullmatch(move_of(move))
+        if not s or not (side and side[1] in turn or move == "stand") or (
+                known and self.began and new or args.get("film") or args.get("always")) or (
+                row and args.get("after") and AS_NEXT.match(heard)):
+            return None
+        if new:
+            to = round_to(heard, deg)
+            to = round_to(str(args.get("how") or ""), deg) if to is None else to
+            if to is None or to and not turn:
+                return None
+            began, slowly = end - deg, self.hurries is False
+            self.sent_so = FEET_TOGETHER if not to else "you turn on, " + (
+                "once all the way round, or until they say that it is enough" if abs(to - deg) == 360 else
+                f"{abs(to)} degrees in all instead of {abs(deg)}")
+            goes = partial(turned_on, self.body, s.job, turn, began, began + to if to else None, slowly) if turn else None
+            try:
+                self.body.teddyd.call("steer", job=s.job, **({"turn": to - deg} if to else {"count": 0}))
+            except BodyError:  # he has not taken the first step yet, or is about to stop
+                left = began + to - s.heading
+                goes = partial(turned, self.body, f"{turn.partition('_')[0]}_{'left' if left > 0 else 'right'}", abs(left),
+                               s.heading - began, slowly) if to else None
+            if to:
+                self.last_turn = doing, to, began + to, time.monotonic(), self.wholes - 1
+            got = self._turns(doing, row, goes) if goes else self._begin("stand", 0, row)
+            if not got["ok"]:
+                return got
+        return begun(self.row[1] or doing, self.row[2], without_a_stop=self.sent_so) | self._adds(turn or "stand", then)
+
+    def _adds(self, move: str, rest: list[str]) -> dict:
+        """What comes after `move`, which he is at, as well. Says why not, if so."""
+        rest, n = [s for s in rest if s not in self.row[2]], len(self.row[2])
+        if not rest:
+            return {}
+        if (got := self._act(move, 0, rest, after=True))["ok"]:
+            del self.row[2][n]  # the move itself
+            return {"then": together(self.row[2])}
+        return got
+
+    @property
+    def goes_somewhere(self) -> bool:
+        """He walks, turns on the spot or comes to somebody: what they say now may be about that."""
+        return WAYS.get(self.row[1]) in ("forward", "back") or self.row[1] in ALL_OF_HIM.values()
+
+    def _plainly(self, heard: str) -> str:
+        """The move that this is about his way, when that is clear without his voice."""
+        doing = self.row[1]
+        if doing not in WAYS:
+            to = round_to(heard, self.last_turn[1])
+            return "stand" if to == 0 else ROUND.get(doing, "") if to else ""
+        clear = on_his_way(heard) or {}
+        if not clear.keys() - {"deg"}:
+            return ""
+        return f"turn_{clear['side']}" if "side" in clear else doing if clear.get("steps") != 0 else "stand"
 
     async def _goes_as_they_say(self, heard: str, says: str = "") -> None:
         """"Keep going." "Two more steps.", he said, because his body goes on anyway, and asked it for nothing. So it was with
@@ -2761,8 +2838,8 @@ class Talk:
         ears, and he is told so before he answers, or else when he has answered (`says`) and done nothing."""
         if time.monotonic() - self.heard_t < READ_TOO_S and part_of(heard, self.request):
             heard = self.request  # his voice was quicker
-        clear, telling = on_his_way(heard) or {}, max(self.has_said, says, self.rest, key=len)
-        if any(heard is words for words in (self.set_out[0], self.sent[0])) or not clear.keys() - {"deg"} or (
+        move, telling = self._plainly(heard), max(self.has_said, says, self.rest, key=len)
+        if any(heard is words for words in (self.set_out[0], self.sent[0])) or not move or (
                 stems(heard) - HIS_WAY or A_QUESTION.search(heard) and not WISH.search(heard)) or (
                 len(telling.split()) >= LONG and not ABOUT_HIS_WAY.search(heard)):  # "go on" is about his story
             return
@@ -2772,11 +2849,11 @@ class Talk:
                 return
         elif not self.hub.engine.seems_for_him(heard):
             return
-        move = f"turn_{clear['side']}" if "side" in clear else self.row[1] if clear.get("steps") != 0 else "stand"
         got = await asyncio.to_thread(self._on_the_way, move, [], {"after": bool(WHEN_OVER.search(heard))}, heard)
         if got and "without_a_stop" in got:
             log.info("he goes as they say%s: %s", ", and had not asked his body" * bool(says), got["without_a_stop"])
-            await self.tell(AS_THEY_SAY.format(got["without_a_stop"]), answer=False, about="move")
+            rest = AFTER_THAT.format(", ".join(got["then"])) if got.get("then") else ""
+            await self.tell(AS_THEY_SAY.format(got["without_a_stop"] + rest), answer=False, about="move")
 
     def _strolls(self, job: int) -> Stroll | None:
         """His walk, as soon as he takes the first step of it."""
@@ -3350,6 +3427,7 @@ class Talk:
 
     def _turn(self, move: str, count: int, then: list[str]) -> dict:
         """To somebody, to his place, or by so many degrees."""
+        self.set_out = self.request, False
         if go := {FACE: self._to_human, COME: self._up_to_human, HOME: self._to_his_place, BACK: self._back}.get(move):
             if self.at_his_best and self.row[1] == ALL_OF_HIM[move] != TURNS[BACK]:
                 return self._goes_on_so(then)
@@ -3357,7 +3435,7 @@ class Talk:
             if move in IN_STEPS and self.strides:
                 goes["walks"] = {**self.strides}
             return self._turns(ALL_OF_HIM[move], then, partial(go, **goes))
-        (doing, was, end, t), now, s = self.last_turn, time.monotonic(), self.body.now()
+        (doing, was, end, t, _), now, s = self.last_turn, time.monotonic(), self.body.now()
         (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
         if not count and side in doing and (doing != TURNS[move] or self.at_his_best) and now - t < LATELY_S:
             count = abs(was)  # "No, quicker than that"
@@ -3374,7 +3452,7 @@ class Talk:
         elif abs(off) == 180 and side not in self.request.lower() and (cable := self.body.teddyd.state()["tether"])["on"]:
             off = -180 if cable["turned_deg"] > 0 else 180  # both sides are the same, but for his cable
         move = f"{pace}_{'left' if off > 0 else 'right'}"
-        self.last_turn = TURNS[move], round(came + off), at + off, now
+        self.last_turn = TURNS[move], round(came + off), at + off, now, self.wholes - 1
         if now - t > LATELY_S or not self._once_more():
             self.faced = at - came
         return self._turns(TURNS[move], then, partial(turned, self.body, move, abs(off), came, self.hurries is False))

@@ -4,6 +4,7 @@ look (`angle`)."""
 
 from __future__ import annotations
 
+import math
 import re
 
 from teddypi.mind import when
@@ -58,8 +59,12 @@ TO_STOP = re.compile(r"\b(?:stop|halt|freeze|wait|hold|whoa|on the spot|where yo
                      r"|stay(?! (?:to the )?(?:left|right))|(?:stand|keep|be|sit)(?: \w+)? still)\b", re.I)
 ON_AND_ON = re.compile(r"\b(?:keep|as (?:long|far) as|for ?ever|until|till|all the way)\b", re.I)
 GOES_ON = re.compile(r"\b(?:(?:go|walk|carry|move) (?:on|ahead)|continue|onwards?|further|farther|longer)\b", re.I)
-FAR_ENOUGH = re.compile(r"\b(?:far|long) enough\b|\bthat['\u2019]?s enough\b|\bthat(?:['\u2019]ll| will) do\b", re.I)
+FAR_ENOUGH = re.compile(r"\b(?:far|long|close|near|good) enough\b|\bthat['\u2019]?s enough\b|\bthat(?:['\u2019]ll| will) do\b"
+                        r"|^\W*(?:(?:ok|okay|yes|teddy|tony)\W+)*enough\W*$", re.I)
 BIT_DEG, SOME_STEPS, MANY_STEPS = 20, 20, 40  # "a bit to the left", "go on", and "keep going until I say stop"
+MORE_DEG = 45  # "further", while he turns on the spot
+ROUNDS = {r"quarter": 90, r"half": 180, r"(?:full|whole|complete|entire) (?:turn|circle|round)": 360}
+NOT_ROUND = re.compile(rf"{NOT_THERE.pattern}|\b(?:back|other|once more|more time|again)\b", re.I)
 OF_ANOTHER = re.compile(r"\bhow (?:much|far|many)\b|\bwhy\b|\b(?:walk|step|com(?:e|ing)|run|jump|kick|reach|bend|lean|squat"
                         r"|arms?|hands?|legs?|forwards?|back(?:wards?)?)\b", re.I)
 
@@ -136,6 +141,7 @@ def on_his_way(heard: str) -> dict | None:
     """What somebody wants who says this while he walks. `side`: he is to go more to the "left" or the "right", `deg`: so far,
     `straight`: on from here, `steps`: so many from now on. What they do not say is not there. None: he is to stop, or to go
     at another pace."""
+    heard = when.digits(heard)  # "a hundred and eighty degrees" are not eighty after an "and"
     parts, bit = re.split(PARTS, heard), re.compile(A_BIT, re.I)
     if TO_STOP.search(NOT_YET.sub("", heard)):
         return None
@@ -158,6 +164,27 @@ def on_his_way(heard: str) -> dict | None:
     elif any(map(GOES_ON.search, on)):
         out["steps"] = SOME_STEPS
     return out
+
+
+def round_to(heard: str, deg: float) -> int | None:
+    """So many degrees he is to turn in all, + = left, when somebody says this while he turns by `deg` on the spot. 0: that is
+    enough. None: it is about something else, or he is to stop, to turn the other way or at another pace."""
+    says, turn = on_his_way(heard), next((n for what, n in ROUNDS.items() if re.search(rf"\b(?:{what})\b", heard, re.I)), 0)
+    if says is None or "straight" in says or says.get("side") == ("right" if deg > 0 else "left") or (
+            NOT_ROUND.search(NOT_YET.sub("", heard))):
+        return None
+    (far, _), more, steps = angle(heard), FURTHER.search(heard) or GOES_ON.search(heard), says.get("steps")
+    if steps == 0:
+        return 0
+    if far == TO_ITS_END:
+        far = 360
+    elif steps == MANY_STEPS:
+        far, more = far or 360, True
+    elif not (far := far or turn):
+        if not more or steps and 5 < steps != SOME_STEPS:
+            return None
+        far = BIT_DEG if re.search(A_BIT, heard, re.I) else 15 * steps if steps and steps <= 5 else MORE_DEG
+    return round(math.copysign(far + abs(deg) * bool(more), deg))
 
 
 def quicker(text: str) -> float:

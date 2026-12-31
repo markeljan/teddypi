@@ -452,10 +452,21 @@ address is what goes on the page, and Google wants the whole of it again after s
   only answered ("Two more steps."), and "straight on now" too, 17 of 18 times, and for "that's far enough" it took
   `stop`, which freezes him in the middle of a step. So clear words of this kind his body has from the second pair of
   ears, about half a second after they are said (`Talk._goes_as_they_say`), and a note tells him so before he answers:
-  with it 12 of 12 answers fitted, and none of them stopped him. What is about more than his way ("keep left of the
-  chair"), what seems to be for somebody else, and a "go on" in the middle of his story are left to him. On a walk of five
-  steps or fewer he does not look where he goes, so there he takes five more at most, and for the rest another walk,
-  before which he looks. Tried on the simulated Teddy and in writing with his model, not yet with his voice (2026-12-31).
+  with it 12 of 12 answers fitted, and none of them stopped him. It also says what still comes after it, or he says "No
+  bow, then." and bows. What is about more than his way ("keep left of the chair"), what seems to be for somebody else,
+  and a "go on" in the middle of his story are left to him. On a walk of five steps or fewer he does not look where he
+  goes, so there he takes five more at most, and for the rest another walk, before which he looks. Tried on the simulated
+  Teddy and in writing with his model, not yet with his voice (2026-12-31).
+- **"A bit further", while he turns on the spot.** That had begun a new turn, by 20 degrees from where he was just then,
+  and the rest of his row was gone. Now it is 20 degrees on top of the turn that he is in, "further" 45, "keep turning"
+  once round, "only ninety degrees" so many in all (`round_to` in `voice/changes.py`), and he does not stop for it
+  (`Talk._turns_on`). His body corrects a turn after every go until he is where he was to be (`Turning.to` in
+  `motion/around.py`), so whoever only steered that go would see him turned back. The voice ends that errand instead,
+  waits for the go, and turns the rest itself (`turned_on`). "That's enough" ends every errand with his feet together,
+  also on his way to somebody ("that's close enough"), and what was to come after it still comes. Clear words his body has
+  without his model here, too. For "that's enough" his model still used `stop`, 4 of 12 times, as long as the note said
+  that he puts his feet together. Since it says "you are stopping already" it did so 0 of 17 times. Tried like the walk
+  (2026-12-31).
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
   conversation is open he looks every two seconds whether a beat has come or gone, and is told so

@@ -54,8 +54,8 @@ I walk I tip the foot that carries me a little to one side. I can go forward, ba
 for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free, and on the way I look
 again without stopping. When you tell me to take more than five steps ahead I look too, and I stop before what lies in my way.
 While I walk you can send me another way, "a bit to the left" or "straight on now", or tell me how many steps more, and I
-go on without stopping. Tell me to follow you and I come after you through the room: when I have reached you I look up,
-and when you go on so do I.
+go on without stopping. While I turn, "a bit further" and "that's enough" work the same way. Tell me to follow you and I
+come after you through the room: when I have reached you I look up, and when you go on so do I.
 
 ## How can somebody steer you?
 <!-- also: drive control controller remote joystick stick thumb lead you around with my phone see through your eyes -->
