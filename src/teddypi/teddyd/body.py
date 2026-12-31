@@ -100,7 +100,7 @@ class Body:
         self.legs = Legs(self.senses, self.book.degrees, lambda: self.rising)
         self.cancelled = threading.Event()
         self.overtaken = False  # by a newer job; while he gets up that one waits until he stands
-        self.rising = False
+        self.rising = self.sinking = False  # sinking: he goes down to the floor, to sit there, say
         self.abort_reason: str | None = None  # which guard ended the last motion
         self.report = Report()
         self.notify: Callable[..., None] = lambda topic, **data: None  # teddyd puts these on the bus
@@ -260,9 +260,11 @@ class Body:
 
     def cancel(self) -> None:
         """End the job, a newer one takes over: the servos finish the frame they are in or follow the new move. Only a
-        get-up is played to its end: half way up nothing else can begin."""
+        get-up is played to its end: half way up nothing else can begin. And so is the way down to the floor as soon as he
+        leans: from there he fell in 19 of 48 simulated tries to be back in the stand (2026-12-31)."""
         self.overtaken = True
-        if not self.rising:
+        leans = max(self.senses.tilt or 0, self.senses.ahead) > UPRIGHT_DEG  # or is about to
+        if not self.rising and not (self.sinking and leans):
             self.cancelled.set()
             self.motor.halt(freeze=False)
 
@@ -407,7 +409,7 @@ class Body:
             self.check_eeprom()
             return self._perform(action, count, say, aside)
         finally:
-            self._everyday = False
+            self._everyday = self.sinking = False
 
     def _perform(self, action: str, count: int, say: Say, aside: bool) -> bool:
         """One fall recovery per job, never after a stop, heat or an empty battery. A segment that was finished is not
@@ -438,6 +440,7 @@ class Body:
         if not arms_alone and self.book.interrupted():
             moves = [Later("stand", self.book.steadily), *moves]
         guard = {"standing": EVERYDAY_TILT, "lying": None}.get(ends, POSTURE_TILT)
+        self.sinking = self.book.is_way_down(action)
         for move in moves:
             self.ready()
             ok = self._motions([move], say, guard)

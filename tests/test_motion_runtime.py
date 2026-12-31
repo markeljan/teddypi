@@ -27,7 +27,7 @@ from teddypi.teddyd.server import Teddyd
 def everyday(tmp_path):
     robot = Body.__new__(Body)
     robot.cancelled, robot.abort_reason, robot._guard, robot._everyday = threading.Event(), None, None, False
-    robot.overtaken = robot.rising = False
+    robot.overtaken = robot.rising = robot.sinking = False
     robot._tripping, robot.asleep, robot.senses, robot.report = threading.Lock(), False, FakeSenses(), body_module.Report()
     robot.halts, robot.limps = [], []
     robot.motor = SimpleNamespace(halted=False, playing="step", halt=lambda freeze=True: robot.halts.append(freeze),
@@ -380,6 +380,23 @@ def test_a_newer_job_waits_until_he_has_got_up(everyday):
     with pytest.raises(ValueError, match="cancelled"):
         robot.perform("wave", 1, quiet)
     assert [names for names, _ in calls] == [["get_up_front"]] and robot.senses.tilt == 0 and robot.cancelled.is_set()
+
+
+@pytest.mark.parametrize("move, tilt, ahead, ends", [("kneel", 35, 40, True), ("lie_down", 35, 20, True), ("kneel", 9, 30, True),
+                                                     ("kneel", 8, 9, False), ("wave", 35, 40, False)])
+def test_a_newer_job_waits_until_he_is_down_when_he_leans_already(everyday, move, tilt, ahead, ends):
+    """Told to come here while he knelt down he went back half way, and fell (2026-12-31)."""
+    robot, calls = everyday
+
+    def play(name):
+        robot.senses.tilt, robot.senses.ahead = tilt, ahead
+        robot.cancel()
+        return not robot.cancelled.is_set()
+
+    scripted(robot, calls, play)
+    assert robot.perform(move, 1, quiet) is ends and robot.cancelled.is_set() is not ends
+    robot.cancel()  # and that was all of it
+    assert robot.cancelled.is_set()
 
 
 @pytest.mark.first
