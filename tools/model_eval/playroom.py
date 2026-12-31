@@ -52,6 +52,7 @@ from teddypi.teddyd.place import seen_from
 UPRIGHT = (-1.0, 0.0, 0.0)
 SIDE, WIDE = 1280, 106.0  # pixels and degrees of the straight picture that his lens then bends
 WALLS, CARPET = 1.9, 1.3  # metres from the middle
+WOOL = 256, 3  # pixels of the carpet's picture, and how often a metre it comes again: `teddyd/place.py` takes one for the next
 HIS_HALF = 0.09  # he is so wide, to each side
 COLOURS = {"red": (0.80, 0.07, 0.07), "blue": (0.06, 0.18, 0.75), "green": (0.07, 0.50, 0.15), "yellow": (0.93, 0.78, 0.05),
            "orange": (0.95, 0.42, 0.03), "white": (0.93, 0.93, 0.91), "black": (0.05, 0.05, 0.06), "purple": (0.42, 0.12, 0.60)}
@@ -212,12 +213,13 @@ class Eyes:
         spec.visual.quality.shadowsize = 4096
         world, noise, off = spec.worldbody, np.random.default_rng(room.seed), {"contype": 0, "conaffinity": 0}
         for name, rgb, grain in (("carpet", (150, 143, 134), 16), ("wood", (124, 88, 56), 6)):
-            texture = np.clip(np.array(rgb) + noise.normal(0, grain, (256, 256, 1)), 0, 255)
+            size, again = WOOL if name == "carpet" else (256, 3)
+            texture = np.clip(np.array(rgb) + noise.normal(0, grain, (size, size, 1)), 0, 255)
             if name == "wood":
                 texture[::32] *= 0.72  # planks
-            spec.add_texture(name=name, type=mj.mjtTexture.mjTEXTURE_2D, width=256, height=256, nchannel=3,
-                             data=np.broadcast_to(texture, (256, 256, 3)).astype(np.uint8).ravel().tolist())
-            spec.add_material(name=name, texrepeat=[3, 3], texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = name
+            spec.add_texture(name=name, type=mj.mjtTexture.mjTEXTURE_2D, width=size, height=size, nchannel=3,
+                             data=np.broadcast_to(texture, (size, size, 3)).astype(np.uint8).ravel().tolist())
+            spec.add_material(name=name, texrepeat=[again] * 2, texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = name
         world.add_geom(type=types["plane"], size=[6, 6, 0.1], material="wood", pos=[0, 0, -0.001])
         world.add_geom(type=types["box"], size=[CARPET, CARPET, 0.0005], material="carpet", **off)
         for side, a in SIDES.items():

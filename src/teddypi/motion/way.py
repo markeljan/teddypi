@@ -17,6 +17,10 @@ He need not stand still for it (`passing`): he takes the calmest picture of a wh
 right then tells how he held his eyes, and in simulated walks that put a line on the floor 80 cm before his toes in the right
 place to 2 or 3 cm, to 5 in nine of ten pictures, and to 9 with his longest strides; at 50 cm it is less than half as much, so
 he looks again when he is nearer. In dim light one picture is not enough, so there he has to stop.
+
+    past(turning, "a red box", 38, (1.6, 0.0)).off   # -30.0: so far to his right he gets past the box, 38 cm before his toes
+
+For that he looks at a strip of floor to each side of it, and where neither is free, further round.
 """
 
 from __future__ import annotations
@@ -28,14 +32,16 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from teddypi.core.client import BodyError
-from teddypi.motion.around import Turning, View, _jpeg, arrived, pixels, sight
+from teddypi.motion import neck
+from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, pixels, sight
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
-TOES, HALF, MARK = 0.055, 0.10, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip; a mark
+TOES, HALF, MARK = 0.055, 0.12, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip (his
+# arms are 19 cm apart, and he sways); a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
 ASIDE_DEG = 20.0  # so far to one side the strip may lead at most
-YELLOW, BLACK = (0, 255, 255), (0, 0, 0)
+YELLOW, BLACK, WIDE_PX = (0, 255, 255), (0, 0, 0), 26  # so wide a number is, with some room
 FLAT_DEG = 4.0  # so little below the horizon the floor is 5 m away: that is nobody's feet
 WAIT_S, HOLD_S = 20, 12  # for the model; and he keeps his knees bent so long, to walk as soon as he knows
 ASK = """This is what Teddy, a robot 37 cm tall, sees when he looks down at the floor in front of him. He wants to \
@@ -58,6 +64,23 @@ FREE = {
                                                      "the left edge of the picture, in thousandths of its width. -1 when no "
                                                      "feet are in the picture"},
         "feet_y": {"type": "integer", "description": "the same from the upper edge, in thousandths of the picture's height"}}}
+
+WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he looks down at the floor around him. This is in his \
+way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
+Between them is a strip of floor that he could walk on. The marks beside it say how many cm of the strip it is from the tips of \
+his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
+free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, and where {place} \
+ends. Answer for each of the {many} pictures, in their order."""
+STRIPS = {
+    "type": "object", "additionalProperties": False, "required": ["strips"],
+    "properties": {"strips": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": (parts := ["clear", "what", "free_cm"]),
+        "properties": {part: FREE["properties"][part] for part in parts}}}}}
+SIDE_DEG, ROUND_DEG = (30.0,), (55.0, 80.0)  # so far to each side he looks for a way past something, and then so far
+SEEN_DEG = -18.0, 30.0  # a strip that leads from here to there beside where his head points is all in his picture (his lens
+# sees 33 degrees to the right and 43 to the left), with the numbers beside it
+SHORT_DEG = 10.0  # when his neck turns no more than this too little for that, he still sees most of it
+WAY_CM, MORE = 50, 0.02  # a shorter strip leads past nothing. Each is so many metres wider than he needs, to each side
 
 
 @dataclass
@@ -100,17 +123,58 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
                 place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off)
 
 
+def past(turning: Turning, what: str, cm: float, to: tuple[float, float], side: int = 0, on: str | None = None) -> Free:
+    """The strip of floor that leads him past what is in his way, so many cm before his toes, and takes him the least out of
+    it. to: the spot he walks to, as `ahead` wants it. side: rather to this one, 1 left, -1 right. BodyError: he sees none."""
+    at = _now(turning.body).place
+    free, off = [], towards(at, to)[1]  # none of his walks ends exactly the way he wants to go
+    for degs in SIDE_DEG, ROUND_DEG:
+        if math.sin(math.radians(degs[-1])) * (cm / 100 + TOES) < HALF + MORE:
+            continue  # so near to it even the narrowest thing reaches into these
+        turning.bend(HOLD_S)
+        strips = []
+        for leads in [off + deg for deg in degs], [off - deg for deg in degs]:
+            pan = min(min(leads) - SEEN_DEG[0], max(max(leads) - SEEN_DEG[1], turning.pan))  # no further than he has to
+            told = max(turning.goes[0], min(turning.goes[1], pan / neck.GOES))
+            if abs(neck.GOES * told - pan) > SHORT_DEG:
+                continue  # his neck does not turn so far
+            try:
+                view = turning.looks(told, TILT)
+            except BodyError:  # and here it does not get there
+                continue
+            view = replace(view, bgr=_lit(turning, view))
+            strips += [(view, lead) for lead in leads]
+        free += [strip for strip in _read(strips, what, on) if strip.cm >= WAY_CM] if strips else []
+        if any(strip.cm == LINES[-1] and (strip.off - off) * side >= 0 for strip in free):
+            break  # else perhaps there is a longer one, or one on that side, further round
+    if not free:
+        raise BodyError(f"{what} is in my way, and I see no way past it")
+    return min(free, key=lambda strip: ((strip.off - off) * side < 0, strip.cm < LINES[-1], abs(strip.off - off), -strip.cm))
+
+
+def _read(strips: list[tuple[View, float]], what: str, on: str | None) -> list[Free]:
+    """How far each of them is free: a picture of his, and so many degrees to his left."""
+    from teddypi.home import settings
+
+    said = _ask(WAYS.format(many=len(strips), what=what, place=on or settings.place()),
+                *(_jpeg(replace(view, bgr=drawn(view, HALF + MORE, off))) for view, off in strips), schema=STRIPS)["strips"]
+    if len(said) != len(strips):
+        raise BodyError("I can't make out the floor around me: the answer has mixed up my pictures")
+    return [Free(float(min(LINES[-1], one["free_cm"])), one["what"].strip().rstrip("."), at=view.place, off=off)
+            for (view, off), one in zip(strips, said) if one["clear"]]
+
+
 def towards(at: tuple[float, float, float], spot: tuple[float, float]) -> tuple[float, float]:
     """From where he stands to this spot, both as `now().place` counts: metres, and degrees to his left."""
     x, y = spot[0] - at[0], spot[1] - at[1]
     return math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
 
 
-def _ask(prompt: str, jpeg: bytes) -> dict:
+def _ask(prompt: str, *jpegs: bytes, schema: dict = FREE) -> dict:
     from teddypi.mind.models import NoModel, ask
 
     try:
-        return ask(prompt, [jpeg], FREE, job="look", timeout=WAIT_S)
+        return ask(prompt, jpegs, schema, job="look", timeout=WAIT_S)
     except NoModel as e:
         raise BodyError(f"I can't make out the floor in front of me: {e}") from e
 
@@ -159,17 +223,20 @@ def drawn(view: View, half: float = HALF, off: float = 0.0) -> np.ndarray:
     import cv2
 
     out, along = view.bgr.copy(), np.linspace(0, LINES[-1] / 100, 80) + TOES
-    lines = [(along, np.full_like(along, side)) for side in (half, -half)]
-    lines += [(np.full(2, cm / 100 + TOES), side * np.array([half, half + MARK])) for side in (1, -1) for cm in LINES]
+    lines = [(along, np.full_like(along, side)) for side in (-half, half)]
+    lines += [(np.full(2, cm / 100 + TOES), side * np.array([half, half + MARK])) for side in (-1, 1) for cm in LINES]
     shown, c, s = [], math.cos(math.radians(off)), math.sin(math.radians(off))
     for ahead, left in lines:
         x, y, seen = spot(view, c * ahead - s * left, s * ahead + c * left)
         shown.append(np.stack([x, y], 1)[seen].round().astype(np.int32))
+    sides = [[(cm, *points[-1]) for cm, points in zip(LINES, marks, strict=True) if len(points) == 2]
+             for marks in (shown[2:-len(LINES)], shown[-len(LINES):])]
+    right, left = (sum(bool(WIDE_PX < x < out.shape[1] - WIDE_PX) for _, x, _ in marks) for marks in sides)
+    left = left > right  # the numbers stand to his right, unless his picture ends there
     for ink, wide, letter in ((BLACK, 3, 4), (YELLOW, 1, 1)):
         for points in shown:
             cv2.polylines(out, [points], False, ink, wide, cv2.LINE_AA)
-        for cm, points in zip(LINES, shown[-len(LINES):], strict=True):  # to his right
-            if len(points):
-                cv2.putText(out, str(cm), (int(points[-1][0]) + 5, int(points[-1][1]) + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
-                            ink, letter, cv2.LINE_AA)
+        for cm, x, y in sides[left]:
+            cv2.putText(out, str(cm), (int(x) + (-WIDE_PX if left else 5), int(y) + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, ink,
+                        letter, cv2.LINE_AA)
     return out

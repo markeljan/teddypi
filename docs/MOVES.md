@@ -27,7 +27,7 @@ shown and what it still has to confirm.
 | `one_leg_left`, `one_leg_right` | `data/moves/` | "Can you balance on one leg?": five seconds on that leg, the other knee up, arms out like on a tightrope. The ankle balances |
 | 13 poses and `model` | `data/moves/pose_*.json`, `model.json` | Held for a photo: hand on the hip, disco, hero, archer, teapot, victory, fly, ta-da, robot, crane, a sprinter's lightning bolt, dab, a big heart with both arms over the head. `model` goes through six of them. The ones on one leg balance |
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
-| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees: in big twists, or step by step when somebody wants it slowly (`quick=False`) |
+| Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left, to the right and behind him, and turns to them; or turns by so many degrees: in big twists, or step by step when somebody wants it slowly (`quick=False`) |
 | Come, and go back | `motion/going.py` `come`, `go_back`, `go_to` | Turns to somebody, walks up and stops in front of them; or walks back to his place, or to a spot on the floor |
 | Follow | `motion/following.py` `follow` | Goes after somebody through the room: up to them, and on as soon as they go on |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
@@ -869,10 +869,11 @@ everyday turns, and back, 155 degrees in 32 to 34 seconds. He goes by his gyro a
 degrees; in the simulator he then stood within 4 degrees of where he had begun. Everything that watches over a turn does
 here too.
 
-A stop, a fall or another wish for his head or his body ends either. When his cable does not allow a side, or his neck
-cannot be watched (it is dark, somebody carries him), he shows what he saw, looks ahead again and says why it is not
-more. `tools/look_around.py` puts the picture to his others; with `--body --watch` it asks the desk camera before every
-turn.
+Where his neck does not get all the way, all of him turns instead since 31 December: before a plain wall his camera sees
+too little of a turn to confirm it. A stop, a fall or another wish for his head or his body ends either. When his cable
+does not allow a side, or he can neither watch his neck nor stand (somebody carries him), he shows what he saw, looks
+ahead again and says why it is not more. `tools/look_around.py` puts the picture to his others; with `--body --watch` it
+asks the desk camera before every turn.
 
 ## Turning to somebody
 
@@ -880,10 +881,15 @@ turn.
 `companion/sight.py`, 2 to 3 s). He turns to whoever looks at him, or else to the nearest. Nobody ahead: he looks 60
 degrees to the left, then to the right, which with what his lens shows covers 195 degrees. His head does that alone, and
 his feet turn him only once he knows where they are; while his neck may not go so far, all of him looks, and turns back
-when nobody is there. Who knows already where in his picture somebody was gives `x` and saves the first look. In the
-simulator, with a person drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every
-time. Looking with all of him that took 10 to 23 s for 25 to 90 degrees to the left, about 40 s for 60 and 90 to the right,
-because he looks to the left first, and 46 s for nobody.
+when nobody is there. **Behind him he looks, too**, since 31 December: he turns by 85 degrees to the left with his head
+60 further round, and then by as much again. On his cables, which do not let him go round, he looks back over one
+shoulder and then over the other. In a drawn room the whole simulated Teddy saw somebody who stood behind him 40 s after
+"come here" and was with them after 62; on a carpet as hard as his he looked at them after 40.
+
+Who knows already where in his picture somebody was gives `x` and saves the first look. In the simulator, with a person
+drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every time. Looking with all
+of him that took 10 to 23 s for 25 to 90 degrees to the left, about 40 s for 60 and 90 to the right, because he looks to
+the left first, and 46 s for nobody.
 
 `turn_by(BodyClient(), 90)` turns by so many degrees. Both go by the gyro and correct like `look_around`; a stop, a fall
 or another request ends them, also one that came while somebody was still looking at the picture. Within 9 degrees he is
@@ -896,7 +902,8 @@ the right, 17 to 21 for each quarter of the picture.
 `come(BodyClient(), look)` is "come here": he finds somebody like `face` and then looks down at the floor between them
 (`motion/way.py`), his head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with marks
 beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
-He walks up to them, looks at the floor again on the way, and stops 8 cm before whatever is in his way. With their feet in
+He walks up to them, looks at the floor again on the way, and stops 8 cm before whatever is in his way, or walks round it
+when no cables hold him (below). With their feet in
 the picture he knows how far away they are and keeps his head down until he is there; without them he goes 0.8 of the way
 that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer steps he makes
 those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in front of me".
@@ -928,6 +935,24 @@ his head goes down already. What is up to 20 degrees aside his steps do on the w
 How he holds his eyes then his joints say, so the floor need not wait for that. When nobody was ahead he looks up again, to the
 left and to the right. The whole simulated Teddy began to walk 3 s after "come here" instead of 10, and instead of 12 with
 somebody 15 degrees beside him; 1.5 m away he was in front of them after 22 s, not 28 and 30.
+
+**What stands between him and where he goes he walks round** since 31 December (`Floor._round`, `way.past`). Before, he
+stopped there and said what it was. Some 40 cm before it he stands and looks at a strip of floor that leads 30 degrees past it
+to each side. Where neither is free for 50 cm he turns his head further and looks at four more, 55 and 80 degrees aside. A
+model answers for all of them at once, and he takes the one that leads him the least out of his way and is free all along, if
+there is one. He turns there, walks until he is 30 cm past the thing, and goes on from there as if he had just begun. A thing
+that he sees only when he stands right before it he first backs away from. When something is in his way again, he goes on to
+the same side. After three times along something that does not end he gives up: "a sofa is in my way, and I don't get past it".
+On his charging cable he goes round nothing, because it would catch on the thing, and "walk twenty steps" goes nowhere but
+ahead.
+
+In a drawn room, with everything he sees drawn as well and a stand-in for the model that knows where things are, the whole
+simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it for the bottle, round a box of 34 cm to somebody
+1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. How well a real
+model tells which strip is free `tools/way_eval.py --past` says; nobody has asked one yet.
+
+The strips are 24 cm wide since then, not 20: his arms are 19 cm apart, and walking he sways by 2 to 3 cm to each side. With 20
+his arm would have brushed a bottle that he had seen beside the strip.
 
 **Told how many steps to take, he looks where he goes, too** (`going.Told`, `BodyClient.act`). "Walk twenty steps" is 1.2 m,
 and until then he saw nothing of it. Now his head goes down first, which takes a second, and the first picture is taken while
@@ -996,10 +1021,10 @@ stood still with him for a minute.
   them is 70 cm, and who seems 1.7 times as far away has gone on. By the same share he corrects its guesses on the way.
 - **Where they went.** While his head goes down a model looks once more where they are by now. He goes after whoever is nearest,
   because who walks ahead of him shows him their back. When they are no longer in his picture he turns his head at once to the
-  side where something moved last, and only then looks ahead and to the other side.
-- **What ends it.** A stop, a minute with him, nobody to be found, something in his way, a warm joint, and another errand,
-  like "go back". A wave or a dance that somebody wants of him while he waits he does, and then he follows them on. Asked once
-  more he looks for them at once.
+  side where something moved last, and only then looks ahead, to the other side and behind him.
+- **What ends it.** A stop, a minute with him, nobody to be found, something that he finds no way past, a warm joint, and
+  another errand, like "go back". A wave or a dance that somebody wants of him while he waits he does, and then he follows
+  them on. Asked once more he looks for them at once.
 - **How quickly.** The whole simulated Teddy followed somebody who went on to the next spot at half a metre a second, six
   times, three of them on a carpet as hard as his: 2.5 to 3.1 metres in three walks and about two minutes, without a fall. He
   walks 7 seconds after they have gone on. Where they went round a corner he turns after 4 to 10 seconds and walks after 12

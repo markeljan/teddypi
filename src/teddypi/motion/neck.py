@@ -665,6 +665,8 @@ class Neck:
             return "elsewhere" if like[best] < OTHER else "blind", None
         if not axis:
             return ("", {"pan": 0.0, "tilt": 0.0}) if best == 0 else ("blind", None)
+        if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
+            return "blind", None  # where it should be by now they share too little to say, so what else looks alike proves nothing
         sure = like[best] - like[abs(np.arange(len(ways)) - best) > 2].max() >= LEAD
         l, c, r = like[max(0, best - 1)], like[best], like[min(len(ways) - 1, best + 1)]
         more = 0.125 * (l - r) / (l - 2 * c + r) if l - 2 * c + r < 0 else 0.0  # the top lies between them

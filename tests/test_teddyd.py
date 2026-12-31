@@ -509,6 +509,25 @@ def test_what_his_head_went_down_for_is_over_so_it_comes_up_once_nothing_moves_h
     assert up() == down + 1 and teddy.d.lowered is None and len(asked) == 1  # or before that
 
 
+def test_sent_off_in_the_middle_of_an_errand_he_looks_up_again_after_that(teddy, monkeypatch):
+    """The errand ends a moment after the next move has begun, and only it knows how high his head was before."""
+    asked, head = [], teddy.d.head
+
+    def aim(*to, **back):
+        head.wishes += 1
+        asked.append(to or back)
+        return {"wish": head.wishes}
+
+    monkeypatch.setattr(head, "aim", aim)
+    head.goal, errands = {"pan": 0.0, "tilt": -32.0}, head.wishes
+    job = teddy.c.act("wave", tilt_deg=-32, wait=False)
+    until(lambda: asked)
+    BodyClient().look(tilt=5.0, after=errands - 1)  # that was an older one
+    BodyClient().look(tilt=0.0, after=errands)
+    assert teddy.c.job(job["id"])["state"] == "running" and len(asked) == 1
+    until(lambda: asked[1:] == [{"tilt": 0.0}], 15)
+
+
 @pytest.mark.first
 def test_stop_latch_refuses_motion_until_unlatched(teddy):
     c = teddy.c

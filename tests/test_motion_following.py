@@ -125,7 +125,7 @@ def test_when_they_have_gone_he_looks_for_them_and_says_so(eyes):
 
 
 def test_what_lies_in_his_way_ends_it_and_a_stop_too(eyes):
-    body = Nods()
+    body = Nods(cable_m=5.0)
     who = eyes(Leader(body, (2.0, 0.0)))
     got = follow(body, who, ahead=sees(lambda: Free(60.0 - 100 * body.x, "a black cable")))
     assert not got.there and got.why == "a black cable is right in front of me" and 45 < got.walked_cm < 53 and body.head == 0
@@ -204,7 +204,7 @@ def test_when_he_loses_them_on_the_way_he_looks_ahead_first(eyes, monkeypatch):
     body, at, goes = Nods(), [], following.up_to_them
 
     def loses_them(turning, look, x, ahead, steps, way, where):
-        at.append(where[0])
+        at.append(where and where[0])
         goes(turning, look, x, ahead, steps, way, where)
         if len(at) == 2:
             way.there = False
@@ -212,7 +212,7 @@ def test_when_he_loses_them_on_the_way_he_looks_ahead_first(eyes, monkeypatch):
 
     monkeypatch.setattr(following, "up_to_them", loses_them)
     who = eyes(Leader(body, (0.7, 0.0), (0.4, -1.6)))
-    assert follow(body, who, ahead=sees_their_feet(who)).there and at == [0, -60, 0]
+    assert follow(body, who, ahead=sees_their_feet(who)).there and at == [None, -60, None]
 
 
 @pytest.mark.parametrize("went, says", [

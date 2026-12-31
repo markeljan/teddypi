@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from teddypi.core.client import BodyClient
-from teddypi.motion.around import NEAR_DEG, SEARCH, Ended, Turning, _jpeg, _now, bearing, changes, small
+from teddypi.motion.around import NEAR_DEG, Ended, Turning, _jpeg, _now, bearing, changes, small
 from teddypi.motion.going import (ABOUT_M, FOLLOW_CM, NEAR_M, UNREAD_CM, Lost, Went, _blindly, errand, their_face,
                                   up_to_them)
 from teddypi.motion.way import Free
@@ -41,7 +41,7 @@ def follow(body: BodyClient, look: Callable[[bytes], object], over: Callable[[],
 
 
 def _after(them: Leader, ahead: Callable[..., Free], out: Went) -> None:
-    turning, whom, where = them.turning, them.look, SEARCH
+    turning, whom, where = them.turning, them.look, None
     while True:
         way = Went()
         try:
@@ -51,7 +51,7 @@ def _after(them: Leader, ahead: Callable[..., Free], out: Went) -> None:
                 raise
         finally:
             out.walked_cm, out.person = out.walked_cm + way.walked_cm, way.person
-        where = SEARCH
+        where = None
         if way.there:
             if way.walked_cm <= UNREAD_CM:  # they had been there all the time
                 them.seem = them.seemed or them.seem
@@ -83,11 +83,11 @@ class Leader:
         Nowhere: they have stayed, or it is over."""
         turning, stands, end = self.turning, _now(self.turning.body).place, time.monotonic() + PATIENT_S
         was = last = None  # his picture of them, and the one before
-        side = SEARCH[1]  # where he has seen somebody walk last
+        side = 1.0  # to the left, 1, or to the right, -1, he has seen somebody walk last
         self.again()  # that was before he came
         while time.monotonic() < end and not self.over():
             if self.again():
-                return 0, side, -side
+                return turning.all_round(side)
             try:
                 turning.still_mine()
             except Ended:
@@ -107,7 +107,8 @@ class Leader:
                         abs(bearing(p["x"], view)) <= WITH_DEG]
                 if not here:
                     self.seemed = min((far for p in people if (far := p.get("distance_m"))), default=0.0)
-                    return (0, side, -side) if people else (side, 0, -side)
+                    ahead, aside, *others = turning.all_round(side)
+                    return (ahead, aside, *others) if people else (aside, ahead, *others)
                 if was is None:  # he has just come to them
                     self.seem = min(here)
                 was, same = sees, now

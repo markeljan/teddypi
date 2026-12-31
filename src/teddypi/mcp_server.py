@@ -121,8 +121,8 @@ def turn(to: Literal["left", "right", "somebody"], degrees: Annotated[float, Fie
          quick: StrictBool | None = None) -> dict:
     """Turn on the spot by so many degrees, as his gyro counts them, right to about 12: 180 is "turn around", and what
     look_around showed at "30 left" is left, 30. About 5 s for 90; with quick=false ("slowly") step by step, 12 s.
-    to="somebody" ("look at me"): he looks ahead, left and right for people, up to 40 s, and turns to the one who looks at
-    him. why: what kept him from it. Without quick he turns as he always does (the setting "quick turns")."""
+    to="somebody" ("look at me"): he looks all around him for people, up to a minute, and turns to the one who looks at him.
+    why: what kept him from it. Without quick he turns as he always does (the setting "quick turns")."""
     with _robot():
         return body.face(quick=quick) if to == "somebody" else body.turn(degrees if to == "left" else -degrees, quick=quick)
 

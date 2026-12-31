@@ -14,8 +14,8 @@ from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
-from teddypi.motion import around, going
-from teddypi.motion.around import LEVEL_DEG, View, pixels
+from teddypi.motion import around, going, way
+from teddypi.motion.around import LEVEL_DEG, NEAR_QUICK, View, pixels
 from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M, RIGHT, SPARE_CM,
                                   SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
 from teddypi.motion.way import TILT, Free
@@ -30,6 +30,7 @@ COUNTS = {AHEAD: 0.048, "walk_fast": 0.096, BACK: 0.046, LEFT: 0.057, RIGHT: 0.0
           "quick_left": 16.4, "quick_right": 16.5}
 UP = 32  # so far his head goes up
 THERE_M = NEAR_M + ABOUT_M
+CABLE = 5.0  # metres: a cable that never holds him, but he goes round nothing with it
 
 
 class Clock:
@@ -267,6 +268,8 @@ def views(monkeypatch):
         publish=bus.publish, subscribe=lambda *topics: Ends() if "moved" in topics else subscribe(*topics),
         recent=lambda topic, n, max_age_s: [e for t, e in Body.here.events if e.topic == topic and t > CLOCK.t - max_age_s][-n:]))
     monkeypatch.setattr(going, "Look", Reading)
+    monkeypatch.setattr(way, "_lit", lambda turning, view: view.bgr)
+    monkeypatch.setattr(way, "_read", lambda strips, what, on: [])  # nobody sees a way past anything (`Things`)
 
 
 def test_who_thinks_about_what_he_saw_while_he_is_sent_elsewhere_does_nothing_more():
@@ -309,7 +312,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
 
 
 def test_he_counts_his_steps_with_what_each_walk_adds():
-    body = Body(further={"ahead": 6.0, "back": -1.0}, steps=1.0)
+    body = Body(further={"ahead": 6.0, "back": -1.0}, steps=1.0, cable_m=CABLE)
     assert go_to(body, 0.26, 0.0).there and [move for move, _ in body.did] == [AHEAD] and abs(body.x - 0.26) < 0.02
     assert go_back(body).there and len(body.did) == 3 and abs(body.x) < 0.045
     got = go_to(body, 0.6, 0.0, ahead=sees(lambda: Free(100 * (0.3 - body.x), "a box")))
@@ -363,12 +366,12 @@ def test_nobody_there_or_nobody_left_and_no_room():
     got = come(body, gone)
     assert not got.there and "any more" in got.why and got.walked_cm > 0
 
-    got = come(body := Body(), Somebody(body, 1.0, 0.6), ahead=sees(lambda: Free(5.0, "a box")))
+    got = come(body := Body(cable_m=CABLE), Somebody(body, 1.0, 0.6), ahead=sees(lambda: Free(5.0, "a box")))
     assert not got.there and got.why == "a box is right in front of me" and got.walked_cm < UNREAD_CM + STOPS_CM
 
 
 def test_he_walks_only_where_he_has_seen_free_floor():
-    body, looks = Body(), []
+    body, looks = Body(cable_m=CABLE), []
 
     def cable():
         looks.append((body.x, bool(body.walks)))
@@ -378,6 +381,87 @@ def test_he_walks_only_where_he_has_seen_free_floor():
     assert not got.there and got.why == "a black cable is right in front of me"
     assert [x for x, walks in looks if not walks] == [0.0]  # he does not stand and look: he knows how much is left
     assert 40 - SPARE_CM - 3 < got.walked_cm <= 40 - SPARE_CM + 1 and got.walked_cm == pytest.approx(100 * body.x)
+
+
+class Things:
+    """A room with round things on the floor: how many metres ahead of his place and to its left they stand, how far they reach
+    around that, and what they are."""
+
+    def __init__(self, monkeypatch, body, *things):
+        self.body, self.things, self.nearest, self.read = body, things, math.inf, []
+        goes = body.goes
+
+        def watched(s):
+            got = goes(s)
+            self.nearest = min([self.nearest] + [math.hypot(body.x - x, body.y - y) - r for x, y, r, _ in self.things])
+            return got
+
+        body.goes = watched
+        for sees in ("view", "_seen"):
+            monkeypatch.setattr(around.Turning, sees, lambda him: View(BLANK, him.heading + him.pan, pan=him.pan, place=self.at()))
+        monkeypatch.setattr(way, "_read", self.reads)
+
+    def at(self):
+        return self.body.x, self.body.y, self.body.turned
+
+    def free(self, at, off, half, **more):
+        a = math.radians(at[2] + off)
+        for cm in range(way.BLIND_CM, 81):
+            far = way.TOES + cm / 100
+            for x, y, r, what in self.things:
+                if math.hypot(at[0] + far * math.cos(a) - x, at[1] + far * math.sin(a) - y) < r + half:
+                    return Free(cm, what, at=at, off=off, **more)
+        return Free(80, at=at, off=off, **more)
+
+    def ahead(self, turning, seen, to=None, passing=False):
+        return self.free(self.at(), going._clip(way.towards(self.at(), to)[1], way.ASIDE_DEG), way.HALF)
+
+    def reads(self, strips, what, on):
+        self.read.append([(view.pan, off) for view, off in strips])
+        CLOCK.sleep(READS_S)
+        return [self.free(view.place, off, way.HALF + way.MORE) for view, off in strips]
+
+
+def row(x, frm, to):
+    return [(x, y, 0.1, "a sofa") for y in np.arange(frm, to + 0.01, 0.15)]
+
+
+BOTTLE, BOX = (0.8, 0.02, 0.04, "a red bottle"), (0.8, 0.0, 0.25, "a big box")
+
+
+@pytest.mark.parametrize("things, looks", [
+    ([BOTTLE], 1), ([BOX], 2), ([(0.3, 0.0, 0.04, "a cup")], 1), ([BOTTLE, (1.1, 0.35, 0.1, "a shoe")], 1),
+    (row(0.8, -0.3, 0.9), 3), (row(0.8, -1.2, 1.0), 6)])
+def test_what_stands_between_him_and_the_spot_he_walks_round(monkeypatch, things, looks):
+    body = Nods(steps=1.0)
+    room = Things(monkeypatch, body, *things)
+    got = go_to(body, 1.8, 0.0, ahead=room.ahead)
+    assert got.there and got.why is None and math.dist((body.x, body.y), (1.8, 0.0)) < 0.09, (got, room.read)
+    assert len(room.read) <= looks and room.nearest > 0.11, (room.read, room.nearest)  # he is so wide, to each side
+
+
+@pytest.mark.parametrize("things, neck, why", [
+    (row(0.8, -5, 5), Nods, "a sofa is in my way, and I don't get past it"),
+    ([*row(0.8, -0.4, 0.4), *[(x, y, 0.1, "a wall") for x in (0.2, 0.4, 0.6) for y in (-0.5, 0.5)]], Nods,
+     "a sofa is in my way, and I see no way past it"),
+    ([BOX], Body, "a big box is in my way, and I see no way past it"), ([BOTTLE], Body, None)])
+def test_where_he_sees_no_way_past_it_he_says_so(monkeypatch, things, neck, why):
+    body = neck(steps=1.0)
+    room = Things(monkeypatch, body, *things)
+    got = go_to(body, 1.8, 0.0, ahead=room.ahead)
+    assert got.there == (not why) and got.why == why and room.nearest > 0.11
+    assert not why or body.x < 0.6 and body.head == 0  # he has stopped some way before it
+
+
+def test_he_comes_round_a_box_to_somebody(monkeypatch):
+    body = Nods(steps=1.0)
+    room = Things(monkeypatch, body, BOX)
+    got = come(body, who := Somebody(body, 2.2, 0.2), ahead=room.ahead)
+    assert got.there and NEAR_M - 0.05 < who.far() < THERE_M + 0.05 and room.nearest > 0.11
+
+    body = Nods(steps=1.0)
+    room = Things(monkeypatch, body, (1.8, 0.2, 0.1, "their bag"))  # no nearer to them than he wants to be himself
+    assert come(body, who := Somebody(body, 2.2, 0.2), ahead=room.ahead).there and not room.read and room.nearest > 0.11
 
 
 def walks(body):
@@ -400,7 +484,7 @@ def test_from_the_other_end_of_the_room_he_walks_through_and_looks_on_the_way():
 
 
 def test_what_he_sees_on_the_way_stops_him_before_it():
-    body = Body()
+    body = Body(cable_m=CABLE)
 
     def shoe():
         left = 100 * (1.1 - body.x)
@@ -409,7 +493,7 @@ def test_what_he_sees_on_the_way_stops_him_before_it():
     got = come(body, Somebody(body, 3.0, 0.0), ahead=sees(shoe))
     assert not got.there and got.why == "a shoe is right in front of me" and walks(body) == [AHEAD]
     assert -3 < 100 * (1.1 - body.x) - SPARE_CM < 3
-    body = Body()  # what he sees at once, while he walks on already
+    body = Body(cable_m=CABLE)  # what he sees at once, while he walks on already
     got = come(body, Somebody(body, 2.0, 0.0), ahead=sees(lambda: Free(20.0 - 100 * body.x, "a shoe")))
     assert not got.there and "a shoe" in got.why and walks(body) == [AHEAD] and 9 < got.walked_cm <= 20 - SPARE_CM + 1
 
@@ -644,7 +728,7 @@ def test_he_turns_to_their_feet_and_looks_up_when_he_loses_them():
 
 
 def test_what_lies_right_before_his_toes_he_does_not_forget():
-    body = Body()
+    body = Body(cable_m=CABLE)
     who = Somebody(body, 1.8, 0.0)
     feet = sees_their_feet(who)
 
@@ -654,7 +738,7 @@ def test_what_lies_right_before_his_toes_he_does_not_forget():
 
     got = come(body, who, ahead=cable)
     assert not got.there and got.why == "a black cable is right in front of me" and 0.45 - SPARE_CM / 100 - 0.05 < body.x < 0.385
-    body, looks = Body(), []
+    body, looks = Body(cable_m=CABLE), []
 
     def cable(turning, seen, to, passing):  # and the one he sees by then stands aside
         looks.append(100 * body.x)
@@ -739,8 +823,9 @@ def test_when_nobody_is_ahead_he_looks_up_and_aside_and_then_down_again():
     assert body.looks == [(None, TILT), (60, LEVEL_DEG), (0.0, TILT), (None, UP)]
     body = Nods()
     got = come(body, lambda jpeg: SimpleNamespace(people=[]))
-    assert got.why == "I don't see anybody" and not body.did and body.looks == [
-        (None, TILT), (60, LEVEL_DEG), (-60, None), (0.0, None)]  # and then he looks ahead
+    assert got.why == "I don't see anybody" and body.looks[:4] == [(None, TILT), (60, LEVEL_DEG), (-60, None), (0.0, None)]
+    assert body.did and all("quick" in move for move, _ in body.did)  # behind him, too, and then he looks ahead again
+    assert abs(body.turned) < NEAR_QUICK and body.looks[-1] == (0.0, None)
 
 
 def test_something_else_to_do_ends_it():
@@ -756,6 +841,19 @@ def test_something_else_to_do_ends_it():
     got = come(body, look)
     assert not got.there and "something else" in got.why and not body.did
     assert body.head == TILT and body.after == (30.0, True)  # for his daemon: up again after the wave
+
+
+def test_a_look_down_that_has_only_begun_is_taken_back_as_well(monkeypatch):
+    body = Body()
+
+    def cut_short(pan, tilt):  # somebody sends him for a walk in this moment
+        body.wish += 1
+        bus.publish("looked", {"ok": False, "why": "stopped", "pan": pan, "tilt": body.head, "wish": body.wish})
+        return {"wish": body.wish}
+
+    monkeypatch.setattr(body, "_looks", cut_short)
+    got = come(body, Somebody(body, 0.5, 1.5))
+    assert not got.there and "stop" in got.why and body.head == 0.0 and body.after == (0.0, True)
 
 
 @pytest.mark.parametrize("ahead, left, turned", [(0.4, 0.0, 0), (0.2, -0.2, 60), (-0.15, 0.1, -100), (0.0, 0.0, 20)])
@@ -804,7 +902,7 @@ def test_on_the_way_to_a_spot_he_looks_at_the_floor():
 
     assert go_to(body, 1.0, 0.2, ahead).there and len(looks) > 1 and {to for _, to in looks} == {(1.0, 0.2)}
     assert max(b - a for (a, _), (b, _) in zip(looks, looks[1:])) < 60 - SPARE_CM
-    got = go_to(body := Body(), 0.4, 0.0, sees(lambda: Free(20 - 100 * body.x, "a shoe")))
+    got = go_to(body := Body(cable_m=CABLE), 0.4, 0.0, sees(lambda: Free(20 - 100 * body.x, "a shoe")))
     assert not got.there and "a shoe is right in front of me" in got.why and 100 * body.x < 20 - SPARE_CM + 1
 
 

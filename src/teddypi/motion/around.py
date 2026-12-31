@@ -48,6 +48,8 @@ LOOK_S, THERE_DEG, SHARE = 15.0, 3.0, 0.2  # so long a look may take, and so clo
 # his head goes a tenth less far than its servo is told (neck.GOES), and how far it went he sees
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
+BEHIND, ON_CABLES = (145, 230), (145, -140)  # and then behind him: for that he turns 85 degrees, and as much again, but on his
+# cables he does not get round, so there he looks back from both sides
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 NEAR_QUICK = 12.0  # ... after a quick turn: one count more takes him 20 degrees round, and he would turn to and fro
@@ -144,11 +146,13 @@ class Turning:
     def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> None:
         self.body, self.may_turn = body, may_turn
         self._go(turns_quickly() if quick is None else quick)
-        head = body.teddyd.state()["head"]
+        head = (state := body.teddyd.state())["head"]
+        self.cables = bool(state.get("tether", {}).get("on"))  # they let him go and turn only so far
         self._locked, (right, left) = head["locked"], head["range_deg"]["pan"]  # what is switched off counts as locked
         self.neck_turns = "pan" not in self._locked
         self.goes = (right + SHORT_DEG, left - SHORT_DEG) if self.neck_turns else (0.0, 0.0)  # his head, to the sides
         self._bent = 0.0  # until then he keeps his knees bent
+        self.past: list[int] = []  # on which side he has just walked past something, 1 left, -1 right (`going.Floor`)
         self._me = f"{os.getpid()}-{get_ident()}"  # who sends him on this errand
         self._sent: float | None = None  # when that was; None: it is none, he only looks
         self.anew()
@@ -182,6 +186,7 @@ class Turning:
         s = self._from_now()
         self._began, self.goal = s.heading, 0.0  # goal: where he last turned to, he may have got there within some degrees
         self._wish: int | None = None  # the number of the last look that he was asked for by this
+        self._aimed = math.inf  # and how high
         self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
 
     def _from_now(self) -> BodyState:
@@ -212,6 +217,10 @@ class Turning:
     def glances(self) -> tuple[float, float, float]:
         """Of his head, to look around: ahead, to the left and to the right."""
         return 0.0, min(GLANCE_DEG, self.goes[1]), max(-GLANCE_DEG, self.goes[0])
+
+    def all_round(self, side: float = 1) -> tuple[float, ...]:
+        """Where he looks for somebody, one after the other: ahead, then to this side, 1 left, -1 right."""
+        return tuple(math.copysign(1, side) * deg for deg in SEARCH + (ON_CABLES if self.cables else BEHIND))
 
     def still_mine(self) -> None:
         """Ended when somebody else has given him something to do."""
@@ -327,6 +336,7 @@ class Turning:
         if self._wish is not None and self.body.teddyd.state()["head"]["wish"] != self._wish:
             raise Ended("I was told to look somewhere else")
         self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
+        self._aimed = asked.get("tilt", self._aimed)
         with bus.subscribe("looked") as ends:
             self._wish, until = self.body.look(**asked)["wish"], time.monotonic() + LOOK_S
             while (end := ends.get(max(0.0, until - time.monotonic()))) and end.data.get("wish") != self._wish:
@@ -353,7 +363,8 @@ class Turning:
     def let_go(self) -> None:
         """Somebody wants something else of him. His head, which looks at the floor only for this, comes up when that is over,
         unless they want it elsewhere."""
-        if self._wish is not None and self.tilt < self.level - THERE_DEG:
+        low = min(self.tilt, self._aimed)  # has it only begun to go down his daemon would let it go on some time
+        if self._wish is not None and low < self.level - THERE_DEG:
             with suppress(BodyError):
                 self.body.look(tilt=self.level, after=self._wish)
 
@@ -395,49 +406,54 @@ class Turning:
 
 
 def look_around(body: BodyClient, stops: Sequence[float] = (), may_turn: Callable[[], None] = lambda: None) -> Around:
-    """A picture ahead, one to the left and one to the right, by his head alone. With `stops`, or while his neck may not
-    turn, he turns to each of them with his whole body (STOPS), and back. What went wrong is in `why`; he looks ahead
-    again unless he was stopped, fell or was given something else to do."""
-    out, turning = Around(), Turning(body, may_turn)
+    """A picture ahead, one to the left and one to the right, by his head alone. With `stops`, or where his neck may not turn
+    or does not get there, he turns with his whole body (STOPS), and back. What went wrong is in `why`; he looks ahead again
+    unless he was stopped, fell or was given something else to do."""
+    out, turning, stiff = Around(), Turning(body, may_turn), None  # stiff: why his neck does not get there
     turning.takes_over()
-    if turning.neck_turns and not stops:
-        return _by_head(turning, out)
     try:
-        try:
-            turning.straighten()
-            turning.bend()
-            for stop in stops or STOPS:
-                turning.to(stop)
-                out.views.append(turning.view())
-        except BodyError as e:
-            out.why = str(e)
-        turning.to(0.0)
+        if by_head := turning.neck_turns and not stops:
+            stiff = _by_head(turning, out.views)
+        if stiff:
+            turning.view()  # without a picture he need not turn either
+        if stiff or not by_head:
+            _by_body(turning, out.views, stops or STOPS[len(out.views):])
     except Ended as e:
         out.why = str(e)
     except BodyError as e:
-        out.why = out.why or str(e)
+        out.why = stiff or str(e)
     out.heading = round(turning.heading, 1)
     return out
 
 
-def _by_head(turning: Turning, out: Around) -> Around:
+def _by_head(turning: Turning, views: list[View]) -> str | None:
+    """His feet stay where they are. Why he does not see one of the sides like that, or None."""
     was = turning.tilt
     high = turning.level if turning.level - was > THERE_DEG else None  # None: his head stays as high as it is
-    try:
+    if (s := _now(turning.body)).busy or s.tilt > UPRIGHT_DEG:
+        turning.act("stand")
+    for pan in turning.glances:
         try:
-            if (s := _now(turning.body)).busy or s.tilt > UPRIGHT_DEG:
-                turning.act("stand")
-            for pan in turning.glances:
-                out.views.append(turning.glance(pan, high))
+            views.append(turning.glance(pan, high))
         except BodyError as e:
-            out.why = str(e)
-        turning.glance(0.0, None if high is None else was)
-    except Ended as e:
-        out.why = str(e)
-    except BodyError as e:
-        out.why = out.why or str(e)
-    out.heading = round(turning.heading, 1)
-    return out
+            return str(e)
+    turning.glance(0.0, None if high is None else was)
+    return None
+
+
+def _by_body(turning: Turning, views: list[View], stops: Sequence[float]) -> None:
+    """With all of him, and back, also from where he gets no further."""
+    turning.straighten()
+    turning.bend()
+    try:
+        for stop in stops:
+            turning.to(stop)
+            views.append(turning.view())
+    except BodyError:
+        with suppress(BodyError):
+            turning.to(0.0)
+        raise
+    turning.to(0.0)
 
 
 def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda: None,
@@ -457,8 +473,8 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
          may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> Faced:
     """Turn to somebody, best to one who looks at him. look(jpeg) says who is in the picture: `.people`, each with "x"
     from 0, left, to 1, right, and perhaps "facing" and "distance_m". Nobody ahead: he looks to the left and to the
-    right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
-    ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
+    right, with his head alone where his neck goes so far, and then behind him, up to a minute. When nobody is there he
+    looks ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
     turning, out = Turning(body, may_turn, quick), Faced(False)
     turning.takes_over()
     try:
@@ -471,9 +487,10 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     return out
 
 
-def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None, where: Sequence[float] = SEARCH) -> Faced:
+def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None,
+         where: Sequence[float] | None = None) -> Faced:
     """Who `face` turns to: `turning.goal` is where they are. When nobody is there he looks ahead again. Ended when somebody
-    ended it. where: he looks there one after the other, degrees to his left."""
+    ended it. where: he looks there one after the other, degrees to his left; None: all around him."""
     out = Faced(x is not None)
     if x is not None:
         turning.goal = turning.heading + turning.pan + bearing(x)
@@ -481,7 +498,7 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
     try:
         if _now(turning.body).tilt > UPRIGHT_DEG:
             turning.act("stand")
-        for stop in where:
+        for stop in where or turning.all_round():
             try:
                 view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
@@ -499,10 +516,16 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
 
 
 def _towards(turning: Turning, deg: float) -> View:
-    """What there is so far to his left, seen with his head turned there, or with all of him."""
-    if turning.neck_turns and turning.goes[0] <= deg <= turning.goes[1]:
-        with suppress(BodyError):  # his neck does not get there: then all of him
-            return turning.looks(deg)
+    """What there is so far to the left of where he began. His head turns there, and his feet only as far as his neck does
+    not; where that does not get there either, all of him turns."""
+    if turning.neck_turns:
+        _, left, right = turning.glances
+        aside = deg - turning.heading
+        if not right <= aside <= left:
+            turning.straighten()
+            turning.to(deg - min(left, max(right, aside)))
+        with suppress(BodyError):
+            return turning.looks(min(turning.goes[1], max(turning.goes[0], deg - turning.heading)))
     turning.straighten()
     turning.to(deg)
     return turning.view()

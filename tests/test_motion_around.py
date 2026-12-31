@@ -201,10 +201,14 @@ def test_his_head_alone_looks_around_and_no_foot_moves(views):
     assert look_around(body).why is None and body.looks == [(pan, None) for pan in (0, 60, -60, 0.0)]  # all that is ahead
 
 
-def test_he_shows_what_he_saw_when_his_neck_gives_up(views):
+def test_what_his_neck_does_not_show_him_he_turns_to_with_all_of_him(views):
     body = Nodding(neck.RESTLESS)
     got = look_around(body)
-    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks == [*ROUND, (0.0, LOW)]
+    assert got.why is None and [v.pan for v in got.views] == [0, 16, 0] and body.looks[:-1] == ROUND
+    assert abs(got.views[2].heading - STOPS[2]) < NEAR_DEG and abs(got.heading) < NEAR_QUICK and body.did
+    body = Nodding(neck.RESTLESS, refuse=("quick_right", "turn_right"))  # his cable: he shows what he saw
+    got = look_around(body)
+    assert got.why == neck.RESTLESS and [v.pan for v in got.views] == [0, 16] and body.looks[-1] == (0.0, None)
     body = Nodding("stopped")
     got = look_around(body)
     assert "told to stop" in got.why and len(got.views) == 2 and body.looks == ROUND  # and he stays like that
@@ -459,7 +463,7 @@ class Room:
     def __call__(self, jpeg):
         self.looks += 1
         assert jpeg.startswith(b"\xff\xd8")
-        off = {deg - (self.body.heading - 100) - self.body.pan: what for deg, what in self.people.items()}
+        off = {(deg - (self.body.heading - 100) - self.body.pan + 180) % 360 - 180: what for deg, what in self.people.items()}
         x = lambda deg: float(pixels(View(BLANK, 0.0), np.array(deg), np.array(0.0))[0]) / 640  # noqa: E731
         return SimpleNamespace(people=[what | {"x": x(deg)} for deg, what in off.items() if abs(deg) < 40])
 
@@ -490,10 +494,27 @@ def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):
     assert got.found and got.why is None and {move for move, _ in body.did} == {"quick_left"}
 
 
-def test_nobody_is_there_and_no_foot_has_moved(views):
+@pytest.mark.parametrize("deg, looks, turns", [(140, 4, 85), (-160, 5, 170), (-95, 3, 0)])
+def test_who_stands_behind_him_he_finds_too(views, deg, looks, turns):
     body = Nodding(goes=80)
-    got = face(body, Room(body))
-    assert not got.found and got.why is None and not body.did and body.pan == 0
+    room = Room(body, **{f"{'l' if deg > 0 else 'r'}{abs(deg)}": {"facing": True}})
+    turned, him = [], body.act
+    body.act = lambda move, *a, **k: (him(move, *a, **k), turned.append(body.heading - 100))[0]
+    assert face(body, room).found and room.looks == looks
+    assert abs((body.heading - 100 - deg + 180) % 360 - 180) < NEAR_QUICK
+    assert not turns or any(abs(at - turns) < NEAR_QUICK for at in turned)  # no further than his neck does not go
+
+
+def test_nobody_is_there_all_around_him(views):
+    body = Nodding(goes=80)
+    got = face(body, room := Room(body))
+    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_QUICK and body.pan == 0 and room.looks == 5
+    body = Nodding(goes=80, cable_deg=110)  # so far it lets him turn, so he looks back from both sides
+    body.state = lambda: Body.state(body) | {"tether": {"on": True}}
+    got = face(body, room := Room(body))
+    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_QUICK and room.looks == 5
+    body.cable_deg = 50
+    assert "cable" in face(body, room := Room(body)).why and room.looks == 3  # behind him he has not looked
 
 
 def test_when_his_neck_does_not_get_there_all_of_him_turns(views):

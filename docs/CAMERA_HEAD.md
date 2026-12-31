@@ -63,6 +63,10 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 - After a turn so wide that the pictures before and after it have nothing in common he knows the place by one of the last six
   pictures that he kept. Has he none from there since his body last turned, another view is enough: his head has turned, and
   he reckons that it went as far as it always goes. Where it does not look as it did, that same small step back tells.
+  That some other turn would make the two pictures look alike proves nothing there: before plain walls one stretch of
+  skirting board looks like the next, and he had taken 60 degrees to one side for 35 to the other and locked his neck, 5
+  times in 90 looks in drawn rooms. Since 31 December he asks the whole pictures only where they share enough at the turn
+  he was told to make: no false alarm in 96.
 - A stop or a newer look holds the head where it is on its way, within 40 ms.
 - The head does not stay far to one side: after a glance further than 12 degrees it looks ahead again within 8 seconds.
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More

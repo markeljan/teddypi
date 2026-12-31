@@ -41,6 +41,44 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     assert off.min(1).max() < 0.012 and set(off.argmin(1)) == set(range(len(LINES))) and (y < -way.HALF - way.MARK).any()
 
 
+@pytest.mark.parametrize("off", [0.0, 14.0, -14.0])  # so far beside where he faces is the spot he walks to
+def test_the_strips_past_something_are_whole_in_his_pictures(off, monkeypatch):
+    asked, numbers = [], []
+
+    class Looks:
+        goes, pan, bend = (-76.0, 76.0), 0.0, staticmethod(lambda hold_s: None)
+        body = SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0)))
+
+        def looks(self, pan, tilt):
+            self.pan = way.neck.GOES * pan
+            return looks(pan=self.pan, tilt=tilt)[0]
+
+    monkeypatch.setattr(way, "_read", lambda strips, what, on: asked.extend(strips) or [])
+    monkeypatch.setattr(cv2, "putText", lambda bgr, text, at, *_: numbers.append((text, *at)))
+    with pytest.raises(BodyError, match="a box is in my way, and I see no way past it"):
+        way.past(Looks(), "a box", 38, (math.cos(math.radians(off)), math.sin(math.radians(off))))
+    assert sorted(round(lead - off) for _, lead in asked) == [-80, -55, -30, 30, 55, 80]
+    assert max(abs(view.pan) for view, _ in asked) < 70  # his neck may get stuck where it ends
+    for view, lead in asked:
+        numbers.clear()
+        drawn(view, way.HALF + way.MORE, lead)
+        assert {text for text, _, _ in numbers} == {str(cm) for cm in LINES} and all(0 <= x < 618 for _, x, _ in numbers)
+        c, s = math.cos(math.radians(lead)), math.sin(math.radians(lead))
+        for side in (way.HALF + way.MORE, -way.HALF - way.MORE):
+            ahead, short = np.linspace(0.25, 0.8, 12) + TOES, max(0.0, abs(lead - view.pan) - 30)  # his neck ends there
+            assert spot(view, c * ahead - s * side, s * ahead + c * side)[2].all() or 0 < short < way.SHORT_DEG or lead < -90
+
+
+def test_each_strip_has_an_answer_of_its_own(monkeypatch):
+    said = [{"clear": True, "what": "a cup.", "free_cm": 61}, {"clear": False, "what": "", "free_cm": 0}]
+    monkeypatch.setattr(way, "_ask", lambda prompt, *jpegs, schema: {"strips": said})
+    strips = [(looks()[0], 30.0), (looks()[0], -30.0)]
+    assert [(free.cm, free.what, free.off) for free in way._read(strips, "a box", "the carpet")] == [(61.0, "a cup", 30.0)]
+    said.pop()  # which of them has it left out?
+    with pytest.raises(BodyError, match="mixed up my pictures"):
+        way._read(strips, "a box", "the carpet")
+
+
 @pytest.mark.parametrize("how", [{}, {"lean": 4.0}, {"lean": -3.0, "tilt": TILT - 3}, {"pan": 9.0}])
 def test_a_point_in_his_picture_is_a_place_on_the_floor(how):
     view, _ = looks(**how)

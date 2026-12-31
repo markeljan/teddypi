@@ -1154,9 +1154,11 @@ class Teddyd:
             self.head.free(lambda look: looked(look, freed=[axis for axis in was if axis not in now()]))
             return {"was_locked": was}
         if (after := msg.get("after")) is not None:
-            if after == self.head.wishes:  # else somebody has wanted him to look somewhere since
-                self.lowered = after, float(msg["tilt_deg"])
-            return {"head_deg": self.head.goal, "wish": self.head.wishes}
+            wish = self.head.wishes
+            for_job = self.lowered and self.lowered[0] == wish  # a job has begun since, and it goes back up when that is over
+            if after in (wish, wish - 1 if for_job else wish):  # else somebody has wanted him to look somewhere since
+                self.lowered = wish, float(msg["tilt_deg"])
+            return {"head_deg": self.head.goal, "wish": wish}
         goal = self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
                              stays=bool(msg.get("stays")))
         return {"wish": goal.pop("wish"), "head_deg": goal}

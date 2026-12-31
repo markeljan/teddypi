@@ -332,7 +332,8 @@ class BodyClient:
         return {"turned_deg": turned, "why": why}
 
     def face(self, x: float | None = None, quick: bool | None = None) -> dict:
-        """To somebody, best to one who looks at him. Nobody ahead: he looks to the left and to the right, up to 40 s.
+        """To somebody, best to one who looks at him. Nobody ahead: he looks to the left, to the right and behind him, up to a
+        minute.
         x: where in his picture they were a moment ago, from 0, left, to 1. {"found", "person", "turned_deg", "why"}."""
         from teddypi.motion.around import face
 

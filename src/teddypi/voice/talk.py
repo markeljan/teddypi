@@ -3497,7 +3497,7 @@ class Talk:
                     ) if not got["why"] else (
                 False, f"You have seen where your human is, but you do not look at them: {got['why']}")
         return False, f"You have not found your human: {got['why']}" if got["why"] else (
-            "You looked ahead, left and right for your human, and nobody is there. You are back where you began.")
+            "You looked all around for your human, and nobody is there. You are back where you began.")
 
     def _up_to_human(self, **goes: bool | dict) -> tuple[bool, str]:
         got = self.body.come(**goes)

@@ -6,7 +6,7 @@ servos/camera and reflexes. The HTTP MCP service defaults to the everyday profil
 | Tool | Arguments / purpose |
 |---|---|
 | `move` | `direction`: forward, backward, turn_left, turn_right, side_left, side_right; `steps=1`, `wait=true` |
-| `turn` | `to`: left, right, somebody; `degrees=90` (10..360), counted by his gyro and right to about 12; somebody: he looks ahead, left and right for people and turns to who looks at him (up to 40 s) |
+| `turn` | `to`: left, right, somebody; `degrees=90` (10..360), counted by his gyro and right to about 12; somebody: he looks all around him for people and turns to who looks at him (up to a minute) |
 | `go` | `to`: somebody ("come here": he walks up to 70 cm, looking at the floor on the way) or my_place (where his cables were laid out). On his cables only as far as they reach, and to somebody only as far as the floor in front of him is free: he looks down and sees for himself (docs/MOVES.md). `quick=true`: somebody is in a hurry, and he walks fast as well. Up to two minutes |
 | `posture` | `name`: stand (as somebody has shown him, or else with bent knees: docs/CORE.md, "How he stands around"), squat, rest (a low squat that stays up with the motors off), kneel (both hands free, legs off), sit_down (needs his hands), lie_down; `wait=true` |
 | `get_up` | `wait=true`; teddyd chooses the get-up from how he lies |
