@@ -46,8 +46,8 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 
 - Pan is on only with `TEDDYPI_PAN=1` in `/home/pi/teddypi/.env` (the owner's word, 2026-12-23: carefully, never hard to one
   side; the servo has not been replaced). Tilt works.
-- A look is one timed turn for each axis, tilt first, within the limits: 15 ms a degree (the setting "neck speed") and 0.4 s
-  at least, from one far side to the other too. He made that himself on 2026-12-28, because small steps stutter.
+- A look is one timed turn for each axis, aside while his head is up, within the limits: 15 ms a degree (the setting "neck
+  speed") and 0.4 s at least, from one far side to the other too. He made that himself on 2026-12-28, because small steps stutter.
   Pan rests before a turn if needed. Where he tries how far his head goes, or whether a freed axis follows, he still goes in
   small steps. The camera compares a still view before the turn with fresh pictures after it settles.
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
@@ -95,6 +95,11 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   looks wrong the head goes back; when the old view does not return, a small step the other way shows whether the head
   still follows. If not, or if it shoots off twice, that axis is locked, also after a restart. He says so (`warn`). Where
   he sees too little to tell, a wall or a dark room, a look ends without a lock, and he does not turn his head aside at all.
+- Over a plain carpet he sees too little, too. Until 31 December his head stayed where it was then: before something in his way
+  he had looked at the floor to his left, could not turn to the other side nor back, and walked on with his head at 53 degrees.
+  In drawn rooms that was one look aside in four, with his head down at -32. Now he turns his head aside while it is up, and
+  where the floor is not enough he looks up first, to 0, turns there, where he sees the room, and goes down again. That takes him
+  1.5 s more. Going up or down does not count any more as work of the pan servo, after which that has to rest for 1.5 s.
 - Only his human takes a lock off, after looking at the neck, by telling him that it is free: `BodyClient.free_neck()`.
   He goes a step beyond the middle and back with every axis that was locked, and what still does not follow is locked
   again. While the camera sees nothing he leaves the lock on. Then `looked` has `freed`.

@@ -25,6 +25,9 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   again, or if a whole turn goes nowhere where it always has, that axis is locked until the owner has looked at it and says
   that it is free (`free`; `neck.json` survives a restart). Where he sees too little to know, he does not turn it aside and
   locks nothing. Up and down it counts as done there, as far as it has always gone;
+- a plain carpet shows too little, too, but further up is the room. So the head turns aside while it is up, and where the floor
+  is not enough it looks up for that and goes down again (`_from_above`). When it has turned from something to a plain carpet, a
+  head that is stuck would still see what was there;
 - the head may turn only so far one way before it has to rest, and it does not stay turned far to one side. Up and down,
   where the servo has never made trouble, it goes without a rest, and in the dark too;
 - how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 80 degrees hold. And
@@ -66,6 +69,7 @@ MS_PER_DEG, LEAST_DEG = 15, 27.0  # a look goes so quickly, and a small one take
 WIDE_DEG = {"pan": 40.0, "tilt": 30.0}  # after a wider turn the two pictures may have nothing in common
 VIEWS, NEAR_DEG = 6, 30.0  # so many pictures he keeps, and one from so near can tell where the head is
 STEP_DEG, NOD_DEG, STEP_MS, SETTLE_S = 4.0, 6.0, 220, 0.18  # where he feels his way: a step aside, a step up or down
+LEVEL_DEG = 0.0  # so high he holds his head to turn it aside when all that he sees is a plain carpet
 PLAY_DEG = 3.0  # a step smaller than this may get lost between the gears, so it says nothing about the servo
 SURE = {"pan": (-20.0, 20.0), "tilt": (-55.0, 8.0)}  # there it has always gone
 # Short of the end; what he finds out goes first (`limits`). Up, his head was free at 35 and pushed against something at 40.
@@ -96,6 +100,7 @@ CONTRAST, OVER_GRAIN = 0.05, 0.15  # what there has to be to see: a share of the
 RESTLESS = "I can't watch my neck now: somebody moves me, or something moves in front of me"
 TOO_LITTLE = "I see too little to watch my neck, so I keep it still"
 UNSURE = "the camera can't confirm that the head moves"
+STOPPED = "stopped"
 CALIBRATION = Path(__file__).resolve().parents[3] / "data" / "camera_calibration.npz"
 
 
@@ -357,6 +362,14 @@ def _swung(a: Glance, b: Glance) -> bool:
     return np.trace(b.body.T @ a.body) < 1 + 2 * math.cos(math.radians(BODY_MOVED_DEG))
 
 
+def _emptier(before: Glance | None, after: Glance | None) -> bool:
+    """Is there nothing to see any more, a carpet or a wall, though it is still light? A head that is stuck would still see
+    what was there before."""
+    if before is None or after is None or plain(before.image) or not plain(after.image):
+        return False
+    return float(_gray(after.image).mean()) > 0.5 * float(_gray(before.image).mean())
+
+
 @dataclass(kw_only=True)
 class Look:
     """How a look went. `ok` means the head arrived; `seen` that the camera confirmed it."""
@@ -409,7 +422,8 @@ class Neck:
         self.seen = self.moving = False
         self.holds = {"pan": False, "tilt": False}  # whether the servo had a pulse since this program started
         self.one_way = 0.0  # so far the pan servo has gone one way since it turned back or rested, + = left
-        self.last_move = self.far_until = None
+        self.pan_rests = -REST_S  # since then the pan servo has not turned
+        self.far_until: float | None = None
         self.stays = False  # it is turned far because somebody asked him to look there
         self.reference: np.ndarray | None = None
         self.off = {} if pan else {"pan": "switched off"}
@@ -445,7 +459,7 @@ class Neck:
         beyond the middle, and he looks ahead: what still does not follow is locked again. While the camera sees too little
         to watch that, everything stays as it is."""
         if (now := self._calm(cancelled)) is None or plain(now.image) or cancelled():
-            return Look(pan=self.angle["pan"], tilt=self.angle["tilt"], why="stopped" if cancelled() else TOO_LITTLE)
+            return Look(pan=self.angle["pan"], tilt=self.angle["tilt"], why=STOPPED if cancelled() else TOO_LITTLE)
         was, self.locked = self.locked, {}
         self.one_way, self.clear = 0.0, SURE | {axis: tuple(ends) for axis, ends in self.found.items()}
         self._save()
@@ -475,14 +489,19 @@ class Neck:
         blocked = []
         if not _stepped:
             self._remember()
+        high = want["tilt"] if _stepped else max(want["tilt"], self.command["tilt"])  # aside it turns while it is up
         self.moving = True
         try:
-            for axis in ("tilt", "pan"):
+            for axis, to in (("tilt", high), ("pan", want["pan"]), ("tilt", want["tilt"])):
                 if why := self._blocked(axis):
-                    if abs(want[axis] - self.angle[axis]) > 2:
+                    if abs(want[axis] - self.angle[axis]) > 2 and why not in blocked:
                         blocked.append(why)
-                elif not self._travel(axis, want[axis], step_ms if _stepped else ms, cancelled, out, _stepped):
-                    break
+                elif not (self._travel(axis, to, step_ms if _stepped else ms, cancelled, out, _stepped)
+                          or axis == "pan" and self._from_above(to, ms, cancelled, out)):
+                    if axis == "tilt" or out.why in (STOPPED, RESTLESS):
+                        break
+                    blocked.append(out.why)  # up and down it goes all the same
+                    out.why = ""
         finally:
             self.moving = False
         out.pan, out.tilt, out.seen = self.angle["pan"], self.angle["tilt"], self.seen
@@ -498,6 +517,14 @@ class Neck:
             self.far_until, self.stays = self._clock() + (ASKED_HOLD_S if stays else FAR_HOLD_S), stays
         return out
 
+    def _from_above(self, pan: float, ms: int, cancelled: Callable[[], bool], out: Look) -> bool:
+        """He looks at the floor, and there was too little on it to watch his neck by. So up first, where he sees the room."""
+        if out.why != TOO_LITTLE or self.command["tilt"] >= LEVEL_DEG or self._blocked("tilt"):
+            return False
+        out.why = ""
+        return (self._travel("tilt", LEVEL_DEG, ms, cancelled, out, False)
+                and self._travel("pan", pan, ms, cancelled, out, False))
+
     def dip(self, tilt: float, cancelled: Callable[[], bool] = lambda: False) -> Look:
         """Up or down in the middle of a walk. All of him sways then, so no picture could tell what the head does: it goes only
         where it has always gone, and the next look, when he stands again, shows whether it went."""
@@ -512,9 +539,9 @@ class Neck:
                 self._sleep(ms / 1000 + SETTLE_S)
             finally:
                 self.moving = False
-            self.holds["tilt"], self.seen, self.last_move = True, False, self._clock()
+            self.holds["tilt"], self.seen = True, False
             self.angle["tilt"] = GOES * self.command["tilt"]  # where it was held when somebody overruled this
-            out.why = "stopped" if cancelled() else ""
+            out.why = STOPPED if cancelled() else ""
         out.pan, out.tilt, out.seen, out.ok = self.angle["pan"], self.angle["tilt"], self.seen, not out.why
         return out
 
@@ -537,7 +564,7 @@ class Neck:
                 if abs(self.angle["pan"] + step) > most:
                     far = self.angle["pan"]  # nothing in the way yet, but this is enough
                 elif (now := self._calm(cancelled)) is None or plain(now.image) or cancelled():
-                    out.why = "stopped" if cancelled() else "I see too little to try how far my neck goes"
+                    out.why = STOPPED if cancelled() else "I see too little to try how far my neck goes"
                 else:
                     self._breathe(step)
                     got, note = self._step("pan", step, STEP_MS)
@@ -589,7 +616,7 @@ class Neck:
         try:
             for k in range(2 * max(1, min(4, times))):
                 if cancelled():
-                    out.why = "stopped"
+                    out.why = STOPPED
                     break
                 self._pulse(axis, start + (-size if k % 2 == 0 else size * 0.6), ms)
                 self._sleep(ms / 1000)
@@ -597,7 +624,8 @@ class Neck:
             self._sleep(ms / 1000 + SETTLE_S)
         finally:
             self.moving = False
-        self.last_move, self.one_way = self._clock(), 0.0
+        if axis == "pan":
+            self.one_way = 0.0
         _, went = self._between(before, self._glance(self._clock()))
         out.seen = went is not None and max(map(abs, went.values())) < STEP_DEG  # more than that is not the nod
         if out.seen:
@@ -611,6 +639,8 @@ class Neck:
 
     def _pulse(self, axis: str, deg: float, ms: int) -> None:
         self.command[axis] = min(self.range[axis][1] + 5, max(self.range[axis][0] - 5, deg))
+        if axis == "pan":
+            self.pan_rests = self._clock() + ms / 1000
         pulse = round(CENTRE_US[axis] + self.command[axis] * US_PER_DEG)
         self._send(int(ms), {CHANNEL[axis]: min(PULSES[1], max(PULSES[0], pulse))})
 
@@ -629,6 +659,9 @@ class Neck:
     def _glance(self, after: float) -> Glance | None:
         image = self._picture(after)
         return None if image is None else Glance(image, self._body(self._seen_at))
+
+    def _sees_nothing(self) -> bool:
+        return (now := self._glance(self._clock() - 0.2)) is None or plain(now.image)
 
     def _remember(self) -> None:
         """Keeps what he sees with his head like this: after a wide turn the camera finds the place again (`_measure`)."""
@@ -739,7 +772,7 @@ class Neck:
     def _travel(self, axis: str, target: float, ms: int, cancelled: Callable[[], bool], out: Look,
                 stepped: bool) -> bool:
         if cancelled():
-            out.why = "stopped"
+            out.why = STOPPED
             return False
         if abs(target - (self.angle if stepped else self.command)[axis]) < 1.0:
             return True
@@ -747,10 +780,10 @@ class Neck:
             self._pulse(axis, self.command[axis], 2 * ms)
             self._sleep(2 * ms / 1000 + SETTLE_S)
             self.holds[axis] = True
-        view = self._glance(self._clock() - 0.2)
-        if not stepped and axis == "pan" and (view is None or plain(view.image)):
+        if not stepped and axis == "pan" and self._sees_nothing():
             self.seen, out.why = False, TOO_LITTLE
             return False
+        view = self._glance(self._clock() - 0.2)
         if view and not self._calm(cancelled) and not cancelled():
             out.why = RESTLESS
             return False
@@ -762,7 +795,7 @@ class Neck:
             if abs(left) < 1.0:
                 return True
             if cancelled():
-                out.why = "stopped"
+                out.why = STOPPED
                 return False
             step = math.copysign(min(abs(left), STEP_DEG if axis == "pan" else NOD_DEG), left)
             if not stepped:
@@ -771,7 +804,7 @@ class Neck:
             elif axis == "pan":
                 self._breathe(step)
             if cancelled() or self._blocked(axis):
-                out.why = self._blocked(axis) or "stopped"
+                out.why = self._blocked(axis) or STOPPED
                 return False
             got, note = self._step(axis, step, ms, cancelled, timed=not stepped)
             self.holds[axis] = True
@@ -779,7 +812,7 @@ class Neck:
                              | ({"note": note} if note else {}))
             if cancelled():
                 self.seen, self.angle[axis] = False, GOES * self.command[axis]
-                out.why = "stopped"
+                out.why = STOPPED
                 return False
             if note in ("restless", "unsure"):
                 self.seen = False
@@ -817,10 +850,10 @@ class Neck:
             else:
                 most, new = self.least[axis] * abs(step), self._beyond(axis, step)
                 short = most - got * step / abs(step) >= max(PLAY_DEG, NEAR * most) and (note == "stuck" or not eased)
-                if short or new or note == "wide":
+                if short or new or note == "wide" and axis == "pan":
                     out.why, eased = self._ease(axis, step, got, short, out), eased or short
-                    if new and not out.why and abs(target - self.command[axis]) <= SPARE_DEG:
-                        return True
+                    if not out.why and abs(target - self.command[axis]) <= SPARE_DEG:
+                        return True  # near enough, and it leans on nothing
             if out.why:
                 return False
             if not stepped and abs(self.command[axis]) < 1:
@@ -893,15 +926,14 @@ class Neck:
         if step * self.one_way < 0:
             self.one_way = 0.0
         if abs(self.one_way + step) > ONE_WAY_DEG:
-            idle = self._clock() - self.last_move if self.last_move is not None else REST_S
-            self._sleep(max(0.0, REST_S - idle))
+            self._sleep(max(0.0, self.pan_rests + REST_S - self._clock()))
             self.one_way = 0.0
         self.one_way += step
 
     def _step(self, axis: str, step: float, ms: int, cancelled: Callable[[], bool] = lambda: False,
               timed: bool = False) -> tuple[float | None, str]:
-        """One command and what the camera saw of it. timed: a whole turn, no small step. "far": it was so wide that all he
-        can say is that he sees something else now. "wide": not even that."""
+        """One command and what the camera saw of it. timed: a whole turn, no small step. "far": all that he can say is that he
+        sees something else now, because it was so wide or nothing but a plain carpet is there. "wide": not even that."""
         before, good = self._glance(self._clock() - 0.2), self.command[axis]
         if cancelled() or timed and axis == "pan" and (before is None or plain(before.image)):
             return None, "unsure"
@@ -920,11 +952,12 @@ class Neck:
                 why, went = look(before, after, axis, step)
                 if not why or after is None:
                     break
-        self.last_move = self._clock()
         if cancelled():
             return None, "unsure"
         if wide and why and after is not None and not plain(after.image):
             return None, "far" if why == "elsewhere" else "wide"
+        if timed and axis == "pan" and why == "blind" and _emptier(before, after):
+            return None, "far"
         if why in ("elsewhere", "lost") and self._between(after, self._glance(self._clock() + 0.03))[1] is None:
             why = "blind"  # not even the same picture twice from a head that rests: that is grain
         if why == "blind":

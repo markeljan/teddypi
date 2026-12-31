@@ -124,7 +124,7 @@ def test_one_timed_target_per_axis():
     head = Head()
     got = make(head).aim(17, -10)
     assert got.ok and got.seen and (got.pan, got.tilt) == pytest.approx((17, -10), abs=1.2)
-    assert [(s[2], s[3]) for s in head.sent] == [(neck.MS_PER_DEG * neck.LEAST_DEG, channel) for channel in ((1,), (2,))]
+    assert [(s[2], s[3]) for s in head.sent] == [(neck.MS_PER_DEG * neck.LEAST_DEG, channel) for channel in ((2,), (1,))]
 
 
 def test_one_pan_target_even_from_cold_and_with_fast_setting(monkeypatch, narrow):
@@ -355,14 +355,51 @@ def test_in_the_dark_he_sees_from_the_whole_picture_what_his_head_does(light):
 @pytest.mark.parametrize("world", [room(3, 0), room(3, 40)])
 def test_where_he_sees_too_little_he_locks_nothing(world, fault):
     """A plain wall, or a room that is as good as dark: what stays the same there is the grain and the rim of the lens. Up and
-    down it goes all the same, and he does not say that he has seen it."""
+    down it goes all the same, also to see whether there is more to see further up, and he does not say that he has seen it."""
     head = dim(Head(fault, world=world), 0.5 if world.min() == world.max() else 0.02)
     n = make(head)
     for pan, why in ((0, ""), (15, neck.TOO_LITTLE), (-15, neck.TOO_LITTLE)):
         got = n.aim(pan, -30)
-        assert got.ok != bool(why) and got.why == why and not got.seen and len(got.steps) <= 1
+        assert got.ok != bool(why) and got.why == why and not got.seen and len(got.steps) <= (2 if why else 1)
         assert got.tilt == pytest.approx(-27, abs=1) and head.tilt == pytest.approx(-30, abs=1)
     assert not n.locked and all(neck.CHANNEL["pan"] not in s[3] for s in head.sent)
+
+
+def carpet(*things):
+    """A room with a plain carpet, and things on it that differ, so many degrees to his left."""
+    img = ROOM.copy()
+    img[980:] = 110
+    for deg in things:
+        cv2.rectangle(img, (1770 - 10 * deg, 1180 + deg), (1830 - 9 * deg, 1290 + deg), 40 + 3 * deg, -1)
+    return cv2.GaussianBlur(img, (3, 3), 0)
+
+
+def been_there(head):
+    """A neck that has turned so far to both sides before."""
+    n = make(head)
+    n.clear["pan"] = neck.RANGE["pan"]
+    return n
+
+
+@pytest.mark.parametrize("things, up", [((), [0, 0]), ((0,), [0]), ((0, 50), []), ((50,), [])])
+def test_over_a_plain_carpet_his_head_turns_aside_where_he_sees_the_room(things, up):
+    """Before something in his way he looks at the floor on both sides of it. There was too little on it to watch his neck by, so
+    his head stayed turned to the side, and he walked on like that (31 December)."""
+    n = been_there(dim(head := Head(gain=neck.GOES, world=carpet(*things)), 0.8))
+    assert n.aim(0, -32).ok
+    sent = len(head.sent)
+    for pan in (55, -65):
+        got = n.aim(pan, -32)
+        assert got.ok and got.pan == pytest.approx(head.pan, abs=3)
+        assert abs(head.told["pan"] - pan) <= neck.SPARE_DEG + 0.1 and head.told["tilt"] == pytest.approx(-32, abs=0.1)
+    assert [round(s[1]) for s in head.sent[sent:] if s[3] == (1,) and s[1] > -30] == up
+    assert n.aim(0, -32).ok and head.pan == pytest.approx(0, abs=1) and not n.locked
+
+
+def test_and_there_he_notices_when_it_is_stuck():
+    n = been_there(dim(head := Head("stuck", world=carpet()), 0.8))
+    assert n.aim(0, -32).ok
+    assert not n.aim(40, -32).ok and "stuck" in n.locked["pan"] and head.tilt == pytest.approx(-32, abs=1)
 
 
 def wall(*hangs):
@@ -533,6 +570,15 @@ def test_the_head_rests_after_travelling_one_way():
     assert n.rest() is None
     head.t += neck.FAR_HOLD_S + 1
     assert abs(n.rest().pan) < 1.2
+
+
+def test_and_for_up_and_down_it_need_not_rest():
+    n = been_there(head := Head())
+    assert n.aim(0, -32).ok
+    began = head.t
+    assert n.aim(60, -32).ok and head.t - began < 60 * neck.MS_PER_DEG / 1000 + 0.6
+    began = head.t
+    assert n.aim(60, 0).ok and n.aim(0, 0).ok and head.t - began > neck.REST_S + 60 * neck.MS_PER_DEG / 1000 - 0.05
 
 
 def test_asked_to_look_there_he_looks_longer_than_at_a_glance():
