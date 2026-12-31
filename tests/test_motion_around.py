@@ -115,7 +115,7 @@ class Body:
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0,
-                               place=(0.0, 0.0, 0.0))
+                               place=(0.0, 0.0, 0.0), joints=(UNKNOWN,) * 16)
 
     def state(self):
         return {"head": {"locked": self.locked, "goal_deg": self.goal, "range_deg": {"pan": [-self.goes, self.goes]}}}
@@ -271,7 +271,30 @@ def test_a_picture_belongs_to_where_he_looks_when_it_is_taken(monkeypatch):
 
     monkeypatch.setattr(around, "Eye", Eye)
     monkeypatch.setattr(around, "QUIET_S", 0.0)
-    assert around.Turning(body).view().heading == 1.5
+    view = around.Turning(body).view()
+    assert view.heading == 1.5 and view.joints is None
+    now = body.now
+    body.now = lambda: SimpleNamespace(**vars(now()) | {"joints": (500,) * 16})
+    assert len(around.Turning(body).view().joints) == 16  # so he need not bend his knees for the floor to lie where he sees it
+
+
+@pytest.mark.parametrize("sways, looks", [(0, 1), (3, 4), (999, 7)])
+def test_he_takes_his_picture_as_soon_as_he_stands_still(monkeypatch, sways, looks):
+    body, asked, t = Body(), [], [0.0]
+
+    def window(seconds):
+        asked.append(seconds)
+        rows = np.zeros(10, BODY_DTYPE)
+        rows["gyro"][:, 0], rows["gyro"][3, 1] = 8.0 * (len(asked) <= sways), 15.6  # that axis says so also when he stands
+        return rows
+
+    body.feed = SimpleNamespace(window=window)
+    monkeypatch.setattr(around, "time", SimpleNamespace(
+        monotonic=lambda: t[0], time=time.time, sleep=lambda s: t.__setitem__(0, round(t[0] + s, 3))))
+    monkeypatch.setattr(around, "QUIET_S", 0.33)
+    monkeypatch.setattr(around.Turning, "_seen", lambda self: View(BLANK, self.heading))
+    around.Turning(body).view()
+    assert len(asked) == looks and t[0] == pytest.approx(around.TICK_S * min(sways, looks))
 
 
 def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypatch):
@@ -442,7 +465,7 @@ def test_with_a_neck_that_goes_so_far_he_finds_them_before_he_turns(views, where
     got = face(body, room)
     assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_DEG
     assert len({way for way, _ in body.did}) <= 1  # straight to them, and nowhere else
-    assert [pan for pan, _ in body.looks] == [None, *(0, 60, -60)[:looks], *[0.0] * (looks > 1)]
+    assert [pan for pan, _ in body.looks] == [None, *(60, -60)[:looks - 1], *[0.0] * (looks > 1)]
 
 
 def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):

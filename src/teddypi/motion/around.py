@@ -27,9 +27,11 @@ import json
 import math
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Thread
 
 import numpy as np
 
@@ -52,7 +54,8 @@ TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts i
 QUICKLY = True  # whether he turns in big twists, in half the time, when nobody says how
 FAILS, SLOW_S = 2, 3600.0  # after that has gone wrong so many times in a row he turns step by step for so long
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
-QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture; so long he waits for one
+QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture, after so long at the latest; so long he waits for one
+STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping no faster than that
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
@@ -74,7 +77,7 @@ class View:
     tilt: float = 0.0  # of his head, degrees, + = up
     pan: float = 0.0  # the same, + = left: his body faces heading - pan
     place: tuple = (0.0, 0.0, 0.0)  # where he stood, as `BodyState.place` counts
-    joints: dict | None = None  # degrees, by name; None: he stood with his knees bent
+    joints: dict | None = None  # degrees, by name; None: not known, so he stood with his knees bent
 
 
 LEVEL = View(None, 0.0)
@@ -219,6 +222,11 @@ class Turning:
             return False
         return True
 
+    @property
+    def bent(self) -> bool:
+        """He keeps his knees bent after his last step, so the next one comes at once."""
+        return self._bent > time.monotonic()
+
     def bend(self, hold_s: float = NEXT_S) -> None:
         """He stands with his knees bent, as after every step, and for a while: every picture from the same height."""
         if self._bent - time.monotonic() < NEXT_S / 2:
@@ -257,9 +265,15 @@ class Turning:
             raise BodyError("my feet slip on this floor, and I don't get round")
 
     def view(self) -> View:
-        """What he sees now, standing still."""
-        time.sleep(QUIET_S)
+        """What he sees now, as soon as he stands still."""
+        until = time.monotonic() + QUIET_S
+        while time.monotonic() < until and not self._still():
+            time.sleep(TICK_S)
         return self._seen()
+
+    def _still(self) -> bool:
+        turns = self.body.feed.window(STILL_S)["gyro"]  # over some samples: a single one of its coarse axis says little
+        return len(turns) > 0 and float(np.linalg.norm(turns.mean(0))) < STILL_DPS
 
     def glance(self, pan: float | None = None, tilt: float | None = None) -> View:
         """What he sees with his head turned so far, + = left, or held so high, + = up; the body does nothing for it.
@@ -286,13 +300,22 @@ class Turning:
         """Whether somebody else has had a wish for his head since his last look."""
         return goal != self._head
 
-    def straighten(self) -> None:
+    def looks(self, pan: float = 0.0, tilt: float | None = None) -> View:
+        """`glance` where his head does not point there yet, else `view`. tilt: None = so high that he sees people."""
+        return self.glance(**goes) if (goes := self._goes(pan, tilt)) else self.view()
+
+    def straighten(self, tilt: float | None = None) -> None:
         """Somebody asked him to look aside a moment ago, or he has looked at the floor: who turns with his body looks
-        ahead, and so high that he sees people."""
-        aside, low = abs(self.pan) > THERE_DEG, abs(self.tilt - self.level) > THERE_DEG
-        if aside or low:
+        ahead, and so high that he sees people, or so low."""
+        if goes := self._goes(0.0, tilt):
             with suppress(BodyError):
-                self.glance(0.0 if aside else None, self.level if low else None)
+                self.glance(**goes)
+
+    def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:
+        """What is left for his neck to do until his head points there."""
+        tilt = self.level if tilt is None else tilt
+        there = abs(self.pan - pan) <= THERE_DEG, arrived(self.tilt, tilt)
+        return {axis: deg for axis, deg, is_there in zip(("pan", "tilt"), (pan, tilt), there) if not is_there}
 
     def _seen(self) -> View:
         eye, since = Eye("head"), time.monotonic()
@@ -301,7 +324,7 @@ class Turning:
                 raise BodyError("the camera in my head gives no picture")
             time.sleep(0.03)
         s, pan = _now(self.body), self.pan
-        return View(frame.bgr, s.heading - self._began + pan, tuple(s.up), s.head[1], pan, tuple(s.place))
+        return View(frame.bgr, s.heading - self._began + pan, tuple(s.up), s.head[1], pan, tuple(s.place), degrees(s.joints))
 
     def passing(self) -> View:
         """What he sees in the middle of a walk, at the calmest moment of a whole step: his head turns and tips by up to 60
@@ -388,17 +411,27 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     from 0, left, to 1, right, and perhaps "facing" and "distance_m". Nobody ahead: he looks to the left and to the
     right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
     ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
-    return find(Turning(body, may_turn, quick), look, x)
+    out = find(turning := Turning(body, may_turn, quick), look, x)
+    if out.found:
+        try:
+            turning.straighten()
+            turning.to(turning.goal)
+        except (BodyError, Ended) as e:
+            out.why = str(e)
+        out.turned_deg = round(turning.heading, 1)
+    return out
 
 
 def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None) -> Faced:
-    """`face`, as the beginning of something longer."""
-    out, goal = Faced(x is not None), None if x is None else turning.heading + turning.pan + bearing(x)
+    """Who `face` turns to: `turning.goal` is where they are. When nobody is there he looks ahead again."""
+    out = Faced(x is not None)
+    if x is not None:
+        turning.goal = turning.heading + turning.pan + bearing(x)
+        return out
     try:
-        turning.straighten()
-        if goal is None and _now(turning.body).tilt > UPRIGHT_DEG:
+        if _now(turning.body).tilt > UPRIGHT_DEG:
             turning.act("stand")
-        for stop in SEARCH if goal is None else ():
+        for stop in SEARCH:
             try:
                 view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
@@ -406,10 +439,10 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
                 continue
             if people := look(_jpeg(view)).people:
                 out.person = min(people, key=lambda p: (not p.get("facing"), p.get("distance_m") or 99.0))
-                out.found, out.why, goal = True, None, view.heading + bearing(out.person["x"], view)
-                break
+                out.found, out.why, turning.goal = True, None, view.heading + bearing(out.person["x"], view)
+                return out
         turning.straighten()
-        turning.to(goal or 0.0)
+        turning.to(0.0)
     except (BodyError, Ended) as e:
         out.why = str(e)
     out.turned_deg = round(turning.heading, 1)
@@ -420,10 +453,24 @@ def _towards(turning: Turning, deg: float) -> View:
     """What there is so far to his left, seen with his head turned there, or with all of him."""
     if turning.neck_turns and turning.goes[0] <= deg <= turning.goes[1]:
         with suppress(BodyError):  # his neck does not get there: then all of him
-            return turning.glance(deg)
+            return turning.looks(deg)
     turning.straighten()
     turning.to(deg)
     return turning.view()
+
+
+def beside(does: Callable, *args, **how) -> Future:
+    """What it says, for later: it is done beside whatever he does meanwhile."""
+    says = Future()
+
+    def do() -> None:
+        try:
+            says.set_result(does(*args, **how))
+        except Exception as e:  # for whoever asks what it says
+            says.set_exception(e)
+
+    Thread(target=do, name="beside", daemon=True).start()
+    return says
 
 
 def _now(body: BodyClient):

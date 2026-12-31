@@ -893,8 +893,8 @@ the right, 17 to 21 for each quarter of the picture.
 ## Coming, and going back
 
 `come(BodyClient(), look)` is "come here": he finds somebody like `face` and then looks down at the floor between them
-(`motion/way.py`): knees bent, head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with
-marks beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
+(`motion/way.py`), his head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with marks
+beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
 He walks up to them, looks at the floor again on the way, and stops 8 cm before whatever is in his way. With their feet in
 the picture he knows how far away they are and keeps his head down until he is there; without them he goes 0.8 of the way
 that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer steps he makes
@@ -919,6 +919,14 @@ more than 20 degrees aside, after a fall, and when his legs get him nowhere for 
 The whole simulated Teddy, with stand-ins for his camera and the models, was in front of somebody 3.5 m away after 66 s in
 one walk with eight looks in passing, and on a carpet as hard for him as the real one after 74 s; when he stopped every five
 steps it was 130 and 264 s. In dim light he still has to stop, because one picture is not enough then.
+
+**He begins at once** since 31 December. Before, he did one thing after the other: his neck checked that his head was
+straight, he took a picture, a model looked who was on it, he turned, bent his knees, looked down, took the next picture and
+waited until it was nearly read. Now he takes his picture as soon as he stands still, and while somebody looks who is on it
+his head goes down already. What is up to 20 degrees aside his steps do on the way, and the first of them bends his knees.
+How he holds his eyes then his joints say, so the floor need not wait for that. When nobody was ahead he looks up again, to the
+left and to the right. The whole simulated Teddy began to walk 3 s after "come here" instead of 10, and instead of 12 with
+somebody 15 degrees beside him; 1.5 m away he was in front of them after 22 s, not 28 and 30.
 
 **Told how many steps to take, he looks where he goes, too** (`going.Told`, `BodyClient.act`). "Walk twenty steps" is 1.2 m,
 and until then he saw nothing of it. Now his head goes down first, which takes a second, and the first picture is taken while

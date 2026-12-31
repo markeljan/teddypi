@@ -96,6 +96,8 @@ def test_he_looks_down_and_says_how_far_the_floor_is_free():
     assert "He wants to lie down on his front and" in asked[-1][0]
     wide, narrow = (np.abs(asked[-1][1].astype(int) - drawn(looks()[0], half)).mean() for half in (0.36, 0.1))
     assert wide < 3 < narrow
+    ahead(him := Him(), ask=ask, seen=lambda: him.did.append("may walk"))  # and his first step bends his knees anyway
+    assert him.did == [TILT, "may walk"]
 
 
 def test_the_strip_leads_to_where_he_wants_to_go():

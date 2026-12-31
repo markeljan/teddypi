@@ -7,7 +7,9 @@
     BodyClient().act("walk_forward", 20)  # "walk twenty steps": he sees where he goes, too (`along`)
 
 Before he walks he looks at the floor in front of him (motion/way.py), and he goes no further than it is free. In the same
-picture he sees their feet, and with those in his eyes he need not raise his head until he is there.
+picture he sees their feet, and with those in his eyes he need not raise his head until he is there. Called, he shows at
+once that he has heard it: while somebody still looks who is there, his head goes down for the way. What is a little aside
+his steps do as he walks.
 
 He does not stop for the next look (`Floor`). What throws him is beginning and stopping, and somebody needs some 4 s to read
 such a picture. So he takes the next one in passing, early enough, keeps to the strip of floor that has been read, and turns
@@ -41,7 +43,7 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.core.files import kept
 from teddypi.motion import usual
-from teddypi.motion.around import THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, falls, find, measured
+from teddypi.motion.around import THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, beside, falls, find, measured
 from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, towards
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
@@ -66,7 +68,7 @@ STOPS_CM = 1  # so far he still goes when he stops in the middle of a step
 AGAIN_CM = 30  # with so little left of the floor he has seen he stands and looks, unless he knows what is there
 LEAST_CM = 100 * ABOUT_M  # for less than that he does not begin to walk
 READ_S, EARLY_S = 4.0, 3.0  # so long until somebody has read a picture; and he takes the next one that much earlier still
-STEP_S, SWAYS_S = 1.0, 0.8  # a step of any walk; and before the first one he only shifts his weight
+STEP_S, SWAYS_S, BENDS_S = 1.0, 0.8, 1.0  # a step of any walk; before the first one he shifts his weight, and bends his knees
 FOLLOW_CM = 30  # so far after the last picture he takes the next one, where somebody's feet may be or something lies
 MISSED = 2  # so many times in a row he does not see their feet, or nothing at all, before he believes it
 STUCK_S = 5.0  # not a step further in so long: his legs get him nowhere, or he does not feel how far they do
@@ -106,7 +108,16 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x, may_turn and quick: see
     `around.face`. ahead says how far the floor in front of him is free and where their feet are (`way.ahead`): he looks
     before he walks, and again on the way. walks: other steps than his usual ones."""
-    faced = find(turning := Turning(body, may_turn, quick), look, x)
+    turning = Turning(body, may_turn, quick)
+
+    def who(jpeg: bytes):
+        """Meanwhile he looks down for the way. When his head is turned aside, perhaps he has to look further that way."""
+        says = beside(look, jpeg)
+        if abs(turning.pan) <= THERE_DEG:
+            turning.straighten(TILT)
+        return says.result()
+
+    faced = find(turning, who, x)
     out, free = Went(person=faced.person, why=faced.why or (None if faced.found else "I don't see anybody")), None
     them = _guess(faced.person or {}, out), turning.goal - turning.heading  # metres, degrees to his left; None = he has to look
     far, sure = None, False  # sure: he has seen their feet
@@ -115,15 +126,18 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
             if them is None:
                 turning.straighten()
                 view = turning.view()
-                if not (people := look(_jpeg(view)).people):
+                if not (people := who(_jpeg(view)).people):
                     raise BodyError("I don't see them any more")
                 out.person = min(people, key=lambda p: abs(bearing(p["x"], view)))  # still the same one
                 them = _guess(out.person, out), bearing(out.person["x"], view)
             far, off = them
             if far <= NEAR_M + ABOUT_M or free and free.somebody and free.cm <= 100 * NEAR_M:
+                if not out.walked_cm:  # else his steps have turned him to them
+                    turning.to(turning.heading + off)
                 out.there = True
                 break
-            if abs(off) > ASIDE_DEG:
+            turning.straighten(TILT)
+            if abs(off) > ASIDE_DEG:  # less than that his steps do on the way
                 turning.to(goal := turning.heading + off)
                 them = far, _wrap(goal - turning.heading)
                 free = replace(free, feet=None) if _at_his_toes(free) else None  # it lies there still, too near for his eyes
@@ -317,19 +331,12 @@ class Look:
     read it, which `free` waits for, he may move. passing: it is made while he walks, and nobody waits for the picture."""
 
     def __init__(self, ahead: Callable[..., Free], turning: Turning, to: tuple[float, float], passing: bool = False) -> None:
-        self.passing, self._to, self._seen, self._says = passing, to, Event(), Future()
-        Thread(target=self._read, args=(ahead, turning), name="floor", daemon=True).start()
+        self.passing, self._to, seen = passing, to, Event()
+        self._says: Future[Free] = beside(ahead, turning, seen=seen.set, to=to, passing=passing)
+        self._says.add_done_callback(lambda _: seen.set())  # also when he sees nothing
         if not passing:
-            self._seen.wait()
+            seen.wait()
         self.at = _now(turning.body).place
-
-    def _read(self, ahead: Callable[..., Free], turning: Turning) -> None:
-        try:
-            self._says.set_result(ahead(turning, seen=self._seen.set, to=self._to, passing=self.passing))
-        except Exception as e:  # for whoever asks what he sees
-            self._says.set_exception(e)
-        finally:
-            self._seen.set()
 
     def wait(self, s: float) -> None:
         """Until somebody has read it, but no longer than so many seconds."""
@@ -375,7 +382,7 @@ class Floor:
             if more + each <= (left := self._left(self.stands)):
                 break
         if self.look:  # he begins so late that somebody has read it before he would have to stop again
-            self.look.wait(READ_S - SWAYS_S - STEP_S * (left - more) / each)
+            self.look.wait(READ_S - SWAYS_S - (not self.turning.bent) * BENDS_S - STEP_S * (left - more) / each)
         if left >= LEAST_CM:
             went = _steps(self.turning, self.move, max(1, min(FAR, math.ceil((left - more) / each))), more, self)
             self.stands = _now(body).place  # as he counted: he has not looked at the carpet yet

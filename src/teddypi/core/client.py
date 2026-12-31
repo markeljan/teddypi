@@ -353,7 +353,7 @@ class BodyClient:
 
         return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
 
-    def room_ahead(self, turning=None, seen=lambda: None, to: tuple[float, float] | None = None, passing: bool = False):
+    def room_ahead(self, turning=None, seen=None, to: tuple[float, float] | None = None, passing: bool = False):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
         Without cables he may leave his place, and where he cannot see the floor he walks all the same, some steps at a
         time. seen, to, passing: see `way.ahead`; what he does not see in passing he has to stop for (BodyError)."""

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from conftest import until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyError
@@ -17,7 +18,7 @@ from teddypi.motion import around, going
 from teddypi.motion.around import LEVEL_DEG, View, pixels
 from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M, RIGHT, SPARE_CM,
                                   SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
-from teddypi.motion.way import Free
+from teddypi.motion.way import TILT, Free
 
 pytest.importorskip("cv2")
 BLANK = np.zeros((480, 640, 3), np.uint8)
@@ -47,13 +48,14 @@ class Clock:
 
 
 CLOCK = Clock()
-COUNT_S, SWAYS_S, READS_S = 1.05, 0.6, 3.6  # one count of a walk; he sways before his first step; a model reads a picture
+COUNT_S, SWAYS_S, BENDS_S = 1.05, 0.6, 1.1  # one count of a walk; before his first step he bends his knees and sways
+READS_S = 3.6  # a model reads a picture
 
 
 class Body:
     """Walks and turns in a room, each step a little shorter than measured. x is ahead of his place, y left of it."""
 
-    here = None
+    here, pan = None, 0.0
 
     def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9, further={}):
         self.x, self.y, self.turned, self.cable_m, self.steps, self.did = x, y, turned, cable_m, steps, []
@@ -61,6 +63,7 @@ class Body:
         self.further = further  # cm that each walk takes him further than its steps
         self.teddyd, self.head, self.most = self, 0.0, abs(turned)  # most: so far he was ever turned
         self.walks, self.records, self.pulls, self.falls = None, {}, 0.0, None
+        self.bent = 0.0  # until then he keeps his knees bent
         Body.here = self
 
     def now(self):
@@ -90,9 +93,11 @@ class Body:
         self.jobs += 1
         self.did.append((move, count))
         if not wait:  # he walks while somebody watches his way
-            self.walks = SimpleNamespace(id=self.jobs, move=move, left=float(count), sways=SWAYS_S, went=0.0, to=None, fell=False)
+            sways, self.holds = SWAYS_S + BENDS_S * (CLOCK.t > self.bent), hold_s
+            self.walks = SimpleNamespace(id=self.jobs, move=move, left=float(count), sways=sways, went=0.0, to=None, fell=False)
             return {"id": self.jobs, "state": "running"}
         CLOCK.sleep(COUNT_S * count + 1)
+        self.bent = CLOCK.t + hold_s
         self.x, self.y, self.turned = x, y, turned
         self.most = max(self.most, abs(self.turned))
         self.tell(move, self.jobs)
@@ -138,12 +143,33 @@ class Body:
             return None
         self.walks, done = None, {"id": w.id, "state": "failed" if guard else "done", "went_cm": [100 * w.went, 0.0],
                                   "params": {"guard": guard}}
-        self.records[w.id] = done
+        self.records[w.id], self.bent = done, CLOCK.t + self.holds
         self.tell(w.move, w.id)
         return self.events[-1][1]
 
     def call(self, op, id):
         return {op: self.records[id]}
+
+
+class Nods(Body):
+    """His neck turns, too."""
+
+    def __init__(self, **how):
+        super().__init__(**how)
+        self.looks = []
+
+    def now(self):
+        return SimpleNamespace(**vars(super().now()) | {"head": (self.pan, self.head)})
+
+    def look(self, pan=None, tilt=None):
+        self.looks.append((pan, tilt))
+        self.pan, self.head = self.pan if pan is None else pan, self.head if tilt is None else tilt
+        bus.publish("looked", {"ok": True, "pan": self.pan, "tilt": self.head, "why": ""})
+        return {"pan": self.pan, "tilt": self.head}
+
+    def state(self):
+        head = {"locked": {}, "goal_deg": {"pan": self.pan, "tilt": self.head}, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]}}
+        return super().state() | {"head": head}
 
 
 class Ends:
@@ -194,7 +220,7 @@ class Somebody:
 
     def __call__(self, jpeg):
         self.looks += 1
-        off = math.degrees(math.atan2(self.left - self.body.y, self.ahead - self.body.x)) - self.body.turned
+        off = math.degrees(math.atan2(self.left - self.body.y, self.ahead - self.body.x)) - self.body.turned - self.body.pan
         if abs(off) > 40:
             return SimpleNamespace(people=[])
         x = float(pixels(View(BLANK, 0.0), np.array(off), np.array(0.0))[0]) / 640
@@ -214,7 +240,7 @@ def sees(free):
 @pytest.fixture(autouse=True)
 def views(monkeypatch):
     for sees in ("view", "_seen"):
-        monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading))
+        monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
     measured, subscribe = around.measured, bus.subscribe
     for module in (around, going):
         monkeypatch.setattr(module, "measured", lambda move: COUNTS.get(move) or measured(move))
@@ -599,11 +625,41 @@ def test_whoever_sends_him_elsewhere_ends_his_walk():
 
 
 def test_told_where_they_are_he_looks_down_at_once():
-    body = Body()
-    who = Somebody(body, 1.2, 0.4)
-    got = come(body, who, x=0.3, ahead=sees_their_feet(who))
-    assert got.there and who.looks == 0 and got.person == {"distance_m": pytest.approx(who.far(), abs=0.01)}
-    assert body.did[0][0] == "quick_left" and NEAR_M - 0.05 < who.far() <= THERE_M
+    for left, x, does in ((0.4, 0.3, []), (0.6, 0.2, ["quick_left"])):  # a little aside, and further than he sees the floor
+        body = Body()
+        who = Somebody(body, 1.2, left)
+        got = come(body, who, x=x, ahead=sees_their_feet(who))
+        assert got.there and who.looks == 0 and got.person == {"distance_m": pytest.approx(who.far(), abs=0.01)}
+        assert [move for move, _ in body.did] == [*does, AHEAD] and NEAR_M - 0.05 < who.far() <= THERE_M
+
+
+@pytest.mark.parametrize("ahead, left", [(2.0, 0.1), (1.7, 0.55), (2.0, -0.6)])
+def test_while_somebody_looks_who_is_there_his_head_goes_down_already_and_then_he_walks(ahead, left):
+    body, heads, begins, began = Body(), [], [], CLOCK.t
+    who, act = Somebody(body, ahead, left), body.act
+
+    def look(jpeg):
+        until(lambda: body.head == TILT)
+        heads.append(body.head)
+        return who(jpeg)
+
+    body.act = lambda *do, **how: begins.append(CLOCK.t - began) or act(*do, **how)
+    got = come(body, look, ahead=sees_their_feet(who))
+    assert got.there and heads == [TILT] and [move for move, _ in body.did] == [AHEAD]  # his steps turn him to them
+    assert begins[0] < 0.2 and NEAR_M - 0.05 < who.far() <= THERE_M
+    assert abs(math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned) < 12
+
+
+def test_when_nobody_is_ahead_he_looks_up_and_aside_and_then_down_again():
+    body = Nods()
+    who = Somebody(body, 0.5, 1.7)
+    got = come(body, who, ahead=sees_their_feet(who))
+    assert got.there and who.looks == 2 and body.did[-1][0] == AHEAD and {move for move, _ in body.did[:-1]} == {"quick_left"}
+    assert body.looks == [(None, TILT), (60, LEVEL_DEG), (0.0, TILT), (None, UP)]
+    body = Nods()
+    got = come(body, lambda jpeg: SimpleNamespace(people=[]))
+    assert got.why == "I don't see anybody" and not body.did and body.looks == [
+        (None, TILT), (60, LEVEL_DEG), (-60, None), (0.0, None)]  # and then he looks ahead
 
 
 def test_something_else_to_do_ends_it():

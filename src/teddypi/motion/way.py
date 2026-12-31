@@ -71,13 +71,14 @@ class Free:
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
-          ask: Callable[[str, bytes], dict] | None = None, seen: Callable[[], None] = lambda: None,
+          ask: Callable[[str, bytes], dict] | None = None, seen: Callable[[], None] | None = None,
           on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False) -> Free:
     """The floor in front of him, `half` metres to each side, as he sees it when he looks down. BodyError when he cannot:
     his neck is locked, his camera is gone, it is too dark, no model answers. Ended when somebody wants something else of
-    him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. on: what he
-    has to stay on; None: the "walking place" of his settings. to: the spot he walks to, metres as `now().place` counts: the
-    strip leads there. passing: he walks, with his head down already, and does not stop for it."""
+    him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. None: he
+    waits for that with his knees bent, to walk at once. on: what he has to stay on; None: the "walking place" of his
+    settings. to: the spot he walks to, metres as `now().place` counts: the strip leads there. passing: he walks, with his
+    head down already, and does not stop for it."""
     from teddypi.home import settings
 
     if passing:
@@ -85,10 +86,12 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
         if not arrived(view.tilt, TILT) or _light(view) < BRIGHT:
             raise BodyError("I can't see the floor clearly while I walk")
     else:
-        turning.bend(HOLD_S)
+        if seen is None:
+            turning.bend(HOLD_S)
         view = turning.view() if arrived(turning.tilt, TILT) else turning.glance(tilt=TILT)
         view = replace(view, bgr=_lit(turning, view))
-    seen()
+    if seen:
+        seen()
     off = max(-ASIDE_DEG, min(ASIDE_DEG, towards(view.place, to)[1])) if to else 0.0
     said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()), _jpeg(replace(view, bgr=drawn(view, half, off))))
     if not said["clear"]:
