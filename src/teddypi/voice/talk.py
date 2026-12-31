@@ -410,6 +410,8 @@ ASKS_HOW = re.compile(r"\b(?:how|what|which|where|when|why|who)\b(?! (?:about|if
                       re.I)
 CANNOT = re.compile(r"^\W*no\b|\bnot (?:yet|something i)\b|\bcan(?:['’]?t|not| not)\b|\b(?:don['’]t|do not) (?:know how|have)\b"
                     r"|\bi (?:could|can) (?:try|learn|build|practi[sc]e)\b|\bthere(?:['’]s| is) no(?:thing)?\b", re.I)
+RATHER_NOT = re.compile(r"^\W*no\b|\bcan(?:['’]?t|not| not)\b|\brather not\b"  # so he answers what he does not want to do
+                        r"|\bi (?:(?:will|would|do) not|(?:won|wouldn|don)['’]t)\b(?! forget)", re.I)
 # "Can you do the dishes?" "No. My hands don't close." And 7 to 10 s later his no once more, 2 of 2 times (2026-12-29)
 BY_NATURE = re.compile(r"\bhands (?:that )?(?:do not|don['’]t) close\b|\bno (?:wings|nose|mouth|stomach|fingers)\b"
                        r"|\btoo (?:heavy|small|hot)\b|\bcan(?:['’]?t|not) (?:lift|carry)\b", re.I)
@@ -1712,7 +1714,8 @@ class Talk:
                 talked_t = time.monotonic()
         if self.rest is rest:  # else more of it is known by now
             known = rest[:MEMORY_CHARS // 2]
-            was, go_on = BROKEN if len(rest.split()) < LONG else ALL if re.search(r"\w[.!?][\"”’']?$", known) else BEGUN
+            was, go_on = (BROKEN if heard and len(rest.split()) < LONG else ALL if re.search(r"\w[.!?][\"”’']?$", known)
+                          else BEGUN)
             t, undone = self.undone  # not when another move took its place
             what, how = UNDONE if undone and t > began - 1 and self._stopped_since(t - 2) else ("", "")
             await self.tell(REST.format(was.format(heard if was == BROKEN[0] else known),
@@ -1750,6 +1753,10 @@ class Talk:
             await asyncio.sleep(0.05)
         if self.saying is text:
             self._was_said()
+            if not (self.called or RATHER_NOT.search(text)) and (
+                    noted := await asyncio.to_thread(memory_tools.then_too, self.request)):
+                self.called, self.clock_t = True, NEVER
+                await self.tell(f"<senses>{noted}</senses>", answer=False, about="then")
             enough = 0 if self.gone_on else 20 if self.called else 1 if self.was_cut else 10
             dots, n = ("...", "…"), len(text.split())
             ends = self.rest and part_of(*(" ".join(t.split()[-5:]) for t in (self.rest, text)))  # that was all of it

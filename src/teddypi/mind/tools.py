@@ -68,6 +68,17 @@ _OF_PEOPLE = re.compile(r"\b(?:every(?:body|one)|family|friends|group|me|selfie|
 _ON_THREE = re.compile(r"\b(?:on (?:the count of )?|count(?:ing)? (?:us )?(?:down )?(?:from |to ))(\d+)\b(?! ?(?:sec|min|h))"
                        r"|\bcount(?:ing)? down\b|\b(?:after|do|with) (?:an?|the) (?:\w+ )?countdown\b|\bself[ -]?timer\b", re.I)
 SOON_S = 900  # a picture in so many seconds: they are getting ready for it
+_AFTER = r"(?:then|after (?:that|it|midnight|the count\w*)|afterwards?|at midnight)"
+_THEN_TOO = re.compile(rf"(?:(?:and|also|oh|okay|please|yes|teddy|tony)\W+)*(?:{_AFTER}\b(.+)|(.+?)\W+{_AFTER}(?:,? please)?)",
+                       re.I | re.S)
+_YOU_DO = re.compile(r"^\W*(?:(?:(?:can|could|will|would) you|you(?:['’]ll| can| could| may| will)?|we(?:['’]ll| will)? all"
+                     r"|also|do|everybody|let['’]s|play|please|sing)\b\W*)+", re.I)
+# "Okay then, thank you." "Who dances after that?" "And then no dance."
+_NO_WISH = re.compile(r"^\W*(?:call|calm|good|how|hurry|hush|listen|promise|thank|welcome|wh)"
+                      r"|\b(?:did|never|no|not|nothing)\b|n['’]t\b", re.I)
+_NO_COUNT = re.compile(r"(?:\b(?:call|cancel|(?<!n.t )forget|instead of|leave(?: out)?|never|no|not|skip|without)|n['’]t) "
+                       r"(?:(?:a|any|do|that|the|this|your) )*count", re.I)
+JUST_NOTED_S = 120  # what they say so long after he has noted a countdown can belong to it
 
 
 @dataclass(frozen=True)
@@ -116,10 +127,10 @@ def picture_at(said: str, asked: bool = False) -> dict:
     return {}
 
 
-def _to_do(do: str) -> str:
+def _to_do(do: str, sure: bool = False) -> str:
     """ "push ups", "rain(seconds=600)": the name of a move, a song or something that he has taught himself, and what it takes,
     as `Hub.does` needs it. Or a question for the web, or counting down, and what comes after that. Nothing if he has nothing of
-    that name."""
+    that name, or if it is to be sure and his body cannot be asked."""
     from teddypi import abilities
     from teddypi.core.client import BodyClient, BodyError
     from teddypi.voice.changes import QUICK, quicker
@@ -129,26 +140,27 @@ def _to_do(do: str) -> str:
         return LOOKS_UP + asks[1].strip(" `\"')")
     if counts := countdown.read(do):  # "countdown 10, say Happy New Year, then dance"
         parts = [p for p in counts[1] if not re.match(r"\s*(?:say|shout|tell|wish)\b", p, re.I)]
-        then = (_to_do("dance" if re.search(r"\bdanc", p, re.I) else p) for p in parts)
+        then = (_to_do(p, sure=True) or _to_do("dance" if re.search(r"\bdanc", p, re.I) else p) for p in parts)
         return _in_one(counts[0], _after_it(*(t for t in then if not t.startswith(LOOKS_UP))))
     words = re.sub(r"^(?:an?|the)\s", "", do.replace("(", " ").strip(" .`)"), flags=re.I).split()
     own = {a["name"] for a in abilities.known()}
     try:
         can = {m["name"] for m in BodyClient().moves()} | {"play_tune", *(f"play_{song}" for song in SONGS)}
     except (BodyError, OSError):  # whether he can he will see then
-        return " ".join(words)
+        return "" if sure else " ".join(words)
+    takes = _TAKES.search(do) and not _NO_PICTURE.search(do)  # there is a move `take`, too
     for n in range(len(words), 0, -1):
-        name, rest = "_".join(words[:n]).lower().strip("`,:"), " ".join(words[n:])
+        name, rest = "_".join(words[:n]).lower().strip("`,:").replace("-", "_"), " ".join(words[n:])
         if name in SONGS:  # "auld lang syne"
             name = f"play_{name}"
         if name in own:
             return f"{name} {rest}".strip()
-        if name in can:
+        if name in can and not takes:
             if quicker(rest) > 1 and QUICK.get(name) in can:  # "turn_right 90 quickly"
                 name = QUICK[name]
             return " ".join([name, *re.findall(r"\d+", rest)[:1]])
-    if _TAKES.search(do) and not _NO_PICTURE.search(do):  # "take a picture", "see keep=true"
-        return _after_it(PICTURE, *map(_to_do, re.split(r"\bthen\b", do, flags=re.I)[1:]))
+    if takes:  # "take a picture, then dance", "see keep=true"
+        return _after_it(*(PICTURE if _TAKES.search(part) else _to_do(part) for part in re.split(r"\bthen\b", do, flags=re.I)))
     return ""
 
 
@@ -205,7 +217,7 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         remind_at = at["remind_at"] if first or not remind_at else remind_at
         does = _in_one(first or countdown.parts(does)[0], _after_it(then, countdown.parts(does)[1]))
         say = say if _meant(say, said) else ""
-    if was and does and not countdown.parts(does)[0] and "count" not in said.lower():  # "And dance after it."
+    if was and does and not countdown.parts(does)[0] and not _NO_COUNT.search(said):  # "And dance after the countdown."
         counts, goes_on = countdown.parts(was["does"])
         does = _in_one(counts, _after_it(does, goes_on if counts else ""))
     if wake:
@@ -440,6 +452,22 @@ def day_off(said: str, now: float | None = None) -> str:
                 got += (f" To leave out {day} of {n['id']}, \"{n['text']}\": `forget` with what=\"{n['id']}\" and "
                         f"day=\"{day}\".")
     return got
+
+
+def then_too(said: str) -> str:
+    """To "And then dance.", when he had just noted that he counts down to midnight, he said "I'll dance once the year has
+    turned.", and noted nothing, 1 of 3 times: there was no dance (2026-12-31). So it is noted for him. What he is told about
+    it, or nothing: it is about something else, or none of what he can do."""
+    now = time.time()
+    counts = max((n for n in memory().notes(("promise",)) if countdown.parts(n["does"])[0] and n["due"] > now
+                  and now - n["t"] < JUST_NOTED_S), key=lambda n: n["t"], default=None)
+    for part in re.split(r"(?<=[.!?…])\s+", said) if counts else ():
+        if (m := _THEN_TOO.fullmatch(part.strip(" .!?…"))) and not _NO_WISH.search(wish := _YOU_DO.sub("", m[1] or m[2])):
+            does = _to_do(wish, sure=True) or "dance" * bool(re.search(r"\bdanc(?:e|ing)\b", wish, re.I))
+            if does and not (does == "take" or does.startswith(LOOKS_UP) or countdown.parts(does)[0] or does in counts["does"]):
+                first, goes_on = countdown.parts(counts["does"])
+                return remember(changes=counts["id"], do=_in_one(first, _after_it(does, goes_on)))
+    return ""
 
 
 def _day_off(now: float) -> str:

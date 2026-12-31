@@ -5802,9 +5802,10 @@ def test_he_is_told_all_that_was_left_of_his_story_and_nothing_of_an_older_one(m
             talk.cut_off(" ".join([*text.split()[:heard], "..."]))
         story = " ".join([line] * 30)
         rest, mine = " ".join(story.split()[3:]), "There was once a bear who counted all of the..."
-        for text, (was, go_on), left in ((story, ALL, rest), (f"{story} And one", BEGUN, f"{rest} And one"),
-                                         (mine, BROKEN, "There was once")):  # he had left that one like this himself
-            tells(text, 3)
+        for text, n, (was, go_on), left in ((story, 3, ALL, rest), (f"{story} And one", 3, BEGUN, f"{rest} And one"),
+                                            (mine, 3, BROKEN, "There was once"),  # he had left that one like this himself
+                                            (mine, 0, BEGUN, mine)):
+            tells(text, n)
             await soon(lambda: told)
             assert told == [(REST.format(was.format(left), "", "", go_on), False, "rest")]
             told.clear()

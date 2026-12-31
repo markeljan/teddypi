@@ -55,7 +55,8 @@ def test_each_word_on_its_second():
 @pytest.fixture
 def asks(monkeypatch):
     """asks("21:40", "Count down with us!", do="countdown 10", ...): what he is told, and what is noted after it."""
-    monkeypatch.setattr(BodyClient, "moves", lambda self: [{"name": n} for n in ("clap", "dance", "macarena")])
+    can = "call_me", "chicken_dance", "clap", "dance", "macarena", "push_ups", "take", "thank_you", "what_time"
+    monkeypatch.setattr(BodyClient, "moves", lambda self: [{"name": n} for n in can])
 
     def ask(at, said, **args):
         now = datetime.fromisoformat(f"2026-12-31T{at}").timestamp()
@@ -156,6 +157,39 @@ def test_what_comes_after_it_can_be_said_later(asks):
     told, noted = asks("21:43", "Do the macarena instead.", changes=n, do="macarena")
     assert noted == [(NEW_YEAR, "countdown 10 then macarena", "Happy New Year, everybody.")] and "do `macarena`" in told
     assert "none of your moves" in asks("21:44", "No, juggle.", changes=n, do="countdown 10, then juggle", remind_at="00:00")[0]
+
+
+@pytest.mark.parametrize("said, does", [
+    ("And then dance.", "dance"), ("Dance after that, please!", "dance"), ("Okay, and after it do the macarena!", "macarena"),
+    ("Then take a picture of us.", "picture"), ("And then we all clap.", "clap"), ("And then?", ""), ("Dance.", ""),
+    ("Good. And then a little dance?", "dance"), ("Can you dance after the countdown?", "dance"), ("Then we go to bed.", ""),
+    ("And a picture after that!", "picture"), ("And then count to three.", ""), ("Okay then, thank you.", ""),
+    ("And then we take a walk.", ""), ("And then don't dance.", ""), ("And then no dance.", ""), ("Who dances after that?", ""),
+    ("And then what time is it?", ""), ("And at midnight you dance.", "dance"), ("Call me at midnight.", "")])
+def test_he_only_says_that_he_will_do_it_afterwards(asks, said, does):
+    asks("21:40", "Count down to midnight with us.", do="countdown 10", remind_at="00:00")
+    told, noted = tools.then_too(said), [n["does"] for n in memory().notes(("promise",))]
+    assert noted == ["countdown 10" + f" then {does}" * bool(does)] and told.startswith("Noted as") == bool(does)
+    assert not tools.then_too(said)  # once is enough
+    asks("21:50", "And then dance.", text="Dance.")  # by now it is about something else
+    assert not tools.then_too("And then clap.")
+
+
+@pytest.mark.parametrize("said, does", [
+    ("And dance after the countdown.", "countdown 10 then dance"), ("No countdown, just dance.", "dance"),
+    ("Dance, and don't forget the count!", "countdown 10 then dance"), ("Don't count. Dance.", "dance")])
+def test_the_countdown_stays_unless_they_do_not_want_it(asks, said, does):
+    asks("21:40", "Count down to midnight with us.", do="countdown 10", remind_at="00:00")
+    assert asks("21:41", said, changes="n1", do="dance")[1] == [(NEW_YEAR, does, "Happy New Year.")]
+
+
+@pytest.mark.parametrize("do, does", [
+    ("countdown 10, then the chicken dance", "countdown 10 then chicken_dance"), ("take a picture of us", "picture"),
+    ("countdown 10, then we dance", "countdown 10 then dance"), ("dance, then take a picture", "picture then dance"),
+    ("countdown 10, then take a photo", "countdown 10 then picture"), ("take a picture, then clap", "picture then clap"),
+    ("take", "take"), ("push-ups", "push_ups")])
+def test_taking_a_picture_is_not_the_move_take(asks, do, does):
+    assert tools._to_do(do) == does
 
 
 def test_he_thinks_aloud_in_what_he_is_to_say(asks):
@@ -284,6 +318,24 @@ def test_he_counts_down_in_a_conversation(house, monkeypatch):  # noqa: F811
             assert "<said>You just said aloud: Three. Two. One. Happy New Year.</said>" in told
             await soon(lambda: any("counted down from three and said" in m.get("text", "") for m in h.eleven.got))
             assert not any("look at the sky" in m.get("text", "") for m in h.eleven.got if m.get("type") == "user_message")
+    asyncio.run(run())
+
+
+def test_what_he_only_says_that_he_will_do_after_it_is_noted(house):  # noqa: F811
+    async def run():
+        async with house() as h:
+            memory().note("To count down", "promise", due=time.time() + 3600, say="Happy New Year.", does="countdown 10")
+
+            def does():
+                return [n["does"] for n in memory().notes(("promise",)) if n["due"]]
+            await ask(h, "And then clap, Teddy.", lambda e: e.speaks("No. My hands are cold.", 0.3))
+            await soon(lambda: not h.hub.audio.talking)
+            await asyncio.sleep(1.8)
+            assert does() == ["countdown 10"]
+            await ask(h, "And then dance with us!", lambda e: e.speaks("I will dance once the year has turned.", 0.3))
+            await soon(lambda: does() == ["countdown 10 then dance"])
+            await soon(lambda: any("and do `dance`" in m.get("text", "") for m in h.eleven.got))
+            assert not any("nothing has begun" in m.get("text", "") for m in h.eleven.got)
     asyncio.run(run())
 
 
