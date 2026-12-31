@@ -555,8 +555,9 @@ def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client
     monkeypatch.setattr(Eye, "latest", lambda self, max_age=2.0: None)  # his camera has dropped off
     walks(20)
     until(lambda: teddy.body._guard and teddy.body._guard.steer)
-    client.stop()
-    assert not looks and head.goal["tilt"] == 10
+    client.stop()  # his head was still on its way up
+    until(lambda: head.goal["tilt"] == 10)
+    assert not looks
 
 
 def test_sent_further_in_the_middle_of_a_few_blind_steps_he_begins_to_look(client, teddy, monkeypatch):

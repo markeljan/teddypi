@@ -714,6 +714,26 @@ def test_a_nod_is_small_and_ends_where_it_began():
     assert max(abs(s[1] + 10) for s in head.sent[first:]) <= 10
 
 
+def test_a_nod_that_cuts_off_another_ends_where_that_one_began():
+    head = Head()
+    n = make(head)
+    n.aim(8, -10)
+    there, real = (head.pan, head.tilt), head.send
+    for cut_off in "tilt", "pan":
+        def once(ms, pulses, count=len(head.sent)):
+            if len(head.sent) > count:
+                raise ValueError("a newer head command")
+            real(ms, pulses)
+
+        n._send = once
+        with pytest.raises(ValueError):
+            n.swing(cut_off)
+        assert abs(getattr(head, cut_off) - there[cut_off == "tilt"]) > 5
+        n._send = real
+    assert n.swing("tilt").ok and (head.pan, head.tilt) == pytest.approx(there, abs=0.3)
+    assert (n.angle["pan"], n.angle["tilt"]) == pytest.approx(there, abs=1.2) and not n.about
+
+
 def test_a_turning_body_is_not_the_neck():
     head = Head()
     imu = lambda t: neck.attitude((-1, 0, 0), head.body)  # noqa: E731

@@ -183,6 +183,7 @@ class Teddyd:
         self.looked_after: int | None = None  # the job before the last look
         self.dips = self.dipped = False  # he lowers his head to see where he stands; he did, and has seen nothing
         self.lowered: tuple[int, float] | None = None  # for a job: which wish of his head that was, and where it goes back to
+        self.raised: tuple[int, float] | None = None  # the same for its last way back
         self.torque_maybe_on = True
         self.limp_t = 0.0  # since then
         self.unsettled = False  # he did something, and stands as he ended it
@@ -423,7 +424,9 @@ class Teddyd:
             self.stay_down = True
             self.stop_latched = self.stop_latched or latch
             self.body.stop()  # first the servos ...
-            self.head.overrule(blocked=self.stop_latched)
+            cut = self.head.overrule(blocked=self.stop_latched)
+            if self.raised and self.raised[0] == cut:  # his head came up by itself, and does so once it may again
+                self.lowered = self.raised
             self._drop_queued()
             if latch:
                 self.latch_file.parent.mkdir(parents=True, exist_ok=True)
@@ -569,13 +572,13 @@ class Teddyd:
 
     def _looks_up(self, now: float) -> None:
         """What his head went down for is over, and he has seen on the carpet where he stands."""
-        if (self.lowered is None or self.stop_latched or self._busy()
+        if (self.lowered is None or self.stop_latched or self._busy() or self.head.busy
                 or self.places.due and now < self.last_end + DOWN_S):
             return
         (wish, back), self.lowered = self.lowered, None
         if self.head.wishes == wish:  # else somebody has wanted him to look somewhere since
             with contextlib.suppress(HeadBusy):
-                self.head.aim(tilt=back)
+                self.raised = self.head.aim(tilt=back)["wish"], back
 
     def _finish(self, job: Job, state: str, error: str | None = None) -> None:
         """Record it and tell whoever waits. The slow part (log file, events, replies) is the postman's."""
@@ -938,7 +941,7 @@ class Teddyd:
         """His head is up, as when he looks into somebody's face, and there is no carpet to see. When he has walked or turned,
         and nobody needs him or his eyes any more, he looks down for a moment. Whatever else he wants to know from the carpet
         can wait until his head is down."""
-        asked = self.head.epoch
+        asked, wish = self.head.epoch, self.head.wishes
         if not self.places.due or self.dips or self.head.busy or self.torque_maybe_on or self.stop_latched:
             return
         if self.dipped or "tilt" in self.head.neck.locked:
@@ -946,17 +949,18 @@ class Teddyd:
             self.dipped = False
         elif now > self.head.settled_at + HEAD_RESTS_S:
             self.dips = True
-            threading.Thread(target=self._dip, args=(asked,), name="carpet", daemon=True).start()
+            threading.Thread(target=self._dip, args=(asked, wish), name="carpet", daemon=True).start()
 
-    def _dip(self, asked: int) -> None:
+    def _dip(self, asked: int, wish: int) -> None:
         def until_seen(_: int) -> None:
             this, until = self.head.epoch, time.monotonic() + DOWN_S
             while self.places.due and self.head.epoch == this and time.monotonic() < until:
                 time.sleep(0.05)
 
+        back = False
         try:
-            self.head.through([(self.head.neck.command["pan"], LOW_DEG)], until_seen, asked, own=True)
-            self.dipped = self.places.due
+            back = self.head.through([(self.head.neck.command["pan"], LOW_DEG)], until_seen, asked, own=True)
+            self.dipped = back and self.places.due
         except HeadBusy:  # he is to look somewhere else, or was stopped
             pass
         except ValueError as e:  # it is dark, or somebody walks about in front of him
@@ -965,6 +969,8 @@ class Teddyd:
             with contextlib.suppress(ValueError):
                 self.head.aim()  # up again all the same
         finally:
+            if not back and self.head.wishes == wish:  # he has nodded or was stopped down there: up again after that
+                self.lowered = wish, self.head.goal["tilt"]
             self.dips = False
 
     def _watch(self, now: float) -> None:

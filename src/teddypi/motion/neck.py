@@ -425,6 +425,7 @@ class Neck:
         self.pan_rests = -REST_S  # since then the pan servo has not turned
         self.far_until: float | None = None
         self.stays = False  # it is turned far because somebody asked him to look there
+        self.about: dict[str, float] = {}  # where a nod or a shake began that something else has cut off
         self.reference: np.ndarray | None = None
         self.off = {} if pan else {"pan": "switched off"}
         state = kept(state_file, {}) if state_file else {}
@@ -490,6 +491,7 @@ class Neck:
         if not _stepped:
             self._remember()
         high = want["tilt"] if _stepped else max(want["tilt"], self.command["tilt"])  # aside it turns while it is up
+        self.about.clear()
         self.moving = True
         try:
             for axis, to in (("tilt", high), ("pan", want["pan"]), ("tilt", want["tilt"])):
@@ -534,6 +536,7 @@ class Neck:
             out.why = RESTLESS
         if not out.why and abs(step := to - self.command["tilt"]) >= 1:
             self.moving = True
+            self.about.pop("tilt", None)
             try:
                 self._pulse("tilt", to, ms := math.ceil(MS_PER_DEG * max(abs(step), LEAST_DEG)))
                 self._sleep(ms / 1000 + SETTLE_S)
@@ -606,11 +609,13 @@ class Neck:
 
     def swing(self, axis: str = "tilt", times: int = 2, deg: float = 7.0, ms: int = 260,
               cancelled: Callable[[], bool] = lambda: False) -> Look:
-        """A nod (tilt) or a head shake (pan): small swings back and forth that end where they began, checked there."""
+        """A nod (tilt) or a head shake (pan): small swings back and forth that end where they began, checked there. Where it
+        cuts off another one, they end where that one began."""
         out = Look(pan=self.angle["pan"], tilt=self.angle["tilt"], why=self._blocked(axis) or "")
         if out.why:
             return out
-        start, before = self.command[axis], self._glance(self._clock() - 0.2)
+        again, before = bool(self.about), self._glance(self._clock() - 0.2)
+        start = self.about.setdefault(axis, self.command[axis])
         size = min(abs(deg), 10.0)
         self.moving = True
         try:
@@ -620,16 +625,19 @@ class Neck:
                     break
                 self._pulse(axis, start + (-size if k % 2 == 0 else size * 0.6), ms)
                 self._sleep(ms / 1000)
-            self._pulse(axis, start, ms)
+            for one, deg in self.about.items():
+                if not self._blocked(one):
+                    self._pulse(one, deg, ms)
             self._sleep(ms / 1000 + SETTLE_S)
         finally:
             self.moving = False
+        self.about.clear()
         if axis == "pan":
             self.one_way = 0.0
         _, went = self._between(before, self._glance(self._clock()))
         out.seen = went is not None and max(map(abs, went.values())) < STEP_DEG  # more than that is not the nod
-        if out.seen:
-            self.angle, self.seen = {k: self.angle[k] + went[k] for k in went}, True
+        if out.seen:  # again: he is back where he was before the one that was cut off, and there his angles are from
+            self.angle, self.seen = self.angle if again else {k: self.angle[k] + went[k] for k in went}, True
         out.pan, out.tilt, out.ok = self.angle["pan"], self.angle["tilt"], not out.why
         return out
 

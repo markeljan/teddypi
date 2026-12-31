@@ -104,6 +104,10 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   He goes a step beyond the middle and back with every axis that was locked, and what still does not follow is locked
   again. While the camera sees nothing he leaves the lock on. Then `looked` has `freed`.
 - `looked` on the bus tells how a look went, also one that was overruled.
+- A nod or a shake of the head overrules no look: told to look up and to nod, he nods when he is up there. It is no wish to
+  look elsewhere either, so what his head went down for is still over when that is over. Once he is stopped, no later look
+  goes on with the one that was on its way. And when he nods or is stopped while he looks at the carpet by himself, his
+  head comes up again after that; after a stop with a latch, when that is lifted (2026-12-31).
 - Startup does not move the head; until the first look he takes it to be where the board has it.
 
 A scan is one picture per angle (default 30, 0, -30), each taken after the head has settled, then the head returns. A stop

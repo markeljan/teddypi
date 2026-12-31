@@ -121,9 +121,9 @@ def test_with_his_head_up_he_looks_down_for_a_moment_to_see_where_he_stands(watc
     monkeypatch.setattr(d.places, "look", lambda picture, up, pan, tilt, *_: seen.append(tilt) or d.places.blind())
     up, down = ({1: round(CENTRE_US["tilt"] + deg * US_PER_DEG)} for deg in (28, server.LOW_DEG))
     body.look(tilt=28)
-    until(lambda: d.head.neck.angle["tilt"] > 20 and not d.head.neck.moving)
+    until(lambda: d.head.neck.angle["tilt"] > 20 and not d.head.busy, 8)
     body.look(tilt=28)  # the first time that he looked so high he went a little back
-    until(lambda: heads(watching)[-1] == up and not d.head.neck.moving)
+    until(lambda: heads(watching)[-1] == up and not d.head.busy, 8)
     before = len(heads(watching))
     watching.c.run("walk_forward", 2)
     assert d.places.due and len(heads(watching)) == before
@@ -142,6 +142,32 @@ def test_with_his_head_up_he_looks_down_for_a_moment_to_see_where_he_stands(watc
     until(lambda: heads(watching)[-1] == down, 10)
     body.look(tilt=5)  # somebody wants him to look elsewhere just then
     until(lambda: heads(watching)[-1] == {1: round(CENTRE_US["tilt"] + 5 * US_PER_DEG)} and not d.dips)
+
+
+@pytest.mark.parametrize("meanwhile", ["nod", "stop"])
+def test_a_nod_or_a_stop_while_he_looks_at_the_carpet_does_not_leave_his_head_down(watching, monkeypatch, meanwhile):
+    monkeypatch.setattr(server, "HEAD_RESTS_S", 0.1)
+    d, body = watching.d, BodyClient()
+    until(lambda: not d.places.due)
+    monkeypatch.setattr(d.exposure, "add", lambda *_: None)  # too dark, so he looks for long
+    up, down = ({1: round(CENTRE_US["tilt"] + deg * US_PER_DEG)} for deg in (20, server.LOW_DEG))
+    body.look(tilt=20)
+    until(lambda: d.head.neck.angle["tilt"] > 15 and not d.head.busy, 8)
+    watching.c.run("walk_forward", 2)
+    until(lambda: heads(watching)[-1] == down and d.head.neck.angle["tilt"] < -12, 10)
+    if meanwhile == "nod":
+        assert body.act("nod", wait=True)["look"]["ok"]
+    else:
+        body.stop(latch=True)
+        time.sleep(0.4)
+        assert heads(watching)[-1] == down  # whoever is stopped keeps his head still, too
+        body.unlatch()
+        until(lambda: heads(watching)[-1] == up, 8)
+        body.stop(latch=True)  # and stopped on its way up
+        time.sleep(0.2)
+        assert down[1] - 20 < heads(watching)[-1][1] < up[1] - 20
+        body.unlatch()
+    until(lambda: heads(watching)[-1] == up, 8)  # so long the carpet might still show him where he stands
 
 
 def heads(teddy):
@@ -215,6 +241,21 @@ def test_whoever_waits_for_a_look_always_hears_how_it_ended(teddy):
     t = time.monotonic()
     job = teddy.c.call("act", move="nod", wait=True)["job"]
     assert job["state"] == "failed" and time.monotonic() - t < 1
+
+
+def test_told_to_look_down_and_to_nod_he_nods_down_there(watching):
+    head, ends = watching.d.head, []
+    up = head.aim(tilt=-20, done=lambda look: ends.append(("look", look.ok)))["wish"]
+    head.gesture("nod", done=lambda look: ends.append(("nod", look.ok)))
+    until(lambda: len(ends) == 2, 8)
+    went, there = [us[1] for us in heads(watching)], round(CENTRE_US["tilt"] - 20 * US_PER_DEG)
+    assert ends == [("look", True), ("nod", True)] and went[0] == went[-1] == there and len(went) == 6
+    assert head.wishes == up and head.state()["goal_deg"]["tilt"] == -20  # what his head went there for still holds
+    head.aim(tilt=0, done=lambda look: ends.append(("down", look.ok)))
+    head.gesture("nod", done=lambda look: ends.append(("nod", look.ok)))
+    head.aim(tilt=10, done=lambda look: ends.append(("up", look.ok)))  # a newer look overrules both
+    until(lambda: len(ends) == 5, 8)
+    assert sorted(ends[2:]) == [("down", False), ("nod", False), ("up", True)]
 
 
 def test_the_neck_turns_only_when_it_is_switched_on(teddy):
@@ -423,6 +464,9 @@ def test_a_stop_prevents_any_followup_after_a_timed_turn(watching):
     assert sent == 2 and 1 < (at - CENTRE_US["pan"]) / US_PER_DEG < 15  # it stays where it was by then
     time.sleep(0.5)
     assert len(heads(watching)) == sent and watching.board.head[2] == at and d.head.neck.angle["pan"] < 15
+    d.head.gesture("look_up")
+    until(lambda: d.head.neck.angle["tilt"] > 20 and not d.head.busy, 8)
+    assert watching.board.head[2] == at  # and no later look goes on with it
 
 
 def test_only_the_asked_axis_moves_once(watching):

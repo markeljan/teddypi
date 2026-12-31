@@ -494,7 +494,7 @@ def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypat
 
 def test_what_his_head_went_down_for_is_over_so_it_comes_up_once_nothing_moves_him(teddy, monkeypatch):
     asked, head = [], teddy.d.head
-    monkeypatch.setattr(head, "aim", lambda *to, **back: asked.append(to or back))
+    monkeypatch.setattr(head, "aim", lambda *to, **back: asked.append(to or back) or {"wish": head.wishes})
     down = head.wishes
     up = lambda: BodyClient().look(tilt=20.0, after=down)["wish"]  # noqa: E731
     job = teddy.c.play(frames(700, 500, ms=600), wait=False)

@@ -6,12 +6,14 @@ TEDDYPI_PAN=1, or the setting "head may turn" (core/settings.py), turns it on.
 
 `epoch` counts everything that overrules a movement in progress: a newer request or a stop. Whatever the head is doing
 belongs to one epoch, and no pulse leaves after that epoch has passed or while the stop latch is on. The pulse that is still
-at work then ends where the head is (`_hold`). Whoever asked to
+at work then ends where the head is (`_hold`), and no later look goes on with one that was stopped. Only a nod overrules no
+look: "look up" and then "nod", and he looks up and nods there. Whoever asked to
 hear how a look ended (`done`) always does, also when it was overruled before it began.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
@@ -49,7 +51,7 @@ class Head:
         self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0
         self.revision = 0  # counts the pulses sent; a picture carries the one it was taken under
-        self.wishes = 0  # counts what somebody has asked of it; a stop is no wish, and no look at the carpet of his own
+        self.wishes = 0  # counts where somebody has asked it to look; no stop, no nod, and no look at the carpet of his own
         self.settled_at = 0.0
         self.busy = False  # somebody has asked it to look somewhere, and it has not got there
         self.blocked = False  # the stop latch
@@ -57,7 +59,8 @@ class Head:
         self.running = True
         self.on_stuck: Callable[[str], None] = lambda why: None
         self._cond = threading.Condition()  # sending and overruling only; never held while anything moves
-        self._todo: tuple | None = None  # (epoch, fn(cancelled) -> Look, done)
+        self._todo: list[tuple] = []  # (epoch, fn(cancelled) -> Look, done): the nods last
+        self._aims = False  # what is on its way, or begins next, is a look to `goal`
         self._never: list[Callable[[Look], None]] = []  # the `done` of what was overruled before it began
         self._sent = {axis: self._asked_before(axis) for axis in CHANNEL}
         self._way: dict[str, tuple[float, float, float, float]] = {}  # from where, to where, since when and until when
@@ -127,9 +130,9 @@ class Head:
     def _loop(self) -> None:
         while self.running:
             with self._cond:
-                self.busy = self._todo is not None
+                self.busy = bool(self._todo)
                 self._cond.wait_for(lambda: self._todo or self._never or not self.running, 1.0)
-                todo, self._todo = self._todo, None
+                todo = self._todo.pop(0) if self._todo else None
                 never, self._never = self._never, []
                 if todo is None and not self.blocked and (pan := self.neck.easier()) is not None:
                     todo = (self.epoch, self.neck.rest, None)  # nothing asked: a head that stayed far to one side comes back
@@ -149,8 +152,10 @@ class Head:
                 log.exception("neck")
                 look = f"{type(e).__name__}: {e}"
             with self._cond:
-                if isinstance(look, Look) and not look.ok and self.epoch == epoch:
-                    self.goal = dict(self.neck.command)  # it has not got there, and must not go on trying with the next look
+                if self.epoch == epoch:
+                    self._aims = False
+                    if isinstance(look, Look) and not look.ok:  # it must not go on trying with the next look
+                        self.goal = dict(self.neck.command)
             self._tell(done, look)
             why = "; ".join(f"{k}: {v}" for k, v in self.neck.locked.items())
             if why and why != self.stuck:
@@ -168,29 +173,33 @@ class Head:
     # ---- asking -----------------------------------------------------------------------------------------------------
 
     def _start(self, fn: Callable[[Callable[[], bool]], object], asked_at: int | None = None,
-               done: Callable[[Look], None] | None = None, own: bool = False) -> int:
+               done: Callable[[Look], None] | None = None, own: bool = False, aims: bool = False, nods: bool = False) -> int:
         """Hand `fn(cancelled)` to the neck thread; it overrules whatever runs. asked_at: the epoch when this was
-        asked for; refused when something else came in between. own: nobody has asked for it."""
+        asked for; refused when something else came in between. own: nobody has asked for it. aims: it goes to `goal` and
+        stays there. nods: it waits until the head is there."""
         with self._cond:
             if self.blocked:
                 raise HeadBusy("stop latch: head motion refused")
             if asked_at is not None and asked_at != self.epoch:
                 raise HeadBusy("cancelled before start by stop or a newer command")
-            self._drop()
-            self.wishes += not own
+            if not (nods and self._aims):
+                self._drop()
+                self._aims = aims
+            self.wishes += not (own or nods)
             if done is not None:
                 this, tell = self.wishes, done
                 done = lambda look: tell(replace(look, wish=this))  # noqa: E731
-            self._todo, self.busy = (self.epoch, fn, done), True
+            self._todo.append((self.epoch, fn, done))
+            self.busy = True
+            self._cond.notify_all()
             return self.epoch
 
     def _drop(self) -> None:
         """Under `_cond`: a new epoch. What was asked but has not begun never will, and what is on its way ends there."""
         self.epoch += 1
         self._hold()
-        if self._todo is not None and self._todo[2] is not None:
-            self._never.append(self._todo[2])
-        self._todo = None
+        self._never += [done for *_, done in self._todo if done is not None]
+        self._todo, self._aims = [], False
         self._cond.notify_all()
 
     def aim(self, pan: float | None = None, tilt: float | None = None, ms: int = 0,
@@ -207,14 +216,15 @@ class Head:
         ms = max(0, min(3000, int(ms)))
         stays = stays and pan is not None
         with self._cond:
-            self._start(lambda cancelled: self.neck.aim(asked["pan"], asked["tilt"], ms, cancelled, stays), done=done)
+            look = lambda cancelled: self.neck.aim(asked["pan"], asked["tilt"], ms, cancelled, stays)  # noqa: E731
+            self._start(look, done=done, aims=True)
             self.goal = {k: min(self.neck.range[k][1], max(self.neck.range[k][0], v)) for k, v in asked.items()}
             return {**self.goal, "wish": self.wishes}
 
     def dip(self, tilt: float) -> int:
         """Down or up in the middle of a walk, when no camera can check it (`Neck.dip`). Returns the number of this wish."""
         with self._cond:
-            self._start(lambda cancelled: self.neck.dip(tilt, cancelled))
+            self._start(lambda cancelled: self.neck.dip(tilt, cancelled), aims=True)
             low, high = self.neck.range["tilt"]
             self.goal = self.goal | {"tilt": min(high, max(low, float(tilt)))}
             return self.wishes
@@ -242,7 +252,7 @@ class Head:
             if not self.pan_ok:
                 raise ValueError("my neck cannot turn: the pan servo is off (TEDDYPI_PAN)")
         if isinstance(what, str):
-            self._start(lambda cancelled: self.neck.swing(what, cancelled=cancelled), asked_at, done)
+            self._start(lambda cancelled: self.neck.swing(what, cancelled=cancelled), asked_at, done, nods=True)
         else:
             if overlay.changed_at("motion.neck:RANGE"):  # his human has set how far it may go: so far he looks
                 what = tuple(self.neck.range[axis][v > 0] if v else v for axis, v in zip(("pan", "tilt"), what))
@@ -254,10 +264,10 @@ class Head:
         return note
 
     def through(self, positions: list[tuple[float, float]], at_each: Callable[[int], None],
-                asked_at: int | None = None, own: bool = False) -> None:
-        """Visit positions one by one (blocking), call at_each(k) at each, then go back. HeadBusy when overruled. own: nobody
-        has asked for it."""
-        back, over, failed = dict(self.neck.command), threading.Event(), []
+                asked_at: int | None = None, own: bool = False) -> bool:
+        """Visit positions one by one (blocking), call at_each(k) at each, then go back. Returns whether the head is back.
+        HeadBusy when overruled before it was everywhere. own: nobody has asked for it."""
+        start, over, failed, back = dict(self.neck.command), threading.Event(), [], []
 
         def walk(cancelled) -> None:
             try:
@@ -268,7 +278,8 @@ class Head:
                     if not look.ok:
                         raise ValueError(f"the head did not get to pan {pan:.0f}, tilt {tilt:.0f}: {look.why}")
                     at_each(k)
-                self.neck.aim(back["pan"], back["tilt"], 0, cancelled)
+                with contextlib.suppress(HeadBusy):
+                    back.append(self.neck.aim(start["pan"], start["tilt"], 0, cancelled).ok)
             except Exception as e:
                 failed.append(e)
             finally:
@@ -280,13 +291,19 @@ class Head:
                 raise HeadBusy("cancelled by stop or a newer head command")
         if failed:
             raise failed[0]
+        return any(back)
 
-    def overrule(self, blocked: bool | None = None) -> None:
-        """A stop: whatever the head was doing ends here. blocked: set or lift the stop latch."""
+    def overrule(self, blocked: bool | None = None) -> int | None:
+        """A stop: whatever the head was doing ends here. blocked: set or lift the stop latch. Returns which wish was on its
+        way, or None."""
         with self._cond:
             if blocked is not None:
                 self.blocked = blocked
+            cut = self.wishes if self._aims else None
             self._drop()
+            if cut is not None:
+                self.goal = dict(self._sent)
+            return cut
 
     def state(self) -> dict:
         s = self.neck.state()
