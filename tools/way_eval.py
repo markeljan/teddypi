@@ -5,6 +5,7 @@
     uv run python tools/way_eval.py --first 24      # 24 others, to see that a change was not made for the first ones
     uv run python tools/way_eval.py --light 0.15    # in the evening, with the lamp off
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
+    uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     TEDDYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
 
@@ -38,6 +39,7 @@ from teddypi.teddyd.place import seen_from
 UPRIGHT, FAR_CM, NEAR_CM = (-1.0, 0.0, 0.0), 120, 60  # so near is what he asks the way past
 SIDE, WIDE = 1200, 100.0  # pixels and degrees of the straight picture that his lens then bends
 NOISE = 4.0
+FAR_M, HEADS = (0.5, 0.7, 0.9, 1.2, 1.6, 2.2, 3.0), (0.0, 20.0, 30.0, way.TILT)  # to their toes; how high he looks for them
 
 
 class Room:
@@ -195,6 +197,116 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
     return 0 if off or draws else 1
 
 
+def somebody(far: float, off: float, sits: bool, shirt: list[float]) -> list[tuple]:
+    """A grown-up who faces him, so many metres from him to their toes and so many degrees to his left, as far as shapes from a
+    box of bricks go. Of each: its kind, size, place, colour; of a limb: how thick it is, and where it begins and ends."""
+    jeans, seam, skin, white, dark, hair = (
+        [0.16, 0.24, 0.42], [0.1, 0.15, 0.28], [0.86, 0.66, 0.54], [0.9, 0.9, 0.88], [0.3, 0.27, 0.24], [0.2, 0.13, 0.08])
+    x, z = (-0.42, 0.55) if sits else (0.0, 0.92)  # their hips, from between their feet
+    parts = [("ellipsoid", (0.12, 0.17, 0.13), (x, 0, z), jeans), ("cylinder", (0.135, 0.018), (x, 0, z + 0.07), dark),
+             ("ellipsoid", (0.12, 0.17, 0.3), (x, 0, z + 0.28), shirt), ("limb", 0.05, (x, 0, z + 0.5), (x, 0, z + 0.62), skin),
+             ("ellipsoid", (0.1, 0.08, 0.12), (x, 0, z + 0.68), skin), ("sphere", (0.016,), (x + 0.1, 0, z + 0.665), skin),
+             ("ellipsoid", (0.105, 0.09, 0.09), (x - 0.02, 0, z + 0.74), hair),
+             ("box", (0.004, 0.025, 0.005), (x + 0.092, 0, z + 0.62), [0.6, 0.25, 0.22])]
+    if sits:
+        parts += [("box", (0.22, 0.22, 0.015), (x, 0, 0.43), dark), ("box", (0.012, 0.21, 0.25), (x - 0.22, 0, 0.8), dark)]
+        parts += [("limb", 0.015, (x + a, b, 0), (x + a, b, 0.43), dark) for a in (-0.2, 0.2) for b in (-0.2, 0.2)]
+    for s in (-1, 1):
+        knee, hip = (0.03, 0.11 * s, 0.5), (x, 0.11 * s, 0.53) if sits else (0, 0.1 * s, 0.9)
+        shoulder, elbow = (x, 0.2 * s, z + 0.5), (x + 0.02, 0.27 * s, z + 0.2)
+        hand = (x + 0.3, 0.13 * s, z + 0.06) if sits else (x + 0.1, 0.27 * s, z - 0.08)
+        foot = 0.1 * s
+        parts += [("box", (0.13, 0.045, 0.012), (0.02, foot, 0.012), dark), ("limb", 0.062, (-0.04, foot, 0.1), knee, jeans),
+                  ("box", (0.08, 0.042, 0.03), (-0.03, foot, 0.05), white), ("limb", 0.082, knee, hip, jeans),
+                  ("ellipsoid", (0.09, 0.043, 0.045), (0.06, foot, 0.035), white), ("limb", 0.05, shoulder, elbow, shirt),
+                  ("cylinder", (0.067, 0.02), (-0.035, foot, 0.1), seam), ("limb", 0.036, elbow, hand, skin),
+                  ("sphere", (0.014,), (x + 0.098, 0.38 * foot, z + 0.7), [0.05] * 3), ("ellipsoid", (0.05, 0.03, 0.05), hand, skin),
+                  ("ellipsoid", (0.03, 0.012, 0.03), (x, foot, z + 0.68), skin)]
+    far, a = far + 0.15, math.radians(off)
+
+    def there(at: tuple) -> tuple[float, float, float]:
+        ahead, left = far - at[0], -at[1]
+        return ahead * math.cos(a) - left * math.sin(a), ahead * math.sin(a) + left * math.cos(a), at[2]
+
+    return [(kind, size, *map(there, places), rgb) for kind, size, *places, rgb in parts]
+
+
+def draw_them(parts: list[tuple], tilt: float) -> np.ndarray:
+    """What he sees of them, with his head held so high, in a room with a light carpet."""
+    import mujoco as mj
+
+    spec, solid, noise = mj.MjSpec(), {"contype": 0, "conaffinity": 0}, np.random.default_rng(1)
+    world = spec.worldbody
+    wool = np.clip(np.array((150, 143, 134)) + noise.normal(0, 16, (256, 256, 1)), 0, 255).astype(np.uint8)
+    spec.add_texture(name="carpet", type=mj.mjtTexture.mjTEXTURE_2D, width=256, height=256, nchannel=3,
+                     data=wool.ravel().tolist())
+    spec.add_material(name="carpet", texrepeat=[4, 4], texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = "carpet"
+    world.add_geom(type=mj.mjtGeom.mjGEOM_PLANE, size=[6, 6, 0.1], material="carpet")
+    for size, at, rgb in (([0.02, 6, 1.3], [4.2, 0, 1.3], [0.8, 0.79, 0.76]), ([6, 6, 0.02], [0, 0, 2.6], [0.9, 0.9, 0.88]),
+                          ([0.01, 0.35, 0.25], [4.17, 1.1, 1.5], [0.3, 0.45, 0.6]),
+                          ([0.02, 0.45, 1.0], [4.17, -1.4, 1.0], [0.55, 0.4, 0.28])):  # a wall, the ceiling, a picture, a door
+        world.add_geom(type=mj.mjtGeom.mjGEOM_BOX, size=size, pos=at, rgba=[*rgb, 1], **solid)
+    for kind, size, *places, rgb in parts:
+        if kind == "limb":
+            a, b = places
+            world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[size, 0, 0], fromto=[*a, *b], rgba=[*rgb, 1], **solid)
+        else:
+            world.add_geom(type=getattr(mj.mjtGeom, f"mjGEOM_{kind.upper()}"), size=[*size, 0, 0][:3], pos=list(places[0]),
+                           rgba=[*rgb, 1], **solid)
+    world.add_light(pos=[0.7, 0.9, 2.3], dir=[0.3, -0.2, -1], diffuse=[0.45] * 3)
+    return his_view(spec, tilt)
+
+
+def people(out: Path | None, draws: bool) -> int:
+    """Does he see who stands or sits near him, how far away does the model think they are, and how high should he look for it?"""
+    from teddypi.companion import sight
+    from teddypi.motion.around import bearing
+
+    dice, jobs = np.random.default_rng(0), []
+    for n, (sits, shirt) in enumerate(((False, [0.72, 0.16, 0.14]), (True, [0.15, 0.45, 0.25]))):
+        for far, off in zip(FAR_M, (0, 8, -8, -12, 6, -8, 12)):
+            for told in HEADS:
+                seen = draw_them(somebody(far, off, sits, shirt), neck.GOES * told) + dice.normal(0, NOISE, (480, 640, 3))
+                jpeg = cv2.imencode(".jpg", np.clip(seen, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+                if out:
+                    out.mkdir(parents=True, exist_ok=True)
+                    (out / f"{('stands', 'sits')[n]}_{far}_{told:+.0f}.jpg").write_bytes(jpeg)
+                jobs.append((("stands", "sits")[n], far, off, told, jpeg))
+    if draws:
+        return 0
+
+    def look(job: tuple) -> list[dict] | str:
+        try:
+            return sight.look(job[-1]).people
+        except Exception as e:
+            return str(e)[:150]
+
+    with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
+        said = list(pool.map(look, jobs))
+    for told in HEADS:
+        times, aside, asked, missed = [], [], 0, []
+        for how in "stands", "sits":
+            print(f"head told {told:+.0f}, somebody {how:6} ", end="")
+            for (pose, far, off, high, _), got in zip(jobs, said):
+                if (pose, high) != (how, told) or isinstance(got, str):
+                    continue
+                asked += 1
+                if got:
+                    near = min(got, key=lambda p: abs(bearing(p["x"]) - off))
+                    aside.append(abs(bearing(near["x"]) - off))
+                    times += [near["distance_m"] / far] * bool(near["distance_m"])
+                else:
+                    missed.append(far)
+                print(f"{far} m: {near['distance_m'] if got else 'nobody'}", end="  ")
+            print()
+        if times:
+            print(f"    seen {asked - len(missed)} of {asked}, by its guess {np.median(times):.2f} times as far away as they are "
+                  f"({min(times):.2f} to {max(times):.2f}), at worst {max(aside):.0f} degrees off\n")
+    if wrong := [got for got in said if isinstance(got, str)]:
+        print(f"{len(wrong)} not answered: {wrong[0]}")
+    return 0 if len(wrong) < len(said) else 1
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rooms", type=int, default=24)
@@ -202,9 +314,12 @@ def main() -> int:
     p.add_argument("--light", type=float, default=1.0)
     p.add_argument("--draw", action="store_true")
     p.add_argument("--past", action="store_true")
+    p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
     args = p.parse_args()
     ensure_gl()
+    if args.people:
+        return people(args.out, args.draw)
     rooms = [Room(args.first + n) for n in range(args.rooms)]
     if args.past:
         return past(dict(enumerate(rooms, args.first)), args.light, args.out, args.draw)
