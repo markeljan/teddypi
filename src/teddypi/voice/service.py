@@ -733,6 +733,7 @@ class Hub:
         """He counts down to it, or has a wish for midnight, and does what comes after that. His mind has given it to him some
         seconds early."""
         (first, then), say, due = countdown.parts(promise["does"]), aloud(promise["say"]), promise["due"]
+        self.look_up()  # nobody may have talked to him for hours, and with his head level his picture shows their legs
         if not await self._counts_down(first, say, due, lambda: any(
                 n["id"] == promise["id"] for n in memory().notes(("promise",)))):
             return
@@ -1027,8 +1028,8 @@ class Hub:
                 if self.voice == "on" or not (live.busy() or self.voice_idle_s() < 20):
                     self.reconnect = False  # back, or not needed any more
                 limit = TALK_IDLE_S if live.talk else VOICE_IDLE_S
-                if self.voice == "off" and not self.reconnect:
-                    self.look_up(False)
+                if self.voice == "off" and not self.reconnect and now - 1 > max(self.ears_until, self.counts_until):
+                    self.look_up(False)  # not while he counts, nor when he takes the picture after it
                 if (self.asleep and self.voice == "on" and min(time.time() - self.asleep, self.voice_idle_s()) > GOODNIGHT_S
                         and not self.talks() and not live.answering()):
                     await self.sleep_voice("he sleeps until he is called")

@@ -776,8 +776,9 @@ seconds he says only the tens until ten.
 **His self-timer** is made of the same: "Take a picture of us in ten seconds", "on three", "at midnight". He had made a
 video of ten seconds, at once, 5 of 6 times (2026-12-31). Now the code reads the time out of their own words, whichever
 tool he picks (`mind/tools.picture_at`), and notes "countdown 3 then picture". He counts "Three. Two. One.", it clicks,
-and a moment later he is told who is on it, and whose head is cut off. The picture is on his page also when nobody talks
-with him, or no model can tell what is on it. One at noon every day, of a plant, he takes without counting.
+and a moment later he is told who is on it, and whose head is cut off. He looks up before he counts: level, his head sees
+their legs. The picture is on his page also when nobody talks with him, or no model can tell what is on it. One at noon
+every day, of a plant, he takes without counting.
 
 A question for the web can stand there, too ("search Will it rain in Oslo today?"): "tell me the weather every morning at
 eight", "wake me with the news". When its time has come he looks it up (`Hub._looks_up`) and says what he has found after

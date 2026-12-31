@@ -357,12 +357,15 @@ def test_he_counts_down_to_a_picture(house, camera):  # noqa: F811
 def test_a_picture_at_midnight_and_then_he_dances(house, camera, monkeypatch):  # noqa: F811
     """Nobody has talked to him for a while."""
     async def run():
-        taken, kept = camera
+        (taken, kept), tilts, see = camera, [], BodyClient._tool_see
         async with house() as h:
+            monkeypatch.setattr(BodyClient, "_tool_see", lambda self, eye="head": (
+                tilts.append(round(h.hub.body_now().head[1])) or see(self, eye)))
             due, done = counts(h, monkeypatch, "countdown 3 then picture then bow", 4.5)
-            assert await done
+            assert await done and tilts[0] > 25  # at their faces
             await soon(lambda: h.hub.body_now().move == "bow", 3)
             assert 0.05 < taken[0] - due < 0.6  # when he has said his wish
             await soon(lambda: kept, 3)
             assert "taken the picture and begun `bow`" in h.hub.rang[1]
+            await soon(lambda: not h.hub.looks_up, 10)
     asyncio.run(run())
