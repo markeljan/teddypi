@@ -185,8 +185,10 @@ class BodyClient:
         """In the middle of a walk, ahead or back, he goes on in a curve, without a stop. turn: so many degrees further to
         the left than he was to go (- = right). 20 take him about 2 s, 90 about 6. heading: in this direction, in the degrees
         of `now().heading`. count: he takes so many steps from now on, however many he was to take, 0 = he stops with the
-        next one. why: he stops with the next one because something is in his way, in his own words, and the job has failed
-        for that. job: only while he still does this one. BodyError: he does not walk, or he is about to stop."""
+        next one. In the middle of a turn on the spot he turns further or less far, a count is 15 degrees more from where he
+        faces by then, and 0 = that is enough. A quick turn he cannot turn round in the middle of. why: he stops with the
+        next one because something is in his way, in his own words, and the job has failed for that. job: only while he still
+        does this one. BodyError: he neither walks nor turns, or he is about to stop."""
         self.teddyd.call("steer", heading=heading, count=count, job=job, why=why, turn=turn)
 
     def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,

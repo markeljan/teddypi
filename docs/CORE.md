@@ -48,6 +48,7 @@ teddy.look_around()                            # his head turns left, right and 
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
 teddy.steer(turn=20)                            # "a bit to the left" in the middle of a walk: he goes on, in a curve
 teddy.steer(heading, count=5)                   # the same: this direction, and five steps from now on, 0 = stop
+teddy.steer(count=2)                            # in the middle of a turn: 30 degrees more from where he faces by then, 0 = enough
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.follow()                                  # "follow me": after somebody through the room, until they stand still for a minute
 teddy.come(walks={"walk_forward": "walk_forward_140"})  # "walk to me with long strides", which `vary` has made
@@ -197,6 +198,8 @@ to go home. In 20 simulated worlds he stood at most 3 cm beyond the line after `
 never fell over it; on one slippery floor his feet slid 13 cm beyond it in the quick walk. Since 29 December that one slows
 down over four steps, which takes him 3 to 4 cm further than before, 8 at most. Of the way his feet slide his legs tell 60
 to 90 %. Whoever turns him by his gyro (`motion/around.py`) gives up after a turn the wrong way or three that got him nowhere.
+Whoever steers him on the way (`steer`) turns him only as far as 120 degrees in all allow, and should he get 15 further than
+that all the same, the move ends like where his cables end.
 
 So he looks. Once he stands still for 0.3 s after steps, a turn or a fall, he takes the floor out of the picture of his own
 camera, as if seen from straight above, and compares it with how it looked from places he knows (`teddyd/place.py`). The

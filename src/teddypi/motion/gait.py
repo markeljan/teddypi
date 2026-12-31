@@ -320,11 +320,6 @@ class Walk:
             if v is not None:
                 self.want[i] = _clip(float(v), limit)
 
-    def face(self, heading: float) -> None:
-        """In the middle of a walk: from now on he holds this direction, in the degrees that `state.heading` counts."""
-        if self._last is not None:
-            self.steer(heading=self.turned + heading - self._last)
-
     def go_on(self, seconds: float) -> None:
         """In the middle of a walk that ends by itself: it ends after so many seconds more, 0 = with the next step."""
         self.seconds += seconds - self.left
@@ -621,6 +616,21 @@ class Pivot(Walk):
         self.ways: list[int] = []  # every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back
         self.clock = self.waited = 0.0  # seconds without the ones he waited, and how long he waits now
 
+    def steer(self, forward: float | None = None, side: float | None = None, turn: float | None = None,
+              heading: float | None = None) -> None:
+        """On the way he can still be told to turn further, or less far, but not the other way round: his feet cross over
+        for this one. In his last twist it is too late for either."""
+        if heading is None:
+            return super().steer(forward, side, turn)
+        if self.ending:
+            return
+        way = math.copysign(1.0, self.heading)
+        super().steer(heading=way * max(1.0, way * heading))
+        n, since = self._round()
+        rounds = math.ceil((abs(self.heading) + FURTHER_DEG - way * (self.turned or 0.0)) / (2 * self.twists.most) - 1e-6)
+        self.rounds = n + max(1 + (since > self.twists.round_s), rounds)
+        self.most_rounds = self.rounds + MORE_ROUNDS
+
     def _apart(self, half: float, out: float) -> float:
         """How far from the middle his feet have to go to turn him by `half` on the way there."""
         t = self.twists
@@ -675,7 +685,8 @@ class Pivot(Walk):
     def _plan(self) -> None:
         """After a twist he feels which way he leans, and so which foot steps. When it comes up he feels how far he has
         come, and so how far apart his feet have to be for the twist that follows."""
-        t, n = self.twists, len(self.apart)
+        t, n, (now, since) = self.twists, len(self.apart), self._round()
+        self.ending |= now == self.rounds - 1 and since > t.round_s  # he comes up already
         if len(self.ways) < min(n, self.rounds) and self.clock >= self._begins(len(self.ways)):
             tips, last = self._tips(), self.ways[-1] if self.ways else -1
             self.ways.append((1 if tips > 0 else -1) if abs(tips) > t.choose else -last)

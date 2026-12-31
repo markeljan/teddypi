@@ -1,5 +1,6 @@
 """His legs tell him how far he went (teddyd/legs.py)."""
 
+import contextlib
 import itertools
 import math
 import time
@@ -174,6 +175,23 @@ def test_where_his_cables_end_he_stops_on_both_feet(move, most_cm):
         with pytest.raises(TeddydError, match="too far"):
             c.call("act", move="walk_forward")
         assert c.call("act", move="walk_backward", wait=True, timeout=20)["job"]["state"] == "done"  # home he may
+
+
+@needs_model
+def test_led_round_and_round_he_ends_before_his_cables_wind_around_him():
+    """Whoever leads him with a stick (lab/lead.py) sends him on and on. Until 2026-12-31 only how far he went was watched in
+    the middle of a move, not how far he had turned."""
+    with simulated() as (_, c):
+        until(lambda: c.state()["posture"] == "standing")
+        c.call("tether", on=True, reset=True)
+        turn = c.call("act", move="quick_left")["job"]["id"]
+        while (job := c.call("job", id=turn)["job"])["state"] in ("queued", "running"):
+            with contextlib.suppress(TeddydError):  # he has not begun yet, or is about to stop
+                c.call("steer", count=3, job=turn)
+            time.sleep(0.1)
+        assert job["state"] == "done" and 90 < job["yaw_deg"] < 140 and job["params"]["recoveries"] == 0, job
+        with pytest.raises(TeddydError, match="wind around me. I can turn the other way"):
+            c.call("act", move="quick_left", count=2)
 
 
 @needs_model

@@ -254,8 +254,9 @@ def test_a_quick_turn_is_twice_as_quick(heading):
     assert took[1] < took[0] / 2
 
 
-def _twisting(walk, share, leans=lambda time: 0.0):
-    """A quick turn on a carpet that gives him this share of what his feet do. `leans`: how far forward, by the time."""
+def _twisting(walk, share, leans=lambda time: 0.0, told=lambda turned: None):
+    """A quick turn on a carpet that gives him this share of what his feet do. `leans`: how far forward, by the time. `told`
+    is called all the way, with how far he has turned."""
     foot = lambda pose: math.sin(math.radians(pose["left_hip_pitch"] - pose["right_hip_pitch"]))  # noqa: E731
 
     def state(turned):
@@ -264,6 +265,7 @@ def _twisting(walk, share, leans=lambda time: 0.0):
     turned, pose = 0.0, walk.start(state(0.0))
     while not walk.done and walk.time < 60:
         last, down = foot(pose), not walk.steps
+        told(turned)
         pose = walk.step(state(turned), gait.FRAME_S)
         turned -= share * 60 * (foot(pose) - last) * (down and not walk.steps)
     return turned
@@ -288,6 +290,33 @@ def test_a_quick_turn_ends_early():
     while not told.done:
         told.step(None, gait.FRAME_S)
     assert told.rounds == 1 and told.time < 4 and told.pose() == pytest.approx(gait.stand(), abs=0.5)
+
+
+def test_a_quick_turn_goes_on_for_as_long_as_somebody_says():
+    """Whoever leads him says a few times a second how much further. No joint of his jumps for that."""
+    def jumps(walk, told=lambda turned: None):
+        poses = []
+        far = _twisting(walk, 0.8, told=lambda turned: (told(turned), poses.append(walk.pose())))
+        assert walk.done and walk.pose() == pytest.approx(gait.stand(), abs=0.5)
+        return far, max(abs(b[j] - a[j]) for a, b in zip(poses, poses[1:]) for j in a)
+
+    usual, led = jumps(gait.Pivot(90)), gait.Pivot(15)
+    far, most = jumps(led, lambda turned: led.steer(heading=turned + 45) if led.time < 6 else led.finish())
+    assert far > 120 and most < 1.2 * usual[1]
+    for deg, to in ((-150, -40), (150, 40), (60, -60)):  # less far, and the other way round he only ends
+        other = gait.Pivot(deg)
+        far, most = jumps(other, lambda turned: other.steer(heading=to) if 1.0 < other.time < 1.1 else None)
+        assert 15 < math.copysign(1, deg) * far < 75 and most < 1.2 * usual[1], (deg, to, far, most)
+
+
+def test_in_the_last_twist_of_a_quick_turn_it_is_too_late():
+    walk, ends = gait.Pivot(30), []
+
+    def told(turned):
+        if walk.ending:
+            ends.append(walk.rounds)
+            walk.steer(heading=180)
+    assert _twisting(walk, 0.8, told=told) < 60 and set(ends) == {1}
 
 
 def test_he_lifts_no_foot_while_he_rocks():

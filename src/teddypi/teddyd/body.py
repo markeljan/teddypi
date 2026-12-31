@@ -28,7 +28,7 @@ from teddypi.motion.recovery import TRIES, posture
 from teddypi.teddyd.leash import At
 from teddypi.teddyd.legs import Legs
 from teddypi.teddyd.motor import IDS, Motor
-from teddypi.teddyd.movebook import READY, Later, MoveBook, Steered
+from teddypi.teddyd.movebook import READY, Later, MoveBook, Steer, Steered
 from teddypi.teddyd.senses import Senses
 from teddypi.teddyd.studio import Studio, parse_frames
 
@@ -70,9 +70,9 @@ class Guard:
     over: int = 0
     falling: int = 0
     walks: bool = False  # what ends a walk puts his feet together first, unless he is falling or too hot
-    steer: Callable[[float | None, int | None, float], tuple[int, float]] | None = None  # ... and changes it on the way
+    steer: Steer | None = None  # ... and changes it on the way
     ends: str = ""  # ... and this is it: his cables, his battery, a warm joint, or something in his way
-    why: str = ""  # what he says of the last one: whoever watches his way has seen it
+    why: str = ""  # what he says of his cables, or of what is in his way: whoever watches it has seen it
 
 
 @dataclass
@@ -104,7 +104,8 @@ class Body:
         self.report = Report()
         self.notify: Callable[..., None] = lambda topic, **data: None  # teddyd puts these on the bus
         self.in_hands: Callable[[], bool] = lambda: False  # when the job was asked for; teddyd knows from touch.py
-        self.strained: Callable[[], bool] = lambda: False  # his cables reach no further; teddyd knows from leash.py
+        self.strained: Callable[[], str] = lambda: ""  # why his cables let him go no further; teddyd knows from leash.py ...
+        self.within: Callable[[float], float] = lambda off: off  # ... and how much of a turn (degrees) they allow
         self.asleep = False
         self.job = 0  # the number teddyd gave to what he is doing
         self._guard: Guard | None = None
@@ -267,15 +268,17 @@ class Body:
     def steer(self, heading: float | None = None, count: int | None = None, why: str = "",
               turn: float = 0.0) -> tuple[int, float]:
         """The walk he is in goes on in this direction, in the degrees of `senses.heading`, and `turn` degrees further to the
-        left: he turns to it step by step. And it ends after so many steps from now on, 0 = with the next one. why: with the
-        next one, because something is in his way, and the job has failed for that reason. Says how many it has altogether,
-        and in which direction he goes. ValueError: he does not walk ahead or back, or he is about to stop."""
+        left: he turns to it step by step. And it ends after so many steps from now on, 0 = with the next one. A turn on the
+        spot likewise, where a step is 15 degrees. why: with the next one, because something is in his way, and the job has
+        failed for that reason. Says how many it has altogether, and in which direction he goes: not as far round as that
+        when his cables would wind around him. ValueError: he does not walk ahead or back nor turn, or he is about to stop."""
         if (guard := self._guard) is None or guard.steer is None:
             raise ValueError("I'm not walking")
-        steps, off = guard.steer(heading, 0 if why else count, turn)
+        facing = self.senses.heading
+        steps, off = guard.steer(None if heading is None else heading - facing, 0 if why else count, turn, self.within)
         if why:
             guard.why, guard.ends = why, "in_the_way"
-        return steps, self.senses.heading + off
+        return steps, facing + off
 
     def stop(self) -> None:
         """Stand still, now."""
@@ -342,11 +345,9 @@ class Body:
             say("I lost my sense of balance, so I stopped.")
         elif self.abort_reason == "low_battery":
             say("My battery ran too low, so I stopped and switched my motors off.")
-        elif self.abort_reason == "cables":
-            say("My cables don't reach any further, so I stopped.")
         elif self.abort_reason == "warm":
             say(f"My {self.hottest()[1]} is getting too warm, so I stopped to let it cool down.")
-        elif self.abort_reason == "in_the_way":
+        elif self.abort_reason in ("cables", "in_the_way"):
             say(guard.why)
         return False
 
@@ -354,9 +355,9 @@ class Body:
         """The next targets of a move that watches where he leans. A walk ends where his cables or his battery do, on both
         feet: on 2026-12-29 it drew the battery down to 10.90 V, and he went limp with one foot in the air. And where he
         would begin none any more, because a joint is too warm: 40 steps take 45 s."""
-        if m.finish and (ends := "cables" if self.strained() else "low_battery" if self._too_low(guard) else
+        if m.finish and (ends := "cables" if (why := self.strained()) else "low_battery" if self._too_low(guard) else
                          "warm" if self._too_warm(guard) else guard.ends):
-            guard.ends = ends
+            guard.ends, guard.why = ends, why or guard.why
             m.finish()
         targets = m.step(self.senses, dt)
         if m.tells and (text := m.tells()):

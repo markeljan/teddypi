@@ -41,6 +41,7 @@ WAYS = {"ahead": (1, 0), "back": (-1, 0), "left": (0, 1), "right": (0, -1)}
 WALKS, SOON_M = 9, 0.05  # so many of his last walks that way say how far off his legs are, and that shows in the first 5 cm
 WRONG_M = 0.15  # further off than that he has mistaken the carpet
 SPARE_M = 0.1  # a turn of 60 degrees on the spot takes him off by 5 cm in half of 64 simulated worlds, by 15 in one of ten
+SPARE_DEG = 15  # and a turn ends a few degrees further than it should, or a step turns him to and fro
 
 
 class Step(NamedTuple):
@@ -241,10 +242,23 @@ class Leash:
             raise ValueError(f"I'd have turned {abs(turned):.0f} degrees to the {'left' if turned > 0 else 'right'} in all, "
                              "and my cables would wind around me. I can turn the other way")
 
-    def strained(self, at: At) -> bool:
-        """In the middle of a move he has come to where his cables end. From near there he may go SPARE_M further, or he
-        could not turn round to walk home."""
-        return self.set["on"] and math.hypot(at.x, at.y) > max(self.reach, math.hypot(self.x, self.y) + SPARE_M)
+    def within(self, at: At, off: float) -> float:
+        """In the middle of a move somebody sends him so many degrees further to the left (- = right): as much of it as he
+        may turn, all turns together."""
+        most = max(TURN_DEG, abs(self.turned)) if self.set["on"] else math.inf
+        return min(most, max(-most, at.turned + off)) - at.turned
+
+    def strained(self, at: At) -> str:
+        """In the middle of a move he has come to where his cables end, or they wind around him: in his words, "" = neither.
+        From near where they end he may go SPARE_M further, or he could not turn round to walk home."""
+        if not self.set["on"]:
+            return ""
+        if math.hypot(at.x, at.y) > max(self.reach, math.hypot(self.x, self.y) + SPARE_M):
+            return "My cables don't reach any further, so I stopped."
+        if abs(at.turned) > max(TURN_DEG, abs(self.turned)) + SPARE_DEG:
+            return (f"I've turned {abs(at.turned):.0f} degrees to the {'left' if at.turned > 0 else 'right'} in all, and my "
+                    "cables would wind around me, so I stopped. I can turn the other way.")
+        return ""
 
     def moved(self, step: Step, count: int, seconds: float, done: bool, turn_deg: float,
               rose: Sequence[tuple[float, float]] = (), way: At | None = None, got_up: float = 0.0) -> At:

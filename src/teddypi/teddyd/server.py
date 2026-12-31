@@ -216,6 +216,7 @@ class Teddyd:
         body.notify = self._body_says
         body.in_hands = lambda: self.current is not None and self.current.in_hands
         body.strained = lambda: self.leash.strained(self.place)
+        body.within = lambda off: self.leash.within(self.place, off)
         body.senses.on_sample.append(self._sample)
         if camera is not None:
             camera.on_change = self._camera_changed
@@ -477,6 +478,8 @@ class Teddyd:
 
     def _play(self, job: Job) -> str:
         body, s = self.body, self.body.senses
+        if self.leash.heading is None:  # asked for in his first tenth of a second: from here his turns count
+            self.leash.facing(s.heading)
         self.leash.check(job.step, job.count)  # again: what he did until now is known only now
         job.state, job.started, job.t_start, body.job = "running", time.monotonic(), round(time.time(), 3), job.id
         hot = body.hottest()
@@ -1079,8 +1082,8 @@ class Teddyd:
             raise ValueError(f"unknown op {op!r}")
 
     def _op_steer(self, msg):
-        """In the middle of a walk: another direction, `turn` degrees further to the left, or so many steps from now on. why:
-        he stops, for this reason. job: only while he still does this one."""
+        """In the middle of a walk or a turn: another direction, `turn` degrees further to the left, or so many steps from now
+        on. why: he stops, for this reason. job: only while he still does this one."""
         heading, count, why = msg.get("heading"), msg.get("count"), str(msg.get("why") or "")[:200]
         turn, heading = float(msg.get("turn") or 0), None if heading is None else float(heading)
         if not math.isfinite(turn + (heading or 0)):

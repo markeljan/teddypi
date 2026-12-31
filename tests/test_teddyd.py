@@ -392,6 +392,20 @@ def test_his_cables_end_in_the_middle_of_a_move_too(tmp_path):
     assert not leash.strained(At(3.0))
 
 
+def test_whoever_steers_him_cannot_wind_his_cables_around_him(tmp_path):
+    """Before a walk begins nobody knows where it will be steered."""
+    leash = Leash(tmp_path / "tether.json", tmp_path / "leash.json")
+    leash.turned = 90.0
+    assert leash.within(At(turned=95), 20) == 20 and leash.within(At(turned=95), 60) == 25  # 120 in all
+    assert leash.within(At(turned=125), 10) == -5 and leash.within(At(turned=125), -300) == -245
+    assert not leash.strained(At(turned=-130))  # a step turns him to and fro
+    assert "140 degrees to the right" in leash.strained(At(turned=-140))
+    leash.turned = 170.0  # his cables were off when he turned that far: from here only back
+    assert leash.within(At(turned=165), 40) == 5 and not leash.strained(At(turned=180)) and leash.strained(At(turned=190))
+    leash.change(on=False)
+    assert leash.within(At(turned=165), 400) == 400 and not leash.strained(At(turned=700))
+
+
 def test_he_knows_less_and_less_where_he_is(tmp_path):
     leash, step = Leash(tmp_path / "tether.json", tmp_path / "leash.json"), Step(0.05)
     went = leash.moved(step, 4, 1.0, False, 0.0)  # stopped after one of four steps

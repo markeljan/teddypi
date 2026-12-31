@@ -50,6 +50,10 @@ PACE, GENTLY = (21, 8), (25, 12.5)
 LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
 FRESH_S = 0.1  # with an older reading his arms seem to be behind, as if something were between his hands
 
+# On the way: (so many degrees to the left of where he faces, so many counts from now on, so many degrees further to the left
+# than he was to go, what his cables allow of a turn) -> (counts in all, degrees still to turn). ValueError: too late.
+Steer = Callable[[float | None, int | None, float, Callable[[float], float]], tuple[int, float]]
+
 
 @dataclass
 class Steered:
@@ -59,7 +63,7 @@ class Steered:
     step: Callable[[object, float], dict[int, int] | None]  # (senses, dt) -> servo -> counts; None = done
     plan: dict  # what the `moving` event says about it, so that the twin can do the same
     finish: Callable[[], None] | None = None  # a walk: puts his feet together with one more step, and is done
-    steer: Callable[[float | None, int | None, float], tuple[int, float]] | None = None  # ... ahead or back: see `Body.steer`
+    steer: Steer | None = None  # ... or changes it on the way, a walk ahead or back and a turn on the spot
     tells: Callable[[], str | None] | None = None  # what he has just found out, in his words, once
 
 
@@ -308,29 +312,33 @@ class MoveBook:
         return Motion("stand", first + self._way(standing() if first else now, goal, GENTLY, THERE_MS))
 
     def _steered(self, row: dict, count: int) -> Callable[[], Steered]:
-        """Steps. A walk ahead or back can be changed on the way, and called once more, because he fell, he walks only what
-        is left of it."""
+        """Steps. A walk ahead or back and a turn on the spot can be changed on the way. Called once more, because he fell,
+        he walks only what is left of it."""
         what = {k: row[k] for k in ("gait", "numbers") if k in row}
         legs = gait.made(row, count)  # a number that a walk does not have is refused here, not while he walks
         walks = isinstance(legs, gait.Walk) and bool(legs.want[0])
-        each = legs.seconds / count if walks else 0.0
+        turns = isinstance(legs, gait.Walk) and legs.seconds is None and bool(legs.heading)
+        each = legs.seconds / count if walks else legs.heading / count if turns else 0.0  # seconds, or degrees
 
         def begin() -> Steered:
             nonlocal legs
             n = max(1, round(legs.left / each)) if walks else count
             legs = gait.made(row, n)
-            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks else None)
+            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks or turns else None)
 
-        def steer(heading: float | None, more: int | None, turn: float) -> tuple[int, float]:
+        def steer(off: float | None, more: int | None, turn: float, within: Callable[[float], float]) -> tuple[int, float]:
             if legs.ending:
                 raise ValueError("I'm about to stop")
-            if heading is not None:
-                legs.face(heading)
-            if turn:
-                legs.steer(heading=legs.heading + turn)
-            if more is not None:
+            now = legs.turned or 0.0
+            if turns and more and off is None:
+                off = more * each
+            if off is not None or turn:
+                legs.steer(heading=now + within((legs.heading - now if off is None else off) + turn))
+            if walks and more is not None:
                 legs.go_on(more * each)
-            return round(legs.seconds / each), legs.heading - (legs.turned or 0.0)
+            elif more == 0:
+                legs.finish()
+            return round((legs.seconds if walks else legs.heading) / each), legs.heading - now
 
         return begin
 

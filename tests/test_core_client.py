@@ -491,6 +491,28 @@ def test_a_walk_is_steered_and_goes_on_as_long_as_somebody_says(client, teddy):
     client.stop()
 
 
+@pytest.mark.parametrize("steps", ["turn_right", "quick_right"])
+def test_a_turn_goes_on_until_somebody_says_that_is_enough(client, teddy, steps):
+    """And his cables let nobody send him further round than he may turn."""
+    verify(teddy.body.studio.user_dir / "moves" / "round.json", {"description": "round", "gait": steps})
+    follow, legs, steers = teddy.body.book._follow, [], lambda: teddy.body._guard and teddy.body._guard.steer
+    teddy.body.book._follow = lambda walk: legs.append(walk) or follow(walk)
+    client.teddyd.call("tether", on=True, reset=True)
+    with bus.subscribe("moved") as told:
+        job = client.act("round")["id"]
+        until(lambda: steers() and legs[0].turned is not None)
+        assert legs[0].heading == -15
+        client.steer(count=3, job=job)
+        now, record = legs[0].turned, client.teddyd.call("job", id=job)["job"]
+        assert legs[0].heading == pytest.approx(now - 45, abs=1) and record["count"] == 3 and record["state"] == "running"
+        client.steer(turn=-30, job=job)
+        assert legs[0].heading == pytest.approx(now - 75, abs=1)
+        client.steer(turn=-300, job=job)
+        assert legs[0].heading == pytest.approx(-120, abs=2)
+        client.steer(count=0, job=job)
+        assert told.get(6).data["result"] == "done" and legs[0].done and len(legs) == 1
+
+
 def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client, teddy, monkeypatch):
     client.teddyd.call("tether", on=False)
     head, looks = teddy.d.head, []

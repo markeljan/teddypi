@@ -238,8 +238,8 @@ still knows how the move will end.
 ## Walking
 
 `Walk(forward, side, turn, heading, seconds)` in mm/s and degrees. It gives one pose per frame, 20 frames a second.
-`steer()`, `face()` and `go_on()` change the walk while it runs, `finish()` ends it in the stand. Every walk starts and ends
-in `stand()`.
+`steer()` and `go_on()` change the walk while it runs, `finish()` ends it in the stand. Every walk starts and ends in
+`stand()`.
 
 - He sways over one foot, then the other. How fast he tips forward or back goes to his hips, and three to four times as
   much of it to his ankles. Without an IMU he still walks, on a firm floor.
@@ -944,7 +944,15 @@ simulator he has done four fifths of 20 degrees after 1.8 s, of 45 after 3.3 and
 than straight ahead. His eyes follow: what he has seen in the old direction stops him no longer, and he looks into the new
 one as soon as it is no more than 20 degrees beside him. Until then he walks without having seen the floor there, some
 25 cm when he is sent 90 degrees aside. The whole simulated Teddy, sent aside by 45, 20 and -90 degrees and on by 15 steps,
-went past the box that had been in his way and stopped 8 to 10 cm before the cable that now was.
+went past the box that had been in his way and stopped 8 to 10 cm before the cable that now was. Backwards a curve takes him
+twice as long.
+
+**A turn on the spot goes on for as long as somebody says**, too: `steer(count=3)` in the middle of it is 45 degrees more from
+where he faces by then, `count=0` is enough. Sent on like that seven times a second, `quick_left` gets him 24 degrees a second
+round, and of 128 simulated Teddys 2 fell in 4 seconds, 4 in 8. When he is told that it is enough he turns another 14 to 18
+degrees, because his feet have to come together, and stands 1.6 s later. With 60 or 90 degrees at a time his steps get bigger,
+and more of them fall. `turn_left` makes 9 degrees a second and ends within 3. It can also turn round on the way, a quick turn
+can't: his feet cross over for one side.
 
 How well he sees the floor in passing depends on his balance: what lies 80 cm before his toes he puts 2 cm off, 5 in one of
 ten pictures, in his longest strides 3 and 9, in the fast walk 3 and 11, and at 50 cm less than half as much. In the fast
