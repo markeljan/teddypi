@@ -159,5 +159,5 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
   both together himself: `workshop.bring_back`, a build like any other. It was in him before, so he does not ask again.
 - He works on two things at a time, each in a process of its own (`teddypi-workshop-<name>`), so nothing is lost when his voice
   starts anew. Switched off in the middle of it he goes on a minute after he is up again (`shop.catch_up`): with what he was
-  building, taking back, keeping or changing over to. `workshop/<name>.json` in the user dir has all about it, `journalctl -u
-  'teddypi-workshop-*'` what happened.
+  building, taking back, keeping or changing over to, and what he had asked he asks again. `workshop/<name>.json` in the user dir has
+  all about it, `journalctl -u 'teddypi-workshop-*'` what happened.

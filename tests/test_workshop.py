@@ -527,9 +527,13 @@ def test_what_is_live_gets_to_everybody_although_a_change_of_it_failed(teddy, mo
 def test_what_protects_him_waits_for_a_yes(teddy):
     guard = (teddy.his / "src/teddypi/teddyd/leash.py").read_text()
     teddy.agent(({"src/teddypi/teddyd/leash.py": guard + "\nFAR = 1\n"}, SAYS))
-    workshop.start("longer cables")
+    name = workshop.start("longer cables")["name"]
     ev = teddy.built.get(20).data
     assert ev["asks"] and "Shall I use it?" in ev["says"] and "FAR" not in (teddy.his / "src/teddypi/teddyd/leash.py").read_text()
+    with shop.lock(name):
+        shop.update(name, spawned=0)
+    shop.catch_up()  # he was switched off before anybody had answered
+    assert teddy.built.get(5).data == ev
     with pytest.raises(ValueError, match="nobody has answered yet"):
         workshop.keep()
     bus.publish("heard", {"text": "what a day", "to_me": False})

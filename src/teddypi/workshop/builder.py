@@ -780,10 +780,7 @@ class Build:
             return  # whoever has changed it is waiting for it, and knows
         if ok and (to := self.b.get("default")) and not to["after"]:
             return  # and whoever has set it has seen it already
-        told = {"ok": ok, "name": self.name, "what": shop.called(self.b),
-                "says": self.b.get("says") or "What I have changed in myself is at work now.",
-                "show": self.b.get("show"), "asks": False, "waits": False, "why": ""} | more
-        bus.publish("built", told | {"says": shop.sentence(told["says"])}, src="workshop")
+        shop.tell(self.b, ok, **more)
 
     def _tell_nobody(self, ok: bool, why: str) -> None:
         """He has changed over by himself, so nobody waits for a word. He remembers what is new in him, and when he gives a version

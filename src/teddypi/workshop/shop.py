@@ -313,17 +313,27 @@ def bring_back(branch: str) -> dict:
     return {"name": name, "says": "I bring back what I had built."}
 
 
+def tell(b: dict, ok: bool = True, **more) -> None:
+    """The event `built`: how it went, or what he has to ask about it."""
+    told = {"ok": ok, "name": b["name"], "what": called(b), "says": b.get("says") or "What I have changed in myself is at work now.",
+            "show": b.get("show"), "asks": False, "waits": False, "why": ""} | more
+    bus.publish("built", told | {"says": sentence(told["says"])}, src="workshop")
+
+
 def catch_up() -> None:
     """After he was switched off in the middle of it: what he was building goes on, what he was to take back goes, what is live finds
-    its way to GitHub, and he begins once more to change to another version of him."""
+    its way to GitHub, and he begins once more to change to another version of him. A question that nobody has answered he asks again."""
     for b in reversed(builds()):
         if alive(b):
             continue
         if b.get("leaves"):
             spawn("undo", b["name"])
         elif b.get("again", 0) < AGAIN and time.time() - b["t"] < 2 * 86400 and (
-                b["state"] in BUSY or b["state"] == "live" and not public(b)):
-            update(b["name"], again=b.get("again", 0) + 1)
+                b["state"] in (*BUSY, "asks") or b["state"] == "live" and not public(b)):
+            b = update(b["name"], again=b.get("again", 0) + 1, **({"asked": time.time()} if b["state"] == "asks" else {}))
+            if b["state"] == "asks":
+                tell(b, asks=True, says=b["ask"])
+                continue
             if b.get("branch"):  # it stays, or is to go, or he was only on his way there
                 what = "take_in" if b.get("keeps") else "undo" if b["live"] else "branch"
             else:
