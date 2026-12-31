@@ -377,11 +377,13 @@ class Turning:
 
     def let_go(self) -> None:
         """Somebody wants something else of him. His head, which looks at the floor only for this, comes up when that is over,
-        unless they want it elsewhere."""
+        unless they want it higher or lower themselves. To one side is neither."""
         low = min(self.tilt, self._aimed)  # has it only begun to go down his daemon would let it go on some time
         if self._wish is not None and low < self.level - THERE_DEG:
+            head = self.body.teddyd.state()["head"]
+            aside = head["goal_deg"]["tilt"] == round(self._aimed, 1) and not self.another()
             with suppress(BodyError):
-                self.body.look(tilt=self.level, after=self._wish)
+                self.body.look(tilt=self.level, after=head["wish"] if aside else self._wish)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:
         """What is left for his neck to do until his head points there."""

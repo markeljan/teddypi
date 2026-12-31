@@ -89,7 +89,8 @@ class Body:
         return there
 
     def state(self):
-        head = {"locked": {"pan": "switched off"}, "wish": self.wish, "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
+        head = {"locked": {"pan": "switched off"}, "wish": self.wish, "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]},
+                "goal_deg": {"pan": 0.0, "tilt": self.head}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
                 "posture": "standing"}
@@ -187,7 +188,8 @@ class Nods(Body):
         return self._looks(self.pan if pan is None else pan, self.head if tilt is None else tilt)
 
     def state(self):
-        head = {"locked": {}, "wish": self.wish, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]}}
+        head = {"locked": {}, "wish": self.wish, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]},
+                "goal_deg": {"pan": self.pan, "tilt": self.head}}
         return super().state() | {"head": head}
 
 
@@ -872,6 +874,21 @@ def test_something_else_to_do_ends_it():
     got = come(body, look)
     assert not got.there and "something else" in got.why and not body.did
     assert body.head == TILT and body.after == (30.0, True)  # for his daemon: up again after the wave
+
+
+@pytest.mark.parametrize("pan, tilt, up", [(40.0, None, True), (40.0, -20.0, False), (None, 10.0, False)])
+def test_told_to_look_aside_meanwhile_he_does_and_looks_up_all_the_same(pan, tilt, up):
+    """He had looked at the floor for them, and nobody had said that he should go on with that."""
+    body = Nods()
+
+    def look(jpeg):
+        until(lambda: body.head == TILT)
+        body.look(pan, tilt)  # somebody else says so
+        return SimpleNamespace(people=[{"x": 0.5, "distance_m": 2.0}])
+
+    got = come(body, look)
+    assert not got.there and "look somewhere else" in got.why and not body.did
+    assert body.after == (LEVEL_DEG, up)  # for his daemon, which leaves it alone when that was not the newest look
 
 
 def test_a_look_down_that_has_only_begun_is_taken_back_as_well(monkeypatch):
