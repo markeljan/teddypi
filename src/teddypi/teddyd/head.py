@@ -18,6 +18,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from teddypi.core import overlay
@@ -48,7 +49,7 @@ class Head:
         self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0
         self.revision = 0  # counts the pulses sent; a picture carries the one it was taken under
-        self.wishes = 0  # counts what somebody has asked of it; a stop is no wish
+        self.wishes = 0  # counts what somebody has asked of it; a stop is no wish, and no look at the carpet of his own
         self.settled_at = 0.0
         self.busy = False  # somebody has asked it to look somewhere, and it has not got there
         self.blocked = False  # the stop latch
@@ -167,17 +168,20 @@ class Head:
     # ---- asking -----------------------------------------------------------------------------------------------------
 
     def _start(self, fn: Callable[[Callable[[], bool]], object], asked_at: int | None = None,
-               done: Callable[[Look], None] | None = None) -> int:
+               done: Callable[[Look], None] | None = None, own: bool = False) -> int:
         """Hand `fn(cancelled)` to the neck thread; it overrules whatever runs. asked_at: the epoch when this was
-        asked for; refused when something else came in between."""
+        asked for; refused when something else came in between. own: nobody has asked for it."""
         with self._cond:
             if self.blocked:
                 raise HeadBusy("stop latch: head motion refused")
             if asked_at is not None and asked_at != self.epoch:
                 raise HeadBusy("cancelled before start by stop or a newer command")
             self._drop()
+            self.wishes += not own
+            if done is not None:
+                this, tell = self.wishes, done
+                done = lambda look: tell(replace(look, wish=this))  # noqa: E731
             self._todo, self.busy = (self.epoch, fn, done), True
-            self.wishes += 1
             return self.epoch
 
     def _drop(self) -> None:
@@ -191,9 +195,10 @@ class Head:
 
     def aim(self, pan: float | None = None, tilt: float | None = None, ms: int = 0,
             done: Callable[[Look], None] | None = None, stays: bool = False) -> dict:
-        """Look there; None leaves an axis alone. Returns the angles it is going to (within the neck's range). `done`
-        gets the outcome: where the camera says it ended, and how far the body has to turn for the rest. stays: somebody
-        asked him to look to that side, so he does for a minute. A glance is over after 8 s. ms: slower than usual."""
+        """Look there; None leaves an axis alone. Returns the angles it is going to (within the neck's range), and the number
+        of this "wish". `done` gets the outcome: where the camera says it ended, and how far the body has to turn for the
+        rest. stays: somebody asked him to look to that side, so he does for a minute. A glance is over after 8 s. ms: slower
+        than usual."""
         if not all(math.isfinite(float(v)) for v in (pan or 0, tilt or 0, ms)):
             raise ValueError("head angles/duration must be finite")
         if pan and not self.pan_ok:
@@ -201,9 +206,10 @@ class Head:
         asked = {axis: self.goal[axis] if deg is None else float(deg) for axis, deg in (("pan", pan), ("tilt", tilt))}
         ms = max(0, min(3000, int(ms)))
         stays = stays and pan is not None
-        self._start(lambda cancelled: self.neck.aim(asked["pan"], asked["tilt"], ms, cancelled, stays), done=done)
-        self.goal = {k: min(self.neck.range[k][1], max(self.neck.range[k][0], v)) for k, v in asked.items()}
-        return dict(self.goal)
+        with self._cond:
+            self._start(lambda cancelled: self.neck.aim(asked["pan"], asked["tilt"], ms, cancelled, stays), done=done)
+            self.goal = {k: min(self.neck.range[k][1], max(self.neck.range[k][0], v)) for k, v in asked.items()}
+            return {**self.goal, "wish": self.wishes}
 
     def explore(self, side: str, done: Callable[[Look], None] | None = None) -> None:
         """Find out how far the neck goes to that side, "left" or "right" (`Neck.reach`): about 15 s, then he looks ahead
@@ -240,8 +246,9 @@ class Head:
         return note
 
     def through(self, positions: list[tuple[float, float]], at_each: Callable[[int], None],
-                asked_at: int | None = None) -> None:
-        """Visit positions one by one (blocking), call at_each(k) at each, then go back. HeadBusy when overruled."""
+                asked_at: int | None = None, own: bool = False) -> None:
+        """Visit positions one by one (blocking), call at_each(k) at each, then go back. HeadBusy when overruled. own: nobody
+        has asked for it."""
         back, over, failed = dict(self.neck.command), threading.Event(), []
 
         def walk(cancelled) -> None:
@@ -259,7 +266,7 @@ class Head:
             finally:
                 over.set()
 
-        epoch = self._start(walk, asked_at)
+        epoch = self._start(walk, asked_at, own=own)
         while not over.wait(0.05):
             if self.epoch != epoch and self._running != epoch:  # overruled before it started
                 raise HeadBusy("cancelled by stop or a newer head command")
@@ -275,6 +282,7 @@ class Head:
 
     def state(self) -> dict:
         s = self.neck.state()
-        return {**s, "goal_deg": {k: round(v, 1) for k, v in self.goal.items()}, "head_pose_known": self.revision > 0,
+        return {**s, "goal_deg": {k: round(v, 1) for k, v in self.goal.items()}, "wish": self.wishes,
+                "head_pose_known": self.revision > 0,
                 "head_revision": self.revision, "head_moving": s["moving"] or time.monotonic() < self.settled_at,
                 "head_settled_at": self.settled_at, "pan_ok": self.pan_ok}

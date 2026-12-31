@@ -233,12 +233,13 @@ class BodyClient:
         """Only when the human asks for a move again."""
         self.teddyd.unlatch()
 
-    def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False, after: dict | None = None) -> dict:
-        """Turn the head there, checked by its camera; None leaves an axis alone. Returns the angles it goes to. A glance
-        to the side is over after 8 s; stays: somebody asked for it, so he looks there for a minute. after: where his head
-        points now was for something that is over. Then it goes there as soon as nothing moves him any more, and not at all
-        when somebody has wanted it elsewhere since."""
-        return self.teddyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays, after=after)["head_deg"]
+    def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False, after: int | None = None) -> dict:
+        """Turn the head there, checked by its camera; None leaves an axis alone. Returns the angles it goes to and the number
+        of this "wish": the event `looked` has it, too, and says how it went. A glance to the side is over after 8 s; stays:
+        somebody asked for it, so he looks there for a minute. after: the wish with this number was for something that is
+        over. His head goes there as soon as nothing moves him any more, and not at all when it has had another wish since."""
+        got = self.teddyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays, after=after)
+        return got["head_deg"] | {"wish": got["wish"]}
 
     def explore_neck(self, side: str) -> None:
         """Find out how far his head goes to that side ("left" or "right"), at most to its limit, each small step checked
@@ -515,7 +516,8 @@ class BodyClient:
         return {"stopped": True}
 
     def _tool_look(self, to: str) -> dict:
-        return {"head_deg": self.look(*LOOKS[to], stays=True)}
+        goes = self.look(*LOOKS[to], stays=True)
+        return {"head_deg": {axis: goes[axis] for axis in ("pan", "tilt")}}
 
     def _tool_feel(self) -> dict:
         return {"body": self.context()}

@@ -88,6 +88,15 @@ def test_somebody_may_ask_him_how_far_his_head_goes(narrow, watching):
         body.explore_neck("up")
 
 
+def test_each_look_says_which_one_it_was(watching):
+    body = BodyClient()
+    with bus.subscribe("looked") as heard:
+        wishes = [body.look(tilt=-20)["wish"] for _ in range(2)]
+        ends = [heard.get(5).data for _ in wishes]
+    assert [(e["wish"], e["ok"]) for e in ends] == [(wishes[0], False), (wishes[0] + 1, True)]
+    assert watching.d.state()["head"]["wish"] == wishes[1] == wishes[0] + 1
+
+
 def test_his_human_frees_his_neck_with_a_word(watching):
     d, body = watching.d, BodyClient()
     d.head.neck.lock("tilt", "stuck: asked for -1 degrees twice, the camera saw +0.0")

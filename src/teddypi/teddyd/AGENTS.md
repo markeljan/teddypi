@@ -60,9 +60,10 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 first, straight ahead, and up again afterwards), `steer {heading, turn, count, why, job}` (in the middle of a walk: another
 direction, so many degrees further to the left, so many steps from now on, or he stops for this reason), `moves,
 stop {latch}, unlatch, state, job {id},
-head {pan_deg, tilt_deg}, snapshot, scan, burst, relax, tether, ping, subscribe, aside {move}` (a gesture of the arms
-while he talks: no job, no event, and only when nothing else is going on), `stay {seconds}` (he waits, ready, for a move
-that somebody still tries in the simulator).
+head {pan_deg, tilt_deg, after}` (answers the number of this `wish`, which `looked` tells, too; `after` such a number: once
+nothing moves him, and only when nobody has had another wish for his head since), `snapshot, scan, burst, relax, tether,
+ping, subscribe, aside {move}` (a gesture of the arms while he talks: no job, no event, and only when nothing else is going
+on), `stay {seconds}` (he waits, ready, for a move that somebody still tries in the simulator).
 `execute` and `catalog` are the older names of `act` and `moves`. Learning: `run {skill,
 count, wait, guard_tilt_deg, trace}, play {frames, hold_s, guard_tilt_deg, balance, balance_from}, pose, torque, joints,
 skills, motions, motion_get/save/delete, skill_save/delete, calibration, servo_calibration, servo_calibrate {id, offset,

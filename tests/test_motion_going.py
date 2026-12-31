@@ -64,7 +64,8 @@ class Body:
         self.teddyd, self.head, self.most = self, 0.0, abs(turned)  # most: so far he was ever turned
         self.walks, self.records, self.pulls, self.falls = None, {}, 0.0, None
         self.bent = 0.0  # until then he keeps his knees bent
-        self.after = None  # where his head goes when he is through with everything, and where it was sent before that
+        self.wish, self.after = 0, None  # so many looks he was asked for; where his head goes when all is over, after which look
+        self.sent = []  # on another errand, and whoever lets him walk has not heard of it yet
         Body.here = self
 
     def now(self):
@@ -76,15 +77,18 @@ class Body:
 
     def look(self, tilt, after=None):
         if after:
-            self.after = tilt, after
-            return after
-        self.head = tilt
-        bus.publish("looked", {"ok": True, "pan": 0.0, "tilt": tilt, "why": ""})
-        return {"pan": 0.0, "tilt": tilt}
+            self.after = tilt, after == self.wish
+            return {}
+        return self._looks(0.0, tilt)
+
+    def _looks(self, pan, tilt):
+        self.pan, self.head, self.wish = pan, tilt, self.wish + 1
+        there = {"pan": pan, "tilt": tilt, "wish": self.wish}
+        bus.publish("looked", {"ok": True, "why": ""} | there)
+        return there
 
     def state(self):
-        head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
-                "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
+        head = {"locked": {"pan": "switched off"}, "wish": self.wish, "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
                 "posture": "standing"}
@@ -111,7 +115,11 @@ class Body:
         return {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left]}
 
     def tell(self, move, job):
-        self.events.append((CLOCK.t, SimpleNamespace(data={"move": move, "job": job})))
+        self.events.append((CLOCK.t, SimpleNamespace(topic="moved", data={"move": move, "job": job})))
+
+    def is_sent_elsewhere(self):
+        self.sent.append(SimpleNamespace(topic="errand", data={"by": "somebody else"}))
+        self.events.append((CLOCK.t, self.sent[-1]))
 
     def _more(self, move):
         return self.further.get(WAYS.get(move), 0) / 100
@@ -175,12 +183,10 @@ class Nods(Body):
         if after:
             return super().look(tilt, after)
         self.looks.append((pan, tilt))
-        self.pan, self.head = self.pan if pan is None else pan, self.head if tilt is None else tilt
-        bus.publish("looked", {"ok": True, "pan": self.pan, "tilt": self.head, "why": ""})
-        return {"pan": self.pan, "tilt": self.head}
+        return self._looks(self.pan if pan is None else pan, self.head if tilt is None else tilt)
 
     def state(self):
-        head = {"locked": {}, "goal_deg": {"pan": self.pan, "tilt": self.head}, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]}}
+        head = {"locked": {}, "wish": self.wish, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]}}
         return super().state() | {"head": head}
 
 
@@ -195,7 +201,7 @@ class Ends:
 
     def get(self, timeout):
         CLOCK.sleep(timeout)
-        return Body.here.goes(timeout)
+        return Body.here.sent.pop() if Body.here.sent else Body.here.goes(timeout)
 
 
 class Reading(Look):
@@ -258,9 +264,35 @@ def views(monkeypatch):
         monkeypatch.setattr(module, "measured", lambda move: COUNTS.get(move) or measured(move))
         monkeypatch.setattr(module, "time", CLOCK)
     monkeypatch.setattr(around, "bus", SimpleNamespace(
-        publish=bus.publish, subscribe=lambda topic: Ends() if topic == "moved" else subscribe(topic),
-        recent=lambda topic, n, max_age_s: [e for t, e in Body.here.events if t > CLOCK.t - max_age_s][-n:]))
+        publish=bus.publish, subscribe=lambda *topics: Ends() if "moved" in topics else subscribe(*topics),
+        recent=lambda topic, n, max_age_s: [e for t, e in Body.here.events if e.topic == topic and t > CLOCK.t - max_age_s][-n:]))
     monkeypatch.setattr(going, "Look", Reading)
+
+
+def test_who_thinks_about_what_he_saw_while_he_is_sent_elsewhere_does_nothing_more():
+    body = Body()
+    who = Somebody(body, 2.0, 0.0)
+
+    def thinks(jpeg):
+        CLOCK.sleep(1.5)
+        body.is_sent_elsewhere()
+        return who(jpeg)
+
+    got, looks = come(body, thinks), body.wish
+    assert not got.there and got.why == "I was given something else to do" and body.did == [] and got.walked_cm == 0
+    assert looks <= 1  # and his head is not his any more either
+
+
+def test_on_his_way_he_is_sent_elsewhere_and_stops_with_the_next_step():
+    class Called(Body):
+        def goes(self, s):
+            if self.walks and self.walks.went > 0.3 and not self.sent and len(self.events) < 1:
+                self.is_sent_elsewhere()
+            return super().goes(s)
+
+    body = Called()
+    got = come(body, Somebody(body, 2.0, 0.0))
+    assert got.why == "I was given something else to do" and len(walks(body)) == 1 and 0.3 < body.x < 0.4
 
 
 @pytest.mark.parametrize("ahead, left", [(2.0, 0.0), (1.2, 0.8), (0.3, -1.5), (1.0, 0.1)])
@@ -723,7 +755,7 @@ def test_something_else_to_do_ends_it():
     body.head = 30.0  # they talk with him
     got = come(body, look)
     assert not got.there and "something else" in got.why and not body.did
-    assert body.head == TILT and body.after == (30.0, {"pan": 0.0, "tilt": TILT})  # for his daemon: up again after the wave
+    assert body.head == TILT and body.after == (30.0, True)  # for his daemon: up again after the wave
 
 
 @pytest.mark.parametrize("ahead, left, turned", [(0.4, 0.0, 0), (0.2, -0.2, 60), (-0.15, 0.1, -100), (0.0, 0.0, 20)])

@@ -111,23 +111,23 @@ class Body:
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
         self.cable_deg, self.rug = cable_deg, rug
         self.tilt, self.jobs, self.teddyd = tilt, 6, self
-        self.pan, self.high, self.why, self.looks, self.goal = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}
+        self.pan, self.high, self.why, self.looks, self.goal, self.wish = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}, 0
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0,
                                place=(0.0, 0.0, 0.0), joints=(UNKNOWN,) * 16)
 
     def state(self):
-        return {"head": {"locked": self.locked, "goal_deg": self.goal, "range_deg": {"pan": [-self.goes, self.goes]}}}
+        return {"head": {"locked": self.locked, "wish": self.wish, "range_deg": {"pan": [-self.goes, self.goes]}}}
 
     def look(self, pan=None, tilt=None):
         self.looks.append((pan, tilt))
         self.goal = {"pan": float(self.goal["pan"] if pan is None else pan),
                      "tilt": float(self.goal["tilt"] if tilt is None else tilt)}
         self.high, why = self.goal["tilt"], self.why if self.goal["pan"] < 0 else ""
-        self.pan = self.pan if why else self.goal["pan"]
-        bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why})
-        return dict(self.goal)
+        self.pan, self.wish = self.pan if why else self.goal["pan"], self.wish + 1
+        bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why, "wish": self.wish})
+        return self.goal | {"wish": self.wish}
 
     def act(self, move, count, wait, hold_s):
         per_count, job = self.rug if self.rug and move.startswith("quick") else (self.per_count, {})
@@ -167,6 +167,23 @@ ROUND = [(pan, LEVEL_DEG) for pan in GLANCES]  # to look around he holds his hea
 def views(monkeypatch):
     monkeypatch.setattr(around, "QUIET_S", 0.0)
     monkeypatch.setattr(around.Turning, "_seen", lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
+
+
+def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
+    body = Nodding()
+    looks = body.look
+
+    def overrules(**to):
+        why = "overruled by a stop or a newer head command"
+        bus.publish("looked", {"ok": False, "pan": 0.0, "tilt": LOW, "why": why, "wish": body.wish})
+        return looks(**to)
+
+    body.look, turning = overrules, around.Turning(body)
+    turning.glance(tilt=0.0)
+    assert body.high == 0.0
+    body.wish += 1  # somebody else wants him to look somewhere, and be it at the same spot
+    with pytest.raises(around.Ended, match="somewhere else"):
+        turning.glance(tilt=0.0)
 
 
 def test_his_head_alone_looks_around_and_no_foot_moves(views):
@@ -389,7 +406,7 @@ THROWN = {"params": {"recoveries": 1}}
 @pytest.mark.parametrize("rug", [(0.5, {}), (-1.5, {}), (9.0, THROWN)])  # on the spot, the wrong way, he falls
 def test_where_a_quick_turn_goes_wrong_he_does_the_rest_step_by_step(rug, monkeypatch):
     body, warned = Body(15.0, rug=rug), []
-    monkeypatch.setattr(around.bus, "publish", lambda topic, data: warned.append(data["text"]))
+    monkeypatch.setattr(around.bus, "publish", lambda topic, data: topic == "warn" and warned.append(data["text"]))
     for _ in range(around.FAILS):  # one that went wrong is no reason yet to give them up
         assert not warned
         first, *rest = ways(body)

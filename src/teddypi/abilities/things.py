@@ -107,9 +107,6 @@ class Eyes(Turning):
                 self.glance(0.0)
         super().to(goal)
 
-    def _elsewhere(self, goal: dict[str, float]) -> bool:
-        return super()._elsewhere(goal) and goal != self._head | {"pan": 0.0}  # his neck comes back from far aside by itself
-
     def off(self, seen: Seen) -> float:
         """How far to his left it is now, degrees."""
         return (seen.left - self.heading + 180) % 360 - 180
@@ -118,6 +115,7 @@ class Eyes(Turning):
 def _begin() -> Eyes:
     him = BodyClient()
     eyes = Eyes(him, lambda: him._may_go(going.TURN))
+    eyes.takes_over()
     if (now := him.now()).tilt > UPRIGHT_DEG or now.sitting or now.kneeling:
         eyes.act("stand")  # from there he sees only half of the room
     return eyes

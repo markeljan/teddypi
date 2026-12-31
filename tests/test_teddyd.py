@@ -470,7 +470,7 @@ def test_put_on_his_feet_by_hand_he_may_walk_again(teddy):
 
 def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypatch):
     asked, up = [], {"tilt": 10.0}
-    monkeypatch.setattr(teddy.d.head, "aim", lambda *to, **back: asked.append(to or back))
+    monkeypatch.setattr(teddy.d.head, "aim", lambda *to, **back: asked.append(to or back) or {"wish": teddy.d.head.wishes})
     for pan in 40.0, 5.0:
         teddy.d.head.goal = {"pan": pan} | up
         teddy.c.act("ready", tilt_deg=-32)
@@ -479,9 +479,10 @@ def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypat
 
 
 def test_what_his_head_went_down_for_is_over_so_it_comes_up_once_nothing_moves_him(teddy, monkeypatch):
-    asked, down, head = [], {"pan": 0.0, "tilt": -32.0}, teddy.d.head
+    asked, head = [], teddy.d.head
     monkeypatch.setattr(head, "aim", lambda *to, **back: asked.append(to or back))
-    head.goal, up = dict(down), lambda: BodyClient().look(tilt=20.0, after=down)
+    down = head.wishes
+    up = lambda: BodyClient().look(tilt=20.0, after=down)["wish"]  # noqa: E731
     job = teddy.c.play(frames(700, 500, ms=600), wait=False)
     assert up() == down and teddy.c.job(job["id"])["state"] == "running" and not asked
     until(lambda: asked == [{"tilt": 20.0}])
@@ -491,8 +492,7 @@ def test_what_his_head_went_down_for_is_over_so_it_comes_up_once_nothing_moves_h
     up()
     head.wishes += 1  # somebody has wanted him to look somewhere since
     until(lambda: teddy.d.lowered is None)
-    head.goal = {"pan": 40.0, "tilt": 0.0}  # or before that
-    assert up() == head.goal and teddy.d.lowered is None and len(asked) == 1
+    assert up() == down + 1 and teddy.d.lowered is None and len(asked) == 1  # or before that
 
 
 @pytest.mark.first

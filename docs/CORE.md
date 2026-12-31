@@ -63,6 +63,13 @@ not told to stop, not held, not sitting or lying, no warm servo, nobody holding 
 running. It is no job: no events, not `busy`, and whatever he is asked for takes over from it at once. `aside("stand")`
 ends one early. `voice/hands.py` uses them.
 
+**The newest wish wins.** Coming, following, turning to somebody, going to a spot, finding something: that is an errand of
+looks, thoughts and moves (`motion/around.py` `Turning`), and two of them at once would pull him to and fro. Whoever sends him
+on one says so (`errand`), and the one before it is over: "I was given something else to do". That also holds while he only
+waits for what a model makes of his picture, and out of a walk he stops with the next step, because before he stands he sees
+nothing clearly. A move that he is told to do ends an errand as well, and so does somebody who wants him to look elsewhere.
+What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
+
 `went` counts what his body has done with a move and how often it has thrown him over (`teddyd/record.py`), from the first
 time on that he has this very version of it. So a move that was made anew begins at nothing, and one without `went` he has
 never tried. What was stopped halfway is not counted, nor a fall when he felt that somebody had pushed him (`pushed` in the
@@ -138,7 +145,8 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `fell`, `recovered` | teddyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
 | `caught` | teddyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
 | `stopped` | teddyd | `latched` |
-| `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
+| `errand` | `motion/around.py` | Somebody sends him to do something for which he looks and thinks in between, and the errand before it is over: `by` |
+| `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`, and `wish`, the number that `BodyClient.look` answered. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
 | `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
 | `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer froze, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |
 | `foreseen` | the twin | He will probably fall in a moment: `job`, `move`, `p_fall`, `in_s`, `turn_deg`, `tilt_deg` |

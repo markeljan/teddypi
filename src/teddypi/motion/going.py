@@ -113,12 +113,14 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x, may_turn and quick: see
     `around.face`. ahead says how far the floor in front of him is free and where their feet are (`way.ahead`): he looks
     before he walks, and again on the way. walks: other steps than his usual ones."""
-    return errand(turning := Turning(body, may_turn, quick), lambda out: up_to_them(turning, look, x, ahead, walks, out))
+    turning = Turning(body, may_turn, quick)
+    return errand(turning, lambda out: up_to_them(turning, look, x, ahead, walks, out), their_face)
 
 
-def errand(turning: Turning, does: Callable[[Went], None]) -> Went:
-    """`does` takes him to somebody. His head looks up again in the end."""
+def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning], float] = lambda turning: turning.level) -> Went:
+    """`does` takes him somewhere. In the end he looks up again, when he is there as high as `up` says."""
     out = Went()
+    turning.takes_over()
     try:
         does(out)
     except Ended as e:
@@ -127,8 +129,9 @@ def errand(turning: Turning, does: Callable[[Went], None]) -> Went:
         return out
     except BodyError as e:
         out.why = str(e)
-    with suppress(BodyError):
-        high = their_face(turning) if out.there else turning.level
+    with suppress(BodyError, Ended):
+        high = up(turning) if out.there else turning.level
+        turning.still_mine()
         if abs(turning.tilt - high) > THERE_DEG:
             turning.body.look(tilt=high)
     return out
@@ -295,34 +298,25 @@ def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., N
                 walks: dict[str, str] = {}) -> Went:
     """One turn or walk after the other, each by where he is by then, until `step` says that he is there. far: how many
     metres it still is from where he is."""
-    out, turning = Went(), Turning(body, lambda: may_go(TURN), quick)
-    up = high if (high := turning.tilt) > HIGH_DEG else None  # who looks somebody in the face sees no carpet
+    turning = Turning(body, lambda: may_go(TURN), quick)
 
-    def walk(move: str, cm: float, floor: Floor | None = None) -> None:
-        may_go(move)
-        out.walked_cm += floor.walk(walks) if floor else _walk(turning, move, abs(cm), walks=walks or (FAST if quick else {}))
+    def goes(out: Went) -> None:
+        def walk(move: str, cm: float, floor: Floor | None = None) -> None:
+            may_go(move)
+            out.walked_cm += floor.walk(walks) if floor else (
+                _walk(turning, move, abs(cm), walks=walks or (FAST if quick else {})))
 
-    try:
-        if up is not None:
+        if turning.tilt > HIGH_DEG:  # who looks somebody in the face sees no carpet
             with suppress(BodyError):
                 turning.glance(tilt=LOW_DEG)
         at: dict = {}
         for _ in _nearer(lambda: far(at)):
             if step(at := _where(body), turning, walk):
                 out.there = True
-                break
-        else:
-            out.why = "I walked and walked, and I am still not there"
-    except Ended as e:
-        out.why = str(e)
-        turning.let_go()
-        return out
-    except BodyError as e:
-        out.why = str(e)
-    if up is not None:
-        with suppress(BodyError):
-            body.look(tilt=up)
-    return out
+                return
+        raise BodyError("I walked and walked, and I am still not there")
+
+    return errand(turning, goes)
 
 
 def _where(body: BodyClient) -> dict:

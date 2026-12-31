@@ -541,8 +541,7 @@ class Teddyd:
         head, lowered = self.head, self.lowered
         back = lowered[1] if lowered and lowered[0] == head.wishes else head.goal["tilt"]
         with contextlib.suppress(HeadBusy):  # a stop came first
-            head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)
-            self.lowered = head.wishes, back
+            self.lowered = head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)["wish"], back
         end = time.monotonic() + LOOKS_FIRST_S
         while head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
             pass
@@ -935,7 +934,7 @@ class Teddyd:
                 time.sleep(0.05)
 
         try:
-            self.head.through([(self.head.neck.command["pan"], LOW_DEG)], until_seen, asked)
+            self.head.through([(self.head.neck.command["pan"], LOW_DEG)], until_seen, asked, own=True)
             self.dipped = self.places.due
         except HeadBusy:  # he is to look somewhere else, or was stopped
             pass
@@ -1152,11 +1151,12 @@ class Teddyd:
             self.head.free(lambda look: looked(look, freed=[axis for axis in was if axis not in now()]))
             return {"was_locked": was}
         if (after := msg.get("after")) is not None:
-            if after == self.head.goal:  # else somebody wants it to look elsewhere already
-                self.lowered = self.head.wishes, float(msg["tilt_deg"])
-            return {"head_deg": self.head.goal}
-        return {"head_deg": self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
-                                          stays=bool(msg.get("stays")))}
+            if after == self.head.wishes:  # else somebody has wanted him to look somewhere since
+                self.lowered = after, float(msg["tilt_deg"])
+            return {"head_deg": self.head.goal, "wish": self.head.wishes}
+        goal = self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
+                             stays=bool(msg.get("stays")))
+        return {"wish": goal.pop("wish"), "head_deg": goal}
 
     def _op_snapshot(self, msg):
         return self.look.snapshot()

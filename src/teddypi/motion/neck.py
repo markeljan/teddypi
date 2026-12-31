@@ -363,6 +363,7 @@ class Look:
     why: str = ""
     turn_body_deg: float = 0.0  # what is left for the body to turn (+ = left)
     steps: list[dict] = field(default_factory=list)
+    wish: int = 0  # the number under which somebody has asked for it (teddyd/head.py)
 
     def public(self) -> dict:
         return {k: round(v, 1) if isinstance(v, float) else v for k, v in asdict(self).items()}

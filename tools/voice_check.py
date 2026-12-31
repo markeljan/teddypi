@@ -73,15 +73,16 @@ class Body:
     """Does nothing, and agrees to everything."""
 
     def __init__(self) -> None:
-        self.head = {"pan": 0.0, "tilt": 0.0}
+        self.head, self.wish = {"pan": 0.0, "tilt": 0.0}, 0
         self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
-            "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head, "seen_deg": None,
+            "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head, "seen_deg": None, "wish": self.wish,
             "range_deg": {"pan": [-20, 20], "tilt": [-55, 32]}}}, job=lambda _: {"state": "done"})
 
     def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False) -> dict:
         self.head |= {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
-        bus.publish("looked", {"ok": True, "why": "", **self.head})
-        return self.head
+        self.wish += 1
+        bus.publish("looked", {"ok": True, "why": "", "wish": self.wish} | self.head)
+        return self.head | {"wish": self.wish}
 
     def explore_neck(self, side: str) -> None:
         bus.publish("looked", {"explored": side, "ok": True, "why": "", "pan": 24 if side == "left" else -22})

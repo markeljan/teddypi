@@ -989,8 +989,9 @@ stood still with him for a minute.
 - **Where they went.** While his head goes down a model looks once more where they are by now. He goes after whoever is nearest,
   because who walks ahead of him shows him their back. When they are no longer in his picture he turns his head at once to the
   side where something moved last, and only then looks ahead and to the other side.
-- **What ends it.** A stop, a minute with him, nobody to be found, something in his way, a warm joint. A wave or a dance that
-  somebody wants of him while he waits he does, and then he follows them on. Asked once more he looks for them at once.
+- **What ends it.** A stop, a minute with him, nobody to be found, something in his way, a warm joint, and another errand,
+  like "go back". A wave or a dance that somebody wants of him while he waits he does, and then he follows them on. Asked once
+  more he looks for them at once.
 - **How quickly.** The whole simulated Teddy followed somebody who went on to the next spot at half a metre a second, six
   times, three of them on a carpet as hard as his: 2.5 to 3.1 metres in three walks and about two minutes, without a fall. He
   walks 7 seconds after they have gone on. Where they went round a corner he turns after 4 to 10 seconds and walks after 12

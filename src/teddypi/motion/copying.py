@@ -80,6 +80,7 @@ def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: 
     does not work (`Nobody`: there is no one to begin with). Ended: somebody wants something else of him."""
     threading.Thread(target=ready, args=("arms",), daemon=True).start()
     him, now, done = Turning(body), {}, 0
+    him.takes_over()
     try:
         while not over():
             try:

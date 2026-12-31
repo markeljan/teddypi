@@ -535,6 +535,15 @@ def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client
     assert not looks and head.goal["tilt"] == 10
 
 
+def test_sent_to_somebody_in_the_middle_of_a_walk_he_stops_with_the_next_step(client, teddy):
+    client.teddyd.call("tether", on=False)
+    job = client.act("walk_forward", 20, looks=False)["id"]
+    until(lambda: client.now().job == job)  # he bends his knees first, and cannot stop yet
+    got = around.face(client, None, x=0.5)
+    did = client.teddyd.job(job)
+    assert (did["state"], got.found, got.why) == ("done", True, None) and did["count"] < 5 and not client.now().busy
+
+
 def test_after_a_fall_he_walks_only_what_is_left(client, teddy):
     """Thirty steps: up again after twenty of them he has ten before him, and not thirty."""
     verify(teddy.body.studio.user_dir / "moves" / "stroll.json", {"description": "stroll", "gait": "walk_forward"})

@@ -133,7 +133,8 @@ def he(monkeypatch):
             pose = body.poses[min(body.k, len(body.poses) - 1)]
             return {"person": False} if pose is None else seen(POSES[pose])
 
-        him = SimpleNamespace(body=body, act=body.act, _seen=body._seen, glance=lambda tilt: body._seen())
+        him = SimpleNamespace(body=body, act=body.act, _seen=body._seen, glance=lambda tilt: body._seen(),
+                              takes_over=lambda: None)
         monkeypatch.setattr(copying, "Turning", lambda _: him)
         monkeypatch.setattr(copying, "ask", ask)
         monkeypatch.setattr(copying, "ready", lambda job: None)

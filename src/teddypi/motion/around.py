@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Thread
+from threading import Thread, get_ident
 
 import numpy as np
 
@@ -58,6 +59,7 @@ QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture, after so long
 STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping no faster than that
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
+STANDS_S = 3.0  # at the latest after so long he stands, when he is told to stop walking with the next step
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
 SHAKY_DPS, SAME_S = 40.0, 0.03  # turning or tipping faster than that he sees nothing clearly; so well a pose fits a picture
 CALM_DPS = 8.0  # and slower than that, as before his first step, as clearly as he needs: he waits for no better picture
@@ -147,16 +149,45 @@ class Turning:
         self.neck_turns = "pan" not in self._locked
         self.goes = (right + SHORT_DEG, left - SHORT_DEG) if self.neck_turns else (0.0, 0.0)  # his head, to the sides
         self._bent = 0.0  # until then he keeps his knees bent
+        self._me = f"{os.getpid()}-{get_ident()}"  # who sends him on this errand
+        self._sent: float | None = None  # when that was; None: it is none, he only looks
         self.anew()
+
+    def takes_over(self) -> None:
+        """Somebody has just sent him on this errand. The one before it is over, also while he only thinks about what he has
+        seen, and out of a walk he stops with the next step: before that he sees nothing clearly."""
+        self._sent = time.monotonic()
+        bus.publish("errand", {"by": self._me})
+        time.sleep(TICK_S)  # who was about to let him walk for the one before has done it by then
+        while self._walks() and time.monotonic() < self._sent + STANDS_S:
+            with suppress(BodyError):  # he has not begun to walk yet, or is about to stop
+                self.body.steer(count=0)
+            time.sleep(TICK_S)
+        self._from_now()
+
+    def _walks(self) -> bool:
+        job = self.body.teddyd.state().get("job")
+        return bool(job and (path := usual.file(job["skill"])) and str(kept(path, {}).get("gait")).startswith("walk"))
+
+    def another(self) -> bool:
+        """Somebody has sent him on another errand since."""
+        if self._sent is None:
+            return False
+        newest = bus.recent("errand", n=1, max_age_s=time.monotonic() - self._sent)
+        return bool(newest) and newest[0].data["by"] != self._me
 
     def anew(self) -> None:
         """He goes on from here with something new: ahead is where he faces now, and what somebody has had him do or look at
         until now does not end it."""
+        s = self._from_now()
+        self._began, self.goal = s.heading, 0.0  # goal: where he last turned to, he may have got there within some degrees
+        self._wish: int | None = None  # the number of the last look that he was asked for by this
+        self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
+
+    def _from_now(self) -> BodyState:
         s = _now(self.body)
         self._job, self._since, self._asked = s.job, time.monotonic(), time.time()
-        self._began, self.goal = s.heading, 0.0  # goal: where he last turned to, he may have got there within some degrees
-        self._head: dict | None = None  # where he was last told to look, by this
-        self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
+        return s
 
     def _go(self, quick: bool) -> None:
         """In big twists from now on, or step by step."""
@@ -187,7 +218,7 @@ class Turning:
         others = [e for e in bus.recent("moved", n=1, max_age_s=time.monotonic() - self._since)
                   if e.data["job"] != self._job  # what he did before this may be told a moment late
                   and e.data.get("t_start", self._asked) >= self._asked]
-        if others or _now(self.body).job not in (0, self._job):
+        if others or _now(self.body).job not in (0, self._job) or self.another():
             raise Ended("I was given something else to do")
 
     def act(self, move: str, count: int = 1, hold_s: float = NEXT_S,
@@ -195,9 +226,11 @@ class Turning:
         """What the job says when it is done. enough: asked all the time while he walks, with his state and the number of the
         job, whether that is as far as he may go. Then he puts his feet down side by side, and the job is "cut". Meanwhile it
         may steer him (`BodyClient.steer`)."""
-        self.still_mine()
-        job = (self.body.act(move, count, wait=True, hold_s=hold_s) if enough is None else
-               self._until(enough, move, count, hold_s))
+        if enough is None:
+            self.still_mine()
+            job = self.body.act(move, count, wait=True, hold_s=hold_s)
+        else:
+            job = self._until(enough, move, count, hold_s)
         self._job, self._since = job["id"], time.monotonic()
         if job["state"] != "done":
             if self.quick and (fell := falls(job)):
@@ -207,11 +240,14 @@ class Turning:
         return job
 
     def _until(self, enough: Callable[[BodyState, int], bool], move: str, count: int, hold_s: float) -> dict:
-        with bus.subscribe("moved") as ends:
-            job, cut = self.body.act(move, count, hold_s=hold_s, looks=False)["id"], False  # whoever asks sees where he goes
+        with bus.subscribe("moved", "errand") as ends:
+            self.still_mine()
+            job = self.body.act(move, count, hold_s=hold_s, looks=False)["id"]  # whoever asks sees where he goes
+            cut = over = False
             try:
-                while (end := ends.get(TICK_S)) is None or end.data["job"] != job:
-                    if not cut and (now := _now(self.body)).job == job and enough(now, job):
+                while (end := ends.get(TICK_S)) is None or end.data.get("job") != job:
+                    over = over or end is not None and self.another()
+                    if not cut and (now := _now(self.body)).job == job and (over or enough(now, job)):
                         cut = self._stop_walking(job)
             except BaseException:  # nobody watches his way any more
                 self._stop_walking(job)
@@ -288,24 +324,20 @@ class Turning:
         him."""
         self.still_mine()
         asked = {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
-        if self._head and self._elsewhere(self.body.teddyd.state()["head"]["goal_deg"]):
+        if self._wish is not None and self.body.teddyd.state()["head"]["wish"] != self._wish:
             raise Ended("I was told to look somewhere else")
         self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
         with bus.subscribe("looked") as ends:
-            self._head = {axis: round(deg, 1) for axis, deg in self.body.look(**asked).items()}
-            end = ends.get(LOOK_S)
+            self._wish, until = self.body.look(**asked)["wish"], time.monotonic() + LOOK_S
+            while (end := ends.get(max(0.0, until - time.monotonic()))) and end.data.get("wish") != self._wish:
+                pass  # the end of a look before this one
         if end is None:
             raise BodyError("my neck does not answer")
         if "stop" in (why := end.data["why"]):  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
         if not all(arrived(end.data[axis], deg) for axis, deg in asked.items()):
-            self._head = None  # it stays where it got to
             raise BodyError(why or "my head did not get there")
         return self._seen()
-
-    def _elsewhere(self, goal: dict[str, float]) -> bool:
-        """Whether somebody else has had a wish for his head since his last look."""
-        return goal != self._head
 
     def looks(self, pan: float = 0.0, tilt: float | None = None) -> View:
         """`glance` where his head does not point there yet, else `view`. tilt: None = so high that he sees people."""
@@ -321,9 +353,9 @@ class Turning:
     def let_go(self) -> None:
         """Somebody wants something else of him. His head, which looks at the floor only for this, comes up when that is over,
         unless they want it elsewhere."""
-        if self._head and self.tilt < self.level - THERE_DEG:
+        if self._wish is not None and self.tilt < self.level - THERE_DEG:
             with suppress(BodyError):
-                self.body.look(tilt=self.level, after=self._head)
+                self.body.look(tilt=self.level, after=self._wish)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:
         """What is left for his neck to do until his head points there."""
@@ -367,6 +399,7 @@ def look_around(body: BodyClient, stops: Sequence[float] = (), may_turn: Callabl
     turn, he turns to each of them with his whole body (STOPS), and back. What went wrong is in `why`; he looks ahead
     again unless he was stopped, fell or was given something else to do."""
     out, turning = Around(), Turning(body, may_turn)
+    turning.takes_over()
     if turning.neck_turns and not stops:
         return _by_head(turning, out)
     try:
@@ -412,6 +445,7 @@ def turn_by(body: BodyClient, deg: float, may_turn: Callable[[], None] = lambda:
     """Turn by so many degrees, + = left, as closely as his steps allow (NEAR_QUICK, step by step NEAR_DEG). How far he
     turned, and why not all of it, or None. quick: see `Turning`."""
     turning, why = Turning(body, may_turn, quick), None
+    turning.takes_over()
     try:
         turning.to(deg)
     except (BodyError, Ended) as e:
@@ -426,6 +460,7 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
     ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
     turning, out = Turning(body, may_turn, quick), Faced(False)
+    turning.takes_over()
     try:
         if (out := find(turning, look, x)).found:
             turning.straighten()

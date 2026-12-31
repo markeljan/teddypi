@@ -299,7 +299,9 @@ class _Teddyd:
                 self.last = he._do(more["move"], more.get("count") or 1, next(self.jobs))
                 return {"job": self.last}
             case "head":
-                return {"head_deg": he._look(more.get("pan_deg"), more.get("tilt_deg"))}
+                if more.get("after") is None:
+                    he._look(more.get("pan_deg"), more.get("tilt_deg"))
+                return {"head_deg": dict(he.goal), "wish": he.wish}
             case "state":
                 return {"state": he._state()}
             case "job":
@@ -350,6 +352,7 @@ class He(BodyClient):
         self.teddyd = _Teddyd(self)
         self.at, self.head = room.start, {"pan": 0.0, "tilt": 0.0}
         self.goal, self.goes = dict(self.head), neck.GOES  # where his head was told to go, and so much of that it goes aside
+        self.wish = 0  # so often it was told
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
         self.body_s, self.dice, self.moved_t = 0.0, random.Random(room.seed), time.monotonic()
@@ -392,10 +395,11 @@ class He(BodyClient):
     def _state(self) -> dict:
         return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
-                "head": {"locked": {}, "goal_deg": dict(self.goal), "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
+                "head": {"locked": {}, "goal_deg": dict(self.goal), "wish": self.wish,
+                         "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
                 "tether": self.leash.public() if self.leash else {"on": False}}
 
-    def _look(self, pan: float | None, tilt: float | None) -> dict:
+    def _look(self, pan: float | None, tilt: float | None) -> None:
         for axis, deg in (("pan", pan), ("tilt", tilt)):
             if deg is not None:
                 low, high = neck.RANGE[axis]
@@ -404,8 +408,8 @@ class He(BodyClient):
         self.body_s, self.moved_t = self.body_s + 0.8, time.monotonic()
         self.did.append(("look", 1))
         self._picture = self.sees()
-        bus.publish("looked", {**self.head, "why": ""})
-        return dict(self.goal)
+        self.wish += 1
+        bus.publish("looked", {**self.head, "why": "", "wish": self.wish})
 
     def _do(self, move: str, count: int, job: int) -> dict:
         if move not in self.can:

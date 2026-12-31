@@ -37,7 +37,7 @@ def follow(body: BodyClient, look: Callable[[bytes], object], over: Callable[[],
     `over`. again: whether they have called him once more, because he has not seen that they had gone on. look, may_turn and
     ahead: see `going.come`."""
     turning = Turning(body, may_turn)
-    return errand(turning, lambda out: _after(Leader(turning, look, over, again), ahead, out))
+    return errand(turning, lambda out: _after(Leader(turning, look, over, again), ahead, out), their_face)
 
 
 def _after(them: Leader, ahead: Callable[..., Free], out: Went) -> None:
@@ -91,7 +91,7 @@ class Leader:
             try:
                 turning.still_mine()
             except Ended:
-                if not self._stays(stands):
+                if turning.another() or not self._stays(stands):
                     raise
                 turning.anew()
                 was = last = None
