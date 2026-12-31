@@ -21,7 +21,7 @@ import math
 import random
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -150,6 +150,9 @@ class He:
         self.sees = self.light * draw(self.room, tilt, self.pan).astype(np.float32)
         return self.view()
 
+    def straighten(self, tilt: float) -> None:
+        self.looks(0.0, tilt)
+
     def view(self) -> View:
         grain = self.dice.normal(0, NOISE, self.sees.shape)
         return View(np.clip(self.sees + grain, 0, 255).astype(np.uint8), self.pan, UPRIGHT, way.TILT, self.pan)
@@ -162,38 +165,48 @@ class He:
 
 
 def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) -> int:
-    """Where something is in his way he asks about several strips at once, which of them leads past it (`way.past`)."""
-    asks, off, into, took = way._read, [], 0, []
+    """Where something is in his way he asks about several strips on both sides of it at once, which of them leads past it
+    (`way.past`)."""
+    asks, off, into, took, knew = way._read, [], 0, [], []
 
-    def read(strips: list[tuple[View, float]], what: str, on: str | None) -> list[way.Free]:
+    def read(n: int, strips: list[tuple[View, float]], what: str, on: str | None) -> list[way.Free]:
         for view, lead in strips if out else ():
             cv2.imwrite(str(out / f"{n:02}{lead:+03.0f}.jpg"), way.drawn(view, way.HALF + way.MORE, lead))
         began = time.monotonic()
         got = [] if draws else asks(strips, what, on)
         took.append(time.monotonic() - began)
-        saw.extend(got)
         return got
 
     if out:
         out.mkdir(parents=True, exist_ok=True)
-    with mock.patch.object(way, "_read", read):
+    with ThreadPoolExecutor(2) as both:
         for n, room in rooms.items():
             cm, what = free(room)
             if not what or cm > NEAR_CM:
                 continue
-            saw: list[way.Free] = []
-            try:
-                goes = f"goes {way.past(He(room, light), 'a ' + what, cm, (2.0, 0.0)).off:+.0f}"
-            except BodyError as e:
-                goes = str(e)
+            reads, began = [], time.monotonic()
+
+            def beside(_, *asked, n=n, reads=reads) -> Future:
+                reads.append(both.submit(read, n, *asked))
+                return reads[-1]
+
+            with mock.patch.object(way, "beside", beside):
+                try:
+                    goes = f"goes {way.past(He(room, light), 'a ' + what, cm, (2.0, 0.0)).off:+.0f}"
+                except BodyError as e:
+                    goes = str(e)
+            knew.append(time.monotonic() - began)
+            saw = [strip for one in reads if not one.exception() for strip in one.result()]  # he may not have waited for both
             wrong = [strip.cm - min(free(room, strip.off)[0], way.LINES[-1]) for strip in saw]
             off += wrong
             into += (bad := sum(much > SPARE_CM for much in wrong))
             print(f"{n:2} {cm:4} cm {what:20} " + ", ".join(f"{strip.off:+.0f}: said {strip.cm:.0f} cm, {much:+.0f}"
-                                                               for strip, much in zip(saw, wrong)) + f"; {goes}" + " into it" * bad)
+                                                            for strip, much in zip(saw, wrong))
+                  + f"; {goes}, after {knew[-1]:.1f} s" + " into it" * bad)
     if off:
         print(f"\nhalf of {len(off)} strips are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
-              f"{np.percentile(np.abs(off), 90):.0f}; into it {into}; one question takes {np.median(took):.1f} s")
+              f"{np.percentile(np.abs(off), 90):.0f}; into it {into}; one side takes {np.median(took):.1f} s, and after "
+              f"{np.median(knew):.1f} he knows where to go")
     return 0 if off or draws else 1
 
 

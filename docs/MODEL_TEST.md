@@ -47,6 +47,19 @@ walks on where a cable lies, goes to the wrong thing, or raises a false alarm.
 - **alike**: what he looks for is somewhere else, and in the picture is another thing of its colour or another one of its kind.
 - **photo**: like *find*, with 15 kinds of things in photographs of real rooms.
 
+**How far away somebody is** the same model (`claude-sonnet-5-6` low) guesses like this, in metres (31 December, a drawn person of
+1.7 m, `tools/way_eval.py --people`). It saw them in each of the 52 pictures that show anything of them, to the degree where they are,
+also when that was only trousers and shoes. The distance is to their toes; somebody who sits has their body half a metre behind them.
+
+| his head | | 0.5 | 0.7 | 0.9 | 1.2 | 1.6 | 2.2 | 3.0 |
+|---|---|---|---|---|---|---|---|---|
+| straight ahead | stands | 0.5 | 0.6 | 1.0 | 1.5 | 1.5 | 2.0 | 2.5 |
+| | sits | 0.5 | 0.8 | 1.3 | 1.5 | 2.0 | 2.5 | 2.5 |
+| 20 degrees up | stands | 0.6 | 0.8 | 1.0 | 1.2 | 1.8 | 2.0 | 2.5 |
+| | sits | 1.0 | 1.5 | 1.5 | 1.8 | 1.8 | 2.2 | 2.5 |
+| 30 degrees up | stands | 0.8 | 0.6 | 1.0 | 1.5 | 1.8 | 2.5 | 2.5 |
+| | sits | 1.2 | 1.5 | 1.6 | 1.8 | 2.2 | 2.5 | 2.5 |
+
 **What he makes of it**
 
 | | watch (40) | move (20) | desk (12) | whom (60) | note (4) | search (6) |

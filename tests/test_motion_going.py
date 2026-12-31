@@ -429,15 +429,15 @@ def row(x, frm, to):
 BOTTLE, BOX = (0.8, 0.02, 0.04, "a red bottle"), (0.8, 0.0, 0.25, "a big box")
 
 
-@pytest.mark.parametrize("things, looks", [
-    ([BOTTLE], 1), ([BOX], 2), ([(0.3, 0.0, 0.04, "a cup")], 1), ([BOTTLE, (1.1, 0.35, 0.1, "a shoe")], 1),
-    (row(0.8, -0.3, 0.9), 3), (row(0.8, -1.2, 1.0), 6)])
-def test_what_stands_between_him_and_the_spot_he_walks_round(monkeypatch, things, looks):
+@pytest.mark.parametrize("things, rounds", [
+    ([BOTTLE], 1), ([BOX], 1), ([(0.3, 0.0, 0.04, "a cup")], 1), ([BOTTLE, (1.1, 0.35, 0.1, "a shoe")], 1),
+    (row(0.8, -0.3, 0.9), 2), (row(0.8, -1.2, 1.0), 3)])
+def test_what_stands_between_him_and_the_spot_he_walks_round(monkeypatch, things, rounds):
     body = Nods(steps=1.0)
     room = Things(monkeypatch, body, *things)
     got = go_to(body, 1.8, 0.0, ahead=room.ahead)
     assert got.there and got.why is None and math.dist((body.x, body.y), (1.8, 0.0)) < 0.09, (got, room.read)
-    assert len(room.read) <= looks and room.nearest > 0.11, (room.read, room.nearest)  # he is so wide, to each side
+    assert len(room.read) <= 2 * rounds and room.nearest > 0.11, (room.read, room.nearest)  # he is so wide, to each side
 
 
 @pytest.mark.parametrize("things, neck, why", [

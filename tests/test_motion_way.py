@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import replace
+from threading import Event
 from types import SimpleNamespace
 
 import numpy as np
@@ -41,18 +42,27 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     assert off.min(1).max() < 0.012 and set(off.argmin(1)) == set(range(len(LINES))) and (y < -way.HALF - way.MARK).any()
 
 
+class Looks:
+    """His neck and his eyes, over an even floor."""
+
+    goes, pan, bend = (-76.0, 76.0), 0.0, staticmethod(lambda hold_s: None)
+    body = SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0)))
+
+    def __init__(self):
+        self.did = []
+
+    def looks(self, pan, tilt):
+        self.pan = way.neck.GOES * pan
+        self.did.append(self.pan)
+        return looks(pan=self.pan, tilt=tilt)[0]
+
+    def straighten(self, tilt):
+        self.did.append(0.0)
+
+
 @pytest.mark.parametrize("off", [0.0, 14.0, -14.0])  # so far beside where he faces is the spot he walks to
 def test_the_strips_past_something_are_whole_in_his_pictures(off, monkeypatch):
     asked, numbers = [], []
-
-    class Looks:
-        goes, pan, bend = (-76.0, 76.0), 0.0, staticmethod(lambda hold_s: None)
-        body = SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0)))
-
-        def looks(self, pan, tilt):
-            self.pan = way.neck.GOES * pan
-            return looks(pan=self.pan, tilt=tilt)[0]
-
     monkeypatch.setattr(way, "_read", lambda strips, what, on: asked.extend(strips) or [])
     monkeypatch.setattr(cv2, "putText", lambda bgr, text, at, *_: numbers.append((text, *at)))
     with pytest.raises(BodyError, match="a box is in my way, and I see no way past it"):
@@ -67,6 +77,30 @@ def test_the_strips_past_something_are_whole_in_his_pictures(off, monkeypatch):
         for side in (way.HALF + way.MORE, -way.HALF - way.MORE):
             ahead, short = np.linspace(0.25, 0.8, 12) + TOES, max(0.0, abs(lead - view.pan) - 30)  # his neck ends there
             assert spot(view, c * ahead - s * side, s * ahead + c * side)[2].all() or 0 < short < way.SHORT_DEG or lead < -90
+
+
+@pytest.mark.parametrize("free, side, goes", [
+    ({30: 80, -30: 80}, 0, 30), ({30: 20, 55: 80, -30: 80}, 0, -30), ({30: 20, 55: 80, -30: 80}, 1, 55), ({80: 80, -55: 80}, 0, -55),
+    ({55: 60, -80: 80}, 0, -80), ({55: 60, -80: 80}, 1, 55), ({30: None, -80: 55}, 0, -80), ({30: 49}, 0, None), ({30: None}, 0, None)])
+def test_he_takes_the_way_past_it_that_leads_him_the_least_aside(free, side, goes, monkeypatch):
+    """free: so many cm of the strip to that side. None: nobody can say anything about that side."""
+    waits, he = Event(), Looks()
+
+    def reads(strips, what, on):
+        if min(lead for _, lead in strips) < 0 and goes in (30, 55) and free[goes] == 80:
+            waits.wait(5)  # what is on that side he need not know any more
+        if None in (said := [free.get(round(lead), 0) for _, lead in strips]):
+            raise BodyError("no model answers")
+        return [Free(cm, off=lead) for cm, (_, lead) in zip(said, strips)]
+
+    monkeypatch.setattr(way, "_read", reads)
+    if goes is None:
+        with pytest.raises(BodyError, match="no model answers" if None in free.values() else "I see no way past it"):
+            way.past(he, "a box", 38, (1.0, 0.0), side)
+    else:
+        assert way.past(he, "a box", 38, (1.0, 0.0), side).off == goes and not waits.is_set()
+        assert he.did[0] > 0 > he.did[1] and he.did[2:] == [0]  # to both sides, and straight ahead while they are read
+    waits.set()
 
 
 def test_each_strip_has_an_answer_of_its_own(monkeypatch):
@@ -94,7 +128,7 @@ class Him:
 
     def __init__(self, light=150, noise=0.0, stuck=False):
         self.light, self.noise, self.stuck, self.did, self.dice = light, noise, stuck, [], np.random.default_rng(0)
-        self.tilt = 0.0
+        self.tilt = self.pan = 0.0
 
     def bend(self, hold_s):
         self.did.append("bends")
@@ -111,9 +145,9 @@ class Him:
         return self._seen()
 
     def _seen(self):
-        view, _ = looks(light=self.light)
+        view, _ = looks(light=self.light, pan=self.pan)
         grain = self.dice.normal(0, self.noise, view.bgr.shape) if self.noise else 0
-        return View(np.clip(view.bgr + grain, 0, 255).astype(np.uint8), view.heading, view.up, view.tilt)
+        return replace(view, bgr=np.clip(view.bgr + grain, 0, 255).astype(np.uint8))
 
 
 def test_he_looks_down_and_says_how_far_the_floor_is_free():
@@ -159,6 +193,26 @@ def test_in_passing_he_neither_stops_nor_moves_his_head():
     for dim in (walks(light=25), walks(tilt=0.0)):  # one picture is not enough, or shows him the wall
         with pytest.raises(BodyError, match="clearly while I walk"):
             ahead(dim, ask=lambda *_: SAID, passing=True)
+
+
+def test_he_goes_only_by_floor_that_is_in_his_picture():
+    """His neck did not turn back over a plain carpet, and he walked on by a picture of what was beside him (31 December)."""
+    him, asked = Him(), []
+
+    def ask(prompt, jpeg):
+        asked.append(prompt)
+        return SAID
+
+    def looks(pan, tilt):
+        him.pan = pan
+        return him._seen()
+
+    him.pan, him.looks, him.passing = 50.0, looks, him._seen
+    with pytest.raises(BodyError, match="turned to the side"):
+        ahead(him, ask=ask, passing=True)
+    assert not asked and ahead(him, ask=ask).cm == 42 and him.pan == 0 and len(asked) == 1
+    him.pan = 25.0  # so little aside he still sees where he goes
+    assert ahead(him, ask=ask, to=(1.0, 0.3)).cm == 42 and him.pan == 25
 
 
 def test_he_knows_how_far_away_somebodys_feet_are_and_keeps_his_head_down():

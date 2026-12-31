@@ -937,19 +937,24 @@ left and to the right. The whole simulated Teddy began to walk 3 s after "come h
 somebody 15 degrees beside him; 1.5 m away he was in front of them after 22 s, not 28 and 30.
 
 **What stands between him and where he goes he walks round** since 31 December (`Floor._round`, `way.past`). Before, he
-stopped there and said what it was. Some 40 cm before it he stands and looks at a strip of floor that leads 30 degrees past it
-to each side. Where neither is free for 50 cm he turns his head further and looks at four more, 55 and 80 degrees aside. A
-model answers for all of them at once, and he takes the one that leads him the least out of his way and is free all along, if
-there is one. He turns there, walks until he is 30 cm past the thing, and goes on from there as if he had just begun. A thing
-that he sees only when he stands right before it he first backs away from. When something is in his way again, he goes on to
-the same side. After three times along something that does not end he gives up: "a sofa is in my way, and I don't get past it".
+stopped there and said what it was. Some 40 cm before it he stands, turns his head to one side and looks at three strips of
+floor that lead 30, 55 and 80 degrees past it, then at three more on the other side. A model reads the first three while he
+turns his head to the others. He takes the one that leads him the least out of his way and is free all along, if there is one.
+He turns there, walks until he is 30 cm past the thing, and goes on from there as if he had just begun. A thing that he sees
+only when he stands right before it he first backs away from. When something is in his way again, he looks to the same side
+first, and goes on there if he can. After three times along something that does not end he gives up: "a sofa is in my way, and I
+don't get past it".
 On his charging cable he goes round nothing, because it would catch on the thing, and "walk twenty steps" goes nowhere but
 ahead.
 
 In a drawn room, with everything he sees drawn as well and a stand-in for the model that knows where things are, the whole
 simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it for the bottle, round a box of 34 cm to somebody
-1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. How well a real
-model tells which strip is free `tools/way_eval.py --past` says; nobody has asked one yet.
+1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. The real model
+reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 24 drawn rooms with boxes, cables and
+edges): half of 132 were off by less than 1 cm, nine of ten by less than 5, and it called none free that was not. One question
+about several of them takes 7.5 s, though. At first he asked about the narrowest ways past it on both sides, and then about the
+wider ones. In 21 of the 24 rooms he needed both answers, one after the other, and stood there for some 15 s. Now each side is a
+question of its own, and both are asked at the same time.
 
 The strips are 24 cm wide since then, not 20: his arms are 19 cm apart, and walking he sways by 2 to 3 cm to each side. With 20
 his arm would have brushed a bottle that he had seen beside the strip.
@@ -1023,8 +1028,13 @@ stood still with him for a minute.
 
 - **Whether they have gone on** his pictures say: five times a second he compares them with the one in which they stood with
   him. People move while they stand, so only when a tenth of it has been something else for a second and a half a model looks.
-  Such a look guesses badly how far away somebody is, but one time like the other. What it guessed when he had just come to
-  them is 70 cm, and who seems 1.7 times as far away has gone on. By the same share he corrects its guesses on the way.
+  Such a look only guesses how far away somebody is, but one time like the other. What it guessed when he had just come to
+  them is 70 cm, and who seems 1.5 times as far away has gone on. By the same share he corrects its guesses on the way.
+- **For that question he looks straight ahead**, not up at them. Drawn people half a metre to three metres away
+  (`tools/way_eval.py --people`) the model saw every time from there, to the degree where they are, and thought them 0.8 to 1.4
+  times as far away as their toes are, whether they stood or sat. With his head up it sees no feet, and took somebody who sat
+  70 cm before him to be 1.5 m away. He would have believed whoever got up from that chair to be with him still when they were
+  two and a half metres away.
 - **Where they went.** While his head goes down a model looks once more where they are by now. He goes after whoever is nearest,
   because who walks ahead of him shows him their back. When they are no longer in his picture he turns his head at once to the
   side where something moved last, and only then looks ahead, to the other side and behind him.
@@ -1037,7 +1047,7 @@ stood still with him for a minute.
   to 17. A metre takes him 20 seconds, so whoever leads him has to wait for him. A look who is there took 2 seconds in this
   trial, and one at the floor 3.
 
-Nobody has led the real one yet, and how well a model guesses there how far away somebody is nobody has measured.
+Nobody has led the real one yet.
 
 ## The neck
 

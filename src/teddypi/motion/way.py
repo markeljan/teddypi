@@ -20,7 +20,7 @@ he looks again when he is nearer. In dim light one picture is not enough, so the
 
     past(turning, "a red box", 38, (1.6, 0.0)).off   # -30.0: so far to his right he gets past the box, 38 cm before his toes
 
-For that he looks at a strip of floor to each side of it, and where neither is free, further round.
+For that he looks at three strips of floor to each side of it, and a model reads the ones while he looks at the others.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import numpy as np
 
 from teddypi.core.client import BodyError
 from teddypi.motion import neck
-from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, pixels, sight
+from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, pixels, sight
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
@@ -76,7 +76,7 @@ STRIPS = {
     "properties": {"strips": {"type": "array", "items": {
         "type": "object", "additionalProperties": False, "required": (parts := ["clear", "what", "free_cm"]),
         "properties": {part: FREE["properties"][part] for part in parts}}}}}
-SIDE_DEG, ROUND_DEG = (30.0,), (55.0, 80.0)  # so far to each side he looks for a way past something, and then so far
+SIDE_DEG = 30.0, 55.0, 80.0  # so far to each side he looks for a way past something
 SEEN_DEG = -18.0, 30.0  # a strip that leads from here to there beside where his head points is all in his picture (his lens
 # sees 33 degrees to the right and 43 to the left), with the numbers beside it
 SHORT_DEG = 10.0  # when his neck turns no more than this too little for that, he still sees most of it
@@ -112,10 +112,13 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
         if seen is None:
             turning.bend(HOLD_S)
         view = turning.view() if arrived(turning.tilt, TILT) else turning.glance(tilt=TILT)
+        if not _shows(view.pan, _leads(view, to)):  # his head is still turned to the side
+            view = turning.looks(0.0, TILT)
         view = replace(view, bgr=_lit(turning, view))
+    if not _shows(view.pan, off := _leads(view, to)):
+        raise BodyError("I can't see the floor in front of me, my head is turned to the side")
     if seen:
         seen()
-    off = max(-ASIDE_DEG, min(ASIDE_DEG, towards(view.place, to)[1])) if to else 0.0
     said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()), _jpeg(replace(view, bgr=drawn(view, half, off))))
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
@@ -123,32 +126,50 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
                 place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off)
 
 
+def _leads(view: View, to: tuple[float, float] | None) -> float:
+    """So many degrees to his left the strip leads to that spot, no further aside than his steps can bring him."""
+    return max(-ASIDE_DEG, min(ASIDE_DEG, towards(view.place, to)[1])) if to else 0.0
+
+
+def _shows(pan: float, off: float) -> bool:
+    """Is a strip that leads so far to his left in the picture, or hardly out of it, while his head points there?"""
+    return SEEN_DEG[0] - SHORT_DEG <= off - pan <= SEEN_DEG[1] + SHORT_DEG
+
+
 def past(turning: Turning, what: str, cm: float, to: tuple[float, float], side: int = 0, on: str | None = None) -> Free:
     """The strip of floor that leads him past what is in his way, so many cm before his toes, and takes him the least out of
-    it. to: the spot he walks to, as `ahead` wants it. side: rather to this one, 1 left, -1 right. BodyError: he sees none."""
-    at = _now(turning.body).place
-    free, off = [], towards(at, to)[1]  # none of his walks ends exactly the way he wants to go
-    for degs in SIDE_DEG, ROUND_DEG:
-        if math.sin(math.radians(degs[-1])) * (cm / 100 + TOES) < HALF + MORE:
-            continue  # so near to it even the narrowest thing reaches into these
-        turning.bend(HOLD_S)
-        strips = []
-        for leads in [off + deg for deg in degs], [off - deg for deg in degs]:
-            pan = min(min(leads) - SEEN_DEG[0], max(max(leads) - SEEN_DEG[1], turning.pan))  # no further than he has to
-            told = max(turning.goes[0], min(turning.goes[1], pan / neck.GOES))
-            if abs(neck.GOES * told - pan) > SHORT_DEG:
-                continue  # his neck does not turn so far
-            try:
-                view = turning.looks(told, TILT)
-            except BodyError:  # and here it does not get there
-                continue
-            view = replace(view, bgr=_lit(turning, view))
-            strips += [(view, lead) for lead in leads]
-        free += [strip for strip in _read(strips, what, on) if strip.cm >= WAY_CM] if strips else []
-        if any(strip.cm == LINES[-1] and (strip.off - off) * side >= 0 for strip in free):
-            break  # else perhaps there is a longer one, or one on that side, further round
+    it. to: the spot he walks to, as `ahead` wants it. side: rather to this one, 1 left, -1 right. BodyError: he sees none. His
+    head points straight ahead again when he knows."""
+    off = towards(_now(turning.body).place, to)[1]  # none of his walks ends exactly the way he wants to go
+    # so near to it even the narrowest thing reaches into a strip that leads him only a little aside
+    degs = [deg for deg in SIDE_DEG if math.sin(math.radians(deg)) * (cm / 100 + TOES) >= HALF + MORE] or SIDE_DEG[-1:]
+    turning.bend(1.5 * HOLD_S)
+    reads, free, why = [], [], None
+    for goes in (side or 1, -(side or 1)):  # a model reads the one side while he looks at the other
+        leads = [off + goes * deg for deg in degs]
+        low, high = max(leads) - SEEN_DEG[1], min(leads) - SEEN_DEG[0]  # his head points between these, no further than it has to
+        pan = min(max(turning.pan, low), high) if low < high else (low + high) / 2
+        told = max(turning.goes[0], min(turning.goes[1], pan / neck.GOES))
+        pan = neck.GOES * told  # his neck may not turn so far. Then he still sees most of what is a little outside of that
+        leads = [lead for lead in leads if _shows(pan, lead)]
+        if not leads:
+            continue
+        try:
+            view = turning.looks(told, TILT)
+        except BodyError:  # or it does not get there
+            continue
+        view = replace(view, bgr=_lit(turning, view))
+        reads.append(beside(_read, [(view, lead) for lead in leads], what, on))
+    turning.straighten(TILT)  # while they are read
+    for read in reads:
+        try:
+            free += [strip for strip in read.result() if strip.cm >= WAY_CM]
+        except BodyError as e:
+            why = e
+        if any(strip.cm == LINES[-1] and (abs(strip.off - off) < SIDE_DEG[1] or (strip.off - off) * side > 0) for strip in free):
+            break  # there is no better one on the other side
     if not free:
-        raise BodyError(f"{what} is in my way, and I see no way past it")
+        raise why or BodyError(f"{what} is in my way, and I see no way past it")
     return min(free, key=lambda strip: ((strip.off - off) * side < 0, strip.cm < LINES[-1], abs(strip.off - off), -strip.cm))
 
 

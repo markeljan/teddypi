@@ -113,14 +113,22 @@ def test_a_model_that_guesses_badly_how_far_they_are_guesses_all_of_it_badly(eye
     who = eyes(Leader(body, (1.6, 0.0), (2.6, 0.0), (3.6, 0.0), guess=lambda m: guess * m))
     got = follow(body, who, ahead=sees_their_feet(who))
     assert got.there and not who.spots[1:] and 260 < got.walked_cm < 310 and 0.55 < who.far() <= THERE_M
-    assert [tilt for _, tilt in body.looks].count(UP) <= 3 + (guess > 2)  # then he looks at their feet once in vain
+    assert [tilt for _, tilt in body.looks].count(UP) <= 3 + (guess > 1)  # then he looks at their feet once in vain
+
+
+def test_whoever_got_up_from_a_chair_and_went_is_no_longer_with_him(eyes):
+    """With his head up a model takes somebody who sits near him for twice as far away as somebody who stands there."""
+    body = Nods()
+    who = eyes(Leader(body, (0.7, 0.0), (2.2, 0.0), guess=lambda m: 2.1 * m if m < 0.8 and body.head > 10 else m))
+    got = follow(body, who, ahead=sees_their_feet(who))
+    assert got.there and who.far() <= THERE_M and 130 < got.walked_cm < 160
 
 
 def test_when_they_have_gone_he_looks_for_them_and_says_so(eyes):
     body = Nods()
     who = eyes(Leader(body, (1.5, 0.0), None))
     got = follow(body, who, ahead=sees_their_feet(who))
-    assert not got.there and got.why == "I don't see anybody" and got.walked_cm > 60 and body.head == UP
+    assert not got.there and got.why == "I don't see anybody" and got.walked_cm > 60 and body.head == 0
     assert {60, -60} <= {pan for pan, _ in body.looks}
 
 
@@ -185,11 +193,11 @@ def test_called_once_more_he_looks_for_them_although_he_has_seen_nobody_go(eyes)
 
     def again():
         if got := next(asked, False):
-            who.spots[0] = who.ahead, who.left = 1.1, 0.0  # a step back, and that is still with him
+            who.spots[0] = who.ahead, who.left = 1.0, 0.0  # a step back, and that is still with him
         return got
 
     got = follow(body, who, again=again, ahead=sees_their_feet(who))
-    assert got.there and 30 < got.walked_cm < 45
+    assert got.there and 20 < got.walked_cm < 35
 
 
 @pytest.mark.parametrize("left", [1, -1])
@@ -197,7 +205,8 @@ def test_he_looks_first_where_they_went(eyes, left):
     body = Nods()
     who = eyes(Leader(body, (1.0, 0.0), (1.2, 1.6 * left)))
     got = follow(body, who, ahead=sees_their_feet(who))
-    assert got.there and not who.spots[1:] and body.looks[body.looks.index((None, UP)) + 1] == (60 * left, None)
+    looks = body.looks[body.looks.index((None, UP)):][:3]
+    assert got.there and not who.spots[1:] and looks == [(None, UP), (None, 0), (60 * left, None)]
 
 
 def test_when_he_loses_them_on_the_way_he_looks_ahead_first(eyes, monkeypatch):

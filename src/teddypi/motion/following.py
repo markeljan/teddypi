@@ -5,8 +5,10 @@
 
 When he is there he looks up at them and compares his pictures by numbers. Only when much of it has been something else for a
 moment a model looks whether they are still with him: how far away it guesses they are he compares with what it guessed when he
-had just come to them, because it guesses one like the other. Whoever goes ahead of him shows him their back, so then he goes
-after whoever is nearest. How he gets to them: motion/going.py.
+had just come to them, because it guesses one like the other. But only as long as it sees their feet: with his head up it took
+somebody who sat before him for twice as far away as somebody who stood there, and whoever had got up from a chair and gone
+three metres seemed to be with him still. So for that he looks straight ahead. Whoever goes ahead of him shows him their back,
+so then he goes after whoever is nearest. How he gets to them: motion/going.py.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from teddypi.core.client import BodyClient
-from teddypi.motion.around import NEAR_DEG, Ended, Turning, _jpeg, _now, bearing, changes, small
+from teddypi.motion.around import LEVEL_DEG, NEAR_DEG, Ended, Turning, _jpeg, _now, bearing, beside, changes, small
 from teddypi.motion.going import (ABOUT_M, FOLLOW_CM, NEAR_M, UNREAD_CM, Lost, Went, _blindly, errand, their_face,
                                   up_to_them)
 from teddypi.motion.way import Free
@@ -27,7 +29,7 @@ from teddypi.motion.way import Free
 PATIENT_S, GLANCE_S = 60.0, 0.2  # so long he waits for them to go on, and looks so often whether they do
 GONE, GONE_S = 0.1, 1.5  # when so much of his picture has been something else for so long, a model looks
 MOVES = 0.02  # of his picture, from one glance to the next: there somebody walks
-WITH, WITH_DEG = 1.7, 30.0  # who seems so many times as far away as when they stood with him has gone on, or so far aside
+WITH, WITH_DEG = 1.5, 30.0  # who seems so many times as far away as when they stood with him has gone on, or so far aside
 
 
 def follow(body: BodyClient, look: Callable[[bytes], object], over: Callable[[], bool] = lambda: False,
@@ -55,12 +57,12 @@ def _after(them: Leader, ahead: Callable[..., Free], out: Went) -> None:
         if way.there:
             if way.walked_cm <= UNREAD_CM:  # they had been there all the time
                 them.seem = them.seemed or them.seem
-            turning.straighten(their_face(turning))
-            if not (where := them.go_on()):
+            if not (where := them.go_on(their_face(turning))):
                 out.there = True
                 return
         whom = them.nearest
         turning.still_mine()
+        turning.straighten(LEVEL_DEG)
         turning.anew()
 
 
@@ -78,10 +80,11 @@ class Leader:
         return SimpleNamespace(people=[p | {"facing": False, "distance_m": share * (p.get("distance_m") or 0.0) or None}
                                        for p in self.look(jpeg).people])
 
-    def go_on(self) -> tuple[float, ...]:
-        """He looks up at them until they are no longer with him. Where he looks for them then, one after the other (`find`).
-        Nowhere: they have stayed, or it is over."""
+    def go_on(self, face: float) -> tuple[float, ...]:
+        """He looks up at them, `face` degrees, until they are no longer with him. Where he looks for them then, one after the
+        other (`find`). Nowhere: they have stayed, or it is over."""
         turning, stands, end = self.turning, _now(self.turning.body).place, time.monotonic() + PATIENT_S
+        came = asks = True  # he has just come to them; a model has to look whether they are with him
         was = last = None  # his picture of them, and the one before
         side = 1.0  # to the left, 1, or to the right, -1, he has seen somebody walk last
         self.again()  # that was before he came
@@ -94,27 +97,41 @@ class Leader:
                 if turning.another() or not self._stays(stands):
                     raise
                 turning.anew()
-                was = last = None
-            view, now = turning.view(), time.monotonic()
-            sees = small(view)
-            if last is not None and (walks := changes(sees, last)).mean() > MOVES:
+                came = asks = True
+            if asks:
+                if where := self._gone(side, face, came):
+                    return where
+                came, was = False, None
+            sees, now = small(turning.view()), time.monotonic()
+            if was is None or last is None:
+                was = last = sees
+            if (walks := changes(sees, last)).mean() > MOVES:
                 side = math.copysign(side, walks.shape[1] / 2 - np.nonzero(walks)[1].mean())
-            if was is not None and changes(sees, was).mean() < GONE:
+            if changes(sees, was).mean() < GONE:
                 same = now
-            elif was is None or now >= same + GONE_S:
-                people = self.look(_jpeg(view)).people
-                here = [far for p in people if (far := p.get("distance_m") or self.seem) <= WITH * self.seem and
-                        abs(bearing(p["x"], view)) <= WITH_DEG]
-                if not here:
-                    self.seemed = min((far for p in people if (far := p.get("distance_m"))), default=0.0)
-                    ahead, aside, *others = turning.all_round(side)
-                    return (ahead, aside, *others) if people else (aside, ahead, *others)
-                if was is None:  # he has just come to them
-                    self.seem = min(here)
-                was, same = sees, now
-            last = sees
+            asks, last = now >= same + GONE_S, sees
             time.sleep(GLANCE_S)
         return ()
+
+    def _gone(self, side: float, face: float, came: bool) -> tuple[float, ...]:
+        """Where he looks for them if they are no longer with him, on this side first. If they are he looks up at them again."""
+        turning = self.turning
+        turning.straighten(LEVEL_DEG)
+        view = turning.view()
+        says = beside(self.look, _jpeg(view))
+        if came:  # so they are with him, most likely
+            turning.straighten(face)
+        people = says.result().people
+        here = [far for p in people if (far := p.get("distance_m") or self.seem) <= WITH * self.seem and
+                abs(bearing(p["x"], view)) <= WITH_DEG]
+        if here:
+            if came:
+                self.seem = min(here)
+            turning.straighten(face)
+            return ()
+        self.seemed = min((far for p in people if (far := p.get("distance_m"))), default=0.0)
+        ahead, aside, *others = turning.all_round(side)
+        return (ahead, aside, *others) if people else (aside, ahead, *others)
 
     def _stays(self, stands: tuple[float, float, float]) -> bool:
         """Somebody has him do something else meanwhile. He waits until that is over. Was it a wave, say, or a dance, he stands

@@ -124,8 +124,8 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
 
 
 def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning], float] = lambda turning: turning.level) -> Went:
-    """`does` takes him somewhere. In the end he looks up again, when he is there as high as `up` says."""
-    out = Went()
+    """`does` takes him somewhere. In the end he looks up again, as high as before, or when he is there as `up` says."""
+    out, high = Went(), turning.level
     turning.takes_over()
     try:
         does(out)
@@ -136,7 +136,7 @@ def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning
     except BodyError as e:
         out.why = str(e)
     with suppress(BodyError, Ended):
-        high = up(turning) if out.there else turning.level
+        high = up(turning) if out.there else max(high, turning.level)
         turning.still_mine()
         if abs(turning.tilt - high) > THERE_DEG:
             turning.body.look(tilt=high)
@@ -439,7 +439,6 @@ class Floor:
                 back = _walk(turning, BACK, min(came, ROUND_CM - cm))
                 cm = self.free.cm - self._gone(_now(turning.body).place)[0]
             free = past(turning, what, cm, self.to, turning.past[-1] if turning.past else 0, "the floor")
-            turning.straighten(TILT)
             turning.to(turning.heading + free.off)
         except BodyError as e:
             self.wrong = e
