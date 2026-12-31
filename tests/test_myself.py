@@ -8,7 +8,8 @@ import pytest
 from teddypi.core import settings
 from teddypi.mind import myself
 
-SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that"}
+SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that",
+        "a bit to the left", "straight on now", "a bit further"}
 
 
 @pytest.mark.parametrize("asked, of", [
