@@ -365,6 +365,33 @@ def test_where_he_sees_too_little_he_locks_nothing(world, fault):
     assert not n.locked and all(neck.CHANNEL["pan"] not in s[3] for s in head.sent)
 
 
+def wall(*hangs):
+    """A plain wall, its skirting board and the floor all around him, and dark pictures on it, so many degrees to his left."""
+    img = np.full((1800, 3600), 150, np.uint8)
+    img[1010:1040], img[1040:] = 190, 70
+    for deg in hangs:
+        img[640:820, 1800 - 10 * deg - 50:1800 - 10 * deg + 50] = 60
+    return cv2.GaussianBlur(img, (3, 3), 0)
+
+
+@pytest.mark.parametrize("hangs", [(0, 200), (-20, 60, 140), (10, 45, -50, 170)])
+@pytest.mark.parametrize("ways", [(6, 60, 0, -60, 0), (-5, -60, 60, 5, 0)])
+def test_before_a_plain_wall_he_knows_what_his_head_does(hangs, ways, tmp_path):
+    n = make(dim(head := Head(gain=neck.GOES, world=wall(*hangs)), 0.8), tmp_path)
+    for pan in ways:
+        look = n.aim(pan, 0)
+        assert not n.locked and (abs(look.pan - head.pan) < 3 or not look.ok), (pan, look, head.pan)
+
+
+def test_a_few_points_that_look_like_others_are_no_stuck_servo(tmp_path, monkeypatch):
+    n, turned = make(Head(gain=neck.GOES), tmp_path), neck.turned
+    hangs = neck.Turn(neck.axes(0, 0).T @ neck.axes(-1.4, 0), 16, 0.1)  # so they say whenever he turns
+    monkeypatch.setattr(neck, "turned", lambda a, b, lens, about=None: (
+        turned(a, b, lens, about) if about is not None or np.array_equal(a, b) else hangs))
+    look = n.aim(-9, 0)
+    assert look.ok and not n.locked and look.pan == pytest.approx(-9 * neck.GOES, abs=0.5)
+
+
 def test_being_carried_somewhere_else_is_not_a_runaway(tmp_path):
     head = Head()
     n = make(head, tmp_path)

@@ -88,6 +88,9 @@ MIN_POINTS = 12
 SAME = 0.6  # two pictures that are at least so much alike (`likeness`) show the same, below the second number something else
 OTHER = 0.4
 LEAD = 0.2  # and so much less alike they have to be for any turn that is not the one
+BETTER = 0.03  # so much more alike they are at least when the head has done what it was told, than when it has not
+ROUGH_DEG = 3.0  # by the whole pictures he is no further off than that
+SHARES = 1.0, 0.5, 0.25, 0.12  # of a turn: the first after which two pictures share enough
 CONTRAST, OVER_GRAIN = 0.05, 0.15  # what there has to be to see: a share of the brightness, and of its grain
 RESTLESS = "I can't watch my neck now: somebody moves me, or something moves in front of me"
 TOO_LITTLE = "I see too little to watch my neck, so I keep it still"
@@ -379,6 +382,11 @@ def _odd(got: float, step: float) -> bool:
     return _stuck(got, step) or got * step < 0 and abs(got) > 1.5 or abs(got) > 2 * abs(step) + 2
 
 
+def _as_told(got: float, step: float) -> bool:
+    """What the head does of a step when all is well: `GOES` of it, give or take."""
+    return 0.7 <= got / step <= 1.1
+
+
 class Neck:
     """`send(ms, {channel: pulse})` puts pulses on the wire. `eye()` returns the newest camera frame (`.bgr`, and
     `.mono`, its time.monotonic() capture time) or None. `pan=False` keeps channel 2 silent for good.
@@ -633,8 +641,10 @@ class Neck:
         why, went = self._between(before, after, axis, step)
         if why and after is not None:
             for told, at, view in reversed(self.views):
-                if max(abs(told[k] - self.command[k]) for k in told) <= NEAR_DEG and not _swung(view, after):
-                    if off := self._between(view, after, at=at)[1]:
+                beside = {k: self.command[k] - told[k] for k in told}  # so far from there he should be now
+                if max(map(abs, beside.values())) <= NEAR_DEG and not _swung(view, after):
+                    along = abs(beside[axis]) >= PLAY_DEG and all(abs(v) < 1 for k, v in beside.items() if k != axis)
+                    if off := self._between(view, after, *(axis, beside[axis]) if along else (), at=at)[1]:
                         return "", {k: at[k] + off[k] - self.angle[k] for k in off}
                     why = "lost" if why == "elsewhere" else why  # it has looked different there
         return why, went
@@ -656,7 +666,17 @@ class Neck:
         if turn:
             pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
             went = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
-            if not axis or not _odd(went[axis], step) or _stuck(went[axis], step) and abs(went[axis]) > STILL_DEG:
+            if not axis:
+                return "", went
+            said, *others = self._alike(a, b, swung, at, [went] + [{axis: share * self.least[axis] * step} for share in SHARES])
+            other = next((like for like in others if like != -1), -1)  # had he turned as he was told, or as far as one can say
+            if others[0] >= max(SAME, said + BETTER):
+                went = None  # a few points that look like others: all the rest of the picture has turned as it should
+            elif not _odd(went[axis], step):
+                return "", went
+            elif other > said - BETTER:
+                return "blind", None  # along an edge points slide, and it would look the same if he had turned
+            elif _stuck(went[axis], step) and abs(went[axis]) > STILL_DEG:
                 return "", went  # a little is not nothing: neither grain nor dirt on the lens moves
         why, whole = self._overall(a, b, swung, axis, step, at)
         if why and went and (not _stuck(went[axis], step) or whole and _stuck(whole[axis], step)):
@@ -666,7 +686,8 @@ class Neck:
             about = axes(**at).T @ (there if swung is None else swung.T @ there)
             if turn := turned(a.image, b.image, self.lens, about):
                 pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
-                whole = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
+                finer = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
+                whole = finer if max(abs(finer[k] - whole[k]) for k in whole) <= ROUGH_DEG else whole
         return why, None if why else whole
 
     def _overall(self, a: Glance, b: Glance, swung: np.ndarray | None, axis: str, step: float, at: dict[str, float]
@@ -677,9 +698,7 @@ class Neck:
             return "blind", None
         ways = [{axis: k * step} for k in np.arange(-1, 2.51, 0.25)] if axis else [{}] + [
             {k: d} for k in at for d in (-PROBE_DEG, PROBE_DEG)]
-        first, back = axes(**at), np.eye(3) if swung is None else swung.T
-        then = [axes(**{k: v + way.get(k, 0.0) for k, v in at.items()}) for way in ways]
-        like = likeness(a.image, b.image, self.lens, [first.T @ back @ t for t in then])
+        like = self._alike(a, b, swung, at, ways)
         best = int(like.argmax())
         if like[best] < SAME:
             return "elsewhere" if like[best] < OTHER else "blind", None
@@ -688,9 +707,18 @@ class Neck:
         if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
             return "blind", None  # where it should be by now they share too little to say, so what else looks alike proves nothing
         sure = like[best] - like[abs(np.arange(len(ways)) - best) > 2].max() >= LEAD
+        if not sure and _as_told(ways[best][axis], step):  # nothing else explains it as well, least of all a head that hangs
+            sure = like[best] >= like[ways.index({axis: 0.0})] + BETTER
         l, c, r = like[max(0, best - 1)], like[best], like[min(len(ways) - 1, best + 1)]
         more = 0.125 * (l - r) / (l - 2 * c + r) if l - 2 * c + r < 0 else 0.0  # the top lies between them
         return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0} | {axis: ways[best][axis] + more * step}
+
+    def _alike(self, a: Glance, b: Glance, swung: np.ndarray | None, at: dict[str, float], ways: list[dict[str, float]]
+               ) -> np.ndarray:
+        """`likeness` of the two for each of these turns of the head, in degrees of its axes."""
+        first, back = axes(**at).T, np.eye(3) if swung is None else swung.T
+        then = [axes(**{k: v + way.get(k, 0.0) for k, v in at.items()}) for way in ways]
+        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then])
 
     def _calm(self, cancelled: Callable[[], bool] = lambda: False) -> Glance | None:
         """A glance while the head rests and the view holds still. None: it does not, so no step could be judged."""
@@ -823,7 +851,7 @@ class Neck:
         while to * side >= last:
             back, before = abs(self.command[axis] - to), self._glance(self._clock() - 0.2)
             self._turn(axis, to)
-            _, went = self._between(before, self._glance(self._clock()))
+            _, went = self._between(before, self._glance(self._clock()), axis, -side * back)
             came, tries = None if went is None else -side * went[axis], tries + 1
             out.steps.append({"axis": axis, "asked": round(-side * back, 1), "note": "back",
                               "got": None if went is None else round(went[axis], 1)})

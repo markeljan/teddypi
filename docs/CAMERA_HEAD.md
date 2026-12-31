@@ -67,6 +67,10 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   skirting board looks like the next, and he had taken 60 degrees to one side for 35 to the other and locked his neck, 5
   times in 90 looks in drawn rooms. Since 31 December he asks the whole pictures only where they share enough at the turn
   he was told to make: no false alarm in 96.
+- A few points do not overrule all the rest of the picture. Along a skirting board they slide, and dirt on the lens and the
+  pattern of the chip itself stay where they are when the head turns. So he asks the whole pictures whether the turn that he
+  was told to make explains them better, and where both explain them as well, nobody can say. In front of a bare wall he had
+  been up to 9 degrees wrong about where his head points, now it is half a degree.
 - A stop or a newer look holds the head where it is on its way, within 40 ms.
 - The head does not stay far to one side: after a glance further than 12 degrees it looks ahead again within 8 seconds.
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More
