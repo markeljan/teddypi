@@ -70,8 +70,7 @@ export function stage(canvas, { simulated, real, eye = [0.7, -0.9, 0.45], target
     if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   new ResizeObserver(resize).observe(canvas);
-  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
-  return { THREE, renderer, scene, camera, controls, parts,
+  const view = { THREE, renderer, scene, camera, controls, parts, paused: false,  // paused: nobody sees it now
     async load() {
       const payload = await api("/api/meshes"), geos = {};
       for (const [id, m] of Object.entries(payload.meshes)) {
@@ -93,4 +92,6 @@ export function stage(canvas, { simulated, real, eye = [0.7, -0.9, 0.45], target
         controls.target.lerp(new THREE.Vector3(p.x + target[0], p.y + target[1], target[2]), 0.05);
       }
     } };
+  (function loop() { requestAnimationFrame(loop); if (!view.paused) { controls.update(); renderer.render(scene, camera); } })();
+  return view;
 }

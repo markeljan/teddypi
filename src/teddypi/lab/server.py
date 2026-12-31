@@ -12,6 +12,7 @@ the gate; it never skips it. The live page asks by name, as a brain does. STOP i
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import itertools
 import json
@@ -31,6 +32,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from teddypi.core import bus
+from teddypi.core.client import BodyClient
 from teddypi.core.feed import Eye
 from teddypi.core.files import keep
 from teddypi.home.album import app as album
@@ -43,6 +45,7 @@ from . import lab_sock, practice
 from .agent import MODELS
 from .check import QUARTER, STEPS
 from .joints import JOINTS
+from .lead import TICK_S, Lead
 from .moves import standing
 from .vary import CHANGES, Changes
 
@@ -412,13 +415,56 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     # ---- live stream --------------------------------------------------------------------------------------------------
 
-    async def ws(websocket: WebSocket):
-        if token:
-            given = websocket.query_params.get("token") or websocket.cookies.get("lab_token")
-            if not given or not secrets.compare_digest(given, token):
-                await websocket.close(code=4401)
-                return
+    async def admits(websocket: WebSocket) -> bool:
+        """The key, which `Auth` below only asks of plain requests."""
+        given = websocket.query_params.get("token") or websocket.cookies.get("lab_token") or ""
+        if token and not secrets.compare_digest(given, token):
+            await websocket.close(code=4401)
+            return False
         await websocket.accept()
+        return True
+
+    async def lead(websocket: WebSocket):
+        """Somebody leads him (lead.py). The page tells where their stick is, {"ahead", "left"} from -1 to 1, ten times a
+        second for as long as they push it, and {"look_left", "look_up"}, degrees by which his head is to turn. It hears "why"
+        he has stopped when it was not they, and his "way", to be drawn into his picture."""
+        if not await admits(websocket):
+            return
+        if not lab.robot.available:
+            await websocket.send_json({"why": "I have no body here."})
+            return await websocket.close()
+        him, looks = Lead(BodyClient()), set()
+
+        async def hears():
+            with contextlib.suppress(WebSocketDisconnect):
+                while True:
+                    told = await websocket.receive_json()
+                    if "look_left" in told:  # beside the stick, which goes on meanwhile
+                        to = float(told["look_left"]), float(told["look_up"])
+                        looks.add(look := asyncio.create_task(asyncio.to_thread(him.glance, *to)))
+                        look.add_done_callback(looks.discard)
+                    else:
+                        him.push(float(told["ahead"]), float(told["left"]))
+
+        listener = asyncio.create_task(hears())
+        try:
+            await asyncio.to_thread(him.looks)
+            while not listener.done():
+                why, way = await asyncio.to_thread(lambda: (him.tick(), him.way()))
+                if why or way:
+                    await websocket.send_json({"why": why, "way": way})
+                await asyncio.wait([listener], timeout=TICK_S)
+            listener.result()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            listener.cancel()
+            await asyncio.to_thread(him.close)
+            him.body.close()
+
+    async def ws(websocket: WebSocket):
+        if not await admits(websocket):
+            return
         q: asyncio.Queue = asyncio.Queue()
         hub.queues.add(q)
         hub.loop = asyncio.get_running_loop()
@@ -494,7 +540,8 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         Route("/api/learn", api_learn, methods=["POST"]), Route("/api/learn/cancel", api_learn_cancel, methods=["POST"]),
         Route("/api/calibration", api_calibration),
         Route("/api/calibration/{action}", api_cal_action, methods=["POST"]),
-        WebSocketRoute("/ws", ws), Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()),
+        WebSocketRoute("/ws", ws), WebSocketRoute("/lead", lead),
+        Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()),
         Mount("/static", StaticFiles(directory=WEB), name="static"),
     ]
     return Starlette(routes=routes, middleware=[Middleware(Auth)] if token else [])

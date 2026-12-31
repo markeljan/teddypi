@@ -73,7 +73,8 @@ uv run teddypi-lab serve            # http://127.0.0.1:8770; on the Pi: teddypi-
 uv run teddypi-lab link             # on the Pi: the address of the live page, with its key, and a code for your phone
 ```
 
-`/live` shows what he imagines beside what he does, his cameras, and every move to try, on a phone or a computer.
+`/live` shows what he imagines beside what he does, his cameras, and every move to try, on a phone or a computer. "Steer him"
+lets a thumb lead him through the room, and shows what he sees meanwhile.
 
 Calibrate every servo against MuJoCo, chat with Claude by text, image or voice, design moves in joint space,
 simulate them, run them on Teddy only after the simulation gate passes, refine them numerically and save them.

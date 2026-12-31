@@ -26,7 +26,12 @@ where his cables were laid out, and he stands, walks and turns there as he recko
 walk back to it. A tap on the floor, and he walks there, inside the ring that his cables let him reach. "Watch again" has his
 last twelve moves and falls: a tap, and both of them do it once more, the real one as he felt it, the simulated one as he
 had imagined it, with what he said when he fell. It needs no camera. "Look around" makes him turn left, right and back,
-and shows the room as one wide picture. "Pictures and clips" (`/desk/`, docs/HOME.md) has that one too, and what the desk
+and shows the room as one wide picture. "Steer him" is for a thumb (`lead.py`, `web/lead.js`): what he sees, as large as the
+screen allows, with the strip of floor before him drawn in, and a stick. He goes where it points, quickly when it is pushed all
+the way, in a curve when it is pushed a little aside, and stops when it is let go. The page says ten times a second where the
+stick is, and each time he is asked for the next two or three steps only: when the phone, its network or the lab is gone he
+stands within two seconds. A pull on the picture turns his head, Stop works for a second finger, and on a computer the arrow
+keys lead him. "Pictures and clips" (`/desk/`, docs/HOME.md) has that one too, and what the desk
 camera saw of his moves. **The dashboard**
 (`/`) is the workshop: chat, editor, learning, calibration, console. Both need the key: the link carries it once, then the
 browser remembers it. "On your phone" shows the code to scan. The key is in `~/.local/share/teddypi/lab/token`.

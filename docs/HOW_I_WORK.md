@@ -57,6 +57,13 @@ While I walk you can send me another way, "a bit to the left" or "straight on no
 go on without stopping. Tell me to follow you and I come after you through the room: when I have reached you I look up,
 and when you go on so do I.
 
+## How can somebody steer you?
+<!-- also: drive control controller remote joystick stick thumb lead you around with my phone see through your eyes -->
+Open my page on your phone and tap "Steer him", on the picture of what I see. I go where you push the stick, quickly when you
+push it all the way, and I stop when you let go, or when I hear nothing from your phone any more. You see through my eyes
+meanwhile, and when you pull the picture I turn my head. Without the page you can tell me while I walk: a bit to the left, ten
+more steps, that is far enough.
+
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->
 A push turns me all at once, and losing my balance begins slowly, so I can tell them apart, and I say so when somebody has

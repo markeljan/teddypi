@@ -294,6 +294,52 @@ class Life:
         if looks and ends != "a move" and not until(lambda: abs(tilt() - high) < 1, 10):
             self.bad("his head stays down", tilt(), "and not", high)
 
+    def led(self) -> None:
+        """With a stick under somebody's thumb (lab/lead.py) that points now here and now there, and then they let go, or are
+        heard no more, or close the page. Meanwhile somebody stops him, asks for something else or shoves him."""
+        from teddypi.core.client import BodyClient
+        from teddypi.lab.lead import LEAST, TICK_S, Lead
+
+        by, tilt = self.rng.uniform, lambda: self.state()["head"]["goal_deg"]["tilt"]
+        self.ask(self.body.teddyd.call, "tether", on=self.rng.random() < 0.3, reset=True)
+        lead, high = Lead(BodyClient()), tilt()
+        lead.looks()
+
+        def leads(seconds: float, stick: tuple[float, float] | None) -> None:
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                if stick:
+                    lead.push(*stick)
+                if why := lead.tick():
+                    self.answers[f"led: {plain(why)}"] += 1
+                time.sleep(TICK_S)
+
+        between = self.rng.choices(["", "a stop", "a move", "a shove"], [12, 1, 1, 1], k=self.rng.randint(2, 9))
+        for what in between:
+            stick = by(-1, 1), by(-1, 1)
+            leads(by(0.1, 4), stick)
+            if what:
+                self.did[f"... with {what}"] += 1
+            if what == "a stop" and lead.job:
+                self.body.stop()
+                leads(2, (1.0, 0.0))
+                if self.state()["busy"]:
+                    self.bad("led on after a stop, and nobody had let go", self.state()["job"])
+            elif what == "a move":
+                self.move(wait=False)
+            elif what == "a shove":
+                self.push(by(5, 11))
+        self.doing.append(end := self.rng.choice(["let go", "heard no more", "closed"]))
+        leads(1.5 if end != "closed" else 0, (LEAST / 2, 0.0) if end == "let go" else None)
+        lead.close()
+        lead.body.close()
+        if not set(between) & {"a move", "a shove"} and not until(lambda: not self.state()["busy"], 4):
+            if (s := self.state())["posture"] == "standing":  # else he fell, and first gets up
+                self.bad("he goes on with nobody leading him", s["job"])
+        self.rest()
+        if "a move" not in between and not until(lambda: abs(tilt() - high) < 1, 10):
+            self.bad("his head stays down after he was led", tilt(), "and not", high)
+
     def goes_back(self) -> None:
         self.ask(self.body.go_back)
 
@@ -320,7 +366,7 @@ class Life:
         time.sleep(self.rng.uniform(1, 12))
 
     OFTEN = {a_move: 10, cut_short: 6, something_dreamed: 4, something_made_up: 3, a_shove: 4, a_stop: 3, a_latched_stop: 2,
-             laid_down: 2, turns: 2, a_long_walk: 2, goes_back: 1, another_pose: 1, a_storm: 1, practice: 0.7,
+             laid_down: 2, turns: 2, a_long_walk: 2, led: 2, goes_back: 1, another_pose: 1, a_storm: 1, practice: 0.7,
              gestures_by_the_way: 3, looks: 3, lab_crashes: 0.4, teddyd_crashes: 0.4, a_pause: 3}
 
     # ---- and what has to hold meanwhile -----------------------------------------------------------------------------
@@ -409,7 +455,8 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--minutes", type=float, default=4)
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--world", nargs="*", default=[], help="his floor and his servos, as for teddyd --sim: soft=0.9 friction=0.6")
+    p.add_argument("--world", nargs="*", default=[],
+                   help="his floor and his servos, as for teddyd --sim: soft=0.9 friction=0.6")
     args = p.parse_args()
     folder = Path(tempfile.mkdtemp(prefix="teddy-endurance-"))
     os.environ |= {"TEDDYPI_RUN_DIR": str(folder), "TEDDYPI_PAN": "1",  # nothing here reaches the real one

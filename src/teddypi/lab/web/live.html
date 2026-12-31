@@ -16,7 +16,7 @@
     <h1 id="says" role="status">Looking for Teddy</h1>
     <p id="vitals"></p>
   </header>
-  <button id="stop">Stop</button>
+  <button id="stop" class="stop">Stop</button>
   <div id="verdict" role="status" hidden>
     <p id="outcome"></p>
     <button id="real" hidden>Do it for real</button>
@@ -25,7 +25,8 @@
 
 <aside>
   <section class="eyes" aria-label="Cameras">
-    <figure><div class="window"><img id="head" alt="What Teddy sees"><p id="headSays">Opening his eyes</p></div>
+    <figure><div class="window"><img id="head" alt="What Teddy sees"><p id="headSays">Opening his eyes</p>
+      <button id="steer" hidden>Steer him</button></div>
       <figcaption>What he sees <button id="around" class="quiet">Look around</button></figcaption></figure>
     <figure><div class="window"><img id="desk" alt="Teddy, seen from the desk"><button id="openDesk">Open for 4 minutes</button>
       <p id="deskSays" hidden></p></div><figcaption>From the desk</figcaption></figure>
@@ -35,6 +36,12 @@
   <footer><a href="/desk/" class="quiet">Pictures and clips</a><a href="/made/" class="quiet">What he built</a><a href="/accounts/" class="quiet">Accounts</a><button id="phone" class="quiet">On your phone</button><a href="/" class="quiet">Workshop</a></footer>
 </aside>
 
+<dialog id="lead" aria-label="Steer Teddy">
+  <div id="sees"><div><img alt="What Teddy sees"><svg viewBox="0 0 640 480" aria-hidden="true"><path/></svg></div><p>Opening his eyes</p></div>
+  <div class="bar"><form method="dialog"><button>Done</button></form><button class="stop">Stop</button></div>
+  <p id="leadSays" role="status"></p>
+  <div id="stick" aria-hidden="true"><i></i></div>
+</dialog>
 <dialog id="wide"><div class="pan" tabindex="0"><img alt="The room, as he saw it"></div><p></p><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="scan"><img src="" alt="Code with this page's address"><p>Scan this with your phone's camera while it is on the
   same network. The code carries Teddy's key.</p><form method="dialog"><button>Close</button></form></dialog>

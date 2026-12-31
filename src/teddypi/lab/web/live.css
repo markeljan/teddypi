@@ -15,9 +15,9 @@ button { font:inherit; color:inherit; cursor:pointer; border:0; background:none;
 #room header { position:absolute; top:max(20px, env(safe-area-inset-top)); left:24px; right:120px; pointer-events:none; }
 h1 { font-size:clamp(21px, 2.4vw, 30px); line-height:1.2; font-weight:650; text-wrap:balance; }
 #vitals { margin-top:6px; color:var(--soft); }
-#stop { position:absolute; top:max(16px, env(safe-area-inset-top)); right:20px; padding:12px 24px; border-radius:999px;
-  background:var(--stop); color:#fff; font-weight:650; }
-#stop.again { background:var(--ink); color:var(--wall); }
+.stop { padding:12px 24px; border-radius:999px; background:var(--stop); color:#fff; font-weight:650; }
+.stop.again { background:var(--ink); color:var(--wall); }
+#stop { position:absolute; top:max(16px, env(safe-area-inset-top)); right:20px; }
 #verdict { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px);
   display:flex; align-items:center; gap:16px; padding:10px 12px 10px 20px; border-radius:22px; background:var(--paper);
   box-shadow:0 6px 24px rgb(20 40 45 / .16); }
@@ -36,6 +36,8 @@ figcaption { margin-top:6px; color:var(--soft); font-size:14px; }
   color:var(--soft); width:100%; }
 .window button { color:var(--ink); font-weight:600; }
 .window [hidden] { display:none; }
+.window #steer { inset:auto 0 8px; width:max-content; margin:auto; padding:8px 16px; border-radius:999px; background:var(--paper);
+  box-shadow:0 2px 10px rgb(20 40 45 / .2); }
 
 .shelf { padding:22px 0 8px; }
 .shelf[hidden] { display:none; }
@@ -74,6 +76,35 @@ dialog p { margin:14px 0; font-size:15px; }
 dialog button { padding:10px 22px; border-radius:14px; background:var(--wall); font-weight:600; }
 #wide { max-width:min(1070px, calc(100vw - 24px)); }
 .pan { overflow-x:auto; border-radius:12px; }
+/* Leading him: what he sees as large as it gets, and room for a thumb. */
+#lead { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border-radius:0; background:var(--wall); text-align:left;
+  overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; --edge:16px;
+  padding:0 max(0px, env(safe-area-inset-right)) max(var(--edge), env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left)); }
+#lead[open] { display:grid; grid-template:"bar" auto "sees" auto "says" auto "stick" 1fr / 100%; }
+#lead .bar { grid-area:bar; display:flex; justify-content:space-between; align-items:center;
+  padding:max(var(--edge), env(safe-area-inset-top)) var(--edge) 12px; }
+#lead .bar button { min-height:48px; padding:0 24px; border-radius:999px; }
+#lead .bar form button { background:var(--paper); }
+#lead .bar .stop { background:var(--stop); } #lead .bar .again { background:var(--ink); }
+#sees { grid-area:sees; position:relative; width:100%; aspect-ratio:4/3; max-height:100%; background:var(--paper); overflow:hidden;
+  touch-action:none; cursor:grab; }  /* on a small phone the stick comes first, and the top and the bottom of the picture go */
+#sees div { position:absolute; inset:-50% 0; margin:auto 0; aspect-ratio:4/3; transition:translate .45s ease-in-out .1s; }  /* back while his head turns there */
+#sees.held { cursor:grabbing; } #sees.held div { transition:none; }
+#sees img { display:block; width:100%; height:100%; border-radius:0; background:none; pointer-events:none; } #sees img:not([src]), #sees img:not([src]) ~ * { display:none; }
+#sees svg, #sees span { position:absolute; color:#fff; filter:drop-shadow(0 0 2px rgb(0 0 0 / .8)); pointer-events:none; }
+#sees svg { inset:0; width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2; } #sees path { vector-effect:non-scaling-stroke; }
+#sees span { translate:8px -50%; font-size:14px; font-weight:600; white-space:nowrap; }
+#sees p { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--soft); } #sees p[hidden] { display:none; }
+#leadSays { grid-area:says; margin:14px var(--edge) 0; min-height:4.2em; color:var(--soft); }
+#stick { grid-area:stick; place-self:center; position:relative; width:min(200px, 26dvh); aspect-ratio:1; border-radius:50%;
+  background:var(--paper); box-shadow:inset 0 0 0 1px var(--line); touch-action:none; }
+#stick i { position:absolute; inset:27%; border-radius:50%; background:var(--mat); transition:translate .12s; } #stick.held i { transition:none; }
+@media (min-aspect-ratio:1/1) {
+  #lead { padding-bottom:0; }
+  #lead[open] { grid-template:"sees bar" auto "sees says" 1fr "sees stick" auto / minmax(0, calc(100dvh * 4 / 3)) minmax(232px, 1fr); }
+  #sees { align-self:center; max-height:none; } #leadSays { margin-top:0; }
+  #stick { width:min(190px, 44dvh); margin:0 auto max(var(--edge), env(safe-area-inset-bottom)); }
+}
 .pan img { display:block; width:max(100%, 820px); border-radius:0; }
 
 @media (max-width:860px) {

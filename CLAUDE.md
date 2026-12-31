@@ -242,7 +242,7 @@ signs him in with `teddy login codex`, which Codex renews by itself. Never `code
 
 ## Motion Lab (2026-12-10): sim-first self-made moves + dashboard
 `src/teddypi/lab/`, `teddypi-lab`, `teddypi-lab.service` (:8770 on the LAN; `teddypi-lab link` prints the address with its
-key; `/live` is the page to look in on him from a phone, `/` the workshop), docs/MOTION_LAB.md. Per-joint calibration (servo counts <-> MuJoCo degrees: zero capture, hand-recorded ranges,
+key; `/live` is the page to look in on him from a phone and to steer him with a thumb, `/` the workshop), docs/MOTION_LAB.md. Per-joint calibration (servo counts <-> MuJoCo degrees: zero capture, hand-recorded ranges,
 direction checks, speed, IMU-tilt fit in MuJoCo), a move format in simulator degrees, a MuJoCo gate, a guarded
 executor over teddyd `play`, a library of saved moves, a chat with him (Opus 5.6 default, on the owner's Claude plan
 when Claude Code is signed in on the robot, else the API key; with the tools of all his minds, so he changes himself there

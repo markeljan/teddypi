@@ -1,6 +1,7 @@
 // Looking in on Teddy: what he imagines (the simulator) beside what he does (his measured joints), his cameras, and
 // every move by name. A move is imagined first; "Do it for real" is a second, separate tap.
 import * as THREE from "three";
+import { leading } from "./lead.js";
 import { $, api, listen, stage, watch } from "./viewer.js";
 
 const GROUPS = [["own", "Made up by himself"], ["greet", "Say hello"], ["feeling", "Show a feeling"], ["fun", "Have fun"],
@@ -91,9 +92,11 @@ function describe() {
     : news || DOWN[s.posture] || (s.torque_on ? "He is standing." : "He is standing at ease.");
   const hot = s?.hottest?.[2], volts = s?.battery_mv / 1000, left = s?.battery_left_min;
   $("vitals").textContent = !s ? "" : `Battery ${volts.toFixed(1)} V${left > 15 ? `, for ${left} minutes more` : left != null || volts < 11.1 ? ", time to charge" : ""}. Warmest joint ${hot ?? "?"} °C${hot >= 70 ? ", he rests until it is below 70" : ""}.`;
-  $("stop").textContent = s?.stop_latched ? "Let him move" : "Stop";
-  $("stop").classList.toggle("again", !!s?.stop_latched);
-  mats[1].mesh.visible = body;
+  for (const b of document.querySelectorAll(".stop")) {
+    b.textContent = s?.stop_latched ? "Let him move" : "Stop"; b.classList.toggle("again", !!s?.stop_latched);
+  }
+  mats[1].mesh.visible = body; $("steer").hidden = !body;
+  leads(news || DOWN[s?.posture] || "", !s ? "His body is not answering." : s.stop_latched ? "He was told to stop, and stays put. “Let him move” lets you lead him again." : "");
 }
 let forget = null;
 function onEvent(e) {
@@ -108,8 +111,14 @@ function onEvent(e) {
   }
   describe();
 }
-$("stop").onclick = () => api(state?.stop_latched ? "/api/unlatch" : "/api/stop", {})
-  .then(() => { if (state) state.stop_latched = !state.stop_latched; describe(); }).catch((e) => tell(e.message));
+for (const b of document.querySelectorAll(".stop")) {  // he stops as soon as it is touched, also by a second finger, for which no click comes
+  let pressed = false;
+  const holds = (still) => api(still ? "/api/stop" : "/api/unlatch", {})
+    .then(() => { if (state) state.stop_latched = still; describe(); }).catch((e) => tell(e.message));
+  b.onpointerdown = () => { if (!state?.stop_latched) { pressed = true; holds(true); } };
+  b.onpointerup = b.onpointercancel = () => setTimeout(() => { pressed = false; }, 300);
+  b.onclick = () => pressed || holds(!state?.stop_latched);
+}
 
 // ---- moves --------------------------------------------------------------------------------------------------------
 let picked = null, turn = 0;
@@ -294,7 +303,9 @@ function shelf(rows) {
 
 // ---- cameras and the phone ------------------------------------------------------------------------------------------
 const line = (id, text) => { $(id).hidden = !text; $(id).textContent = text || ""; };
-watch($("head"), "head", { onState: (e) => { line("headSays", e && "His eyes are closed"); if (e) $("head").removeAttribute("src"); } });
+const eyes = () => watch($("head"), "head", { onState: (e) => { line("headSays", e && "His eyes are closed"); if (e) $("head").removeAttribute("src"); } });
+let closeEyes = eyes();
+const leads = leading({ onOpen: () => { closeEyes(); view.paused = true; }, onClose: () => { closeEyes = eyes(); view.paused = false; } });
 $("openDesk").onclick = async () => {
   const { seconds } = await api("/api/desk", {}), until = Date.now() + seconds * 1000;
   $("openDesk").hidden = true; line("deskSays", "Opening, up to half a minute");
