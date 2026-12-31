@@ -19,6 +19,7 @@ from teddypi.core.feed import EyeWriter
 log = logging.getLogger(__name__)
 SET_CONTROL, POWER_LINE = 0xC008561C, 0x00980918  # VIDIOC_S_CTRL, V4L2_CID_POWER_LINE_FREQUENCY
 HEARD_S = 60  # after the start his voice listens too: a camera that is missing from the beginning is told only then
+PAST_S = 0.25  # so far back the pictures stay here, for the neck
 
 
 def find_device() -> str | None:
@@ -54,6 +55,7 @@ class Camera:
         self._frame = None
         self._t = 0.0
         self._metadata: dict = {}
+        self._past: list[SimpleNamespace] = []  # the last of them, the oldest first
         self.head_state: Callable[[], dict] = lambda: {}
         self._lock = threading.Lock()
         self._running = False
@@ -132,7 +134,7 @@ class Camera:
                     cap.release()
                     cap = None
                     with self._lock:
-                        self._frame = None
+                        self._frame, self._past = None, []
                 time.sleep(0.1)
                 continue
             failures = 0
@@ -150,6 +152,7 @@ class Camera:
                         "capture_uncertainty_s": round(captured - started + 2 / self.fps, 4)}
             with self._lock:
                 self._frame, self._t, self._metadata = frame, captured, metadata
+                self._past = [*(p for p in self._past if p.mono > captured - PAST_S), SimpleNamespace(bgr=frame, mono=captured)]
             self.frames += 1
             if self.eye is not None:
                 self.eye.write(frame, epoch, metadata)
@@ -162,6 +165,11 @@ class Camera:
             if self._frame is None or time.monotonic() - self._t > max_age:
                 return None
             return SimpleNamespace(bgr=self._frame, mono=self._t, meta=self._metadata)
+
+    def since(self, t: float) -> SimpleNamespace | None:
+        """The first picture from after `t` (time.monotonic()) that is still here."""
+        with self._lock:
+            return next((p for p in self._past if p.mono >= t), None)
 
     def jpeg(self, quality: int = 85, max_age: float = 2.0,
              newer_than: float | None = None) -> tuple[bytes, dict] | None:

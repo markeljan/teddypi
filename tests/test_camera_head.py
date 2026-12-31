@@ -58,7 +58,7 @@ def watching(teddy, monkeypatch):
     cam = FakeCamera(teddy.board)
     cam.head_state = d.head.state
     d.camera = d.look.camera = cam
-    d.head.neck._eye = cam.newest
+    d.head.neck._eye, d.head.neck._past = cam.newest, cam.since
     d.head.pan_ok = True
     d.head.neck.off.clear()
     cam.start()
@@ -212,6 +212,16 @@ def test_freshness_filter_never_waits_or_returns_old_frame(tmp_path):
     started = time.monotonic()
     assert cam.snapshot(tmp_path / "x.jpg", newer_than=started + 10) is None
     assert time.monotonic() - started < 0.1
+    cam.stop()
+
+
+def test_the_camera_keeps_its_last_pictures_for_the_neck():
+    cam = FakeCamera(Emulator(Puppet()))
+    cam.start()
+    until(lambda: cam.frames > 15)
+    now = cam.newest().mono
+    assert cam.since(now - 60).mono == pytest.approx(now - 0.25, abs=0.06)  # no older ones: they are big
+    assert now - 0.1 <= cam.since(now - 0.1).mono < now - 0.03 and cam.since(time.monotonic() + 1) is None
     cam.stop()
 
 

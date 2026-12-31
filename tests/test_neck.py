@@ -490,6 +490,38 @@ def test_being_carried_somewhere_else_is_not_a_runaway(tmp_path):
     assert [s["note"] for s in got.steps if "note" in s] == ["moved"]
 
 
+def test_a_head_that_rests_turns_at_once(tmp_path):
+    """That his view holds still the last pictures say. Those from before the last turn was over say nothing about it."""
+    def remembers(head):
+        """What the camera of this head has seen in the last quarter of a second."""
+        seen, look, sleep = [], head.eye, head.sleep
+
+        def step(s):
+            while s > 1e-9:
+                sleep(min(s, 0.03))
+                s -= 0.03
+                seen.append(look())
+        head.sleep = step
+        step(0.3)
+        return lambda t: next((p for p in seen if p.mono >= max(t, head.t - 0.25)), None)
+
+    def turns(head, **kw):
+        """When each turn of a look began, and how long the one before it had been over."""
+        n, sent, began = make(head, **kw), [], head.t
+        send = n._send
+        n._send = lambda ms, pulses: (sent.append((head.t, ms / 1000)), send(ms, pulses))
+        assert n.aim(20, -20).ok
+        return [t - over for (t, _), over in zip(sent, [began, *(t + s for t, s in sent)], strict=False)]
+
+    head = Head()
+    assert turns(head, past=remembers(head)) == pytest.approx([0, neck.SETTLE_S + neck.STILL_S], abs=0.04)
+    assert turns(Head()) == pytest.approx([neck.STILL_S, neck.SETTLE_S + neck.STILL_S], abs=0.04)
+    pushed = Head()  # somebody has just turned him: from the pictures alone he sees that, and waits until it is over
+    past = remembers(pushed)
+    pushed.body = 10
+    assert turns(pushed, past=past)[0] == pytest.approx(neck.STILL_S, abs=0.04)
+
+
 def test_he_keeps_his_head_still_while_the_view_does_not(tmp_path):
     head, rooms = Head(), [room(k) for k in range(20, 24)]
     n = make(head, tmp_path)

@@ -46,7 +46,7 @@ class HeadBusy(ValueError):
 
 class Head:
     def __init__(self, board, eye: Callable = lambda: None, attitude: Callable = lambda t: None,
-                 state_file: Path | None = None, pan: bool | None = None) -> None:
+                 state_file: Path | None = None, pan: bool | None = None, past: Callable = lambda t: None) -> None:
         self.board = board
         self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0
@@ -65,7 +65,7 @@ class Head:
         self._sent = {axis: self._asked_before(axis) for axis in CHANNEL}
         self._way: dict[str, tuple[float, float, float, float]] = {}  # from where, to where, since when and until when
         self.goal = dict(self._sent)
-        self.neck = Neck(self._send, eye, pan=self.pan_ok, body=attitude, at=(self._sent["pan"], self._sent["tilt"]),
+        self.neck = Neck(self._send, eye, pan=self.pan_ok, body=attitude, past=past, at=(self._sent["pan"], self._sent["tilt"]),
                          state_file=state_file, sleep=self._pause)
         overlay.when_changed("teddyd.head:PAN", self._pan)
         self._thread = threading.Thread(target=self._loop, name="neck", daemon=True)

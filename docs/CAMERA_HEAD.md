@@ -49,7 +49,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 - A look is one timed turn for each axis, aside while his head is up, within the limits: 15 ms a degree (the setting "neck
   speed") and 0.4 s at least, from one far side to the other too. He made that himself on 2026-12-28, because small steps stutter.
   Pan rests before a turn if needed. Where he tries how far his head goes, or whether a freed axis follows, he still goes in
-  small steps. The camera compares a still view before the turn with fresh pictures after it settles.
+  small steps. The camera compares a still view before the turn with fresh pictures after it settles. That his view holds
+  still the pictures of the last quarter of a second tell him, which the camera keeps for that (`Camera.since`), so a head
+  that rests begins to turn 40 ms after the wish instead of 180 (whole simulated Teddy, 2026-12-31).
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
   on against that. How far the head went does not tell it: it goes 0.9 degrees for each one that the servo is told, and where
   it turns back the gears swallow 1 to 2 (measured on 2026-12-28). But a head that hangs free follows a small step back at

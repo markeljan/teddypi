@@ -80,7 +80,7 @@ GOES = 0.9  # of what the servo is told the head goes (measured on him on 2026-1
 WENT, CAME = 0.7, 0.6  # of a step: less, and something may be in the way; of the way back from there: more, and it was not
 FREE_DEG, CAME_DEG = 1.2, 1.6  # a step back of SPARE_DEG a free head follows so far; so far back, and it has come off that
 NEAR = 0.1  # a look that misses by less than this share of its way has arrived
-PICTURE_S = 0.4  # wait this long for a fresh picture
+PICTURE_S, OLD_S = 0.4, 0.1  # wait this long for a fresh picture; one that is older shows no view that holds still now
 BODY_MOVED_DEG = 3.0  # the body turned more than this during a step: the step says nothing about the servo
 ONE_WAY_DEG, REST_S = 20.0, 1.5  # so far to one side before a rest
 FAR_DEG, FAR_HOLD_S = 12.0, 8.0  # don't stay turned further than this for longer than this
@@ -407,14 +407,15 @@ class Neck:
     `.mono`, its time.monotonic() capture time) or None. `pan=False` keeps channel 2 silent for good.
 
     Optional: `body(t)` returns the torso's `attitude` at monotonic time t, so that a push or a wave is not mistaken for
-    the head turning; `at` is where the servos were last told to go (the board can be asked); `state_file` keeps locks
+    the head turning; `past(t)` the first frame since then that is still there, so that he need not wait to see that his view
+    holds still; `at` is where the servos were last told to go (the board can be asked); `state_file` keeps locks
     across restarts. One thread moves the neck; `state()` may be read from any."""
 
     def __init__(self, send: Callable[[int, dict[int, int]], None], eye: Callable[[], object | None],
                  pan: bool = False, *, body: Callable[[float], np.ndarray | None] = lambda t: None,
-                 at: tuple[float, float] = (0.0, 0.0), state_file: Path | None = None, lens: Lens | None = None,
-                 clock=time.monotonic, sleep=time.sleep) -> None:
-        self._send, self._eye, self._body, self._clock, self._sleep = send, eye, body, clock, sleep
+                 past: Callable[[float], object | None] = lambda t: None, at: tuple[float, float] = (0.0, 0.0),
+                 state_file: Path | None = None, lens: Lens | None = None, clock=time.monotonic, sleep=time.sleep) -> None:
+        self._send, self._eye, self._past, self._body, self._clock, self._sleep = send, eye, past, body, clock, sleep
         self.lens = lens or Lens.load()
         self.state_file = state_file
         self.command = {"pan": float(at[0]), "tilt": float(at[1])}  # what the servos were told
@@ -423,6 +424,8 @@ class Neck:
         self.holds = {"pan": False, "tilt": False}  # whether the servo had a pulse since this program started
         self.one_way = 0.0  # so far the pan servo has gone one way since it turned back or rested, + = left
         self.pan_rests = -REST_S  # since then the pan servo has not turned
+        self.rests = 0.0  # since then neither of them has, as far as the camera can tell
+        self._seen_at = 0.0  # when the picture was taken that he has looked at last
         self.far_until: float | None = None
         self.stays = False  # it is turned far because somebody asked him to look there
         self.about: dict[str, float] = {}  # where a nod or a shake began that something else has cut off
@@ -647,8 +650,10 @@ class Neck:
 
     def _pulse(self, axis: str, deg: float, ms: int) -> None:
         self.command[axis] = min(self.range[axis][1] + 5, max(self.range[axis][0] - 5, deg))
+        until = self._clock() + ms / 1000
         if axis == "pan":
-            self.pan_rests = self._clock() + ms / 1000
+            self.pan_rests = until
+        self.rests = until + SETTLE_S
         pulse = round(CENTRE_US[axis] + self.command[axis] * US_PER_DEG)
         self._send(int(ms), {CHANNEL[axis]: min(PULSES[1], max(PULSES[0], pulse))})
 
@@ -662,7 +667,7 @@ class Neck:
                 return frame.bgr
             if self._clock() >= end:
                 return None
-            self._sleep(0.02)
+            self._sleep(0.01)
 
     def _glance(self, after: float) -> Glance | None:
         image = self._picture(after)
@@ -767,14 +772,16 @@ class Neck:
 
     def _calm(self, cancelled: Callable[[], bool] = lambda: False) -> Glance | None:
         """A glance while the head rests and the view holds still. None: it does not, so no step could be judged."""
-        end, was = self._clock() + CALM_S, self._glance(self._clock() - 0.2)
+        end, was, t = self._clock() + CALM_S, self._glance(self._clock() - 0.2), self._seen_at
+        if was is not None and (old := self._past(self.rests)) is not None and old.mono < t:
+            was, t = Glance(old.bgr, self._body(old.mono)), old.mono
         while was is not None and self._clock() < end and not cancelled():
-            self._sleep(STILL_S)
-            now = self._glance(self._clock() - 0.05)
+            self._sleep(max(0.0, t + STILL_S - self._clock()))
+            now = self._glance(max(t + STILL_S, self._clock() - OLD_S))
             _, went = self._between(was, now)
             if went and max(map(abs, went.values())) < STILL_DEG or now is not None and plain(now.image):
                 return now  # with nothing to see the steps are blind, and those are counted
-            was = now
+            was, t = now, self._seen_at
         return None
 
     def _travel(self, axis: str, target: float, ms: int, cancelled: Callable[[], bool], out: Look,
