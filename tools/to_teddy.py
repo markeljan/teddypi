@@ -39,7 +39,7 @@ KEEP = re.compile("|".join((
     r"(?:to|and|or|say|says|said|hear|hears|heard) \"(?:hey )?[Tt]ony\"", r"(?:Teddy|usually|hears) (?:and|or|are|is) Tony\b", r"wake word \"Tony\"",
     r"only \"Tony\" woke", r"if \"Tony\" was said", r"Teddy Pie and Tony", r"usually Tony", r"means \"Tony\b", r"'Tony' heard as",
     r"\"hey tony\", \"haytony\"", r"\"hey tony\" heard", r"\"tony\" not", r"\"Tony (?:stop|walks on carpets only\.|is asleep(?: now\.)?)\"",
-    r"“(?:Hey )?Tony,", r"quote: \"(?:OK )?Tony,", r"OK_TONY", r"\bteddy tony\b", r"\bteddy\|tony\b",
+    r"“(?:Hey )?Tony,", r"quote: \"(?:OK )?Tony,", r"OK_TONY", r"\bteddy tony\b", r"\bteddy\|(?:then\|)?tony\b",
     # what he was called
     r"called Tony\b(?: and TonyPi \([^)]+\))?", r"answers? to Tony\b", r"name was Tony\b", r"\"TonyPi\" is Hiwonder's",
     r"\"teddypi\", \"tonypi\"", r", \"Teddy \(TonyPi\)\"",

@@ -800,7 +800,7 @@ class Hub:
         self._then(0, None)
         self.over, audio.shut, cuts = [], False, speaker.cuts
         self.counts_until = time.monotonic() + len(sound) / eleven.OUT_RATE + SPEAKER_S
-        if live.talk and live.talk.route.via == "eleven":
+        if isinstance(live.talk, eleven.ElevenTalk):
             await live.talk.say(text, sound, percent)
         else:
             speaker.say(sound, eleven.OUT_RATE, percent)
