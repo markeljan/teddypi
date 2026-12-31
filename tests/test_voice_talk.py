@@ -2938,6 +2938,7 @@ def test_no_further_is_the_end_and_no_wish_for_more(words):
 @pytest.mark.parametrize("so_far, over", [
     ("That's enough", ""), ("That's enough, or", "That's enough,"), ("No further, there", "No further,"),
     ("Okay, that's far enough. You", "Okay, that's far enough."), ("No further than the", ""), ("Not far enough, go", ""),
+    ("That's enough or you", "That's enough"), ("Not another step or", "Not another step"), ("A bit further or you", ""),
     ("Don't go on so fast, Teddy", ""), ("Keep going until I say that's enough, okay", ""),
     ("Two more steps, that's enough, thank", ""), ("That's enough to the left, now", ""), ("Stop, that's enough, or", "")])
 def test_enough_is_enough_before_they_have_said_why(so_far, over):

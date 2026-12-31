@@ -188,10 +188,14 @@ def on_his_way(heard: str) -> dict | None:
     return out
 
 
+OVER = re.compile(r".*(?:[,;.!](?=\s|$)"  # ... or without a mark: what is still being said may come without any
+                  r"|\b(?:enough|further|farther|step)(?=\s+(?:or|because|before|otherwise|there|you|we)\b))", re.I)
+
+
 def enough_so_far(text: str) -> str:
     """What is over of a sentence that somebody is still saying, when he is to go no further by that: "That's enough," of
     "That's enough, or you"."""
-    over = re.match(r".*[,;.!](?=\s|$)", text)
+    over = OVER.match(text)
     return over[0] if over and on_his_way(over[0]) == {"steps": 0} else ""
 
 
