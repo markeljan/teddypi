@@ -453,6 +453,9 @@ class ElevenTalk(Talk):
         text, self.took_it = wrote.partition(TAG)[0], True
         if kind == "audio" and number > self.last:
             self.last, self.begins = number, self.audio.voice_until
+        if kind != "client_tool_call" and time.monotonic() < self.hub.counts_until:
+            # "Counting on my own. Nearly there.", heard when the new year was a second old (2026-12-31)
+            self.dead = max(self.dead, number + 1)
         over = number < self.dead or number < self.fresh and time.monotonic() - self.hush_t <= HUSH_S
         if kind == "audio" and over:  # somebody has talked over it
             if self.broken[0] < number:

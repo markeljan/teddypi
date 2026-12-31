@@ -60,6 +60,7 @@ from teddypi.motion.around import (
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
+from teddypi.voice import countdown
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
 from teddypi.voice.changes import (
     ANGLE,
@@ -541,6 +542,8 @@ AFTER_THAT = ", and after that comes: {}"  # or he said "No bow, then.", and bow
 ABOUT_HIS_WAY = re.compile(r"\b(?:left|right|straight|ahead|forwards?|onwards|far|further|farther|steps?|degrees?"
                            r"|(?:walk|turn)\w*)\b", re.I)
 HAD_S, READ_TOO_S = 5.0, 1.5  # so much later his voice may get words that his body has done, or his body those of his voice
+ALONG_S = 8.0  # so long after a countdown he may hear how others counted along
+THEREAFTER = re.compile(r"\band then\b|\bafter|\bat midnight\b", re.I)  # "Okay, then dance!" is for now
 OF_HIS_HEAD = re.compile(r"\b(?:look|head|neck|eyes?|face|see|glance|watch|what|who|where)", re.I)
 # Squats beside a story he wants to count, too, 4 of 5 times. When the story was over "Four." came out of nowhere (2026-12-25)
 COUNTING = re.compile(r"\bcount|\ba?loud\b|\bnumbers?\b", re.I)
@@ -1322,7 +1325,8 @@ class Talk:
         # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
         self.practises_until = self.films_until = NEVER
         self.self_timer = None  # the words in which they asked for a picture that he has noted for later
-        self.counts_later = False  # he has just noted that he counts down then: no number yet
+        self.counts_later = False  # he has just noted that he counts down then, or has just done it: no number now
+        self.to_count = False  # ... and his body has done nothing else since then: "And then dance." belongs to it
         self.contests = 0  # so many new ways to walk he has tried since he began to practise, and he was told of each
         # He has found better steps, and nobody has asked to see them: "begun" with the answer to his call, "told" since then
         self.unasked = ""
@@ -1616,6 +1620,9 @@ class Talk:
         if text := text.strip():
             self.to_somebody = self.their_word = True
             self.they_said.append(text)
+            # They have counted along. He heard it when it was over, and went on: "Three. Two. One. Happy New Year, Sam."
+            self.counts_later = countdown.begins(text.split()) is not None and (
+                time.monotonic() - self.hub.counts_until < ALONG_S)
             if time.monotonic() - self.sent[1] < HAD_S and part_of(self.sent[0], text):
                 self.sent = text, NEVER
             self.brain.on_words(text, final=True)
@@ -1753,7 +1760,7 @@ class Talk:
             await asyncio.sleep(0.05)
         if self.saying is text:
             self._was_said()
-            if not (self.called or RATHER_NOT.search(text)) and (
+            if self.to_count and not (self.called or RATHER_NOT.search(text)) and (
                     noted := await asyncio.to_thread(memory_tools.then_too, self.request)):
                 self.called, self.clock_t = True, NEVER
                 await self.tell(f"<senses>{noted}</senses>", answer=False, about="then")
@@ -1836,8 +1843,8 @@ class Talk:
 
     def _only_announced(self, last: str) -> bool:
         """They have asked for a move, he says that it comes now, and he has not asked his body for it."""
-        if not (m := ANNOUNCED.match(last)) or self._stopped_since(self.heard_t):
-            return False
+        if not (m := ANNOUNCED.match(last)) or self._stopped_since(self.heard_t) or "remember" in self.used:
+            return False  # "And then I dance.": after the countdown, as he has just noted
         done = self.gestures | self.by_itself
         named = stems(m[1]) & stems(self.request) & stems(" ".join(m["name"] for m in self.body.moves()))
         did = stems(" ".join([*done, *self.used, *(ALSO_CALLED.get(name, "") for name in done), *map(str, self.others)]))
@@ -1956,9 +1963,16 @@ class Talk:
             told = memory_tools.call(name, args)
             if name == "remember":
                 self.counts_later = "count down aloud" in told
+                self.to_count = self.to_count or self.counts_later
                 if "take the picture" in told:  # and the same with `see`, in one breath
                     self.self_timer = self.request
             return {"ok": True, "result": told}
+        if self.to_count and name in ("ability", "act", "see"):  # "The dance comes after the countdown", and he danced at once
+            if THEREAFTER.search(self.request) and (noted := memory_tools.then_too(self.request)):
+                self.clock_t = NEVER
+                self.used.add("remember")
+                return {"ok": True, "result": noted}
+            self.to_count = name == "see"
         if name == "ability":
             if (own := "_".join(str(args.get("name") or "").lower().split())) not in self.taught:
                 self.taught = self._can()  # it can be quite new

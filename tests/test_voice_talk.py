@@ -243,7 +243,8 @@ class Brain:
         self.audio, self.log = Audio(), []
         engine = SimpleNamespace(handled=lambda: False)
         self.hub = SimpleNamespace(wait_unlatched=lambda: self.log.append(("unlatched",)), pause=self.pause, last_stop_t=NEVER,
-                                   talks=lambda: False, engine=engine, lately=lambda: "", noises={}, music=Ears())
+                                   counts_until=NEVER, talks=lambda: False, engine=engine, lately=lambda: "", noises={},
+                                   music=Ears())
 
     async def pause(self, longest=8.0, unless=None):
         self.log.append(("pause",))

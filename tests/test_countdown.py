@@ -170,7 +170,7 @@ def test_he_only_says_that_he_will_do_it_afterwards(asks, said, does):
     asks("21:40", "Count down to midnight with us.", do="countdown 10", remind_at="00:00")
     told, noted = tools.then_too(said), [n["does"] for n in memory().notes(("promise",))]
     assert noted == ["countdown 10" + f" then {does}" * bool(does)] and told.startswith("Noted as") == bool(does)
-    assert not tools.then_too(said)  # once is enough
+    assert tools.then_too(said) == tools.NOTED_SO * bool(does)  # once is enough
     asks("21:50", "And then dance.", text="Dance.")  # by now it is about something else
     assert not tools.then_too("And then clap.")
 
@@ -310,6 +310,7 @@ def test_he_counts_down_in_a_conversation(house, monkeypatch):  # noqa: F811
             await asyncio.sleep(0.5)
             assert len(h.played) == n
             await soon(lambda: len(h.played) > n)
+            await h.eleven.speaks("Counting on my own. Nearly there.", 0.5)  # nor afterwards: by then it is out of date
             h.hub.reads("Three, two, one!")  # they count along
             h.hub.reads("Three, two, one!", paused=True)
             h.hub.reads("Teddy, look at the sky!", paused=True)
@@ -317,17 +318,30 @@ def test_he_counts_down_in_a_conversation(house, monkeypatch):  # noqa: F811
             told = [m["text"] for m in h.eleven.got if m.get("type") == "contextual_update"]
             assert "<said>You just said aloud: Three. Two. One. Happy New Year.</said>" in told
             await soon(lambda: any("counted down from three and said" in m.get("text", "") for m in h.eleven.got))
+            assert len(h.played) == n + 1
+            await ask(h, "Four, three, two, one!", lambda e: e.speaks("Three. Two. One. Happy New Year, Sam.", 1.5))
+            await asyncio.sleep(0.8)
+            assert not h.hub.audio.talking  # his voice has heard them only now, and went on with it
+            await ask(h, "Happy New Year, Teddy!", lambda e: e.speaks("Happy New Year, Kim.", 0.5))
+            await soon(lambda: he_said()[-1:] == ["Happy New Year, Kim."])
+            assert not {"What a fine evening this is.", "Counting on my own. Nearly there."} & {*he_said()}
             assert not any("look at the sky" in m.get("text", "") for m in h.eleven.got if m.get("type") == "user_message")
     asyncio.run(run())
 
 
 def test_what_he_only_says_that_he_will_do_after_it_is_noted(house):  # noqa: F811
+    """And what he wants to do at once, too: "The dance comes after the countdown.", he said, and danced (2026-12-31)."""
     async def run():
         async with house() as h:
-            memory().note("To count down", "promise", due=time.time() + 3600, say="Happy New Year.", does="countdown 10")
-
             def does():
                 return [n["does"] for n in memory().notes(("promise",)) if n["due"]]
+
+            async def notes(e):
+                await e.calls("remember", do="countdown 10", remind_at="midnight", say="Happy New Year.", text="To count.")
+                await e.speaks("Then I will count.", 0.3)
+            await ask(h, "Count down to midnight with us.", notes)
+            await soon(lambda: not h.hub.audio.talking)
+            await asyncio.sleep(1.8)
             await ask(h, "And then clap, Teddy.", lambda e: e.speaks("No. My hands are cold.", 0.3))
             await soon(lambda: not h.hub.audio.talking)
             await asyncio.sleep(1.8)
@@ -335,6 +349,17 @@ def test_what_he_only_says_that_he_will_do_after_it_is_noted(house):  # noqa: F8
             await ask(h, "And then dance with us!", lambda e: e.speaks("I will dance once the year has turned.", 0.3))
             await soon(lambda: does() == ["countdown 10 then dance"])
             await soon(lambda: any("and do `dance`" in m.get("text", "") for m in h.eleven.got))
+            await asyncio.sleep(1.8)
+
+            async def at_once(e):
+                assert "and do `macarena`" in (await e.calls("act", move="macarena", after=True))["result"]["result"]
+                await e.speaks("And then the macarena.", 0.3)
+            await ask(h, "And after that do the macarena!", at_once)
+            await asyncio.sleep(1.5)
+            assert does() == ["countdown 10 then macarena"] and not h.hub.body_now().busy
+            await ask(h, "Okay, then clap your hands, Teddy.", lambda e: e.calls("act", move="clap"))
+            await soon(lambda: h.hub.body_now().busy)
+            assert not h.hub.live.talk.to_count  # what comes now comes after the clapping
             assert not any("nothing has begun" in m.get("text", "") for m in h.eleven.got)
     asyncio.run(run())
 

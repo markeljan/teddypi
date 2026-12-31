@@ -79,6 +79,7 @@ _NO_WISH = re.compile(r"^\W*(?:call|calm|good|how|hurry|hush|listen|promise|than
 _NO_COUNT = re.compile(r"(?:\b(?:call|cancel|(?<!n.t )forget|instead of|leave(?: out)?|never|no|not|skip|without)|n['’]t) "
                        r"(?:(?:a|any|do|that|the|this|your) )*count", re.I)
 JUST_NOTED_S = 120  # what they say so long after he has noted a countdown can belong to it
+NOTED_SO = "That is noted already: you do it by yourself when the countdown is over, and not before."
 
 
 @dataclass(frozen=True)
@@ -456,17 +457,18 @@ def day_off(said: str, now: float | None = None) -> str:
 
 def then_too(said: str) -> str:
     """To "And then dance.", when he had just noted that he counts down to midnight, he said "I'll dance once the year has
-    turned.", and noted nothing, 1 of 3 times: there was no dance (2026-12-31). So it is noted for him. What he is told about
-    it, or nothing: it is about something else, or none of what he can do."""
+    turned.", and noted nothing, or danced at once, 2 of 7 times: at midnight there was no dance (2026-12-31). So it is noted
+    for him. What he is told about it, or nothing: it is about something else, or none of what he can do."""
     now = time.time()
     counts = max((n for n in memory().notes(("promise",)) if countdown.parts(n["does"])[0] and n["due"] > now
                   and now - n["t"] < JUST_NOTED_S), key=lambda n: n["t"], default=None)
     for part in re.split(r"(?<=[.!?…])\s+", said) if counts else ():
         if (m := _THEN_TOO.fullmatch(part.strip(" .!?…"))) and not _NO_WISH.search(wish := _YOU_DO.sub("", m[1] or m[2])):
             does = _to_do(wish, sure=True) or "dance" * bool(re.search(r"\bdanc(?:e|ing)\b", wish, re.I))
-            if does and not (does == "take" or does.startswith(LOOKS_UP) or countdown.parts(does)[0] or does in counts["does"]):
+            if does and not (does == "take" or does.startswith(LOOKS_UP) or countdown.parts(does)[0]):
                 first, goes_on = countdown.parts(counts["does"])
-                return remember(changes=counts["id"], do=_in_one(first, _after_it(does, goes_on)))
+                return NOTED_SO if does in goes_on.split(" then ") else remember(
+                    changes=counts["id"], do=_in_one(first, _after_it(does, goes_on)))
     return ""
 
 
