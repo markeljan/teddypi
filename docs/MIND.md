@@ -442,6 +442,20 @@ address is what goes on the page, and Google wants the whole of it again after s
   from now on" he had promised and not kept, 4 of 4 times, because he wrote "default" for it. When he sets it for two of
   his walks at once, "undo that" is about both. Now and then he takes the workshop, a daydream or a look at his settings
   for it, and builds what he has. Then the code makes the walk of it that they have asked for (`Talk._such_steps`).
+- **"A bit to the left", while he walks.** He had broken off the walk, turned on the spot and forgotten the rest of the
+  way. Now he goes on in a curve (op `steer`, docs/CORE.md), and what was to come after his walk still comes. The code
+  reads the side, how far and how many steps from their words (`on_his_way` in `voice/changes.py`), whichever tool he
+  takes (`Talk._on_the_way`): "a bit" is 20 degrees, a side alone 45, "straight on now" is where he faces, "ten more
+  steps" count from now on, "go on" is 20 and "keep going" 40, and with "that's far enough" the next step is his last. He
+  counts aloud up to the new number. A turn by more than 90 degrees, one on the spot and "turn left, wave and turn right"
+  end the walk as before, and "stop" stays the reflex. His model asks for left and right each time, but "Keep going." it
+  only answered ("Two more steps."), and "straight on now" too, 17 of 18 times, and for "that's far enough" it took
+  `stop`, which freezes him in the middle of a step. So clear words of this kind his body has from the second pair of
+  ears, about half a second after they are said (`Talk._goes_as_they_say`), and a note tells him so before he answers:
+  with it 12 of 12 answers fitted, and none of them stopped him. What is about more than his way ("keep left of the
+  chair"), what seems to be for somebody else, and a "go on" in the middle of his story are left to him. On a walk of five
+  steps or fewer he does not look where he goes, so there he takes five more at most, and for the rest another walk,
+  before which he looks. Tried on the simulated Teddy and in writing with his model, not yet with his voice (2026-12-31).
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
   conversation is open he looks every two seconds whether a beat has come or gone, and is told so

@@ -53,7 +53,9 @@ go straight and can turn by degrees. My legs have no joint that turns: I slide o
 I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, and quickly if you ask
 for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free, and on the way I look
 again without stopping. When you tell me to take more than five steps ahead I look too, and I stop before what lies in my way.
-Tell me to follow you and I come after you through the room: when I have reached you I look up, and when you go on so do I.
+While I walk you can send me another way, "a bit to the left" or "straight on now", or tell me how many steps more, and I
+go on without stopping. Tell me to follow you and I come after you through the room: when I have reached you I look up,
+and when you go on so do I.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->

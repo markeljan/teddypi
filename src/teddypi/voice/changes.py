@@ -47,6 +47,19 @@ _MORE = (r"\W*(?:(?:and|it|your|head|neck|that|a|just|bit|little|tiny|even|still
          r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$")
 MORE_OF_IT = re.compile(rf"\b(?:further|farther)\b|\b(?:turn|go|look|move|tilt)\b{_MORE}", re.I)
 ONLY_MORE = re.compile(rf"^{_MORE}", re.I)
+# Said while he walks. "Right, ten more steps", "go right ahead" and "keep right on" name no side
+SIDEWAYS = re.compile(r"(?:^\W*(?=left\b|right,? (?:a|just|slightly|some)\b)|\b(?:to (?:the|your)|bit|little|tad|touch"
+                      r"|slightly|more|further|farther|degrees?|turn|go|going|walk|keep|stay|bear|head|veer|steer|curve"
+                      r"|move|hard|sharp) )(left|right)\b(?! (?:ahead|now|away|there|here|on|up|down|to|into|until|through"
+                      r"|past|over|after|before|behind|in)\b)", re.I)
+NOT_THERE = re.compile(r"\b(?:not|never|too)\b|n['\u2019]t\b", re.I)  # "not to the left", "you are too far to the left"
+NOT_YET = re.compile(r"(?:n['\u2019]t|\b(?:not|never|until|till|before|unless))\b[^.,;!?]*\bstop\w*", re.I)  # ... "I say stop"
+TO_STOP = re.compile(r"\b(?:stop|halt|freeze|wait|hold|whoa|on the spot|where you are|no more|never ?mind"
+                     r"|stay(?! (?:to the )?(?:left|right))|(?:stand|keep|be|sit)(?: \w+)? still)\b", re.I)
+ON_AND_ON = re.compile(r"\b(?:keep|as (?:long|far) as|for ?ever|until|till|all the way)\b", re.I)
+GOES_ON = re.compile(r"\b(?:(?:go|walk|carry|move) (?:on|ahead)|continue|onwards?|further|farther|longer)\b", re.I)
+FAR_ENOUGH = re.compile(r"\b(?:far|long) enough\b|\bthat['\u2019]?s enough\b|\bthat(?:['\u2019]ll| will) do\b", re.I)
+BIT_DEG, SOME_STEPS, MANY_STEPS = 20, 20, 40  # "a bit to the left", "go on", and "keep going until I say stop"
 OF_ANOTHER = re.compile(r"\bhow (?:much|far|many)\b|\bwhy\b|\b(?:walk|step|com(?:e|ing)|run|jump|kick|reach|bend|lean|squat"
                         r"|arms?|hands?|legs?|forwards?|back(?:wards?)?)\b", re.I)
 
@@ -117,6 +130,34 @@ def how_many(heard: str) -> int:
     said = {int(n) for n in re.findall(rf"\b(\d\d?) (?:[a-z-]+ ){{0,3}}{_STEP}s?\b", when.digits(heard))} or {
         int(n) for n in re.findall(r"\b(\d\d?) more(?=\W*$|[,.;!?]| (?:like|of|please|then|and)\b)", when.digits(heard))}
     return said.pop() if len(said) == 1 else int(not said and bool(ONE_STEP.search(heard)))
+
+
+def on_his_way(heard: str) -> dict | None:
+    """What somebody wants who says this while he walks. `side`: he is to go more to the "left" or the "right", `deg`: so far,
+    `straight`: on from here, `steps`: so many from now on. What they do not say is not there. None: he is to stop, or to go
+    at another pace."""
+    parts, bit = re.split(PARTS, heard), re.compile(A_BIT, re.I)
+    if TO_STOP.search(NOT_YET.sub("", heard)):
+        return None
+    sides = {part: side[1].lower() for part in parts if not NOT_THERE.search(part) and (side := SIDEWAYS.search(part))}
+    straight, on = re.search(r"\bstraight\b|\bforwards?\b", heard, re.I), [part for part in parts if part not in sides]
+    if any(map(FAR_ENOUGH.search, sides)):
+        return {"straight": True}
+    if not sides and not straight and (quicker(heard) or "size" in strides("", heard)):
+        return None
+    out = {"side": [*sides.values()][-1]} if sides else {}  # "not to the left, to the right!"
+    if deg := next(filter(None, (angle(part)[0] for part in parts)), 0) or BIT_DEG * any(
+            bit.search(part) and (part in sides or not (GOES_ON.search(part) or quicker(part))) for part in parts):
+        out["deg"] = deg
+    if straight:
+        out["straight"] = True
+    if (n := how_many(heard)) or FAR_ENOUGH.search(heard):
+        out["steps"] = n
+    elif any(NOT_YET.search(part) or ON_AND_ON.search(part) for part in on):
+        out["steps"] = MANY_STEPS
+    elif any(map(GOES_ON.search, on)):
+        out["steps"] = SOME_STEPS
+    return out
 
 
 def quicker(text: str) -> float:
