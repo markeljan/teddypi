@@ -42,6 +42,16 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     assert off.min(1).max() < 0.012 and set(off.argmin(1)) == set(range(len(LINES))) and (y < -way.HALF - way.MARK).any()
 
 
+def test_a_line_that_his_picture_cuts_off_has_its_numbers_in_the_strip(monkeypatch):
+    """Without them a model took the lowest mark that it saw there, 30, for the first one, 20 (31 December)."""
+    numbers = []
+    monkeypatch.setattr(cv2, "putText", lambda bgr, text, at, *_: numbers.append((text, at[0])))
+    drawn(looks(pan=-61.0)[0], way.HALF + way.MORE, -30.0)
+    by_ink = numbers[:len(numbers) // 2]
+    assert sorted(text for text, x in by_ink if x < 60) == [str(cm) for cm in LINES[1:]]  # to his left it begins after 25 cm
+    assert sorted(text for text, x in by_ink if x > 60) == [str(cm) for cm in LINES]
+
+
 class Looks:
     """His neck and his eyes, over an even floor."""
 

@@ -67,8 +67,8 @@ FREE = {
 
 WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he looks down at the floor around him. This is in his \
 way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
-Between them is a strip of floor that he could walk on. The marks beside it say how many cm of the strip it is from the tips of \
-his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
+Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
+of his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
 free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, and where {place} \
 ends. Answer for each of the {many} pictures, in their order."""
 STRIPS = {
@@ -240,24 +240,37 @@ def place(view: View, x: float, y: float) -> tuple[float, float] | None:
 
 
 def drawn(view: View, half: float = HALF, off: float = 0.0) -> np.ndarray:
-    """His picture with the strip on it, which leads so many degrees to his left."""
+    """His picture with the strip on it, which leads so many degrees to his left. The marks stand beside it, their numbers to
+    his right. A line that his picture cuts off has marks and numbers in the strip instead: a model takes the lowest mark that
+    it sees for the first one."""
     import cv2
 
-    out, along = view.bgr.copy(), np.linspace(0, LINES[-1] / 100, 80) + TOES
-    lines = [(along, np.full_like(along, side)) for side in (-half, half)]
-    lines += [(np.full(2, cm / 100 + TOES), side * np.array([half, half + MARK])) for side in (-1, 1) for cm in LINES]
-    shown, c, s = [], math.cos(math.radians(off)), math.sin(math.radians(off))
-    for ahead, left in lines:
-        x, y, seen = spot(view, c * ahead - s * left, s * ahead + c * left)
-        shown.append(np.stack([x, y], 1)[seen].round().astype(np.int32))
-    sides = [[(cm, *points[-1]) for cm, points in zip(LINES, marks, strict=True) if len(points) == 2]
-             for marks in (shown[2:-len(LINES)], shown[-len(LINES):])]
-    right, left = (sum(bool(WIDE_PX < x < out.shape[1] - WIDE_PX) for _, x, _ in marks) for marks in sides)
-    left = left > right  # the numbers stand to his right, unless his picture ends there
+    c, s, picture = math.cos(math.radians(off)), math.sin(math.radians(off)), view.bgr.copy()
+
+    def seen(ahead, left) -> np.ndarray:
+        x, y, shows = spot(view, c * ahead - s * left, s * ahead + c * left)
+        return np.stack([x, y], 1)[shows].round().astype(np.int32)
+
+    def marks(side: int, out: int = 1) -> list[tuple[int, np.ndarray, tuple[int, int]]]:
+        """Those that he sees whole, each with the place of its number."""
+        found = []
+        for cm in LINES:
+            p = seen(np.full(2, cm / 100 + TOES), side * np.array([half, half + out * MARK]))
+            if len(p) == 2 and 0 < (x := int(p[1][0]) + (-WIDE_PX if side * out > 0 else 5)) < picture.shape[1] - WIDE_PX + 5:
+                found.append((cm, p, (x, int(p[1][1]) + 5)))
+        return found
+
+    along = np.linspace(0, LINES[-1] / 100, 80) + TOES
+    shown, numbers, whole = [seen(along, np.full_like(along, side * half)) for side in (-1, 1)], [], 0
+    for side in -1, 1:  # the line to his right, the one to his left
+        if cut := len(there := marks(side)) < len(LINES):
+            there = marks(side, -1)
+        shown += [p for _, p, _ in there]
+        numbers += there if cut or not whole else []
+        whole += not cut
     for ink, wide, letter in ((BLACK, 3, 4), (YELLOW, 1, 1)):
         for points in shown:
-            cv2.polylines(out, [points], False, ink, wide, cv2.LINE_AA)
-        for cm, x, y in sides[left]:
-            cv2.putText(out, str(cm), (int(x) + (-WIDE_PX if left else 5), int(y) + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, ink,
-                        letter, cv2.LINE_AA)
-    return out
+            cv2.polylines(picture, [points], False, ink, wide, cv2.LINE_AA)
+        for cm, _, at in numbers:
+            cv2.putText(picture, str(cm), at, cv2.FONT_HERSHEY_SIMPLEX, 0.5, ink, letter, cv2.LINE_AA)
+    return picture
