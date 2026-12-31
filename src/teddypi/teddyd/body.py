@@ -70,7 +70,7 @@ class Guard:
     over: int = 0
     falling: int = 0
     walks: bool = False  # what ends a walk puts his feet together first, unless he is falling or too hot
-    steer: Callable[[float | None, int | None], int] | None = None  # ... and changes it on the way (`Body.steer`)
+    steer: Callable[[float | None, int | None, float], tuple[int, float]] | None = None  # ... and changes it on the way
     ends: str = ""  # ... and this is it: his cables, his battery, a warm joint, or something in his way
     why: str = ""  # what he says of the last one: whoever watches his way has seen it
 
@@ -264,17 +264,18 @@ class Body:
             self.cancelled.set()
             self.motor.halt(freeze=False)
 
-    def steer(self, heading: float | None = None, count: int | None = None, why: str = "") -> int:
-        """The walk he is in goes on in this direction, in the degrees of `senses.heading`: he turns to it step by step. And
-        it ends after so many steps from now on, 0 = with the next one. why: with the next one, because something is in his
-        way, and the job has failed for that reason. Says how many it has altogether. ValueError: he does not walk ahead or
-        back, or he is about to stop."""
+    def steer(self, heading: float | None = None, count: int | None = None, why: str = "",
+              turn: float = 0.0) -> tuple[int, float]:
+        """The walk he is in goes on in this direction, in the degrees of `senses.heading`, and `turn` degrees further to the
+        left: he turns to it step by step. And it ends after so many steps from now on, 0 = with the next one. why: with the
+        next one, because something is in his way, and the job has failed for that reason. Says how many it has altogether,
+        and in which direction he goes. ValueError: he does not walk ahead or back, or he is about to stop."""
         if (guard := self._guard) is None or guard.steer is None:
             raise ValueError("I'm not walking")
-        steps = guard.steer(heading, 0 if why else count)
+        steps, off = guard.steer(heading, 0 if why else count, turn)
         if why:
             guard.why, guard.ends = why, "in_the_way"
-        return steps
+        return steps, self.senses.heading + off
 
     def stop(self) -> None:
         """Stand still, now."""

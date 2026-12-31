@@ -46,7 +46,8 @@ teddy.moves()                                  # each with "ok" or "why" not, an
 teddy.aside("talk_open_left")                  # a gesture by the way, while he talks; BodyError = not now
 teddy.look_around()                            # his head turns left, right and back (10 s): the room as one wide picture
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
-teddy.steer(heading, count=5)                   # in the middle of a walk: this direction, and five steps from now on, 0 = stop
+teddy.steer(turn=20)                            # "a bit to the left" in the middle of a walk: he goes on, in a curve
+teddy.steer(heading, count=5)                   # the same: this direction, and five steps from now on, 0 = stop
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.come(walks={"walk_forward": "walk_forward_140"})  # "walk to me with long strides", which `vary` has made
 teddy.go_to(0.3, -0.1)                          # a spot on the floor: metres ahead of his place and left of it, as `now().place`

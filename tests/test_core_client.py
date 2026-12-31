@@ -460,9 +460,15 @@ def test_a_walk_is_steered_and_goes_on_as_long_as_somebody_says(client, teddy):
         assert legs[0].edge == 0 and legs[0].left < gait.WALK.period
         client.steer(client.now().heading + 60, 20, job)
         until(lambda: legs[0].edge == gait.WALK.edge)  # as far to the left as he may
-        assert 18 < legs[0].left / gait.WALK.period <= 20 and client.teddyd.call("job", id=job)["job"]["count"] in (21, 22)
+        record = lambda: client.teddyd.call("job", id=job)["job"]  # noqa: E731
+        assert 18 < legs[0].left / gait.WALK.period <= 20 and record()["count"] in (21, 22)
+        goes = record()["params"]["heading"]
+        assert goes == pytest.approx(client.now().heading + 60, abs=8)
+        client.steer(turn=-20)  # "a bit to the right", and again: from where he was to go, not from where he looks by now
+        client.steer(turn=-20)
+        assert record()["params"]["heading"] == pytest.approx(goes - 40, abs=1) and record()["count"] in (21, 22)
         for wrong, why in (({"heading": 0, "job": job + 1}, "not walking"), ({"count": 41}, "from 0 to 40"),
-                           ({"heading": math.inf}, "no direction")):
+                           ({"heading": math.inf}, "no direction"), ({"turn": math.nan}, "no direction")):
             with pytest.raises(BodyError, match=why):
                 client.steer(**wrong)
         client.steer(count=0)

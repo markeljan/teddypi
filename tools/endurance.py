@@ -264,7 +264,8 @@ class Life:
             return
 
         def steer(count: int) -> str:
-            self.body.steer(self.body.now().heading + self.rng.uniform(-60, 60), count, job["id"])
+            to, further = self.rng.uniform(-60, 60), self.rng.random() < 0.5  # "a bit to the left", or in this direction
+            self.body.steer(None if further else self.body.now().heading + to, count, job["id"], turn=further * to)
             return "goes on"
 
         for _ in range(self.rng.randint(1, 20)):

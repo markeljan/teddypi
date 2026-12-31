@@ -938,6 +938,13 @@ model answers. The whole simulated Teddy, with stand-ins for his camera and the 
 lay 55 to 110 cm ahead of his toes, and 7 and 10 cm on a carpet as hard as the real one. His fast walk is too quick for that,
 and behind him and beside him he sees nothing.
 
+**"A bit to the left" and "ten more steps" do not stop him** (`BodyClient.steer(turn=20)`, `steer(count=10)`). In the
+simulator he has done four fifths of 20 degrees after 1.8 s, of 45 after 3.3 and of 90 after 6.6, and falls no more often
+than straight ahead. His eyes follow: what he has seen in the old direction stops him no longer, and he looks into the new
+one as soon as it is no more than 20 degrees beside him. Until then he walks without having seen the floor there, some
+25 cm when he is sent 90 degrees aside. The whole simulated Teddy, sent aside by 45, 20 and -90 degrees and on by 15 steps,
+went past the box that had been in his way and stopped 8 to 10 cm before the cable that now was.
+
 How well he sees the floor in passing depends on his balance: what lies 80 cm before his toes he puts 2 cm off, 5 in one of
 ten pictures, in his longest strides 3 and 9, in the fast walk 3 and 11, and at 50 cm less than half as much. In the fast
 walk even the calmest picture of a step is blurred by some 10 pixels, too much for a thin cable. And with that walk he would

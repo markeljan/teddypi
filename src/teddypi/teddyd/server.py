@@ -1080,18 +1080,20 @@ class Teddyd:
             raise ValueError(f"unknown op {op!r}")
 
     def _op_steer(self, msg):
-        """In the middle of a walk: another direction, or so many steps from now on. why: he stops, for this reason. job: only
-        while he still does this one."""
+        """In the middle of a walk: another direction, `turn` degrees further to the left, or so many steps from now on. why:
+        he stops, for this reason. job: only while he still does this one."""
         heading, count, why = msg.get("heading"), msg.get("count"), str(msg.get("why") or "")[:200]
-        if heading is not None and not math.isfinite(heading := float(heading)):
-            raise ValueError(f"{heading} is no direction")
+        turn, heading = float(msg.get("turn") or 0), None if heading is None else float(heading)
+        if not math.isfinite(turn + (heading or 0)):
+            raise ValueError(f"{heading if turn == 0 else turn} is no direction")
         if count is not None and (type(count) is not int or not 0 <= count <= MOST_STEPS):
             raise ValueError(f"count must be an integer from 0 to {MOST_STEPS}")
         if (job := self.current) is None or msg.get("job") not in (None, job.id):
             raise ValueError("I'm not walking")
-        job.count = max(1, self.body.steer(heading, count, why))
-        if heading is not None:
-            job.params["steered"] = True
+        steps, goes = self.body.steer(heading, count, why, turn)
+        job.count = max(1, steps)
+        if heading is not None or turn:
+            job.params |= {"steered": True, "heading": round(goes, 1)}
         return {"job": job.id, "count": job.count}
 
     def _op_aside(self, msg):

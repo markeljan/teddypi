@@ -94,7 +94,8 @@ class Body:
         self.did.append((move, count))
         if not wait:  # he walks while somebody watches his way
             sways, self.holds = SWAYS_S + BENDS_S * (CLOCK.t > self.bent), hold_s
-            self.walks = SimpleNamespace(id=self.jobs, move=move, left=float(count), sways=sways, went=0.0, to=None, fell=False)
+            self.walks = SimpleNamespace(id=self.jobs, move=move, left=float(count), sways=sways, went=0.0, to=None, fell=False,
+                                         told={"id": self.jobs, "count": count, "params": {}})
             return {"id": self.jobs, "state": "running"}
         CLOCK.sleep(COUNT_S * count + 1)
         self.bent = CLOCK.t + hold_s
@@ -112,11 +113,14 @@ class Body:
     def _too_far(self, x, y):
         return math.hypot(x, y) > max(self.cable_m, math.hypot(self.x, self.y))
 
-    def steer(self, heading=None, count=None, job=None):
+    def steer(self, heading=None, count=None, job=None, turn=0.0):
         if not (w := self.walks) or w.sways > 0 or w.left <= 0 or w.fell or job not in (None, w.id):
             raise BodyError("I'm not walking")
-        w.to = w.to if heading is None else heading - 300.0
-        w.left = w.left if count is None else float(count)
+        if heading is not None or turn:
+            w.to = (w.to or 0.0 if heading is None else heading - 300.0) + turn
+            w.told["params"] = {"heading": 300.0 + w.to}
+        if count is not None:
+            w.told["count"], w.left = round(w.told["count"] - w.left + count), float(count)
 
     def goes(self, s):
         """So many seconds of his walk. What everybody hears when it is over."""
@@ -148,7 +152,7 @@ class Body:
         return self.events[-1][1]
 
     def call(self, op, id):
-        return {op: self.records[id]}
+        return {op: self.records.get(id) or self.walks.told}
 
 
 class Nods(Body):
@@ -457,7 +461,7 @@ def test_after_a_fall_he_looks_again_before_he_goes_on():
     assert after and not after[0][2] and abs(after[0][1]) < 15  # he has turned back to his way, stands and looks
 
 
-def told(body, floor, count=20):
+def told(body, floor, count=20, meanwhile=lambda: None):
     """Told to take so many steps he looks at the floor on the way: what stops him, and where he has looked."""
     looks = []
 
@@ -472,8 +476,8 @@ def told(body, floor, count=20):
     while body.walks:
         CLOCK.sleep(around.TICK_S)
         body.goes(around.TICK_S)
+        meanwhile()
         if body.walks and watch(body.now(), job):
-            assert body.walks.to is None  # nobody has steered him
             return watch.free.what, looks
     return None, looks
 
@@ -496,6 +500,43 @@ def test_told_how_many_steps_to_take_he_stops_before_what_he_sees():
 def test_told_how_many_steps_to_take_he_takes_them_also_where_he_sees_nothing(floor, looks):
     what, where = told(body := Body(), lambda: floor)
     assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02) and 2 <= len(where) <= looks
+
+
+@pytest.mark.parametrize("turn", [5.0, 20.0, -60.0])
+def test_sent_another_way_while_he_walks_he_looks_there(turn):
+    """"A bit to the left." The box that he has seen is not in his way any more, and what lies there he sees in time."""
+    body, seen, sent = Body(), [], []
+
+    def says():
+        if not sent and body.x > 0.25:
+            sent.append((body.x, body.y))
+            body.steer(turn=turn)
+
+    def floor():
+        """A box 70 cm ahead of his place, and in the direction that he is sent to a cable, half a metre further."""
+        seen.append((body.x, body.turned))
+        if not sent or abs(turn) <= going.OFF_DEG:  # that is his way still
+            return Free(70.0 - 100 * body.x, "a box")
+        return Free(50.0 - 100 * math.dist(sent[0], (body.x, body.y)), "a black cable")
+
+    what, _ = told(body, floor, 40, says)
+    gone, after = 100 * math.dist(sent[0], (body.x, body.y)), [deg for x, deg in seen if x > 0.25]
+    assert 1 <= len(after) <= 2 and abs(turn - after[0]) <= going.ASIDE_DEG + going.OFF_DEG  # when he sees that far aside
+    if abs(turn) <= going.OFF_DEG:
+        assert what == "a box" and 40 - SPARE_CM < gone < 45
+    else:
+        assert what == "a black cable" and 45 - SPARE_CM < gone < 50
+
+
+def test_sent_further_while_he_walks_he_looks_all_the_way():
+    body, sent = Body(), []
+
+    def says():
+        if not sent and body.x > 0.3:
+            sent.append(body.steer(count=20))
+
+    what, looks = told(body, lambda: Free(80.0), 10, says)
+    assert what is None and body.x == pytest.approx(0.3 + 20 * 0.9 * WAY[AHEAD][0], abs=0.04) and looks[-1] > 60
 
 
 def test_pushed_aside_he_steers_back_to_his_way():

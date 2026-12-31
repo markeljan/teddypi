@@ -477,18 +477,42 @@ class Floor:
 
 class Told(Floor):
     """The same where somebody has told him how many steps to take, straight ahead of where he stands. He takes them also
-    where nobody sees whether the floor is free, and only what he has seen in his way stops him."""
+    where nobody sees whether the floor is free, and only what he has seen in his way stops him. On the way they may send him
+    further or in another direction (`BodyClient.steer`), and he looks where he goes now."""
 
     def __init__(self, turning: Turning, ahead: Callable[..., Free], move: str, count: int) -> None:
         super().__init__(turning, ahead, _spot(_now(turning.body).place, (AFAR_M, 0.0)), Free(AGAIN_CM))
         self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
+        self.known: tuple | None = None  # how many steps, and in which direction, as he was told last
+        self.heard = 0.0  # when he asked for that
 
     def __call__(self, now: BodyState, job: int) -> bool:
+        if (t := time.monotonic()) >= self.heard + TELL_S:
+            self.heard = t
+            self._hears(now, self.turning.body.teddyd.call("job", id=job)["job"])
         if self.look and self.look.done():
             self._take()
         self._looks_again(now.place)
         half = self.turning.per_count[self.move] / 2  # of a step he still takes, whenever he is told to stop
         return bool(self.free.what) and self._floor(now.place) <= half
+
+    def _hears(self, now: BodyState, job: dict) -> None:
+        was, self.known = self.known, (job["count"], (job.get("params") or {}).get("heading"))
+        if was is None:
+            return  # what he had been told before this walk began, or before he fell
+        (count, heading), each = self.known, self.turning.per_count[self.move]
+        if count != was[0]:
+            self.goes = count * each
+        if heading != was[1]:
+            self.to = _spot(now.place, (AFAR_M, _wrap(heading - now.heading)))
+            self.look = self.look if self._leads(now.place) <= OFF_DEG else None
+
+    def _looks_again(self, place: tuple) -> None:
+        if self.look is None and self._leads(place) > OFF_DEG:  # in a curve: nobody has seen the floor there
+            self.free = Free(AGAIN_CM, at=place, off=_clip(off := towards(place, self.to)[1], ASIDE_DEG))
+            if abs(off) > ASIDE_DEG:
+                return  # so far aside he does not see: when he has come round
+        super()._looks_again(place)
 
     def _way(self, place: tuple) -> float:
         return self.goes - 100 * math.dist(place[:2], self.began)

@@ -59,7 +59,7 @@ class Steered:
     step: Callable[[object, float], dict[int, int] | None]  # (senses, dt) -> servo -> counts; None = done
     plan: dict  # what the `moving` event says about it, so that the twin can do the same
     finish: Callable[[], None] | None = None  # a walk: puts his feet together with one more step, and is done
-    steer: Callable[[float | None, int | None], int] | None = None  # ... ahead or back: see `Body.steer`
+    steer: Callable[[float | None, int | None, float], tuple[int, float]] | None = None  # ... ahead or back: see `Body.steer`
     tells: Callable[[], str | None] | None = None  # what he has just found out, in his words, once
 
 
@@ -321,14 +321,16 @@ class MoveBook:
             legs = gait.made(row, n)
             return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks else None)
 
-        def steer(heading: float | None, more: int | None) -> int:
+        def steer(heading: float | None, more: int | None, turn: float) -> tuple[int, float]:
             if legs.ending:
                 raise ValueError("I'm about to stop")
             if heading is not None:
                 legs.face(heading)
+            if turn:
+                legs.steer(heading=legs.heading + turn)
             if more is not None:
                 legs.go_on(more * each)
-            return round(legs.seconds / each)
+            return round(legs.seconds / each), legs.heading - (legs.turned or 0.0)
 
         return begin
 
