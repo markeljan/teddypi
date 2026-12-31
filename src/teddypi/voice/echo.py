@@ -7,8 +7,8 @@ the microphone does to a sound, and subtracts it. It is thorough and slow. When 
 down, the way is another one from word to word, and `Follower` takes out what the first one then leaves: without it he heard
 himself in 8 of 10 answers, broke them off and answered himself, with it in 1 of 144. What cannot be learned at all, the
 bending of a small loudspeaker above all, still has words in it, so `Gate` holds it back unless there is more than he can
-have left behind. The noise of his hands is more than that: then a scrap of him gets through beside it, and `Step` tells that it
-is he himself.
+have left behind. The noise of his hands is more than that: then a scrap of him gets through beside it. `Step` tells that it is
+he himself, and `Gate.louder` that it was hardly louder than what he always leaves (`his_own`).
 
 `Filter` learns little from his answers, which are short, so it is given a soft hiss first (`Audio._learn_room`).
 """
@@ -16,6 +16,7 @@ is he himself.
 from __future__ import annotations
 
 import collections
+import math
 from collections.abc import Iterable
 
 import numpy as np
@@ -25,11 +26,18 @@ BINS = PIECE + 1  # 25 Hz apart
 CLIPPED = 32_700
 SILENCE = bytes(6 * PIECE)  # 20 ms at 48 kHz
 WINDOW = np.sqrt(np.hanning(2 * PIECE + 1)[:-1]).astype(np.float32)  # 40 ms
-IN_STEP = 0.3  # words out of what is more in step with him than that (`Step`) are his own, misheard
+IN_STEP = 0.3  # words out of what is more in step with him than that (`Step`) are his own, misheard ...
+SOFT_IN_STEP, PER_DB = 0.1, 0.05  # ... and out of what was no louder than what he leaves behind sooner
+CLEARLY_DB = 8.0  # what was louder than that by so much is somebody else at the first look
 
 
 def power(spectrum: np.ndarray) -> np.ndarray:
     return spectrum.real ** 2 + spectrum.imag ** 2
+
+
+def his_own(step: float, over_db: float) -> bool:
+    """Were words misheard out of him? It was in step with him, or a little of that and hardly louder than what he leaves."""
+    return step > min(IN_STEP, SOFT_IN_STEP + PER_DB * over_db)
 
 
 def others_since(words: Iterable[bool], quiet: int = 0) -> int:
@@ -184,6 +192,7 @@ class Gate:
         self.strays = np.zeros(len(self.BANDS) - 1)  # ... and more than that while he is moved
         self.room_db, self.n = 0.0, 0  # the quiet, and for how many pieces it has been listened to
         self.over_db = 0.0
+        self.overs: collections.deque[float] = collections.deque(maxlen=125)  # the same for the last 2.5 s
         self.open = 0  # pieces that it stays open
         self.since = 0  # pieces with somebody else in them since he himself was last to be heard
         self.waiting: collections.deque[tuple[np.ndarray, bool]] = collections.deque()
@@ -204,6 +213,7 @@ class Gate:
         room = 10 ** (self.room_db / 10)
         over_db, was_db = float(band_db - 10 * np.log10(his + room)), self.over_db
         self.over_db = over_db
+        self.overs.append(over_db)
         words = (over_db + was_db) / 2 > self.OVER_DB
         self.open = self.HOLD if words else max(0, self.open - 1)
         self.since += words
@@ -218,6 +228,10 @@ class Gate:
             self.waiting.popleft()
         self.words = False
         return None
+
+    def louder(self, seconds: float) -> float:
+        """By so many dB was the loudest tenth of the last `seconds` louder than what he can have left behind."""
+        return float(np.quantile(list(self.overs)[-round(seconds * 50):], 0.9))
 
     def _bands(self, x: np.ndarray) -> np.ndarray:
         return np.add.reduceat(power(np.fft.rfft(x * WINDOW)), self.BANDS)[:-1] + 1.0
@@ -271,10 +285,13 @@ class Echo:
             out = self.gate(mic)
         return bytes(len(chunk)) if out is None else out.clip(-32768, 32767).astype(np.int16).tobytes()
 
-    def himself(self, seconds: float) -> float:
-        """How much of what got through in the last `seconds` was he himself (`Step`)? Nothing, if somebody was to be heard
-        after his last word: beside a whole sentence of his, a quick "yes" is little."""
-        return 0.0 if self.gate.since >= self.QUICK else self.follower.step(seconds)
+    def himself(self, seconds: float) -> tuple[float, float]:
+        """Words have been read for so many `seconds`, about a second after they were said. How much of what got through was he
+        himself (`Step`), and how much louder was it than what he leaves behind? Nothing of him, if he is quiet or somebody was
+        to be heard after his last word: beside a whole sentence of his, a quick "yes" is little."""
+        if self.gate.since >= self.QUICK or not self.follower.step.frames:
+            return 0.0, math.inf
+        return self.follower.step(seconds + 1.5), self.gate.louder(seconds + 0.9)
 
     def _beside(self) -> bytes:
         """The piece for the loudspeaker that belongs beside this one from the microphone. Both run on the clock of the

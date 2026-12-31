@@ -139,13 +139,19 @@ get what he hears and what he says and does (the prompt: `mind/roles/whom.md`; w
 - **A scrap of his own voice.** His hands move while he talks, and their noise opens the gate (below): for a moment what
   the filters have left of him gets through beside it, and his ears make other words of it. "It has seven hills" was "It
   is heavy". He took that for somebody who talks over him, broke off and answered it (the owner noticed it on 2026-12-30).
-  But what is left of him is loud and soft when he is, tone by tone, and somebody else is not (`echo.Step`,
-  `Hub._himself`). In simulated rooms, standing, moved, held or covered, with still hands and with busy ones, he took
-  himself for somebody else in 129 of 384 answers, now in 52. Of the people who talk over him he notices 108 instead of
-  123. A quick answer is little beside his whole last sentence, and every second "yes" would have been his own: so it is
-  not he if somebody is to be heard for as little as 0.08 s after his last word (`Echo.QUICK`), and of 365 such answers of
-  one to three words 12 get lost, the ones said over that word. A "stop" or a "wait" counts, whoever it was. His log tells
-  how much in step a sentence was ("his own voice, by 0.41"). In his own ears it is not measured yet.
+  Two things tell (`Hub._himself`, `echo.his_own`): what is left of him is loud and soft when he is, tone by tone, and
+  somebody else is not (`echo.Step`), and it is hardly louder than what the filters always leave (`Gate.louder`). The
+  softer it was, the less in step with him it has to be to count as his. What was less than 8 dB louder and yet not in
+  step has to be read twice, 0.3 s apart, or be finished (`READ_TWICE_S`). In simulated rooms, standing, moved, held or
+  covered, with still hands and with busy ones, he took himself for somebody else in 219 of 672 answers, with `Step` alone
+  in 94, now in 56. A third of these rooms were made only after the rule. Of the people who talk over him he notices 179
+  instead of 221. Two ideas did not pay (2026-12-31): whether the words sound like what he was just saying, and falling
+  silent for a second to listen before he gives up his sentence. By then they have said it. A quick answer is little
+  beside his whole last sentence, and every second "yes" would have been his own: so it is not he if somebody is to be
+  heard for as little as 0.08 s after his last word (`Echo.QUICK`), and of 365 such answers of one to three words 12 get
+  lost, the ones said over that word. A "stop" or a "wait" counts at once, whoever it was. His log tells how much in step
+  a sentence was, and how loud ("his own voice, by 0.41, 3 dB", "perhaps his own voice": read once). In his own ears it is
+  not measured yet.
 - **A quick answer.** The microphone stays closed until 0.45 s after his last word, because the room still rings with it.
   Whoever begins to talk in that time, or just before it, the second pair of ears hears all the same, and the conversation
   is told in words what they said. As sound it brought back the end of his own last sentence, twice in his first long

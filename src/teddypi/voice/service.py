@@ -82,7 +82,7 @@ from teddypi.voice.audio import (
     Audio,
     resample,
 )
-from teddypi.voice.echo import IN_STEP
+from teddypi.voice.echo import CLEARLY_DB, his_own
 from teddypi.voice.line import way_out
 from teddypi.voice.live import SHUT_OUT, LiveBrain, aloud
 from teddypi.voice.talk import (
@@ -140,6 +140,8 @@ PAUSED_S = 0.15  # ... and so long after a pause whoever talks over him has fini
 HALFWAY_S = 1.0  # ... or in the middle of a sentence
 SILENT_S = 1.5  # ... or after their last word, when nobody notices a pause
 LITTLE_S = 0.35  # of a sentence he may have heard as sound before he is told all of it in words instead
+READ_TWICE_S = 0.3  # what may be a scrap of his own voice counts when it is still being read so long after the first time
+LOST_S = 1.5  # when nothing more has come of a sentence for so long, whatever is read now is a new one
 GOODNIGHT_S = 4  # told to sleep, he goes after so much silence: somebody may have one more thing to say
 NAME_S = 1.5  # asleep, he listens for his name until nobody has talked for this long
 WISHES = re.compile(r"\b(good ?(?:night|bye)|night,? night|sleep (?:well|tight)|sweet dreams|bye)\b", re.I)
@@ -223,6 +225,8 @@ class Hub:
         self.word_over, self.word_over_t = [], NEVER  # somebody said a word while he talked
         self.read_t = 0.0  # when the second pair of ears had the first word of what is being said, 0: nothing is
         self.words_t = self.word_t = NEVER  # ... and its newest one, and the newest one of all
+        self.begun_t = self.text_t = NEVER  # its first and its newest one, his own words too, so far as nothing got lost
+        self.once_t = NEVER  # when it had read some that may be his own: they have to be read twice
         self.read: list[tuple[float, str]] = []  # ... and all that it has read since he was last told what somebody said
         self.opened_t = NEVER  # when his own were opened later than usual
         self.over: list[str] = []  # somebody talks over him: what they have said so far, pause by pause
@@ -384,7 +388,10 @@ class Hub:
         do not count."""
         now, audio = time.monotonic(), self.audio
         first_t, self.read_t = self.read_t or now, 0.0 if paused else self.read_t or now
-        if self.live.own_words(text, paused) or self._himself(text, now - first_t, paused):
+        if now - self.text_t > LOST_S:
+            self.begun_t, self.once_t = now, NEVER
+        self.text_t = NEVER if paused else now
+        if self.live.own_words(text, paused) or self._himself(text, now - self.begun_t, paused):
             return
         self.read = [*(r for r in self.read[-9:] if r[0] != first_t), (first_t, text)]
         self.words_t, self.word_t = (NEVER, self.word_t) if paused else (now, now)
@@ -418,13 +425,19 @@ class Hub:
     def _himself(self, text: str, for_s: float, paused: bool) -> bool:
         """The noise of his hands lets a scrap of his own voice through to his ears, and they make other words of it: "It has
         seven hills" was "It is heavy". He took that for somebody who talks over him, broke off and answered it (2026-12-30).
-        A "stop" or a "wait" counts, whoever it was."""
-        if STOP_WORDS.match(text) or WAIT_WORDS.match(text):
+        What was hardly louder than what he always leaves behind has to be read twice. A "stop" or a "wait" counts, whoever it
+        was."""
+        if STOP_WORDS.match(text) or WAIT_WORDS.match(text) or re.search(r"\bstop\b", text, re.I):
             return False
-        step = self.audio.echo.himself(for_s + 1.5)  # words are read about a second after they were said
-        if paused and step:
-            log.info("%s, by %.2f: %r", "his own voice" if step > IN_STEP else "not his own voice", step, text)
-        return step > IN_STEP
+        now, (step, over_db) = time.monotonic(), self.audio.echo.himself(for_s)
+        his = his_own(step, over_db)
+        if his or self.once_t == NEVER:
+            self.once_t = NEVER if his else now
+        once = not (his or paused or over_db > CLEARLY_DB or now - self.once_t > READ_TWICE_S)
+        if over_db < math.inf and (paused or once and self.once_t == now):
+            whose = "perhaps " if once else "" if his else "not "
+            log.info("%shis own voice, by %.2f, %.0f dB: %r", whose, step, over_db, text)
+        return his or once
 
     def _then(self, seconds: float, what: Callable | None, *args) -> None:
         """What comes next unless somebody says more. Only one thing at a time: with two of these, he was told the first half

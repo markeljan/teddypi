@@ -24,7 +24,7 @@ from teddypi.voice.audio import (
     resample,
     rms,
 )
-from teddypi.voice.echo import IN_STEP, PIECE, SILENCE, Echo, Follower, Gate, Step, others_since
+from teddypi.voice.echo import IN_STEP, PIECE, SILENCE, Echo, Follower, Gate, Step, his_own, others_since
 
 
 def chunk(level: int) -> bytes:
@@ -224,7 +224,25 @@ def test_a_quick_yes_after_his_last_word_is_not_he_himself(monkeypatch):
         mic, echo = room(played), Echo(Speaker().given)
         mic[int(3.3 * MIC_RATE):int(3.6 * MIC_RATE)] += talk(0.3, MIC_RATE, 210, yes, seed=9) if yes else 0
         through(echo, mic, played)
-        assert echo.himself(1.5) == own
+        step, over_db = echo.himself(0)
+        assert step == own and (over_db == np.inf) == bool(yes)
+
+
+@pytest.mark.parametrize("step, over_db, his", [
+    (0.4, 20, True), (0.25, 20, False), (0.25, 5, False),  # clearly in step, however loud, or not
+    (0.25, 2, True), (0.15, 0, True), (0.05, 0, False), (0.0, -3, True)])  # hardly louder than what he always leaves behind
+def test_the_softer_it_is_the_sooner_it_was_he(step, over_db, his):
+    assert his_own(step, over_db) == his
+
+
+def test_how_much_louder_than_what_he_leaves_behind_was_it():
+    his, loud = talk(4, 48_000, 110, 5000, seed=1), {}
+    for hers in (0, 700, 3000):
+        mic, echo = room(his), Echo(Speaker().given)
+        mic[int(2.5 * MIC_RATE):] += talk(1.5, MIC_RATE, 210, hers, seed=9) if hers else 0
+        through(echo, mic, his)
+        loud[hers] = echo.gate.louder(1.5)
+    assert loud[0] < 4 and loud[700] > 8 and loud[3000] > loud[700] + 8
 
 
 def test_what_the_way_from_the_loudspeaker_has_become_is_learned_in_a_tenth_of_a_second():
@@ -574,7 +592,8 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
         ("31", "companion: stop {'why': \"heard 'stop' while moving\", 'latch': True}"),
         ("32", "companion: stop {'why': 'startled by a sudden loud sound (52 dB)', 'latch': False}"),
         ("33", 'act({"move": "bow"}): {\'ok\': False, \'why\': \'too hot\'} in 0.02 s'),
-        ("34", "his own voice, by 0.41: 'a lamp of bees'"), ("35", "not his own voice, by -0.02: 'Which lamp?'"),
+        ("34", "his own voice, by 0.41: 'a lamp of bees'"), ("35", "not his own voice, by -0.02, 14 dB: 'Which lamp?'"),
+        ("36", "perhaps his own voice, by 0.12, 5 dB: 'a lamp'"), ("36", "his own voice, by 0.31, -2 dB: 'a lamp of bees'"),
         ("40", "for him: 12 of 100 so far, known after 0.93 s"),
         ("41", "for him: 9 of 100, known after 0.68 s"),
         ("42", "that was for somebody else, and he falls silent"),
@@ -587,7 +606,8 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
     got = "\n".join(numbers(log, [(t, "The moon is a lamp that nobody has to dust.")]))
     assert not any(word in got for word in ("moon", "lamp", "hot", "sing"))
     for line in ("conversations: 1, broken off 0", "for him, 0 perhaps, 1 not", "with three words or more, his own: 1",
-                 "talked over him: 2, his own words: 1", "his own voice: 1: median 0.41", "else's: 1: median -0.02",
+                 "talked over him: 2, his own words: 1", "his own voice: 2: median 0.36", "else's: 1: median -0.02",
+                 "leaves behind, dB: 1: median -2, the highest tenth from -2, highest -2; 1: median 14", "read twice: 1",
                  "silent: 1",
                  "first sound: 2: median 0.9, the highest tenth from 1.1, highest 1.1; did not wait for more 1 times, cut in "
                  "perhaps 1 times", "in writing: 1, taken and left without a word: 1",

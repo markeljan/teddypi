@@ -5707,15 +5707,37 @@ def test_a_scrap_of_his_own_voice_is_nobody_who_talks_over_him(house, monkeypatc
     async def run():
         async with house() as h:
             await tells_a_story(h)
-            monkeypatch.setattr("teddypi.voice.echo.Step.__call__", lambda self, seconds: 0.5)  # as loud and as soft as he is
+            monkeypatch.setattr("teddypi.voice.echo.Echo.himself", lambda self, seconds: (0.5, 20.0))  # in step with him
             got = len(h.eleven.got)
             h.eleven.saying, h.level = "It is so heavy.", 6000
             await asyncio.sleep(1.5)
             h.level = 200
-            await soon(lambda: "his own voice, by 0.50: 'It is so heavy.'" in caplog.messages)
+            await soon(lambda: "his own voice, by 0.50, 20 dB: 'It is so heavy.'" in caplog.messages)
             assert h.hub.audio.talking and not h.hub.over and h.eleven.got[got:] == []
+            assert h.hub._himself("No, it is", 0, False) and not h.hub._himself("No, stop!", 0, False)
             await h.somebody_says("Teddy, stop.", lambda e: e.speaks("Stopped."))
             await soon(lambda: said()[1:] == ["Stopped."])
+    asyncio.run(run())
+
+
+def test_what_may_be_a_scrap_of_his_own_voice_has_to_be_read_twice(house, monkeypatch):
+    async def run():
+        async with house() as h:
+            await tells_a_story(h)
+            monkeypatch.setattr("teddypi.voice.echo.Gate.louder", lambda self, seconds: 5.0)  # than what he leaves behind
+            for words in "There was a", "That is":  # read once, and then never again
+                h.hub.reads(words, False)
+                assert h.hub.audio.talking and not h.hub.over
+                await asyncio.sleep(1.6)
+            for words in "Which", "Which lamp":
+                h.hub.reads(words, False)
+                assert not h.hub.over
+                await asyncio.sleep(0.2)
+            h.hub.reads("Which lamp is", False)
+            assert h.hub.over == ["Which lamp is"]
+            await soon(lambda: not h.hub.audio.talking)
+            h.hub.reads("Which lamp is that?", True)
+            await soon(lambda: [m.get("text") for m in h.eleven.got][-1:] == ["Which lamp is that?"])
     asyncio.run(run())
 
 

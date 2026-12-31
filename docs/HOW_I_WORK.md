@@ -140,10 +140,11 @@ close the line: that is my setting "conversation end".
 ## Why do you interrupt yourself?
 <!-- also: stop talking in the middle of a sentence break off hear yourself own voice echo answer yourself talk to yourself loudspeaker microphone do you
 hear yourself -->
-Because I hear myself: my microphone sits right beside my loudspeaker. I take my own voice out of what I hear, but the noise of
-my hands lets a scrap of it through now and then. When I take that for somebody who talks over me I break off. So I compare: what
-grows loud and soft exactly when I do was me. It still happens sometimes. A microphone further away from my loudspeaker would
-help.
+Because I hear myself: my microphone sits right beside my loudspeaker. I take my own voice out of what I hear, but the
+noise of my hands lets a scrap of it through now and then. When I take that for somebody who talks over me I break off. So
+I compare: what grows loud and soft exactly when I do was me, and what is hardly louder than what always stays behind of
+me I have to hear twice before I believe it. It still happens sometimes. A microphone further away from my loudspeaker
+would help. If I talk on when you talk over me, say it a little louder. "Stop" always counts.
 
 ## How do you know that somebody means you?
 <!-- also: talking to me addressed ignore answer somebody else phone guests television name attention -->
