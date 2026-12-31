@@ -526,10 +526,11 @@ JUST_COUNT = f"Say in a word or two that you are going. {YOU_COUNT}"
 STEPS = "walk_", "step_"
 A_SIDE_WAY = re.compile(r"(?:turn|quick|step)_(left|right)")
 MOST_CURVE, CURVE_DPS = 90, 14  # degrees that he turns while he walks on, and so many of them in a second
-# Without the last sentence he stopped at once for "that's far enough", in the middle of a step, 3 of 3 times (2026-12-31)
-AS_THEY_SAY = ("<senses>Your body has heard what they have just said about your way, and does it by itself: {}. There is "
+# Without the last sentence he used `stop` as well for "that's far enough", which freezes him in the middle of a step and
+# forgets what was to come, 3 of 3 times. That his body does "it": 3 of 10 at "that's enough". Do not call `stop`: 6 of 6.
+# That his body does `stand`, the very thing that he is told to use for it: 0 of 26 (2026-12-31)
+AS_THEY_SAY = ("<senses>Your body has heard what they have just said about your way, and does {} by itself: {}. There is "
                "nothing left to do about it.</senses>")
-# "With your next step you put your feet together": he used `stop` as well at "That's enough.", 4 of 12 times (2026-12-31)
 FEET_TOGETHER = "you are stopping already, one more step and you stand"
 AFTER_THAT = ", and after that comes: {}"  # or he said "No bow, then.", and bowed
 ABOUT_HIS_WAY = re.compile(r"\b(?:left|right|straight|ahead|forwards?|onwards|far|further|farther|steps?|degrees?"
@@ -1918,6 +1919,10 @@ class Talk:
                 s != "say something" or TO_SAY.search(self.request))] or [""]
             move, *then = self._to_what([self._walk(spelled(s, POINTS) or s) for s in self._gives(
                 steps, bool(args.get("after")))])
+            if move == "stop":  # as a move, once: he has none of that name, and what was to come was lost
+                if not then and not (self.goes_somewhere and self._plainly(self.request) == "stand"):
+                    return self._do("stop", {})
+                move = "stand"
             if self.unasked == "told" and move_of(move) in LEADS:
                 return {"ok": False, "why": NOT_ASKED}
             if COME not in (move, *then) and UP_TO_ME.search(self.request) and not TO_HIS_PLACE.search(self.request):
@@ -2740,7 +2745,8 @@ class Talk:
         if not new and way == self.sent_to:
             way = ""
         left, straight = max(0.0, walk.steps - walk.done), "straight" in says and not way
-        steps = says.get("steps", asked if asked > left else None) if name != "stand" else None if straight else 0
+        ends = name == "stand" and not straight and (new or not self.sent_so.endswith(FEET_TOGETHER))  # else he does already
+        steps = 0 if ends else None if name == "stand" else says.get("steps", asked if asked > left else None)
         if later and new and steps:
             steps = round(steps + left)
         curve = math.ceil((deg / CURVE_DPS + 1) / walk.each) if way else 0  # so many steps it takes
@@ -2852,8 +2858,9 @@ class Talk:
         got = await asyncio.to_thread(self._on_the_way, move, [], {"after": bool(WHEN_OVER.search(heard))}, heard)
         if got and "without_a_stop" in got:
             log.info("he goes as they say%s: %s", ", and had not asked his body" * bool(says), got["without_a_stop"])
-            rest = AFTER_THAT.format(", ".join(got["then"])) if got.get("then") else ""
-            await self.tell(AS_THEY_SAY.format(got["without_a_stop"] + rest), answer=False, about="move")
+            does, rest = got["without_a_stop"], AFTER_THAT.format(", ".join(got["then"])) if got.get("then") else ""
+            what = "`stand`" if does.endswith(FEET_TOGETHER) else "it"
+            await self.tell(AS_THEY_SAY.format(what, does + rest), answer=False, about="move")
 
     def _strolls(self, job: int) -> Stroll | None:
         """His walk, as soon as he takes the first step of it."""
@@ -2989,6 +2996,8 @@ class Talk:
                 "ok": False, "why": "nobody has told you that your neck is free. Ask your human to look at it, and to say so"}
         if move in SWINGS:
             return self._turns(SWINGS[move], then, partial(self._head_swings, move, count))
+        if self.row[1] and move not in MADE_HERE | {m["name"] for m in self.body.moves()}:
+            return {"ok": False, "why": f"no such move: {move}{GOES_ON}"}  # and so does what was to come after it
         self.row, self.felt = (None, "", []), ""
         s = self.body.now()
         name = self.strides.get(move, move) if move != ARMS_DOWN else (

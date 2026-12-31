@@ -3023,7 +3023,7 @@ def test_when_he_only_says_that_he_goes_left_he_does(monkeypatch):
         talk.hub.engine.seems_for_him = lambda text: for_him[0]
 
         async def tell(text, answer=True, about=""):
-            assert text == AS_THEY_SAY.format("so") and not answer
+            assert text == AS_THEY_SAY.format("it", "so") and not answer
         talk.tell = tell
 
         async def after(heard, says="Very well.", calls=False):
@@ -3079,7 +3079,7 @@ def test_clear_words_about_his_way_his_body_has_before_he_answers(house):
                 return round((job.get("params") or {}).get("heading", 0)), job["count"]
 
             def told():
-                note = AS_THEY_SAY.format("(.*)" + AFTER_THAT.format("bow"))
+                note = AS_THEY_SAY.format("(?:it|`stand`)", "(.*)" + AFTER_THAT.format("bow"))
                 return [got[1] for m in h.eleven.got if (got := re.match(note, m.get("text", "")))]
 
             async def talks(e):
@@ -3103,9 +3103,18 @@ def test_clear_words_about_his_way_his_body_has_before_he_answers(house):
             h.hub.engine.seems_for_him = lambda *_: False
             assert await ask(h, "Turn right.", lambda e: asyncio.sleep(0, body())) == was  # that is left to his voice
             h.hub.engine.seems_for_him = lambda *_: True
-            await ask(h, "That's far enough.", talks)
+
+            async def tries(e, move):
+                return (await e.calls("act", move=move))["result"]
+            got = await ask(h, "Can you fly?", partial(tries, move="fly"))
+            assert got["why"] == "no such move: fly. What you are doing goes on" and body() == was
+            got = await ask(h, "That's far enough.", partial(tries, move="stop"))  # he has a tool of that name
+            assert got["then"] == ["bow"] and told()[3:] == [got["without_a_stop"]] == [FEET_TOGETHER]
+            assert any("does `stand` by itself" in m.get("text", "") for m in h.eleven.got)
             await soon(lambda: h.hub.body_now().move == "bow", 4)
-            assert told()[3:] == [FEET_TOGETHER]
+            h.eleven.answers.clear()
+            assert (await ask(h, "You can end that now.", partial(tries, move="stop")))["stopped"]
+            assert h.hub.body_now().latched
     asyncio.run(run())
 
 
@@ -3194,7 +3203,7 @@ def test_told_to_turn_further_he_turns_on_and_then_does_the_rest(house, monkeypa
             h.eleven.patience_s = 0.7  # as in his own ears, the second pair is the quicker one
 
             def told():
-                note = AS_THEY_SAY.format("(.*)" + AFTER_THAT.format("bow"))
+                note = AS_THEY_SAY.format("(?:it|`stand`)", "(.*)" + AFTER_THAT.format("bow"))
                 return [got[1] for m in h.eleven.got if (got := re.match(note, m.get("text", "")))]
 
             async def turns(words, **args):
@@ -4406,6 +4415,7 @@ def test_from_the_floor_he_gets_up_first_and_knows_it():
     state = SimpleNamespace(kneeling=False, sitting=True, lying=False, goals=())
     talk = ElevenTalk(Brain(), ROUTE, Account(ROUTE))
     talk.body = SimpleNamespace(teddyd=SimpleNamespace(job=lambda job: {"state": "done"}), now=lambda: state,
+                                moves=lambda: [{"name": n} for n in ("stand", "bow", "lie_down")],
                                 call_tool=lambda tool, args: {
         "ok": True, "job": 7, "doing": args["move"], "takes_about_s": 1.3})
     for state.lying in (False, True):

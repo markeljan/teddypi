@@ -464,9 +464,12 @@ address is what goes on the page, and Google wants the whole of it again after s
   `motion/around.py`), so whoever only steered that go would see him turned back. The voice ends that errand instead,
   waits for the go, and turns the rest itself (`turned_on`). "That's enough" ends every errand with his feet together,
   also on his way to somebody ("that's close enough"), and what was to come after it still comes. Clear words his body has
-  without his model here, too. For "that's enough" his model still used `stop`, 4 of 12 times, as long as the note said
-  that he puts his feet together. Since it says "you are stopping already" it did so 0 of 17 times. Tried like the walk
-  (2026-12-31).
+  without his model here, too. For "that's enough" his model used `stop` as well, which freezes him in the middle of a
+  step and forgets the rest: 3 of 10 times when the note said that his body does "it" by itself, and 6 of 6 times when it
+  said not to call `stop`. Since it says that his body does `stand`, which is what his rules name for these words, 0 of 26
+  times. Such trials need all that he is told on the robot: with a shorter prompt the first of these notes had looked like
+  the cure. A move that he does not have ("can you fly?"), asked for on the way, no longer loses what was to come after
+  it. Tried like the walk (2026-12-31).
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
   conversation is open he looks every two seconds whether a beat has come or gone, and is told so
