@@ -26,7 +26,7 @@ import numpy as np
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.mind.models import NoModel, ask, ready
 from teddypi.motion import gait, neck
-from teddypi.motion.around import Ended, Turning, View, _jpeg
+from teddypi.motion.around import Ended, Turning, View, _jpeg, changes, small
 
 LOOKS_UP = 30.0  # degrees, of his head: somebody who stands a step and a half away fills his picture then
 LONG = 0.78, 0.65  # their upper arm, and their forearm to the wrist, in widths of their shoulders
@@ -43,7 +43,7 @@ OUTWARD_DEG, TRIES = 8.0, 4  # so far he takes an arm aside that would go throug
 HOLD_S, STAYS_S = 3.0, 28.0  # one pose, and in a game as long as he may wait for the next one
 SAME_DEG = 12.0  # what is no further from it than this is the same pose
 PATIENT_S, TICK_S = 12.0, 0.2  # so long he waits for a new one, and looks so often
-LIGHTER, CHANGED, STILL = 14, 0.015, 0.004  # grey levels, and the parts of his picture that are another one now
+CHANGED, STILL = 0.015, 0.004  # parts of his picture that are another one now: they have moved, or they hold still
 
 SPOT = {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2,
         "description": "[y, x]: how far down and how far to the right in the picture, in thousandths of its height and its "
@@ -95,7 +95,7 @@ def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: 
             if done >= poses:
                 time.sleep(HOLD_S)
                 break
-            if not _they_move(him, _small(view), over):
+            if not _they_move(him, small(view), over):
                 break
     except BodyError:
         with suppress(BodyError, Ended):
@@ -130,22 +130,10 @@ def _they_move(him: Turning, before: np.ndarray, over: Callable[[], bool]) -> bo
     last, end = before, time.monotonic() + PATIENT_S
     while time.monotonic() < end and not over():
         time.sleep(TICK_S)
-        if _other(now := _small(him._seen()), last) < STILL and _other(now, before) > CHANGED:
+        if changes(now := small(him._seen()), last).mean() < STILL and changes(now, before).mean() > CHANGED:
             return True
         last = now
     return False
-
-
-def _small(view: View) -> np.ndarray:
-    import cv2
-
-    return cv2.resize(np.asarray(view.bgr), (80, 60), interpolation=cv2.INTER_AREA).mean(axis=2)
-
-
-def _other(one: np.ndarray, two: np.ndarray) -> float:
-    """How much of the picture is another one, 0 to 1. That all of it got lighter or darker does not count."""
-    off = one - two
-    return float(np.mean(np.abs(off - np.median(off)) > LIGHTER))
 
 
 def look(him: Turning) -> tuple[View, Arms]:

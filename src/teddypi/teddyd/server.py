@@ -548,7 +548,7 @@ class Teddyd:
             pass
 
     def _looks_up(self, now: float) -> None:
-        """The job for which his head went down is over, and he has seen on the carpet where he stands."""
+        """What his head went down for is over, and he has seen on the carpet where he stands."""
         if (self.lowered is None or self.stop_latched or self._busy()
                 or self.places.due and now < self.last_end + DOWN_S):
             return
@@ -1151,6 +1151,10 @@ class Teddyd:
             was, now = list(self.head.neck.locked), lambda: self.head.neck.locked
             self.head.free(lambda look: looked(look, freed=[axis for axis in was if axis not in now()]))
             return {"was_locked": was}
+        if (after := msg.get("after")) is not None:
+            if after == self.head.goal:  # else somebody wants it to look elsewhere already
+                self.lowered = self.head.wishes, float(msg["tilt_deg"])
+            return {"head_deg": self.head.goal}
         return {"head_deg": self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
                                           stays=bool(msg.get("stays")))}
 

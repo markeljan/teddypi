@@ -18,6 +18,7 @@ from conftest import STAND, frames, needs_model, until
 
 from teddypi.agent.brain import ACTIONS
 from teddypi.core import bus
+from teddypi.core.client import BodyClient
 from teddypi.core.feed import BodyFeed
 from teddypi.core.paths import run_dir
 from teddypi.hal.board import SET_OUT_S
@@ -250,8 +251,6 @@ def test_asked_to_stand_he_gets_up_from_the_floor(start):
 def test_on_his_knees_his_arms_are_free_and_his_legs_rest():
     """He kneels, talks with his hands without getting up, and gets up before he does something with his legs. Whoever
     shoves him over there sees him get up by himself."""
-    from teddypi.core.client import BodyClient
-
     with simulated() as (_, c):
         until(lambda: c.state()["posture"] == "standing")
         assert c.call("act", move="kneel", wait=True, timeout=30)["job"]["state"] == "done"
@@ -477,6 +476,23 @@ def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypat
         teddy.c.act("ready", tilt_deg=-32)
         until(lambda: asked[-1] == up)
     assert asked == [(0.0, -32), up, (None, -32), up]
+
+
+def test_what_his_head_went_down_for_is_over_so_it_comes_up_once_nothing_moves_him(teddy, monkeypatch):
+    asked, down, head = [], {"pan": 0.0, "tilt": -32.0}, teddy.d.head
+    monkeypatch.setattr(head, "aim", lambda *to, **back: asked.append(to or back))
+    head.goal, up = dict(down), lambda: BodyClient().look(tilt=20.0, after=down)
+    job = teddy.c.play(frames(700, 500, ms=600), wait=False)
+    assert up() == down and teddy.c.job(job["id"])["state"] == "running" and not asked
+    until(lambda: asked == [{"tilt": 20.0}])
+    assert teddy.c.job(job["id"])["state"] == "done"
+
+    job = teddy.c.play(frames(700, 500, ms=600), wait=False)
+    up()
+    head.wishes += 1  # somebody has wanted him to look somewhere since
+    until(lambda: teddy.d.lowered is None)
+    head.goal = {"pan": 40.0, "tilt": 0.0}  # or before that
+    assert up() == head.goal and teddy.d.lowered is None and len(asked) == 1
 
 
 @pytest.mark.first

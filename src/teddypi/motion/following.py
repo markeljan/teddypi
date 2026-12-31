@@ -1,0 +1,124 @@
+"""He follows somebody: up to them, and after them as soon as they go on. The ability is abilities/following.py.
+
+    from teddypi.motion.following import follow
+    follow(BodyClient(), look)   # until they have stood still with him for a minute
+
+When he is there he looks up at them and compares his pictures by numbers. Only when much of it has been something else for a
+moment a model looks whether they are still with him: how far away it guesses they are he compares with what it guessed when he
+had just come to them, because it guesses one like the other. Whoever goes ahead of him shows him their back, so then he goes
+after whoever is nearest. How he gets to them: motion/going.py.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable
+from types import SimpleNamespace
+
+import numpy as np
+
+from teddypi.core.client import BodyClient
+from teddypi.motion.around import NEAR_DEG, SEARCH, Ended, Turning, _jpeg, _now, bearing, changes, small
+from teddypi.motion.going import (ABOUT_M, FOLLOW_CM, NEAR_M, UNREAD_CM, Lost, Went, _blindly, errand, their_face,
+                                  up_to_them)
+from teddypi.motion.way import Free
+
+PATIENT_S, GLANCE_S = 60.0, 0.2  # so long he waits for them to go on, and looks so often whether they do
+GONE, GONE_S = 0.1, 1.5  # when so much of his picture has been something else for so long, a model looks
+MOVES = 0.02  # of his picture, from one glance to the next: there somebody walks
+WITH, WITH_DEG = 1.7, 30.0  # who seems so many times as far away as when they stood with him has gone on, or so far aside
+
+
+def follow(body: BodyClient, look: Callable[[bytes], object], over: Callable[[], bool] = lambda: False,
+           again: Callable[[], bool] = lambda: False, may_turn: Callable[[], None] = lambda: None,
+           ahead: Callable[..., Free] = _blindly) -> Went:
+    """Up to somebody, and after them as soon as they go on. `there`: they have stood still with him for PATIENT_S, or it is
+    `over`. again: whether they have called him once more, because he has not seen that they had gone on. look, may_turn and
+    ahead: see `going.come`."""
+    turning = Turning(body, may_turn)
+    return errand(turning, lambda out: _after(Leader(turning, look, over, again), ahead, out))
+
+
+def _after(them: Leader, ahead: Callable[..., Free], out: Went) -> None:
+    turning, whom, where = them.turning, them.look, SEARCH
+    while True:
+        way = Went()
+        try:
+            up_to_them(turning, whom, None, ahead, {}, way, where)
+        except Lost:
+            if way.walked_cm < FOLLOW_CM or them.over():
+                raise
+        finally:
+            out.walked_cm, out.person = out.walked_cm + way.walked_cm, way.person
+        where = SEARCH
+        if way.there:
+            if way.walked_cm <= UNREAD_CM:  # they had been there all the time
+                them.seem = them.seemed or them.seem
+            turning.straighten(their_face(turning))
+            if not (where := them.go_on()):
+                out.there = True
+                return
+        whom = them.nearest
+        turning.still_mine()
+        turning.anew()
+
+
+class Leader:
+    """Whom he follows, as far as he can tell."""
+
+    def __init__(self, turning: Turning, look: Callable[[bytes], object], over: Callable[[], bool],
+                 again: Callable[[], bool]) -> None:
+        self.turning, self.look, self.over, self.again = turning, look, over, again
+        self.seem, self.seemed = NEAR_M, 0.0  # so far away a model guesses they are when they are with him, and when they left
+
+    def nearest(self, jpeg: bytes) -> SimpleNamespace:
+        """`look` for whoever is nearest, whether they face him or not, and as far away as they really are."""
+        share = NEAR_M / self.seem
+        return SimpleNamespace(people=[p | {"facing": False, "distance_m": share * (p.get("distance_m") or 0.0) or None}
+                                       for p in self.look(jpeg).people])
+
+    def go_on(self) -> tuple[float, ...]:
+        """He looks up at them until they are no longer with him. Where he looks for them then, one after the other (`find`).
+        Nowhere: they have stayed, or it is over."""
+        turning, stands, end = self.turning, _now(self.turning.body).place, time.monotonic() + PATIENT_S
+        was = last = None  # his picture of them, and the one before
+        side = SEARCH[1]  # where he has seen somebody walk last
+        self.again()  # that was before he came
+        while time.monotonic() < end and not self.over():
+            if self.again():
+                return 0, side, -side
+            try:
+                turning.still_mine()
+            except Ended:
+                if not self._stays(stands):
+                    raise
+                turning.anew()
+                was = last = None
+            view, now = turning.view(), time.monotonic()
+            sees = small(view)
+            if last is not None and (walks := changes(sees, last)).mean() > MOVES:
+                side = math.copysign(side, walks.shape[1] / 2 - np.nonzero(walks)[1].mean())
+            if was is not None and changes(sees, was).mean() < GONE:
+                same = now
+            elif was is None or now >= same + GONE_S:
+                people = self.look(_jpeg(view)).people
+                here = [far for p in people if (far := p.get("distance_m") or self.seem) <= WITH * self.seem and
+                        abs(bearing(p["x"], view)) <= WITH_DEG]
+                if not here:
+                    self.seemed = min((far for p in people if (far := p.get("distance_m"))), default=0.0)
+                    return (0, side, -side) if people else (side, 0, -side)
+                if was is None:  # he has just come to them
+                    self.seem = min(here)
+                was, same = sees, now
+            last = sees
+            time.sleep(GLANCE_S)
+        return ()
+
+    def _stays(self, stands: tuple[float, float, float]) -> bool:
+        """Somebody has him do something else meanwhile. He waits until that is over. Was it a wave, say, or a dance, he stands
+        where he stood, and goes on following them."""
+        while (s := _now(self.turning.body)).busy:
+            time.sleep(GLANCE_S)
+        return (self.turning.body.teddyd.state()["posture"] == "standing" and math.dist(s.place[:2], stands[:2]) < 2 * ABOUT_M
+                and abs((s.place[2] - stands[2] + 180) % 360 - 180) < 2 * NEAR_DEG)

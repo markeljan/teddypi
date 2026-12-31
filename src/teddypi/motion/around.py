@@ -61,6 +61,7 @@ TICK_S = 0.05  # so often he asks himself on the way whether he has come far eno
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
 SHAKY_DPS, SAME_S = 40.0, 0.03  # turning or tipping faster than that he sees nothing clearly; so well a pose fits a picture
 CALM_DPS = 8.0  # and slower than that, as before his first step, as clearly as he needs: he waits for no better picture
+LIGHTER = 14  # grey levels: a point of his picture that is lighter or darker by more than that shows something else now
 UPRIGHT_DEG = 20.0  # leaning more than this he gets up before he looks
 PX_PER_DEG, UP_DEG, DOWN_DEG = 6, 40, 40  # of the wide picture
 SIDE_DEG = 30  # so far to each side he sees at least (`sides`)
@@ -141,16 +142,21 @@ class Turning:
     def __init__(self, body: BodyClient, may_turn: Callable[[], None] = lambda: None, quick: bool | None = None) -> None:
         self.body, self.may_turn = body, may_turn
         self._go(turns_quickly() if quick is None else quick)
-        self._began, self._job, self._since = _now(body).heading, _now(body).job, time.monotonic()
-        self._asked = time.time()
-        head, high = body.teddyd.state()["head"], _now(body).head[1]
-        locked, (right, left) = head["locked"], head["range_deg"]["pan"]  # what is switched off counts as locked
-        self.neck_turns = "pan" not in locked
+        head = body.teddyd.state()["head"]
+        self._locked, (right, left) = head["locked"], head["range_deg"]["pan"]  # what is switched off counts as locked
+        self.neck_turns = "pan" not in self._locked
         self.goes = (right + SHORT_DEG, left - SHORT_DEG) if self.neck_turns else (0.0, 0.0)  # his head, to the sides
-        self._head: dict | None = None  # where he was last told to look, by this
-        self.level = high if "tilt" in locked else max(LEVEL_DEG, high)  # so high he holds his head to see people, + = up
         self._bent = 0.0  # until then he keeps his knees bent
-        self.goal = 0.0  # this is where he last turned to: he may have got there within some degrees
+        self.anew()
+
+    def anew(self) -> None:
+        """He goes on from here with something new: ahead is where he faces now, and what somebody has had him do or look at
+        until now does not end it."""
+        s = _now(self.body)
+        self._job, self._since, self._asked = s.job, time.monotonic(), time.time()
+        self._began, self.goal = s.heading, 0.0  # goal: where he last turned to, he may have got there within some degrees
+        self._head: dict | None = None  # where he was last told to look, by this
+        self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
 
     def _go(self, quick: bool) -> None:
         """In big twists from now on, or step by step."""
@@ -176,7 +182,8 @@ class Turning:
         """Of his head, to look around: ahead, to the left and to the right."""
         return 0.0, min(GLANCE_DEG, self.goes[1]), max(-GLANCE_DEG, self.goes[0])
 
-    def _still_mine(self) -> None:
+    def still_mine(self) -> None:
+        """Ended when somebody else has given him something to do."""
         others = [e for e in bus.recent("moved", n=1, max_age_s=time.monotonic() - self._since)
                   if e.data["job"] != self._job  # what he did before this may be told a moment late
                   and e.data.get("t_start", self._asked) >= self._asked]
@@ -188,7 +195,7 @@ class Turning:
         """What the job says when it is done. enough: asked all the time while he walks, with his state and the number of the
         job, whether that is as far as he may go. Then he puts his feet down side by side, and the job is "cut". Meanwhile it
         may steer him (`BodyClient.steer`)."""
-        self._still_mine()
+        self.still_mine()
         job = (self.body.act(move, count, wait=True, hold_s=hold_s) if enough is None else
                self._until(enough, move, count, hold_s))
         self._job, self._since = job["id"], time.monotonic()
@@ -279,7 +286,7 @@ class Turning:
         """What he sees with his head turned so far, + = left, or held so high, + = up; the body does nothing for it.
         BodyError when his neck cannot get there, Ended when somebody else wants his head or his body meanwhile, or stops
         him."""
-        self._still_mine()
+        self.still_mine()
         asked = {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
         if self._head and self._elsewhere(self.body.teddyd.state()["head"]["goal_deg"]):
             raise Ended("I was told to look somewhere else")
@@ -310,6 +317,13 @@ class Turning:
         if goes := self._goes(0.0, tilt):
             with suppress(BodyError):
                 self.glance(**goes)
+
+    def let_go(self) -> None:
+        """Somebody wants something else of him. His head, which looks at the floor only for this, comes up when that is over,
+        unless they want it elsewhere."""
+        if self._head and self.tilt < self.level - THERE_DEG:
+            with suppress(BodyError):
+                self.body.look(tilt=self.level, after=self._head)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:
         """What is left for his neck to do until his head points there."""
@@ -411,19 +425,20 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     from 0, left, to 1, right, and perhaps "facing" and "distance_m". Nobody ahead: he looks to the left and to the
     right, with his head alone where his neck goes so far, else with all of him, up to 40 s. When nobody is there he looks
     ahead again. x: where in his picture he saw them a moment ago. quick: see `Turning`."""
-    out = find(turning := Turning(body, may_turn, quick), look, x)
-    if out.found:
-        try:
+    turning, out = Turning(body, may_turn, quick), Faced(False)
+    try:
+        if (out := find(turning, look, x)).found:
             turning.straighten()
             turning.to(turning.goal)
-        except (BodyError, Ended) as e:
-            out.why = str(e)
-        out.turned_deg = round(turning.heading, 1)
+    except (BodyError, Ended) as e:
+        out.why = str(e)
+    out.turned_deg = round(turning.heading, 1)
     return out
 
 
-def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None) -> Faced:
-    """Who `face` turns to: `turning.goal` is where they are. When nobody is there he looks ahead again."""
+def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None, where: Sequence[float] = SEARCH) -> Faced:
+    """Who `face` turns to: `turning.goal` is where they are. When nobody is there he looks ahead again. Ended when somebody
+    ended it. where: he looks there one after the other, degrees to his left."""
     out = Faced(x is not None)
     if x is not None:
         turning.goal = turning.heading + turning.pan + bearing(x)
@@ -431,7 +446,7 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
     try:
         if _now(turning.body).tilt > UPRIGHT_DEG:
             turning.act("stand")
-        for stop in SEARCH:
+        for stop in where:
             try:
                 view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
@@ -443,9 +458,8 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
                 return out
         turning.straighten()
         turning.to(0.0)
-    except (BodyError, Ended) as e:
+    except BodyError as e:
         out.why = str(e)
-    out.turned_deg = round(turning.heading, 1)
     return out
 
 
@@ -506,6 +520,19 @@ def _jpeg(view: View) -> bytes:
     import cv2
 
     return cv2.imencode(".jpg", view.bgr, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+
+
+def small(view: View) -> np.ndarray:
+    """His picture, grey and so small that only what is large in it counts."""
+    import cv2
+
+    return cv2.resize(np.asarray(view.bgr), (80, 60), interpolation=cv2.INTER_AREA).mean(axis=2)
+
+
+def changes(one: np.ndarray, two: np.ndarray) -> np.ndarray:
+    """Where a `small` picture is another one. That all of it got lighter or darker does not count."""
+    off = one - two
+    return np.abs(off - np.median(off)) > LIGHTER
 
 
 # ---- one picture of all ----------------------------------------------------------------------------------------------

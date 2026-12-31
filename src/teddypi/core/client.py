@@ -233,10 +233,12 @@ class BodyClient:
         """Only when the human asks for a move again."""
         self.teddyd.unlatch()
 
-    def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False) -> dict:
+    def look(self, pan: float | None = None, tilt: float | None = None, stays: bool = False, after: dict | None = None) -> dict:
         """Turn the head there, checked by its camera; None leaves an axis alone. Returns the angles it goes to. A glance
-        to the side is over after 8 s; stays: somebody asked for it, so he looks there for a minute."""
-        return self.teddyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays)["head_deg"]
+        to the side is over after 8 s; stays: somebody asked for it, so he looks there for a minute. after: where his head
+        points now was for something that is over. Then it goes there as soon as nothing moves him any more, and not at all
+        when somebody has wanted it elsewhere since."""
+        return self.teddyd.call("head", pan_deg=pan, tilt_deg=tilt, stays=stays, after=after)["head_deg"]
 
     def explore_neck(self, side: str) -> None:
         """Find out how far his head goes to that side ("left" or "right"), at most to its limit, each small step checked
@@ -339,6 +341,14 @@ class BodyClient:
         from teddypi.motion.going import TURN, come
 
         return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick, walks))
+
+    def follow(self, over=lambda: False, again=lambda: False) -> dict:
+        """Up to them, and after them as soon as they go on, until they have stood still with him for a minute, or it is
+        `over()`: then he is "there". `again()`: they have called him once more. Answers like `come`."""
+        from teddypi.motion.following import follow
+        from teddypi.motion.going import TURN
+
+        return _plain(follow(self, _who, over, again, lambda: self._may_go(TURN), self.room_ahead))
 
     def go_back(self, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
         """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it. From

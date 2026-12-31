@@ -29,6 +29,7 @@ shown and what it still has to confirm.
 | Look around | `motion/around.py` `look_around` | Turns his head, or his whole body, to the left, to the right and back, and joins what he saw into one wide picture |
 | Turn to somebody | `motion/around.py` `face`, `turn_by` | Looks who is there, ahead, to the left and to the right, and turns to them; or turns by so many degrees: in big twists, or step by step when somebody wants it slowly (`quick=False`) |
 | Come, and go back | `motion/going.py` `come`, `go_back`, `go_to` | Turns to somebody, walks up and stops in front of them; or walks back to his place, or to a spot on the floor |
+| Follow | `motion/following.py` `follow` | Goes after somebody through the room: up to them, and on as soon as they go on |
 | Turn the head | `motion/neck.py` `Neck`; to the side only with `TEDDYPI_PAN=1` | Small steps, each checked with the camera |
 | Hiwonder's 116 originals | `data/original/`, results in `data/original_moves.json` | Recorded by the manufacturer |
 
@@ -974,6 +975,29 @@ instead of 22 to 24. To such a spot (`go_to`) he turns only where he would miss 
 within 20 cm beside him or behind him he reaches with side steps or backwards. **"Come here, quick!"** (`quick=True`) is
 quick turns, and `walk_fast` only for a bit of the way ahead for which he need not look at the floor. When that throws him he
 takes his usual steps.
+
+### Following somebody
+
+"Follow me", "come with me" (`abilities/following.py`, `motion/following.py`, `BodyClient.follow`). He comes up to them as he
+does when he is called, looks up at them, and when they go on he comes after them, until somebody says stop or they have
+stood still with him for a minute.
+
+- **Whether they have gone on** his pictures say: five times a second he compares them with the one in which they stood with
+  him. People move while they stand, so only when a tenth of it has been something else for a second and a half a model looks.
+  Such a look guesses badly how far away somebody is, but one time like the other. What it guessed when he had just come to
+  them is 70 cm, and who seems 1.7 times as far away has gone on. By the same share he corrects its guesses on the way.
+- **Where they went.** While his head goes down a model looks once more where they are by now. He goes after whoever is nearest,
+  because who walks ahead of him shows him their back. When they are no longer in his picture he turns his head at once to the
+  side where something moved last, and only then looks ahead and to the other side.
+- **What ends it.** A stop, a minute with him, nobody to be found, something in his way, a warm joint. A wave or a dance that
+  somebody wants of him while he waits he does, and then he follows them on. Asked once more he looks for them at once.
+- **How quickly.** The whole simulated Teddy followed somebody who went on to the next spot at half a metre a second, six
+  times, three of them on a carpet as hard as his: 2.5 to 3.1 metres in three walks and about two minutes, without a fall. He
+  walks 7 seconds after they have gone on. Where they went round a corner he turns after 4 to 10 seconds and walks after 12
+  to 17. A metre takes him 20 seconds, so whoever leads him has to wait for him. A look who is there took 2 seconds in this
+  trial, and one at the floor 3.
+
+Nobody has led the real one yet, and how well a model guesses there how far away somebody is nobody has measured.
 
 ## The neck
 

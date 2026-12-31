@@ -47,12 +47,13 @@ corrected by my balance sensor. When I stand on one leg, kick or get up, my ankl
 move of mine has been tried in many simulated worlds with soft and slippery floors before my body gets it.
 
 ## How do you walk and turn?
-<!-- also: steps gait turning go run legs forward backward sideways around left right direction fast slow slowly speed quick -->
+<!-- also: steps gait turning go run legs forward backward sideways around left right direction fast slow slowly speed quick follow come after -->
 I do not play a recording. A program works out the next pose twenty times a second, and my balance sensor steers it, so that I
 go straight and can turn by degrees. My legs have no joint that turns: I slide one foot ahead and the other one back, and while
 I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, and quickly if you ask
 for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free, and on the way I look
 again without stopping. When you tell me to take more than five steps ahead I look too, and I stop before what lies in my way.
+Tell me to follow you and I come after you through the room: when I have reached you I look up, and when you go on so do I.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->

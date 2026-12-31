@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, wait
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -43,7 +43,8 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.core.files import kept
 from teddypi.motion import usual
-from teddypi.motion.around import THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, beside, falls, find, measured
+from teddypi.motion.around import (SEARCH, THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
+                                   measured)
 from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, towards
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
@@ -97,6 +98,10 @@ class Went:
     person: dict | None = None  # what the last look said about them; None = he saw nobody
 
 
+class Lost(BodyError):
+    """He does not find them, or no longer."""
+
+
 def _blindly(turning: Turning, seen: Callable[[], None], **how) -> Free:
     """Nobody looks at the floor, and he walks on it all the same."""
     return Free()
@@ -108,8 +113,37 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     """Walk up to somebody, best to one who looks at him, and stop in front of them. look, x, may_turn and quick: see
     `around.face`. ahead says how far the floor in front of him is free and where their feet are (`way.ahead`): he looks
     before he walks, and again on the way. walks: other steps than his usual ones."""
-    turning = Turning(body, may_turn, quick)
+    return errand(turning := Turning(body, may_turn, quick), lambda out: up_to_them(turning, look, x, ahead, walks, out))
 
+
+def errand(turning: Turning, does: Callable[[Went], None]) -> Went:
+    """`does` takes him to somebody. His head looks up again in the end."""
+    out = Went()
+    try:
+        does(out)
+    except Ended as e:
+        out.why = str(e)
+        turning.let_go()
+        return out
+    except BodyError as e:
+        out.why = str(e)
+    with suppress(BodyError):
+        high = their_face(turning) if out.there else turning.level
+        if abs(turning.tilt - high) > THERE_DEG:
+            turning.body.look(tilt=high)
+    return out
+
+
+def their_face(turning: Turning) -> float:
+    """Where he stands in front of somebody he looks up as far as his neck goes: it is far above him. By then he has seen the
+    carpet under him, or he would soon look down for that once more."""
+    _where(turning.body)
+    return turning.body.teddyd.state()["head"]["range_deg"]["tilt"][1]
+
+
+def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | None, ahead: Callable[..., Free],
+               walks: dict[str, str], out: Went, where: Sequence[float] = SEARCH) -> None:
+    """`come`, until he is there with his feet. BodyError: it does not work. Ended when somebody ended it. where: see `find`."""
     def who(jpeg: bytes):
         """Meanwhile he looks down for the way. When his head is turned aside, perhaps he has to look further that way."""
         says = beside(look, jpeg)
@@ -117,17 +151,19 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
             turning.straighten(TILT)
         return says.result()
 
-    faced = find(turning, who, x)
-    out, free = Went(person=faced.person, why=faced.why or (None if faced.found else "I don't see anybody")), None
+    faced = find(turning, who, x, where)
+    out.person = faced.person
+    if not faced.found:
+        raise Lost(faced.why or "I don't see anybody")
     them = _guess(faced.person or {}, out), turning.goal - turning.heading  # metres, degrees to his left; None = he has to look
-    far, sure = None, False  # sure: he has seen their feet
+    far, sure, free = None, False, None  # sure: he has seen their feet
     try:
-        for _ in () if out.why else _nearer(lambda: far):
+        for _ in _nearer(lambda: far):
             if them is None:
                 turning.straighten()
                 view = turning.view()
                 if not (people := who(_jpeg(view)).people):
-                    raise BodyError("I don't see them any more")
+                    raise Lost("I don't see them any more")
                 out.person = min(people, key=lambda p: abs(bearing(p["x"], view)))  # still the same one
                 them = _guess(out.person, out), bearing(out.person["x"], view)
             far, off = them
@@ -135,33 +171,22 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
                 if not out.walked_cm:  # else his steps have turned him to them
                     turning.to(turning.heading + off)
                 out.there = True
-                break
+                return
             turning.straighten(TILT)
             if abs(off) > ASIDE_DEG:  # less than that his steps do on the way
                 turning.to(goal := turning.heading + off)
                 them = far, _wrap(goal - turning.heading)
                 free = replace(free, feet=None) if _at_his_toes(free) else None  # it lies there still, too near for his eyes
             most = math.inf if sure else max(LEAST_CM, 100 * SHARE * (far - NEAR_M))
-            floor = Floor(turning, ahead, _spot(_now(body).place, them), free, NEAR_M, most)
+            floor = Floor(turning, ahead, _spot(_now(turning.body).place, them), free, NEAR_M, most)
             out.walked_cm += (went := floor.walk(walks))
             free = floor.here()
             sure = free is not None and free.feet is not None
             them = free.feet if sure else None if went else them
-        else:
-            out.why = out.why or "I walked and walked, and they are still not near"
-    except Ended as e:
-        out.why = str(e)
-        return out
-    except BodyError as e:
-        out.why = str(e)
-    if sure:
-        out.person = (out.person or {}) | {"distance_m": round(them[0], 2)}
-    with suppress(BodyError):
-        # There he looks up as far as his neck goes: their face is far above him.
-        high = body.teddyd.state()["head"]["range_deg"]["tilt"][1] if out.there else turning.level
-        if abs(turning.tilt - high) > THERE_DEG:
-            body.look(tilt=high)
-    return out
+        raise Lost("I walked and walked, and they are still not near")
+    finally:
+        if sure:
+            out.person = (out.person or {}) | {"distance_m": round(them[0], 2)}
 
 
 def _guess(person: dict, out: Went) -> float:
@@ -290,6 +315,7 @@ def _on_his_way(body: BodyClient, step: Callable[[dict, Turning, Callable[..., N
             out.why = "I walked and walked, and I am still not there"
     except Ended as e:
         out.why = str(e)
+        turning.let_go()
         return out
     except BodyError as e:
         out.why = str(e)

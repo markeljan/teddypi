@@ -64,15 +64,20 @@ class Body:
         self.teddyd, self.head, self.most = self, 0.0, abs(turned)  # most: so far he was ever turned
         self.walks, self.records, self.pulls, self.falls = None, {}, 0.0, None
         self.bent = 0.0  # until then he keeps his knees bent
+        self.after = None  # where his head goes when he is through with everything, and where it was sent before that
         Body.here = self
 
     def now(self):
         Body.here = self
         return SimpleNamespace(heading=300.0 + self.turned, up=(-1.0, 0.0, 0.0), head=(0.0, self.head), mono=0.0,
                                tilt=80.0 if self.walks and self.walks.fell else 1.0,
-                               place=(self.x, self.y, self.turned), job=self.walks.id if self.walks else 0)
+                               place=(self.x, self.y, self.turned), job=self.walks.id if self.walks else 0,
+                               busy=bool(self.walks))
 
-    def look(self, tilt):
+    def look(self, tilt, after=None):
+        if after:
+            self.after = tilt, after
+            return after
         self.head = tilt
         bus.publish("looked", {"ok": True, "pan": 0.0, "tilt": tilt, "why": ""})
         return {"pan": 0.0, "tilt": tilt}
@@ -81,7 +86,8 @@ class Body:
         head = {"locked": {"pan": "switched off"}, "goal_deg": {"pan": 0.0, "tilt": self.head},
                 "range_deg": {"pan": [-20, 20], "tilt": [-55, UP]}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
-                           "turned_deg": round(self.turned), "further_cm": self.further}, "head": head}
+                           "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
+                "posture": "standing"}
 
     def act(self, move, count, wait=False, hold_s=0.0, looks=True):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
@@ -165,7 +171,9 @@ class Nods(Body):
     def now(self):
         return SimpleNamespace(**vars(super().now()) | {"head": (self.pan, self.head)})
 
-    def look(self, pan=None, tilt=None):
+    def look(self, pan=None, tilt=None, after=None):
+        if after:
+            return super().look(tilt, after)
         self.looks.append((pan, tilt))
         self.pan, self.head = self.pan if pan is None else pan, self.head if tilt is None else tilt
         bus.publish("looked", {"ok": True, "pan": self.pan, "tilt": self.head, "why": ""})
@@ -707,12 +715,15 @@ def test_something_else_to_do_ends_it():
     body = Body()
 
     def look(jpeg):
+        until(lambda: body.head == TILT)
         CLOCK.sleep(1)
         body.tell("wave", 99)
         return SimpleNamespace(people=[{"x": 0.5, "distance_m": 2.0}])
 
+    body.head = 30.0  # they talk with him
     got = come(body, look)
     assert not got.there and "something else" in got.why and not body.did
+    assert body.head == TILT and body.after == (30.0, {"pan": 0.0, "tilt": TILT})  # for his daemon: up again after the wave
 
 
 @pytest.mark.parametrize("ahead, left, turned", [(0.4, 0.0, 0), (0.2, -0.2, 60), (-0.15, 0.1, -100), (0.0, 0.0, 20)])
