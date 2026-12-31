@@ -950,11 +950,13 @@ ahead.
 In a drawn room, with everything he sees drawn as well and a stand-in for the model that knows where things are, the whole
 simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it for the bottle, round a box of 34 cm to somebody
 1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. The real model
-reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 24 drawn rooms with boxes, cables and
-edges): half of 132 were off by less than 1 cm, nine of ten by less than 5, and it called none free that was not. One question
-about several of them takes 7.5 s, though. At first he asked about the narrowest ways past it on both sides, and then about the
-wider ones. In 21 of the 24 rooms he needed both answers, one after the other, and stood there for some 15 s. Now each side is a
-question of its own, and both are asked at the same time.
+reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 39 drawn rooms with boxes, cables and
+edges in his way): half of 222 were off by less than 1 cm, nine of ten by less than 5, and it called none free that was not. At
+first he asked about the narrowest ways past it on both sides, and then about the wider ones. In 21 of 24 rooms he needed both
+answers, one after the other, and stood there for some 15 s. Now each side is a question of its own, both are asked at the same
+time, and after 8 s he knows. Where his picture cuts off a line of the strip, the marks and their numbers stand inside: without
+them the model took the lowest mark that it saw for the first one, and half of the strips 30 degrees to his right came out 10 cm
+too short.
 
 The strips are 24 cm wide since then, not 20: his arms are 19 cm apart, and walking he sways by 2 to 3 cm to each side. With 20
 his arm would have brushed a bottle that he had seen beside the strip.
