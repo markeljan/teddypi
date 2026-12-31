@@ -31,6 +31,7 @@ from teddypi.motion import gait, grip
 from teddypi.motion.library import REPO_DATA_DIR, Frame, Motion
 from teddypi.motion.recovery import recovery
 from teddypi.teddyd.leash import Step
+from teddypi.teddyd.legs import feet
 from teddypi.teddyd.motor import IDS
 from teddypi.teddyd.stance import Stance
 
@@ -47,6 +48,8 @@ LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a f
 # ms per degree of the legs and of the arms: into the stand, and into his stance. Out of the squat his knees take 2 s like
 # that. In 1.3 s he sat down backwards in 31 of 182 simulated tries where his servos give way most, in 1.8 s in none.
 PACE, GENTLY = (21, 8), (25, 12.5)
+STEADILY = (30, 8)  # from one leg, or out of the middle of a step
+LIFTED_MM = 10  # a foot higher than the other one by this carries nothing
 LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
 FRESH_S = 0.1  # with an older reading his arms seem to be behind, as if something were between his hands
 
@@ -97,8 +100,8 @@ def read_move(path: Path) -> dict:
 
 class MoveBook:
     def __init__(self, studio, joints: Callable[[], dict], shipped: Path = SHIPPED,
-                 kneels: Callable[[], bool] = lambda: False) -> None:
-        self.studio, self._joints, self._kneels = studio, joints, kneels
+                 kneels: Callable[[], bool] = lambda: False, up: Callable[[], tuple | None] = lambda: None) -> None:
+        self.studio, self._joints, self._kneels, self._up = studio, joints, kneels, up
         self.own = (studio.user_dir / "moves", shipped)
         self.by_heart = studio.user_dir / "lab" / "moves"  # the lab's, his own as soon as they have passed the same check
         self.stance = Stance(studio.user_dir / "stance.json")
@@ -246,6 +249,24 @@ class MoveBook:
 
         now, goal = ({i: deg for i, deg in pose.items() if i in which} for pose in (self._now(), standing()))
         return Motion("stand", self._way(now, goal, PACE))
+
+    def interrupted(self) -> bool:
+        """On one leg, or in the middle of a step: his two legs are not alike, and he has not come to rest like that."""
+        from teddypi.lab.joints import mirror
+
+        now = self._now()
+        return not near(now, mirror(now)) and not self.came_to_rest() and self._up() is not None
+
+    def steadily(self) -> Motion | Steered:
+        """Into the stand from there: slower, and the ankles that carry him answer his lean on the way. Without this he fell
+        on the way in 88 of 543 simulated tries in worlds like his carpet, with it in 33 (2026-12-31)."""
+        from teddypi.lab.moves import standing
+
+        if not self.interrupted():  # he has fallen meanwhile and got up
+            return Motion("stand", [])
+        left, right = (foot[2] for foot in feet(self.degrees(self._joints()["raw"]), self._up()))
+        carries = "both" if abs(left - right) < LIFTED_MM else "left" if left < right else "right"
+        return self.balancing(Motion("stand", self._way(self._now(), standing(), STEADILY)), carries)
 
     def _way(self, now: dict[int, float], goal: dict[int, float], pace: tuple[float, float],
              soon_ms: float = SOON_MS) -> list[Frame]:

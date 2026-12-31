@@ -15,7 +15,7 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
   Teddy lives through four rough minutes, which finds what no test asks for) before it goes to main.
 - Keep the reflexes no brain can bypass: `stop` freezes the servos at once, and its latch refuses every move until the
   owner speaks again; the temperature guard (skip a motion at >= 81 C, stop and unload at 83 C); torque off 1.5 s after
-  the last job; the 20 s idle watchdog; how far his cables let him go (`leash.py`), before a move and in
+  the last job (broken off with his legs away from the stand he holds on, `_holds_on`: letting go he would tip over); the 20 s idle watchdog; how far his cables let him go (`leash.py`), before a move and in
   the middle of it; a silent IMU ends a guarded move.
 - Falling: when the tilt is heading past the guard the move is given up and the servos let go. One recovery per
   everyday job (up to four tries of the get-up that fits how he lies), then the interrupted part once more. Never after a

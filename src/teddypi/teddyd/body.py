@@ -95,7 +95,8 @@ class Body:
         self.motor.may_let_go = lambda sid: sid in ARMS or self.lying()  # legs carry him, and a loaded one may lag
         self.motor.on_caught = self._caught
         self.motor.may_rest = self._may_rest
-        self.book = MoveBook(self.studio, self.joints, kneels=lambda: self.posture() == "kneeling")
+        self.book = MoveBook(self.studio, self.joints, kneels=lambda: self.posture() == "kneeling",
+                             up=lambda: self.senses.up)
         self.legs = Legs(self.senses, self.book.degrees, lambda: self.rising)
         self.cancelled = threading.Event()
         self.overtaken = False  # by a newer job; while he gets up that one waits until he stands
@@ -434,6 +435,8 @@ class Body:
             recovered = self.report.got_up_first and now == "lying"
             self.count_from_here()
         self.asleep = False
+        if not arms_alone and self.book.interrupted():
+            moves = [Later("stand", self.book.steadily), *moves]
         guard = {"standing": EVERYDAY_TILT, "lying": None}.get(ends, POSTURE_TILT)
         for move in moves:
             self.ready()

@@ -135,7 +135,8 @@ before `tools/bench.py`** or anything else that opens the board.
 - Reflexes, whatever a brain does (docs/CORE.md, `teddyd/AGENTS.md`): `stop` freezes the servos at once and its latch survives
   a restart; a fall is seen coming, the servos let go, he gets up and finishes the interrupted part; after a fall outside a job
   he gets up by himself, but not after any `stop` or in somebody's hands (`TEDDYPI_SELF_RIGHT=0` turns this off); temperature,
-  battery and IMU guards; **torque off 1.5 s after the last job** in whatever pose it ended (end in the stand or `rest`); 20 s
+  battery and IMU guards; **torque off 1.5 s after the last job** in whatever pose it ended (end in the stand or `rest`), but
+  broken off on one leg or in the middle of a step he holds on, two minutes at most (`HOLDS_ON_S`); 20 s
   watchdog with `warn` events.
 - Every everyday move begins and ends in `motion/gait.stand()`, called `ready`: knees bent, he keeps standing with the motors
   off. `stand` is how he stands around: the same (owner, 2026-12-28; what he was shown on 23 December is the move `stand_tall`),

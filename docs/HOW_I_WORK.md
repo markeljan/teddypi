@@ -108,7 +108,9 @@ are "cable", "cable steps" and "cable turn".
 <!-- also: halt freeze emergency latch quiet safety shout wait hold on obey not moving how can I stop you how do I stop you -->
 Stop is no request that I think about. A second pair of ears reads along while I move, and when it reads "stop" my joints
 freeze where they are. Then I stay still until somebody asks me to do something again. "Wait" and "hold on" do the same. A
-shout makes me pause: that is my setting "startle".
+shout makes me pause: that is my setting "startle". Stopped on one leg or in the middle of a step I keep my motors on for a
+while, or I would tip over. Say stop once more or take me in your hands, and I let go. How long is my setting "frozen after a
+stop".
 
 ## Why do you turn your motors off?
 <!-- also: limp loose relax torque hold idle rest limp off save energy standing without power -->

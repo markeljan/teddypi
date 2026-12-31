@@ -518,7 +518,7 @@ def test_a_turn_goes_on_until_somebody_says_that_is_enough(client, teddy, steps)
 def test_the_next_errand_ends_a_turn_with_the_next_twist_and_one_that_has_not_begun_at_once(client, teddy):
     """Cut off in the middle of a twist he would fall in the turn after it."""
     follow, legs = teddy.body.book._follow, []
-    teddy.body.book._follow = lambda walk: legs.append(walk) or follow(walk)
+    teddy.body.book._follow = lambda walk: hasattr(walk, "rounds") and legs.append(walk) or follow(walk)
     client.teddyd.call("tether", on=False)
     teddy.puppet.pos[3] -= 100  # a knee has given way, so he goes into the stand before he turns
     until(lambda: teddy.body.senses.positions()[3] == teddy.puppet.pos[3])

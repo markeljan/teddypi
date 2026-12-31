@@ -25,6 +25,7 @@ from teddypi.hal.board import SET_OUT_S
 from teddypi.hal.emulator import MOVE_S, READ_S
 from teddypi.hal.proto import ACC_Z0
 from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import resolve
 from teddypi.lab.moves import standing
 from teddypi.teddyd import senses as senses_module
 from teddypi.teddyd import server
@@ -333,6 +334,74 @@ def test_pose_hold_keeps_torque(teddy, monkeypatch):
     time.sleep(0.4)
     assert teddy.puppet.servos.on[8] and teddy.arm() == [900]
     until(lambda: not teddy.puppet.servos.on[8])
+
+
+def stopped_low(teddy):
+    """Stopped in the middle of a move, with one knee bent far more than when he stands."""
+    teddy.c.unlatch()
+    stand = {str(i): p for i, p in teddy.body.book.rests().items()}
+    teddy.c.play([{"ms": 200, "pos": stand}, {"ms": 400, "pos": {**stand, "3": int(stand["3"]) - 200}},
+                  {"ms": 3000, "pos": stand}], wait=False)
+    time.sleep(0.75)
+    teddy.c.stop(latch=True)
+    until(lambda: not teddy.c.state()["busy"])
+
+
+@pytest.mark.first
+def test_stopped_in_the_middle_of_a_move_he_does_not_let_go_and_fall(teddy, monkeypatch):
+    """2026-12-31, simulated: on one leg he tipped over in one of seven, when his motors went off 1.5 s after a stop."""
+    monkeypatch.setattr(server, "IDLE_RELAX_S", 0.1)
+    monkeypatch.setattr(server, "HOLDS_ON_S", 0.8)
+    stopped_low(teddy)
+    time.sleep(0.4)
+    assert teddy.torque() == 16
+    until(lambda: teddy.torque() == 0)  # but not for ever
+    stopped_low(teddy)
+    teddy.c.unlatch()
+    told = bus.subscribe("moving")
+    assert teddy.c.call("act", move="stand", wait=True)["job"]["state"] == "done"
+    assert told.get(1).data["balance"] == "right"  # the left leg is the short one
+    until(lambda: teddy.torque() == 0, 0.5)  # and where he can stand without them his motors go off at once
+
+
+@pytest.mark.parametrize("why", ["hands", "heat", "once more", "on his back"])
+def test_what_makes_him_let_go_after_a_stop(teddy, monkeypatch, why):
+    monkeypatch.setattr(server, "IDLE_RELAX_S", 0.1)
+    monkeypatch.setattr(server, "ONCE_MORE_S", 0.3)
+    stopped_low(teddy)
+    teddy.c.stop(latch=True)  # said twice in one breath
+    time.sleep(0.4)
+    assert teddy.torque() == 16
+    if why == "hands":
+        teddy.d.touch.held = True
+    elif why == "heat":
+        teddy.puppet.temps[3] = 71
+    elif why == "once more":
+        teddy.c.stop()  # that was some program
+        time.sleep(0.3)
+        assert teddy.torque() == 16
+        teddy.c.stop(latch=True)
+    else:
+        teddy.puppet.tip(-90, 0.3)
+    until(lambda: teddy.torque() == 0, 4)
+
+
+def test_interrupted_on_one_leg_he_gets_ready_slowly_and_keeps_his_balance(tmp_path):
+    """2026-12-31: straight back into the stand he fell in 88 of 543 simulated tries in worlds like his carpet, so in 33."""
+    cal, stand, now = Calibration(), standing(), {}
+    book = MoveBook(Studio(tmp_path), lambda: {"raw": now, "held": now}, up=lambda: (-1.0, 0.0, 0.0))
+
+    def way(**pose):
+        now.update({i: cal.to_pulse(i, deg) for i, deg in (stand | {resolve(j).sid: d for j, d in pose.items()}).items()})
+        plan = getattr(book.steadily(), "plan", {"balance": None, "frames": []})
+        return plan["balance"], sum(ms for ms, _ in plan["frames"])
+
+    up = {"hip_pitch": -60, "knee": 100}
+    assert way(**{f"left_{j}": d for j, d in up.items()}) == ("right", pytest.approx(30 * (100 - stand[3]), abs=10))
+    assert way(**{f"right_{j}": d for j, d in up.items()})[0] == "left"
+    assert way(left_hip_roll=12, right_hip_roll=12)[0] == "both"  # in the middle of a step, his weight on its way
+    both = {f"{side}_{j}": d for side in ("left", "right") for j, d in up.items()}
+    assert way(**both) == way() == way(left_shoulder_pitch=90) == (None, 0)  # out of a squat he goes as ever
 
 
 def test_bad_frames_are_refused(teddy):

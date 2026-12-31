@@ -47,6 +47,12 @@ def upright(at: tuple, up, heading: float) -> tuple[float, float, float]:
     return c * ahead - s * left, s * ahead + c * left, sum(a * b for a, b in zip(n, at))
 
 
+def feet(angle: dict[str, float], up, heading: float = 0.0) -> list[tuple[float, float, float]]:
+    """Both of them, the left one first, seen from the middle between his hips. angle: degrees by joint name."""
+    return [upright(ankle(side, *(math.radians(angle[f"{name}_{part}"]) for part in PARTS)), up, heading)
+            for name, side in (("left", 1), ("right", -1))]
+
+
 class Legs:
     """`at`: where he stands, his feet left and right of it, seen from where he stood when this began."""
 
@@ -79,9 +85,8 @@ class Legs:
             return
         angle = self.degrees({i: p if (now := self._read[i])[0] <= t or now[1] is None else
                               p + (now[1] - p) * (began - t) / (now[0] - t) for i, (t, p) in was.items()})
-        feet = [upright(ankle(side, *(math.radians(angle[f"{name}_{part}"]) for part in PARTS)), up, heading)
-                for name, side in (("left", 1), ("right", -1))]
-        higher = feet[0][2] - feet[1][2]
+        both = feet(angle, up, heading)
+        higher = both[0][2] - both[1][2]
         if self._feet is None or not s.moving:
             self._level = higher
         if (higher - self._level) * (1, -1)[self._on] > OTHER_MM:
@@ -89,11 +94,11 @@ class Legs:
         share, (t, faced) = 1.0 - self._on, self._faced  # how much of him the left foot carries
         if abs(heading - faced) > TWIST * (began - t):
             share = min(1.0, max(0.0, 0.5 - (higher - self._level) / (2 * BOTH_MM)))
-        middle = [(left + right) / 2 for left, right in zip(*feet)]
+        middle = [(left + right) / 2 for left, right in zip(*both)]
         if self._feet is None:  # he goes on from where he was
             self._hips = 1000 * self.at.x - middle[0], 1000 * self.at.y - middle[1]
         else:
-            slid = ([a - b for a, b in zip(was, now)] for was, now in zip(self._feet, feet))  # each foot, seen from his hips
+            slid = ([a - b for a, b in zip(was, now)] for was, now in zip(self._feet, both))  # each foot, seen from his hips
             self._hips = tuple(h + share * a + (1 - share) * b for h, a, b in zip(self._hips, *slid))
-        self._feet, self._faced = feet, (began, heading)
+        self._feet, self._faced = both, (began, heading)
         self.at = At((self._hips[0] + middle[0]) / 1000, (self._hips[1] + middle[1]) / 1000, heading)

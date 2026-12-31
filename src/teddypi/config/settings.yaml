@@ -143,6 +143,15 @@ motors off:
   risk: Holding myself up for that long makes my joints hot.
   also: relax torque hold idle limp rest stiff
 
+frozen after a stop:
+  says: Stopped on one leg or in the middle of a step, he keeps his motors on so long at most.
+  at: "teddyd.server:HOLDS_ON_S"
+  unit: seconds
+  usual: [10, 180]
+  most: [0, 3600]
+  risk: Letting go on one leg, I can tip over. Holding myself up for longer makes my joints hot.
+  also: freeze still stand still hold let go motors on tip over halt
+
 getting up:
   says: Whether he gets up by himself after a fall.
   at: "teddyd.server:SELF_RIGHT"

@@ -54,7 +54,8 @@ from teddypi.core.paths import robot_lock, run_dir, user_dir
 from teddypi.motion import neck
 from teddypi.motion.balance import LEGS
 from teddypi.teddyd import sock_path
-from teddypi.teddyd.body import EVERYDAY_MV, JOINT_NAMES, LOW_BATTERY_MV, LYING_DEG, PROPPED_S, RAW, UPRIGHT_DEG, Body
+from teddypi.teddyd.body import (EVERYDAY_HOT_C, EVERYDAY_MV, JOINT_NAMES, LOW_BATTERY_MV, LYING_DEG, PROPPED_S, RAW,
+                                 UPRIGHT_DEG, Body)
 from teddypi.teddyd.camera import Camera
 from teddypi.teddyd.head import GESTURES, SAYS, Head, HeadBusy
 from teddypi.teddyd.leash import At, Leash, Step, older, risen
@@ -70,6 +71,8 @@ from teddypi.teddyd.touch import Touch
 
 log = logging.getLogger("teddypi.teddyd")
 IDLE_RELAX_S = 1.5  # torque off this long after the last job (a brain's next step usually comes sooner)
+HOLDS_ON_S = 120.0  # stopped in the middle of a step, his motors stay on so long at most
+ONCE_MORE_S = 2.0  # a stop so long after the first one is another one
 WATCH_S = 20
 IDLE_HOT_C = 80
 ASIDE_HOT_C = 60  # no gestures by the way with a servo this warm
@@ -190,6 +193,8 @@ class Teddyd:
         self.shown = Shown()
         self.tipped_t = -1e9  # when he last fell out of his stance by himself
         self.stay_down = False  # after a stop, or motors switched off by hand: he gets up only when asked for a move
+        self.broken_off = False  # his last move did not come to its end, and nobody has made him let go since
+        self.told_t: float | None = None  # when somebody said stop, the first time since that move began
         self.hold_s = 0.0  # the last job asked to hold its pose this long
         now = time.monotonic()
         self.last_end = now  # of a job
@@ -424,6 +429,10 @@ class Teddyd:
             self.stay_down = True
             self.stop_latched = self.stop_latched or latch
             self.body.stop()  # first the servos ...
+            if latch and self.told_t is None:
+                self.told_t = time.monotonic()
+            elif latch and time.monotonic() - self.told_t > ONCE_MORE_S:
+                self.broken_off = False
             cut = self.head.overrule(blocked=self.stop_latched)
             if self.raised and self.raised[0] == cut:  # his head came up by itself, and does so once it may again
                 self.lowered = self.raised
@@ -454,7 +463,7 @@ class Teddyd:
                     if job.generation != self.generation or self.stop_latched:
                         self._finish(job, "cancelled")
                         continue
-                    self.current = job
+                    self.current, self.told_t = job, None
                     self._leaves(job)
                     body.begin()
                 state, error = "failed", None
@@ -474,7 +483,7 @@ class Teddyd:
                 self._finish(job, state, error)
                 self.hold_s, self.current, self.ended = job.hold_s, None, job
                 self.last_end = time.monotonic()
-                self.torque_maybe_on = True
+                self.torque_maybe_on, self.broken_off = True, state != "done"
                 on_his_feet = state == "done" or body.abort_reason in ("cables", "in_the_way")
                 self.unsettled = on_his_feet and job.skill != "stand" and (job.everyday or job.move != job.skill)
                 if job.in_stance and (body.report.recoveries or body.abort_reason == "tilt"):
@@ -750,7 +759,21 @@ class Teddyd:
     def _idle_for(self, now: float) -> bool:
         """Idle long enough to go limp. Never earlier: letting go right as a step ends drops him mid-sway (2026-10-29:
         fell on his back after turn_left)."""
-        return not self._busy() and now - self.last_end >= max(IDLE_RELAX_S, self.hold_s)
+        return not self._busy() and now - self.last_end >= max(IDLE_RELAX_S, self.hold_s) and not self._holds_on(now)
+
+    def _holds_on(self, now: float) -> bool:
+        """Stopped in the middle of a step, on one leg or bent low, he would sink or tip over as soon as his motors are off
+        (2,200 stops in worlds like his carpet, 2026-12-31: with his legs near the stand he never did, else in 16 of 1,380,
+        on one leg in 6 of 42). So he stays as he is, until somebody asks him for something else, says stop once more or
+        takes him in their hands, a joint gets warm, or it has been long enough."""
+        if not self.broken_off:
+            return False
+        body, hot = self.body, self.body.hottest()
+        self.broken_off = bool(
+            body.motor.goals and now - self.last_end < HOLDS_ON_S and not self.touch.held
+            and (hot is None or hot[2] < EVERYDAY_HOT_C)
+            and (body.posture() in ("standing", None) or body.on_his_feet()) and not body.book.came_to_rest())
+        return self.broken_off
 
     def _idle_torque(self, now: float) -> None:
         # idle = torque off, whatever pose it ended in (Teddy carries no load and holds the pose limp)
@@ -1219,7 +1242,7 @@ class Teddyd:
         on = bool(msg.get("on"))
         with self.body_lock:
             self.body.torque(msg.get("ids") or IDS, on)
-            self.stay_down = True  # somebody's fingers are at work
+            self.stay_down, self.broken_off = True, False  # somebody's fingers are at work
             if on:
                 self.torque_maybe_on, self.last_end = True, time.monotonic()
                 self.hold_s = max(0.0, min(120.0, float(msg.get("hold_s", 0))))

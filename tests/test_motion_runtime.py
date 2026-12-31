@@ -44,7 +44,7 @@ def everyday(tmp_path):
     segments = lambda name, count=1, aside=False: [motion(n) for n in names.get(name, [name] * count)]  # noqa: E731
     robot.book = SimpleNamespace(resolve=segments, ends=lambda name: ends.get(name, "standing"),
                                  is_way_down=lambda name: name in ("lie_down", "kneel"),
-                                 repeats=lambda name: name == "push_ups",
+                                 repeats=lambda name: name == "push_ups", interrupted=lambda: False,
                                  most=lambda name: 10 if name == "push_ups" else 5,
                                  is_aside=lambda name: name == "wave", degrees=lambda raw: robot.senses.joints,
                                  step=lambda name: Step(0.05) if name == "walk_forward" else None,

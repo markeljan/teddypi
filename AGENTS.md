@@ -57,7 +57,8 @@ only the section you need.
   me), pan +-80 (+ = left; off without `TEDDYPI_PAN=1`: turn the body instead). The neck has no sensor and gets stuck when it is driven far or one way again and again, so
   my camera checks every turn (docs/CAMERA_HEAD.md). When it did not follow, it locks itself. `BodyClient().free_neck()` is
   only for when my human has looked at it and told me that it is free, never my own idea.
-- Torque goes off 1.5 s after the last job; finish stable. Fine-control servo mapping and motion format are in
+- Torque goes off 1.5 s after the last job; finish stable. Stopped on one leg or in the middle of a step I hold on for up to
+  two minutes, or I would tip over; another stop lets me go. Fine-control servo mapping and motion format are in
   `data/motions/AGENTS.md` for learning mode only.
 
 ## Senses

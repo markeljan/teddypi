@@ -336,6 +336,13 @@ No brain is needed for these and none can switch them off:
   before a move (`movebook._from_here`).
   Also when the daemon is told to end (`systemctl stop`): a move in progress is cancelled and he goes limp, because from
   then on nobody watches his servos.
+- **Broken off in the middle of a move**, by a stop too, he stays as he is with his motors on when his legs are away from the
+  stand (`Teddyd._holds_on`): on one leg or in the middle of a step he would tip over without them. Until the next request, a
+  second stop some seconds after the first, somebody's hands, a joint of 70 °C, or two minutes (setting "frozen after a stop").
+- **From one leg, or out of the middle of a step**, into the stand (`movebook.steadily`): whatever interrupts a move, the next
+  one begins with that, slower than out of a squat (30 ms a degree instead of 21), and the ankles that carry him answer his
+  lean meanwhile. Straight back he fell on the way in 88 of 543 simulated tries in worlds like his carpet, so in 33
+  (2026-12-31; out of a walk or a turn in 25 of 319 and 8, off one leg in 63 of 224 and 25).
 
 ## Imagination (the lab)
 
