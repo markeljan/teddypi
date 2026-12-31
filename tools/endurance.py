@@ -371,8 +371,11 @@ class Life:
             self.state()
             slow.append(1000 * (time.perf_counter() - t))
         self.rest()
-        time.sleep(2)
         after = self.needs()
+        for _ in range(16):  # while the lab thinks about his last move it takes 100 MB more, for some seconds
+            time.sleep(0.5)
+            for name, now in self.needs().items():
+                after[name] = {what: min(n, after[name][what]) for what, n in now.items()}
         for name, now in after.items():
             for what, most in (("MB", MORE_MB[name]), ("threads", MORE), ("files", MORE)):
                 if now[what] > before[name][what] + most:
