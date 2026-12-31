@@ -146,16 +146,19 @@ def test_what_lies_in_his_way_ends_it_and_a_stop_too(eyes):
 class Asked(Nods):
     """After so long somebody has him do something else for 3 s, which turns him so far."""
 
-    def __init__(self, after, turns=0.0):
+    def __init__(self, after, turns=0.0, does="wave"):
         super().__init__()
-        self.begins, self.turns, self.done = CLOCK.t + after, turns, False
+        self.begins, self.turns, self.does, self.done = CLOCK.t + after, turns, does, False
 
     def now(self):
         if not self.done and CLOCK.t >= self.begins + 3:
             self.done, self.turned = True, self.turned + self.turns
-            self.tell("wave", 99)
+            self.tell(self.does, 99)
         s = super().now()
         return s if self.done or CLOCK.t < self.begins else SimpleNamespace(**vars(s) | {"job": 99, "busy": True})
+
+    def job(self):
+        return {"skill": self.does}
 
 
 def test_somebody_has_him_wave_while_he_waits_and_then_he_follows_them_on(eyes):
@@ -165,8 +168,9 @@ def test_somebody_has_him_wave_while_he_waits_and_then_he_follows_them_on(eyes):
     assert got.there and body.done and got.walked_cm > 90
 
 
-def test_something_else_to_do_ends_it(eyes):
-    body = Asked(5.0, turns=90.0)
+@pytest.mark.parametrize("body", [{"turns": 90.0}, {"does": "stand"}])
+def test_something_else_to_do_ends_it(eyes, body):
+    body = Asked(5.0, **body)
     who = eyes(Leader(body, (0.7, 0.0)))
     got = follow(body, who, ahead=sees_their_feet(who))
     assert not got.there and "something else" in got.why and CLOCK.t < body.begins + 5

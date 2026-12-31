@@ -29,6 +29,7 @@ from teddypi.motion.way import Free
 PATIENT_S, GLANCE_S = 60.0, 0.2  # so long he waits for them to go on, and looks so often whether they do
 GONE, GONE_S = 0.1, 1.5  # when so much of his picture has been something else for so long, a model looks
 MOVES = 0.02  # of his picture, from one glance to the next: there somebody walks
+STAND = "stand", "ready", "stand_tall"  # told that by somebody else he stays there
 WITH, WITH_DEG = 1.5, 30.0  # who seems so many times as far away as when they stood with him has gone on, or so far aside
 
 
@@ -136,8 +137,10 @@ class Leader:
 
     def _stays(self, stands: tuple[float, float, float]) -> bool:
         """Somebody has him do something else meanwhile. He waits until that is over. Was it a wave, say, or a dance, he stands
-        where he stood, and goes on following them."""
+        where he stood, and goes on following them. Not if it was to stand."""
         while (s := _now(self.turning.body)).busy:
             time.sleep(GLANCE_S)
-        return (self.turning.body.teddyd.state()["posture"] == "standing" and math.dist(s.place[:2], stands[:2]) < 2 * ABOUT_M
+        teddyd = self.turning.body.teddyd
+        return (teddyd.job()["skill"] not in STAND and teddyd.state()["posture"] == "standing"
+                and math.dist(s.place[:2], stands[:2]) < 2 * ABOUT_M
                 and abs((s.place[2] - stands[2] + 180) % 360 - 180) < 2 * NEAR_DEG)

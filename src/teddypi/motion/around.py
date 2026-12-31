@@ -48,8 +48,10 @@ LOOK_S, THERE_DEG, SHARE = 15.0, 3.0, 0.2  # so long a look may take, and so clo
 # his head goes a tenth less far than its servo is told (neck.GOES), and how far it went he sees
 STOPS = (0, 40, -40)  # of his whole body, degrees from where he begins, + = left
 SEARCH = (0, 60, -60)  # the same when he looks for somebody: people he sees 43 degrees to the left and 33 to the right
-BEHIND, ON_CABLES = (145, 230), (145, -140)  # and then behind him: for that he turns 85 degrees, and as much again, but on his
-# cables he does not get round, so there he looks back from both sides
+BEHIND = (180, 245, 115)  # and then behind him: one half turn, and from there his head to both sides. No gap is left, though
+# it turns a tenth less far than its servo is told, and comes back a little
+ON_CABLES, BY_BODY = (145, -140), (145, 230)  # on his cables he does not get round and looks back from both sides; with a
+# neck that does not turn his whole body takes two turns for it
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 NEAR_QUICK = 12.0  # ... after a quick turn: one count more takes him 20 degrees round, and he would turn to and fro
@@ -231,7 +233,8 @@ class Turning:
 
     def all_round(self, side: float = 1) -> tuple[float, ...]:
         """Where he looks for somebody, one after the other: ahead, then to this side, 1 left, -1 right."""
-        return tuple(math.copysign(1, side) * deg for deg in SEARCH + (ON_CABLES if self.cables else BEHIND))
+        behind = ON_CABLES if self.cables else BEHIND if self.neck_turns else BY_BODY
+        return tuple(math.copysign(1, side) * deg for deg in SEARCH + behind)
 
     def still_mine(self) -> None:
         """Ended when somebody else has given him something to do."""
@@ -515,13 +518,17 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
     try:
         if _now(turning.body).tilt > UPRIGHT_DEG:
             turning.act("stand")
-        for stop in where or turning.all_round():
+        stops = where or turning.all_round()
+        for stop, then in zip(stops, (*stops[1:], None)):
             try:
                 view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
                 out.why = str(e)
                 continue
-            if people := look(_jpeg(view)).people:
+            says = beside(look, _jpeg(view))
+            if then is None or not _by_neck(turning, then):  # whatever it says, he looks ahead next
+                turning.straighten()
+            if people := says.result().people:
                 out.person = min(people, key=lambda p: (not p.get("facing"), p.get("distance_m") or 99.0))
                 out.found, out.why, turning.goal = True, None, view.heading + bearing(out.person["x"], view)
                 return out
@@ -534,18 +541,24 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
 
 def _towards(turning: Turning, deg: float) -> View:
     """What there is so far to the left of where he began. His head turns there, and his feet only as far as his neck does
-    not; where that does not get there either, all of him turns."""
+    not, but straight behind him they go all the way: from there his head sees both sides. Where his neck does not get
+    there, all of him turns."""
     if turning.neck_turns:
         _, left, right = turning.glances
-        aside = deg - turning.heading
-        if not right <= aside <= left:
+        if not _by_neck(turning, deg):
             turning.straighten()
-            turning.to(deg - min(left, max(right, aside)))
+            turning.to(deg if abs(deg) == BEHIND[0] else deg - min(left, max(right, deg - turning.heading)))
+        aside = min(turning.goes[1], max(turning.goes[0], deg - turning.heading))
         with suppress(BodyError):
-            return turning.looks(min(turning.goes[1], max(turning.goes[0], deg - turning.heading)))
+            return turning.looks(aside if abs(aside - turning.pan) > NEAR_DEG else turning.pan)
     turning.straighten()
     turning.to(deg)
     return turning.view()
+
+
+def _by_neck(turning: Turning, deg: float) -> bool:
+    """His head alone gets there."""
+    return turning.neck_turns and turning.goes[0] <= deg - turning.heading <= turning.goes[1]
 
 
 def beside(does: Callable, *args, **how) -> Future:

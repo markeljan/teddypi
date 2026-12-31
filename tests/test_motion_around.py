@@ -4,11 +4,12 @@ ends it."""
 import math
 import threading
 import time
+from concurrent.futures import Future
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import until
+from conftest import at_once, until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
@@ -167,6 +168,7 @@ ROUND = [(pan, LEVEL_DEG) for pan in GLANCES]  # to look around he holds his hea
 def views(monkeypatch):
     monkeypatch.setattr(around, "QUIET_S", 0.0)
     monkeypatch.setattr(around.Turning, "_seen", lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
+    monkeypatch.setattr(around, "beside", at_once)
 
 
 def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
@@ -519,21 +521,50 @@ def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):
     assert got.found and got.why is None and {move for move, _ in body.did} == {"quick_left"}
 
 
-@pytest.mark.parametrize("deg, looks, turns", [(140, 4, 85), (-160, 5, 170), (-95, 3, 0)])
+@pytest.mark.parametrize("deg, looks, turns", [(-160, 4, 180), (-105, 5, 180), (110, 6, 180), (-95, 3, 0)])
 def test_who_stands_behind_him_he_finds_too(views, deg, looks, turns):
+    """After one half turn, by his head."""
     body = Nodding(goes=80)
     room = Room(body, **{f"{'l' if deg > 0 else 'r'}{abs(deg)}": {"facing": True}})
     turned, him = [], body.act
     body.act = lambda move, *a, **k: (him(move, *a, **k), turned.append(body.heading - 100))[0]
     assert face(body, room).found and room.looks == looks
     assert abs((body.heading - 100 - deg + 180) % 360 - 180) < NEAR_QUICK
-    assert not turns or any(abs(at - turns) < NEAR_QUICK for at in turned)  # no further than his neck does not go
+    assert (max(turned) > 150) == (turns > 0) and (not turns or any(abs(at - turns) < NEAR_QUICK for at in turned))
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_all_around_him_no_gap_is_left(side):
+    """Somebody stood in one, and he said that he sees nobody (2026-12-31, on the simulated Teddy)."""
+    turning = around.Turning(Nodding(goes=80))
+    ahead, *others = turning.all_round(side)
+    seen, (left, right) = set(), around.sides()
+    for deg in (ahead, *others):
+        feet = 0.0 if abs(deg) < 100 else math.copysign(180.0, deg)
+        by_head = deg - feet
+        looks = feet + neck.GOES * (by_head - math.copysign(4.0, by_head) * (by_head != 0))  # it comes back a little
+        seen |= {round(looks + d) % 360 for d in range(-round(right), round(left) + 1)}
+    gaps = [d for d in range(360) if d not in seen]
+    assert len(gaps) <= 6, gaps  # and nobody is as narrow as that
+
+
+def test_while_a_model_looks_at_the_second_side_his_head_comes_back(views, monkeypatch):
+    body, thinks = Nodding(goes=80), []
+
+    class Slow(Future):
+        def result(self, timeout=None):
+            thinks.append(round(body.pan, -1))
+            return SimpleNamespace(people=[])
+
+    monkeypatch.setattr(around, "beside", lambda does, *a: Slow())
+    assert not face(body, None).found
+    assert thinks[:3] == [0, 60, 0] and thinks[4] > 50 and thinks[5:] == [0]
 
 
 def test_nobody_is_there_all_around_him(views):
     body = Nodding(goes=80)
     got = face(body, room := Room(body))
-    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_QUICK and body.pan == 0 and room.looks == 5
+    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_QUICK and body.pan == 0 and room.looks == 6
     body = Nodding(goes=80, cable_deg=110)  # so far it lets him turn, so he looks back from both sides
     body.state = lambda: Body.state(body) | {"tether": {"on": True}}
     got = face(body, room := Room(body))

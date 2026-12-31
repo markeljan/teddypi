@@ -159,6 +159,38 @@ def test_from_one_side_to_the_other_is_one_turn():
     assert head.t - began < neck.REST_S + 160 * neck.MS_PER_DEG / 1000 + neck.SETTLE_S + 0.3
 
 
+@pytest.mark.parametrize("start, to", [(56, -60), (0, 40), (20, -20)])
+def test_one_picture_that_comes_late_does_not_lock_his_neck(start, to, tmp_path):
+    """From the room's other side it would say that the head has not moved at all."""
+    head = Head(gain=neck.GOES)
+    n = make(head, tmp_path)
+    n.clear["pan"] = n.range["pan"] = (-80, 80)
+    assert n.aim(start, 0).ok
+    real, late, sent = head.eye, [head.eye().bgr], len(head.sent)
+    n._eye = lambda: SimpleNamespace(bgr=late.pop(), mono=head.t) if late and len(head.sent) > sent else real()
+    look = n.aim(to, 0)
+    assert not late and look.ok and not n.locked and look.pan == pytest.approx(head.pan, abs=1.5)
+    assert all(abs(s[0] - to) <= neck.SPARE_DEG + 0.1 for s in head.sent[sent:])  # and he does not go back to try again
+
+
+def test_nor_does_it_leave_him_a_false_end(tmp_path):
+    """The first time that he turns so far he goes a little back, to see whether anything is in his way there."""
+    head = Head(gain=neck.GOES)
+    n = make(head, tmp_path)
+    known, n.range["pan"] = dict(n.clear), (-80, 80)
+    real, late = head.eye, []
+
+    def eye():
+        if len(head.sent) == 1:
+            late[:] = [real().bgr]
+        return SimpleNamespace(bgr=late.pop(), mono=head.t) if len(head.sent) == 2 and late else real()
+
+    n._eye = eye
+    look = n.aim(known["pan"][1] + 15, 0)
+    assert len(head.sent) == 2 and not late and look.ok and look.pan == pytest.approx(head.pan, abs=1.5)
+    assert n.clear["pan"][1] >= known["pan"][1] + 14 and n.range["pan"] == (-80, 80)
+
+
 def test_after_his_body_has_turned_another_view_is_enough():
     """What he remembers of a place counts no more then. A head that is stuck would still see what it saw before."""
     head = Head(gain=0.89, play=1.0)

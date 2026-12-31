@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import threading
 import time
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -84,6 +85,17 @@ class FakeSenses:
 
     def reset_peaks(self):
         self.peak = None
+
+
+def at_once(does, *args, **how) -> Future:
+    """For `around.beside`: his body stands still until it is done. A model that goes by where he stands, and not by the
+    picture, would else see what he sees a moment later."""
+    says = Future()
+    try:
+        says.set_result(does(*args, **how))
+    except Exception as e:
+        says.set_exception(e)
+    return says
 
 
 def until(cond, timeout: float = 3.0, step: float = 0.005):

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import until
+from conftest import at_once, until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyError
@@ -260,6 +260,7 @@ def sees(free):
 def views(monkeypatch):
     for sees in ("view", "_seen"):
         monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
+    monkeypatch.setattr(around, "beside", at_once)
     measured, subscribe = around.measured, bus.subscribe
     for module in (around, going):
         monkeypatch.setattr(module, "measured", lambda move: COUNTS.get(move) or measured(move))

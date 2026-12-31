@@ -896,7 +896,7 @@ class Neck:
         while to * side >= last:
             back, before = abs(self.command[axis] - to), self._glance(self._clock() - 0.2)
             self._turn(axis, to)
-            _, went = self._between(before, self._glance(self._clock()), axis, -side * back)
+            *_, went = self._went(before, axis, -side * back, self._between)
             came, tries = None if went is None else -side * went[axis], tries + 1
             out.steps.append({"axis": axis, "asked": round(-side * back, 1), "note": "back",
                               "got": None if went is None else round(went[axis], 1)})
@@ -947,9 +947,8 @@ class Neck:
             return None, "unsure"
         self._pulse(axis, good + step, ms)
         self._sleep(ms / 1000 + SETTLE_S)
-        after = self._glance(self._clock())
         look = self._measure if timed else self._between
-        why, went = look(before, after, axis, step)
+        after, why, went = self._went(before, axis, step, look)
         wide = timed and abs(step) > WIDE_DEG[axis]
         # A passing obstruction can hide the new view. Recheck with fresh frames, without another pulse.
         if timed and why and not (wide and why == "elsewhere") and after is not None and not plain(after.image):
@@ -978,6 +977,16 @@ class Neck:
         if got is not None and not _odd(got, step):
             return got, ""
         return got, self._judge(axis, good, step, before, cancelled)
+
+    def _went(self, before: Glance | None, axis: str, step: float, look: Callable) -> tuple[Glance | None, str, dict | None]:
+        """What the newest picture says of that step, by `look`. That the head has not moved at all would lock his neck, or
+        leave it a false end, and a picture that comes late says just that. So two have to say it."""
+        after = self._glance(self._clock())
+        why, went = look(before, after, axis, step)
+        if went and _stuck(went[axis], step):
+            after = self._glance(self._clock() + 0.03)
+            why, went = look(before, after, axis, step)
+        return after, why, went
 
     def _judge(self, axis: str, good: float, step: float, before: Glance, cancelled: Callable[[], bool]) -> str:
         """That step looked wrong. The servo, or somebody who moves him or stands up in front of him? Back to the last
