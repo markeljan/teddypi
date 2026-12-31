@@ -73,7 +73,10 @@ NEW_YEAR = "01-01 00:00:00"
     ("Teddy, take a picture of all of us in ten seconds.", "10 seconds", "picture"),
     ("Give us half a minute, then take a photo.", "30 seconds", "picture"),
     ("Take a picture in ten!", "10 seconds", "picture"), ("Take a selfie of us at midnight.", "midnight", "picture"),
+    ("Now, in twenty seconds, take a picture of us.", "20 seconds", "picture"),
+    ("Count down to midnight with us, and take a picture then.", "midnight", "picture"),
     ("Take a picture of us on the count of three!", "5 seconds", "countdown 3 then picture"),
+    ("Take a photo with a countdown.", "5 seconds", "countdown 3 then picture"),
     ("Count down from five and take our picture.", "7 seconds", "countdown 5 then picture")])
 def test_a_picture_at_a_certain_time(said, at, do):
     assert tools.picture_at(said) == {"remind_at": at, "do": do}
@@ -83,9 +86,17 @@ def test_a_picture_at_a_certain_time(said, at, do):
     "Take a picture of us.", "Take a picture of the three of us.", "Take a picture in a second.", "Take three pictures.",
     "Film us for ten seconds.", "Take a video of us in ten seconds.", "Pose for a picture in ten seconds.",
     "What was on the picture that you took at midnight?", "Look at the picture on the wall.",
-    "Remind me to take a picture of the cake in ten minutes."])
+    "Remind me to take a picture of the cake in ten minutes.", "It's five to midnight, take a picture of us!",
+    "In five minutes we have to leave, so take a picture of us.", "Take a picture of the countdown on TV.",
+    "We leave in ten minutes. Take a picture of us now."])
 def test_and_one_right_now(said):
     assert not tools.picture_at(said)
+
+
+def test_another_one():
+    assert tools.picture_at("Another one, on three!", True)["do"] == "countdown 3 then picture"
+    assert tools.picture_at("And one more in ten seconds.", True)["remind_at"] == "10 seconds"
+    assert not tools.picture_at("Another one, on three!")  # of what?
 
 
 def test_what_is_noted_for_a_picture(asks):

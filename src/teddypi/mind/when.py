@@ -41,8 +41,9 @@ _TELLS = _HOURS | {*"a afternoon already am an and at clock evening exactly in i
                    "of oh p past pm s sharp the to".split()}  # "it's a quarter past seven in the morning" has no other words
 _MORE = re.compile(r"\b(?:more|another|longer|extra|later)\b ?", re.I)
 _LESS = re.compile(r"\b(?:less|fewer|shorter|sooner|earlier)\b ?", re.I)
-_FROM_NOW = re.compile(r"(?:in|after|wait(?: for)?|give (?:me|us)|(?:i|we) need) (?:about |exactly |just )?(.+)"
-                       r"|(.+) from now", re.I)
+_FROM_NOW = re.compile(r"(?:in|after|(?P<waits>wait(?: for)?|give (?:me|us)|(?:i|we) need)) (?:about |exactly |just )?(?P<n>.+)"
+                       r"|(?P<m>.+) from now", re.I)
+_SMALL = re.compile(r"\b(?:and|just|maybe|now|ok|okay|please|so|teddy|then|tony)\b|\W", re.I)
 _CLAUSE = re.compile(r"[.,;:!?]+(?:\s|$)")
 _ALL = re.compile(r"\b(?:in all|in total|altogether|make (?:it|that|them))\b", re.I)
 _PART = {"morning": (5, 12), "afternoon": (12, 18), "evening": (17, 24), "night": (18, 32)}  # hours; 32 = 8 am next day
@@ -292,13 +293,14 @@ def whole(text: str) -> float | None:
     return found.pop() if len(found) == 1 and not more(text) else None
 
 
-def from_now(text: str) -> float | None:
+def from_now(text: str, about: re.Pattern) -> float | None:
     """The seconds until then, where a sentence says how long that is: 10 in "Take a picture of us in ten seconds", "... in
-    ten" and "Give us ten seconds"."""
+    ten" and "Give us ten seconds". And not 300 in "In five minutes we leave", which is not `about` that."""
     for clause in _CLAUSE.split(text):
         for p in _runs(clause):
-            if m := _FROM_NOW.fullmatch(p):
-                n = digits(m[1] or m[2])
+            if (m := _FROM_NOW.fullmatch(p)) and (
+                    m["waits"] or about.search(clause) or not _SMALL.sub("", clause.replace(p, ""))):
+                n = digits(m["n"] or m["m"])
                 if s := length(n) or (float(n) if clause.endswith(p) and re.fullmatch(r"[3-9]|[1-6]\d", n) else None):
                     return s
     return None

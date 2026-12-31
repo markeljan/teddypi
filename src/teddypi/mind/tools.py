@@ -61,11 +61,12 @@ PICTURE = "picture"  # to be taken at a certain time, with the camera in his hea
 _ONE = r"(?<![a-z])(?:picture|photo(?:graph)?|selfie|snapshot)s?(?![a-z])"
 _TAKES = re.compile(rf"{_ONE}|^\W*see\b", re.I)
 _TAKE = re.compile(rf"\b(?:do|get|make|need|shoot|snap|take|want)\b.*{_ONE}|\bphotograph (?:me|the|this|us)\b", re.I | re.S)
-_NO_PICTURE = re.compile(r"\b(?:clips?|film(?:ing)?|pos(?:e|ing)|remind|videos?)\b|"
+_NO_PICTURE = re.compile(r"\b(?:clips?|film(?:ing)?|pos(?:e|ing)|remind|videos?)\b|(?<!from )\bnow\W*$|"
                          r"^\W*(?:did|have|was|were|what|where|which|who)\b", re.I)
+_ABOUT_IT = re.compile(rf"{_ONE}|\b(?:again|another|once more|one more|photograph|take (?:it|one))\b", re.I)
 _OF_PEOPLE = re.compile(r"\b(?:every(?:body|one)|family|friends|group|me|selfie|them|us|we)\b", re.I)
 _ON_THREE = re.compile(r"\b(?:on (?:the count of )?|count(?:ing)? (?:us )?(?:down )?(?:from |to ))(\d+)\b(?! ?(?:sec|min|h))"
-                       r"|\bcount(?:ing)?[ -]?down\b|\bself[ -]?timer\b", re.I)
+                       r"|\bcount(?:ing)? down\b|\b(?:after|do|with) (?:an?|the) (?:\w+ )?countdown\b|\bself[ -]?timer\b", re.I)
 SOON_S = 900  # a picture in so many seconds: they are getting ready for it
 
 
@@ -99,14 +100,15 @@ def for_the_web(question: str) -> str:
     return "" if HERE.search(question) or THERE.search(question) else question
 
 
-def picture_at(said: str) -> dict:
+def picture_at(said: str, asked: bool = False) -> dict:
     """What `remember` needs for "take a picture of us in ten seconds", "... on three" or "... at midnight": of the first he
-    made a video of ten seconds, at once, 5 of 6 times (2026-12-31). Nothing: it is for now, or for a time of the clock."""
-    if not _TAKE.search(said) or _NO_PICTURE.search(said):
+    made a video of ten seconds, at once, 5 of 6 times (2026-12-31). Nothing: it is for now, or for a time of the clock.
+    asked: he has understood that they want a picture ("Another one, on three!")."""
+    if not (asked or _TAKE.search(said)) or _NO_PICTURE.search(said):
         return {}
-    if re.search(r"\bmidnight\b", said, re.I):
+    if _AT_MIDNIGHT.search(said) or re.search(r"\bcount.*\bmidnight\b", said, re.I | re.S):
         return {"remind_at": "midnight", "do": PICTURE}
-    if (s := when.from_now(said)) and s >= countdown.FEWEST:
+    if (s := when.from_now(said, _ABOUT_IT)) and s >= countdown.FEWEST:
         return {"remind_at": f"{s:.0f} seconds", "do": PICTURE}
     if m := _ON_THREE.search(when.digits(said)):
         n = max(countdown.FEWEST, min(int(m[1] or 0), countdown.MOST))
@@ -198,7 +200,7 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
                                                                      do, re.I)):  # "countdown 10, then say Happy New Year"
         say = f"{wishes[1][0].upper()}{wishes[1][1:]}."
     if (PICTURE in does or countdown.parts(does)[0] or not do and _TAKES.search(text)) and not (was or wake) and (
-            at := picture_at(said)):  # "On three!": he wrote "3 seconds", and "Picture, in three seconds." for then
+            at := picture_at(said, PICTURE in does)):  # "On three!": he wrote "3 seconds", "Picture, in three seconds."
         first, then = countdown.parts(at["do"])
         remind_at = at["remind_at"] if first or not remind_at else remind_at
         does = _in_one(first or countdown.parts(does)[0], _after_it(then, countdown.parts(does)[1]))

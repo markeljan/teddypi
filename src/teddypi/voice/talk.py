@@ -2087,7 +2087,8 @@ class Talk:
         if name == "stop":
             self.row, self.quit_t = (None, "", []), time.monotonic()
             return {**self.body.call_tool(name, args), "now": ENOUGH}
-        if name == "see" and args.get("eye") != "desk" and (at := memory_tools.picture_at(self.request)):
+        if name == "see" and args.get("eye") != "desk" and (
+                at := memory_tools.picture_at(self.request, bool(args.get("keep") and not args.get("film")))):
             if self.self_timer is self.request:
                 return {"ok": True, "now": TAKES_IT}
             return self._do("remember", {**at, "text": "Take the picture that they have asked for."})
