@@ -444,6 +444,17 @@ def test_a_push_says_nothing_about_his_turns():
     assert [{*ways(body)} for _ in range(around.FAILS + 1)] == [{"quick_left"}] * (around.FAILS + 1)
 
 
+def test_a_turn_that_ends_early_for_the_next_errand_says_nothing_about_the_floor():
+    class Called(Body):
+        def act(self, move, count, wait, hold_s):
+            bus.publish("errand", {"by": "somebody else"})
+            return super().act(move, 1, wait, hold_s)
+
+    for _ in range(around.FAILS):
+        assert turn_by(Called(20.0), 180) == (20.0, "I was given something else to do")
+    assert {*ways(Body(15.0))} == {"quick_left"}
+
+
 def test_when_a_quick_turn_leaves_him_on_the_floor_he_has_learned_that_too():
     body = Body(15.0, rug=(0.0, {"state": "failed", "error": "I fell", "params": {"recoveries": 1, "guard": "tilt"}}))
     assert turn_by(body, 90) == (0, "I fell")  # got up, tried it once more and fell again

@@ -515,6 +515,25 @@ def test_a_turn_goes_on_until_somebody_says_that_is_enough(client, teddy, steps)
         assert told.get(6).data["result"] == "done" and legs[0].done and len(legs) == 1
 
 
+def test_the_next_errand_ends_a_turn_with_the_next_twist_and_one_that_has_not_begun_at_once(client, teddy):
+    """Cut off in the middle of a twist he would fall in the turn after it."""
+    follow, legs = teddy.body.book._follow, []
+    teddy.body.book._follow = lambda walk: legs.append(walk) or follow(walk)
+    client.teddyd.call("tether", on=False)
+    teddy.puppet.pos[3] -= 100  # a knee has given way, so he goes into the stand before he turns
+    until(lambda: teddy.body.senses.positions()[3] == teddy.puppet.pos[3])
+    with bus.subscribe("moved") as told:
+        ended = lambda: ((end := told.get(6).data)["move"], end["result"])  # noqa: E731
+        client.act("quick_left", 12)
+        around.Turning(client).takes_over()
+        assert [ended(), ended()] == [("quick_left", "cancelled"), ("stand", "done")] and not legs
+        client.act("quick_left", 12)
+        until(lambda: legs and legs[0].clock > 0.5)
+        rounds = legs[0].rounds
+        around.Turning(client).takes_over()
+        assert ended() == ("quick_left", "done") and legs[0].done and legs[0].rounds < rounds
+
+
 def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client, teddy, monkeypatch):
     client.teddyd.call("tether", on=False)
     head, looks = teddy.d.head, []

@@ -61,7 +61,8 @@ QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture, after so long
 STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping no faster than that
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
-STANDS_S = 3.0  # at the latest after so long he stands, when he is told to stop walking with the next step
+STANDS_S = 3.0  # at the latest after so long he stands, when he is told to stop with the next step or twist
+TOLD, FORTY_S = ("walk", "turn", "quick"), 60.0  # the gaits in which he can be told that; forty steps take him 45 s
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
 SHAKY_DPS, SAME_S = 40.0, 0.03  # turning or tipping faster than that he sees nothing clearly; so well a pose fits a picture
 CALM_DPS = 8.0  # and slower than that, as before his first step, as clearly as he needs: he waits for no better picture
@@ -159,19 +160,29 @@ class Turning:
 
     def takes_over(self) -> None:
         """Somebody has just sent him on this errand. The one before it is over, also while he only thinks about what he has
-        seen, and out of a walk he stops with the next step: before that he sees nothing clearly."""
+        seen. Out of a walk he stops with the next step: before that he sees nothing clearly. And out of a turn with the next
+        twist: cut off in the middle of one, he falls twice as often in the turn after it."""
         self._sent = time.monotonic()
         bus.publish("errand", {"by": self._me})
         time.sleep(TICK_S)  # who was about to let him walk for the one before has done it by then
-        while self._walks() and time.monotonic() < self._sent + STANDS_S:
-            with suppress(BodyError):  # he has not begun to walk yet, or is about to stop
+        while (gait := self._gait()) and self._steps(gait) and time.monotonic() < self._sent + STANDS_S:
+            with suppress(BodyError):  # he is about to stop
                 self.body.steer(count=0)
             time.sleep(TICK_S)
         self._from_now()
+        if gait:
+            with suppress(BodyError, Ended):
+                self.act("ready")
 
-    def _walks(self) -> bool:
+    def _gait(self) -> str | None:
+        """How he walks or turns in what he does now."""
         job = self.body.teddyd.state().get("job")
-        return bool(job and (path := usual.file(job["skill"])) and str(kept(path, {}).get("gait")).startswith("walk"))
+        return kept(path, {}).get("gait") if job and (path := usual.file(job["skill"])) else None
+
+    def _steps(self, gait: str) -> bool:
+        """He is at it, and can be told on the way that it is enough. Before that he bends his knees, or gets up."""
+        does = bus.recent("moving", n=1, max_age_s=FORTY_S)
+        return gait.startswith(TOLD) and bool(does) and does[0].data.get("gait") == gait
 
     def another(self) -> bool:
         """Somebody has sent him on another errand since."""
@@ -302,6 +313,7 @@ class Turning:
                     self._go(False)
                 self.most = MOST  # not all the way at once: in pieces, as far as his cables let him
                 continue
+            self.still_mine()  # who had enough of it, or wants something else, has ended it early
             went, turned = (self.heading - was) / took * (1 if off > 0 else -1), True
             if self.quick:
                 _learn(wrong := falls(job) or int(went <= SLIPS_DEG))
