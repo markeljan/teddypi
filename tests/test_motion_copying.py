@@ -182,6 +182,6 @@ def test_a_hand_that_would_go_through_his_hip_goes_beside_it(he):
 def test_somebody_wants_something_else_of_him(he):
     body = he("T")
     body.lab.try_move = lambda move, run: {"executed": True, "body": {"ok": False, "job": {"id": 1, "state": "cancelled"}}}
-    with pytest.raises(Ended):
+    with pytest.raises(Ended, match="given something else to do"):
         copying.mirror(body)
     assert "stand" not in body.did

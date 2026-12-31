@@ -141,6 +141,7 @@ class Body:
             return {"id": self.jobs, "state": "done"}
         self.did.append((move, count))
         if len(self.did) == self.stop_at:
+            bus.publish("stopped", {"latched": True})
             return {"id": self.jobs, "state": "cancelled"}
         self.heading += goes
         return {"id": self.jobs, "state": "done"} | job
@@ -365,7 +366,7 @@ def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypa
 def test_a_stop_ends_it_at_once(views):
     body = Body(16.0, stop_at=2)
     got = look_around(body)
-    assert len(body.did) == 2 and "cancelled" in got.why
+    assert len(body.did) == 2 and got.why == "I was told to stop"
     assert len(got.views) == 2 and got.wide is not None  # ahead and to the left; on the way to the right he was stopped
 
 
@@ -473,7 +474,7 @@ def test_he_says_why_he_did_not_turn_all_the_way():
     assert turn_by(Body(refuse=("quick_left", "turn_left")), 60) == (0, "the cable is too short")
     assert turn_by(Body(refuse=("quick_left",)), 60) == (55.0, None)  # changed, say, and not checked again
     turned, why = turn_by(Body(stop_at=2), 90, quick=False)
-    assert turned == 44 and "cancelled" in why
+    assert turned == 44 and why == "I was told to stop"
     slides = Body(per_count=2.0)  # his feet slide back, and he would turn for ever
     assert turn_by(slides, 90, quick=False) == (8.0 * around.TRIES, "my feet slip on this floor, and I don't get round")
     downhill = Body(per_count=-9.0)
@@ -633,4 +634,4 @@ def test_something_else_to_do_meanwhile_ends_it(views):
     body = Body(stop_at=1)
     room = Room(body, l70={})
     got = face(body, room)
-    assert not got.found and "cancelled" in got.why and len(body.did) == 1 and room.looks == 1
+    assert not got.found and got.why == "I was told to stop" and len(body.did) == 1 and room.looks == 1

@@ -26,7 +26,7 @@ import numpy as np
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.mind.models import NoModel, ask, ready
 from teddypi.motion import gait, neck
-from teddypi.motion.around import Ended, Turning, View, _jpeg, changes, small
+from teddypi.motion.around import Ended, Turning, View, _jpeg, changes, cut_off, small
 
 LOOKS_UP = 30.0  # degrees, of his head: somebody who stands a step and a half away fills his picture then
 LONG = 0.78, 0.65  # their upper arm, and their forearm to the wrist, in widths of their shoulders
@@ -109,12 +109,13 @@ def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: 
 def _take(him: Turning, pose: dict[str, float], now: dict[str, float]) -> dict[str, float]:
     """He takes this pose, or one close to it in which his hands don't go through his hips. The one that he has then."""
     for _ in range(TRIES):
+        asked = time.monotonic()
         got = him.body.lab.try_move(move(pose, now), run=True)
         if got["executed"]:
             job = got["body"]["job"]
             him._job, him._since = job["id"], time.monotonic()
             if not got["body"]["ok"]:
-                raise Ended(job.get("error") or f"the pose was {job['state']}")
+                raise Ended(cut_off(job, "the pose", asked))
             return pose
         parts = {part for c in got["simulation"]["failed_checks"] if c["check"] == "no self-collision"
                  for pair in c["value"] for part in pair.split(" x ")}

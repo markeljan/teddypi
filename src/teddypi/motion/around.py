@@ -63,6 +63,7 @@ QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture, after so long
 STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping no faster than that
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
+SAID_S = 0.1  # told to stop he stops first, and so long later at the latest everybody has heard of it
 STANDS_S = 3.0  # at the latest after so long he stands, when he is told to stop with the next step or twist
 TOLD, FORTY_S = ("walk", "turn", "quick"), 60.0  # the gaits in which he can be told that; forty steps take him 45 s
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
@@ -141,6 +142,15 @@ def falls(job: dict) -> int:
     return 0 if how.get("pushed") else how.get("recoveries", 0) + lies
 
 
+def cut_off(job: dict, what: str, since: float) -> str:
+    """Why a move that he was asked for then has not been done, as he can say it."""
+    if job["state"] != "cancelled":
+        return job.get("error") or f"{what} was {job['state']}"
+    time.sleep(SAID_S)
+    stopped = bus.recent("stopped", n=1, max_age_s=time.monotonic() - since)
+    return "I was told to stop" if stopped else "I was given something else to do"
+
+
 class Turning:
     """Turns by his gyro, and looks. Degrees count from where he faced at the beginning, + = left. may_turn is asked
     before every turn and raises BodyError when there is no room. quick: in big twists (`quick_left`), as long as they
@@ -155,6 +165,7 @@ class Turning:
         self.neck_turns = "pan" not in self._locked
         self.goes = (right + SHORT_DEG, left - SHORT_DEG) if self.neck_turns else (0.0, 0.0)  # his head, to the sides
         self._bent = 0.0  # until then he keeps his knees bent
+        self.walked_cm = 0.0  # so far, as his legs say; what a turn takes him along does not count
         self.past: list[int] = []  # on which side he has just walked past something, 1 left, -1 right (`going.Floor`)
         self._me = f"{os.getpid()}-{get_ident()}"  # who sends him on this errand
         self._sent: float | None = None  # when that was; None: it is none, he only looks
@@ -249,16 +260,19 @@ class Turning:
         """What the job says when it is done. enough: asked all the time while he walks, with his state and the number of the
         job, whether that is as far as he may go. Then he puts his feet down side by side, and the job is "cut". Meanwhile it
         may steer him (`BodyClient.steer`)."""
+        asked = time.monotonic()
         if enough is None:
             self.still_mine()
             job = self.body.act(move, count, wait=True, hold_s=hold_s)
         else:
             job = self._until(enough, move, count, hold_s)
         self._job, self._since = job["id"], time.monotonic()
+        if not move.startswith(("turn", "quick")):
+            self.walked_cm += math.hypot(*job.get("went_cm") or ())
         if job["state"] != "done":
             if self.quick and (fell := falls(job)):
                 _learn(fell)
-            raise Ended(job.get("error") or f"{move} was {job['state']}")
+            raise Ended(cut_off(job, move, asked))
         self._bent = self._since + hold_s
         return job
 

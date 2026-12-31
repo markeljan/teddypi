@@ -187,7 +187,7 @@ def test_something_else_to_do_ends_it(eyes, body):
 
     body.goes = sits
     got = follow(body, who, ahead=sees_their_feet(who))
-    assert got.why == "walk_forward was cancelled" and body.after == (0.0, True) and body.head == TILT
+    assert got.why == "I was given something else to do" and body.after == (0.0, True) and body.head == TILT
 
 
 def test_called_once_more_he_looks_for_them_although_he_has_seen_nobody_go(eyes):

@@ -812,14 +812,16 @@ def test_whoever_sends_him_elsewhere_ends_his_walk():
     def waves(s):
         """After 5 s somebody else makes him wave."""
         if body.walks and body.walks.went > 0.2:
-            body.records[body.walks.id] = {"id": body.walks.id, "state": "cancelled", "error": None, "went_cm": [20.0, 0.0]}
+            body.records[body.walks.id] = {"id": body.walks.id, "state": "cancelled", "went_cm": [20.0, 0.0],
+                                           "error": "motion cancelled; no recovery"}
             job, body.walks = body.walks.id, None
             return SimpleNamespace(data={"job": job})
         return goes(s)
 
     body.goes = waves
     got = come(body, who, ahead=sees(lambda: Free(80.0)))
-    assert not got.there and got.why == "walk_forward was cancelled" and walks(body) == [AHEAD]
+    assert not got.there and got.why == "I was given something else to do" and walks(body) == [AHEAD]
+    assert got.walked_cm == 20  # that walk counts as well
 
 
 def test_told_where_they_are_he_looks_down_at_once():

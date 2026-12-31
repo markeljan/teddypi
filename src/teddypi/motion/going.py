@@ -130,7 +130,7 @@ def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning
     try:
         does(out)
     except Ended as e:
-        out.why = str(e)
+        out.why, out.walked_cm = str(e), turning.walked_cm  # with the walk that this has cut short
         turning.let_go()
         return out
     except BodyError as e:
