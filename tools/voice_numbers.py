@@ -87,7 +87,7 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
             for start in ("waking the voice", "the voice broke off", "the voice dropped", "he stays silent", "no live voice",
                           "that was for somebody else", "that was for somebody else, and he falls silent",
                           "nobody has told in time", "nobody tells whom", "it was for him after all", "nothing more after",
-                          "his agent has not taken"):
+                          "his agent has not taken", "not a word from him"):
                 count[start] += text.startswith(start)
     return [
         f"conversations: {count['waking the voice']}, broken off {count['the voice broke off']}, "
@@ -100,7 +100,8 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
         f"he stayed silent: {count['he stays silent']}",
         f"seconds from the last word to his first sound: {spread(soon, 1)}; did not wait for more "
         f"{count['nothing more after']} times, cut in perhaps {count['he cut in']} times",
-        f"not taken by his agent, so he got it in writing: {count['his agent has not taken']}",
+        f"not taken by his agent, so he got it in writing: {count['his agent has not taken']}, taken and left without a word: "
+        f"{count['not a word from him']}",
         f"seconds until it was known whom a sentence was for: {spread(known, 1)}; not in time "
         f"{count['nobody has told in time']}, nobody could tell {count['nobody tells whom']}",
         f"for somebody else: {count['that was for somebody else']}, he fell silent in the middle: "

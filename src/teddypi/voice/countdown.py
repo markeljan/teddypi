@@ -41,6 +41,12 @@ def spelled(say: str) -> tuple[int, str] | None:
     return min(down[0], MOST), m[2].strip(" -–…")
 
 
+def begins(words: list[str]) -> int | None:
+    """Where somebody counts down in these words: 3 in "Hold it up. Three. Two."."""
+    n = [int(d) if (d := when.digits(w).strip(" .,;:!?…–-")).isdigit() else 0 for w in words]
+    return next((i for i, (a, b) in enumerate(zip(n, n[1:])) if b and a == b + 1), None)
+
+
 def parts(does: str) -> tuple[int, str]:
     """(10, "dance") for "countdown 10 then dance", and (0, "dance") for "dance"."""
     m = re.fullmatch(r"countdown (\d+)(?: then (.*))?", does)

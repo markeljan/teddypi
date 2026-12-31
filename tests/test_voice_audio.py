@@ -581,7 +581,8 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
         ("43", "that was for somebody else"),
         ("44", "he waited 0.41 s to know that he was meant"),
         ("45", "it was for him after all"),
-        ("46", "nobody tells whom people talk to any more: TimeoutError"))] + ["Traceback: moon"]
+        ("46", "nobody tells whom people talk to any more: TimeoutError"),
+        ("55", "not a word from him on 'Is it a lamp?': he gets it once more"))] + ["Traceback: moon"]
     t = time.mktime((2026, 12, 20, 10, 0, 10, 0, 0, -1))
     got = "\n".join(numbers(log, [(t, "The moon is a lamp that nobody has to dust.")]))
     assert not any(word in got for word in ("moon", "lamp", "hot", "sing"))
@@ -589,7 +590,7 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
                  "talked over him: 2, his own words: 1", "his own voice: 1: median 0.41", "else's: 1: median -0.02",
                  "silent: 1",
                  "first sound: 2: median 0.9, the highest tenth from 1.1, highest 1.1; did not wait for more 1 times, cut in "
-                 "perhaps 1 times", "in writing: 1",
+                 "perhaps 1 times", "in writing: 1, taken and left without a word: 1",
                  "for him, dB over the quiet: 1: median 31", "by words: 1, by hands: 0, by a loud sound: 1 [52] dB",
                  "tools: think 1, act 1 (1 refused)", "sentence was for: 1: median 0.7", "not in time 0, nobody could tell 1",
                  "somebody else: 2, he fell silent in the middle: 1, for him after all: 1", "was meant: 1: median 0.4"):

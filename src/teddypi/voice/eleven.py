@@ -35,10 +35,11 @@ from teddypi.core.files import keep, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK, ports
+from teddypi.voice import countdown
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.hands import SIGNS, about_signs
 from teddypi.voice.line import port_of
-from teddypi.voice.talk import LONG, TO_SAY, TOOLS, Talk, part_of, stems
+from teddypi.voice.talk import A_QUESTION, LONG, TO_SAY, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -81,6 +82,7 @@ FOR: ContextVar[Sequence[Line]] = ContextVar("for", default=())  # the words for
 LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "daydream", "search", "think", "settings",
            "build", "ability"}
 AFTER_ALL_S = 1.0  # so long after his turn began it is certain that he keeps silent
+NO_ANSWER_S = 5  # ... and so long after a question or a wish that was for him nothing can be on its way any more
 TWICE_S = 12  # so long after he got something in writing the agent may still find out that it has heard it as well
 EVENTS = ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "agent_response",
           "agent_response_correction", "client_tool_call", "client_error"]
@@ -319,6 +321,7 @@ class ElevenTalk(Talk):
         self.whom = Whom(self)
         self.held: list[tuple[str, dict]] = []  # what he would say and do, until it is known whether he was meant
         self.came = False  # has he begun to answer the words that he has?
+        self.took_it = False  # ... or has anything come at all, heard or not?
         self.copied: str | None = None  # the words that he had only a copy of such a line for
 
     async def _open(self, prompt: str) -> None:
@@ -447,7 +450,7 @@ class ElevenTalk(Talk):
         """What he says and does. Nobody hears it when he was not meant, and as long as that is not known it waits. "Stop" is
         never held back."""
         number, wrote = int(ev.get("event_id", self.last)), EMOJI.sub("", ev.get("agent_response", ""))
-        text = wrote.partition(TAG)[0]
+        text, self.took_it = wrote.partition(TAG)[0], True
         if kind == "audio" and number > self.last:
             self.last, self.begins = number, self.audio.voice_until
         over = number < self.dead or number < self.fresh and time.monotonic() - self.hush_t <= HUSH_S
@@ -523,6 +526,10 @@ class ElevenTalk(Talk):
         """What they want to hear when his body is through he said at once, in a paragraph of its own, and then once more:
         "Sitting down.", an empty line, and "Done. I am sitting now.", 5 of 30 times. When he was to look in the end he said
         "I've taken the steps. Looking now." as he began, beside "Two steps.", 2 of 45 times (2026-12-25)."""
+        if self.counts_later and (n := countdown.begins(words := EMOJI.sub(" ", text).split())) is not None:
+            self.enough = n
+            self._no_further()
+            return " ".join(words[:n])
         first, _, rest = EMOJI.sub(" ", text).strip().partition("\n")
         yet = self.will_see and not self.tells
         # "Looking.", then he asked how he felt, and with that he told them how far it is to the moon, before he had found it
@@ -576,9 +583,13 @@ class ElevenTalk(Talk):
                 self.spaced = False
             else:
                 self.words[-1][0] += c
+        # "Hold it up. Three. Two. One.", and a moment later he counted by the clock, 2 of 6 times (2026-12-31)
+        n = countdown.begins([word for word, _ in self.words]) if self.counts_later else None
         if self.enough and THOUGHT.search(" ".join(word for word, _ in self.words)):
-            del self.times[len(self.times) - min(self.enough, len(self.words)):]
-            self.enough = 0
+            n = 0
+        if n is not None and n < self.enough:
+            del self.times[len(self.times) - min(self.enough, len(self.words)) + n:]
+            self.enough = n
         if self.written < self.newest:
             self.saying = " ".join(word for word, _ in self.words[:min(self.enough, len(self.words))])
 
@@ -606,9 +617,11 @@ class ElevenTalk(Talk):
     def heard(self, text: str) -> None:
         super().heard(text)
         if text := text.strip():
-            self.came = False
+            self.came = self.took_it = False
             self.held = [x for x in self.held if x[0] == "client_tool_call"]  # what he would have said, they have talked over
             self.whom.heard(text)
+            if A_QUESTION.search(text):
+                self.go(self._not_a_word(text))
 
     async def news(self, text: str, more: str = "", still: Callable[[], bool] = lambda: True) -> None:
         """Of what he began for words that were for somebody else he just knows the end. It can come before he knows that: a
@@ -674,6 +687,15 @@ class ElevenTalk(Talk):
                 log.info("it was for him after all")
                 await self._gets_it_again(text)
         self.go(once_more(self.whom.turn_text))
+
+    async def _not_a_word(self, text: str) -> None:
+        """Somebody asked for a story, and he neither said nor did anything for a minute, 1 of 80 times (2026-12-31)."""
+        await asyncio.sleep(NO_ANSWER_S)
+        engine, for_him = self.hub.engine, self.whom.turn_text is text and self.whom.mine
+        if for_him and not (self.took_it or engine.hearing.speaking) and (self.whom.tells or engine.seems_for_him(text)):
+            self.took_it = True
+            log.info("not a word from him on %r: he gets it once more", text)
+            await self._gets_it_again(text)
 
     async def _gets_it_again(self, text: str) -> None:
         await self.tell(ONCE_MORE, answer=False)

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from fake_eleven import pcm
 from test_voice_talk import ask, house, soon  # noqa: F401
+from test_voice_talk import said as he_said
 
 from teddypi.core.client import BodyClient
 from teddypi.mind import tools
@@ -170,6 +171,17 @@ def test_he_thinks_aloud_in_what_he_is_to_say(asks):
 def test_what_he_would_say_at_the_new_year(asks):
     _, noted = asks("21:40", "And then dance.", do="countdown 10, then dance", remind_at="00:00", say="Dance next, then. Fine.")
     assert noted == [(NEW_YEAR, "countdown 10 then dance", "Happy New Year.")]
+
+
+def test_nobody_has_spoken_of_counting(asks):
+    """For midnight he adds a countdown by himself, 6 of 6 times: fine, on that one evening."""
+    told, noted = asks("21:40", "At eight tomorrow you wish Kim a happy birthday, and then you dance.",
+                       do="countdown 10, then dance", remind_at="tomorrow 08:00", say="Happy birthday, Kim.")
+    assert noted == [("01-01 08:00:00", "dance", "Happy birthday, Kim.")] and "count" not in told
+    memory().event("said", "Shall I count down to it?", {}, 1, datetime(2026, 12, 31, 21, 41).timestamp())
+    _, noted = asks("21:42", "Yes, and for Anna on Saturday at nine.", do="countdown 5", remind_at="2027-01-02 09:00",
+                    say="Happy birthday, Anna.")
+    assert noted[-1] == ("01-02 09:00:00", "countdown 5", "Happy birthday, Anna.")
 
 
 def test_other_times(asks):
@@ -351,6 +363,28 @@ def test_he_counts_down_to_a_picture(house, camera):  # noqa: F811
             await soon(lambda: any("On it: Two people" in m.get("text", "") for m in h.eleven.got), 5)
             assert any("counted down from three and taken the picture" in m.get("text", "") for m in h.eleven.got)
             mind.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("words_first", [False, True])
+@pytest.mark.parametrize("says, heard", [
+    ("Hold it up. Three. Two. One. I am waiting to see it.", ["Hold it up."]), ("Three. Two. One.", []),
+    ("One minute. I will count the last three.", ["One minute. I will count the last three."])])
+def test_no_number_before_it_is_time(house, words_first, says, heard):  # noqa: F811
+    async def run():
+        async with house() as h:
+            h.eleven.words_first = words_first
+
+            async def then(e) -> None:
+                assert "no number yet" in (await e.calls("remember", do="picture", remind_at="1 minute"))["result"]["result"]
+                await e.speaks(says, 1.5)
+            await ask(h, "Teddy, take a picture of me and my cake in one minute.", then)
+            await asyncio.sleep(0.8)
+            assert h.hub.audio.talking == ([says] == heard)  # else he is quiet long before it is over
+            await soon(lambda: not h.hub.audio.talking)
+            await soon(lambda: he_said() == heard)
+            await h.somebody_says("Now count from three.", lambda e: e.speaks("Three. Two. One.", 0.4))
+            await soon(lambda: he_said()[-1:] == ["Three. Two. One."])
     asyncio.run(run())
 
 

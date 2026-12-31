@@ -257,6 +257,8 @@ someone talks. What comes in while Teddy talks himself is ignored here.
 - **What the agent does not take** he gets in writing, if it was surely for him: 0.7 s after the agent was given the quiet
   (`Hub._not_taken`, `Whom.missed`). Then he answered 13 of 14 at 3 dB, 0.2 to 0.4 s later and once each. In writing
   together with the quiet he answered twice, or 5 to 7 s late. What only stops him, and half a sentence, is not handed on.
+- **What the agent has taken and leaves without a word:** once in 80 times he was asked for a story and neither said nor
+  did anything for a minute (2026-12-31). A question or a wish that was surely for him he gets again after 5 s, once.
 - **Half a sentence** has no full stop: the ears at ElevenLabs write one only when it is over. What was said over his own
   voice, and he is told in words, waits a second for its other half. He used to get both halves, one by one, and answered
   each of them.

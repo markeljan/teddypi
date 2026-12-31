@@ -301,8 +301,12 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
             first = counts or first if then.startswith(PICTURE) else first or counts  # "Three, two, one." is only for that
             say = say if _meant(say, said) else beside["say"] or say
             old, does = beside, _in_one(first, _after_it(then, goes_on))
-    if countdown.parts(does)[0] and not _meant(say, said) and f"{datetime.fromtimestamp(due):%m-%d %H:%M}" == "01-01 00:00":
-        say = _NEW_YEAR
+    if (first := countdown.parts(does)[0]) and f"{datetime.fromtimestamp(due):%m-%d %H:%M}" == "01-01 00:00":
+        say = say if _meant(say, said) else _NEW_YEAR
+    elif first and lately and not (was or beside or PICTURE in does) and (say or countdown.parts(does)[1]) and not any(
+            "count" in (t := e["text"].lower()) or countdown.begins(t.split()) is not None
+            for e in m.events(("heard", "said"), since=now - 300)):
+        does = countdown.parts(does)[1]  # "At eight you wish Kim a happy birthday." Unasked only the new year begins so
     # "Wake me at seven with a rooster": for himself and for them, in one breath, 2 of 3 times, and it would have called twice
     twin = next((n for n in m.notes(("promise",)) if n["wake"] and when.comes_on(due, n["due"], n["every"]) and abs(
         when.that_day(when.date(due), n["due"], now) - due) < 60), None) if wake and due and not was else None

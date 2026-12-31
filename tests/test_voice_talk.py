@@ -465,6 +465,7 @@ def house(teddy, monkeypatch):
     from teddypi.mind import models
     from teddypi.voice import service
 
+    monkeypatch.setattr("teddypi.voice.eleven.NO_ANSWER_S", 60)  # most of these tests leave some answer out
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test")
     for key in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "TEDDYPI_MODEL_VOICE", "TEDDYPI_LOCAL_MODELS"):
         monkeypatch.delenv(key, raising=False)
@@ -5816,6 +5817,24 @@ def test_when_he_has_only_copied_a_line_he_gets_the_words_once_more(house, words
             await h.somebody_says("What time is it?", lambda e: e.speaks("It is nine fifty-three.", 0.5))
             await soon(lambda: said() == ["It is nine fifty-three."])
             assert not got("What time is it?")
+    asyncio.run(run())
+
+
+def test_a_question_that_he_says_not_a_word_to_he_gets_once_more(house, monkeypatch):
+    monkeypatch.setattr("teddypi.voice.eleven.NO_ANSWER_S", 0.8)
+
+    async def run():
+        async with house() as h:
+            def again():
+                return [m["text"] for m in h.eleven.got if m.get("text") == ONCE_MORE or m["type"] == "user_message"]
+            await h.somebody_says("Teddy, tell me a story about a clock.")
+            assert await soon(lambda: len(again()) > 1 and again()) == [ONCE_MORE, "Teddy, tell me a story about a clock."]
+            await h.eleven.speaks("There was a clock that went backwards.", 0.3)
+            await soon(said)
+            await h.somebody_says("How old was it?", lambda e: e.speaks("Nobody knew.", 0.3))
+            await h.somebody_says("That is a sad story.")  # to that he need not say anything
+            await asyncio.sleep(1)
+            assert len(again()) == 2
     asyncio.run(run())
 
 

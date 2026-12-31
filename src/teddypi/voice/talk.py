@@ -1314,6 +1314,7 @@ class Talk:
         # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
         self.practises_until = self.films_until = NEVER
         self.self_timer = None  # the words in which they asked for a picture that he has noted for later
+        self.counts_later = False  # he has just noted that he counts down then: no number yet
         self.contests = 0  # so many new ways to walk he has tried since he began to practise, and he was told of each
         # He has found better steps, and nobody has asked to see them: "begun" with the answer to his call, "told" since then
         self.unasked = ""
@@ -1596,7 +1597,7 @@ class Talk:
     def heard(self, text: str) -> None:
         self._was_said()  # whoever answers has heard him
         self.gone_on, self.n_said, self.astray, self.unfinished, self.acted = 0, 0, False, False, False
-        self.only_a_word = self.called = self.promised = self.has_seen = self.will_see = False
+        self.only_a_word = self.called = self.promised = self.has_seen = self.will_see = self.counts_later = False
         self.used.clear()
         self.times, self.heard_t = [], time.monotonic()
         self.at_it.clear()
@@ -1938,8 +1939,10 @@ class Talk:
             if args.get("changes") and self.n_changed > CHANGES:
                 return {"ok": False, "why": CHANGED_ENOUGH.format(memory_tools.whats_set() or "nothing")}
             told = memory_tools.call(name, args)
-            if name == "remember" and "take the picture" in told:  # and the same with `see`, in one breath
-                self.self_timer = self.request
+            if name == "remember":
+                self.counts_later = "count down aloud" in told
+                if "take the picture" in told:  # and the same with `see`, in one breath
+                    self.self_timer = self.request
             return {"ok": True, "result": told}
         if name == "ability":
             if (own := "_".join(str(args.get("name") or "").lower().split())) not in self.taught:
