@@ -53,18 +53,31 @@ SIDEWAYS = re.compile(r"(?:^\W*(?=left\b|right,? (?:a|just|slightly|some)\b)|\b(
                       r"|slightly|more|further|farther|degrees?|turn|go|going|walk|keep|stay|bear|head|veer|steer|curve"
                       r"|move|hard|sharp) )(left|right)\b(?! (?:ahead|now|away|there|here|on|up|down|to|into|until|through"
                       r"|past|over|after|before|behind|in)\b)", re.I)
-NOT_THERE = re.compile(r"\b(?:not|never|too)\b|n['\u2019]t\b", re.I)  # "not to the left", "you are too far to the left"
+_NOT = r"(?:\b(?:(?:can)?not|never)|n['\u2019]t)\b"
+NOT_THERE = re.compile(rf"{_NOT}|\btoo\b", re.I)  # "not to the left", "you are too far to the left"
 NOT_YET = re.compile(r"(?:n['\u2019]t|\b(?:not|never|until|till|before|unless))\b[^.,;!?]*\bstop\w*", re.I)  # ... "I say stop"
 TO_STOP = re.compile(r"\b(?:stop|halt|freeze|wait|hold|whoa|on the spot|where you are|no more|never ?mind"
                      r"|stay(?! (?:to the )?(?:left|right))|(?:stand|keep|be|sit)(?: \w+)? still)\b", re.I)
 ON_AND_ON = re.compile(r"\b(?:keep|as (?:long|far) as|for ?ever|until|till|all the way)\b", re.I)
 GOES_ON = re.compile(r"\b(?:(?:go|walk|carry|move) (?:on|ahead)|continue|onwards?|further|farther|longer)\b", re.I)
+_LIMIT = r"\b(?! than (?!(?:that|this|here|there|it)\b))"  # "no further than the chair"
+# "No further!" and "don't go on" had sent him on for twenty more steps, because of "further" and "go on" (2026-12-31)
+NO_FURTHER = re.compile(rf"(?:\bno(?:where)? (?:further|farther|longer)|{_NOT}(?:(?! much)[^,;.!?])*?\b(?:"
+                        r"(?:go|walk|carry|move?|keep|turn)(?:ing)? (?:on|ahead|going|walking|moving|turning)|continu(?:e|ing)"
+                        r"|onwards?|further|farther|longer|any ?more|(?:an?|one|1|another|single) "
+                        rf"(?:\w+ )?{_STEP})){_LIMIT}", re.I)
+NOT_MORE = re.compile(r"\bany (?:further|farther|longer|more)\b"  # "... and you fall", "that is further than I wanted"
+                      r"|\b(?:further|farther|longer|more) than (?!(?:that|this|here|there|it)\b)", re.I)
+WHY_NOT = re.compile(r"\bwhy (?:not|don['\u2019]t (?:you|we))\b"  # "Couldn't you go a bit further?" is a wish
+                     r"|\b(?:can|couldn|won|wouldn|shouldn)['\u2019]t (?:you|we)\b", re.I)
+NOT_ENOUGH = re.compile(_NOT + r"(?: [\w-]+){0,3} (?:far|long|close|near|good) enough\b", re.I)
 FAR_ENOUGH = re.compile(r"\b(?:far|long|close|near|good) enough\b|\bthat['\u2019]?s enough\b|\bthat(?:['\u2019]ll| will) do\b"
+                        r"|\b(?:that|this|here)(?:['\u2019]s| is) as far as\b"
                         r"|^\W*(?:(?:ok|okay|yes|teddy|tony)\W+)*enough\W*$", re.I)
 BIT_DEG, SOME_STEPS, MANY_STEPS = 20, 20, 40  # "a bit to the left", "go on", and "keep going until I say stop"
 MORE_DEG = 45  # "further", while he turns on the spot
 ROUNDS = {r"quarter": 90, r"half": 180, r"(?:full|whole|complete|entire) (?:turn|circle|round)": 360}
-NOT_ROUND = re.compile(rf"{NOT_THERE.pattern}|\b(?:back|other|once more|more time|again)\b", re.I)
+NOT_ROUND = re.compile(r"\b(?:back|other|once more|more time|again)\b", re.I)
 OF_ANOTHER = re.compile(r"\bhow (?:much|far|many)\b|\bwhy\b|\b(?:walk|step|com(?:e|ing)|run|jump|kick|reach|bend|lean|squat"
                         r"|arms?|hands?|legs?|forwards?|back(?:wards?)?)\b", re.I)
 
@@ -84,8 +97,9 @@ def angle(text: str) -> tuple[int, bool]:
 
 def further(text: str) -> int:
     """How far back it may be about a head that is at its end, in sentences: "can't you go further?" three, "more!" only one,
-    and "walk further" none."""
-    return 0 if OF_ANOTHER.search(text) else 3 if MORE_OF_IT.search(text) else 1 if ONLY_MORE.search(text) else 0
+    and "walk further" none, nor has "no further!"."""
+    enough = NO_FURTHER.search(WHY_NOT.sub("", text)) and "?" not in text
+    return 0 if enough or OF_ANOTHER.search(text) else 3 if MORE_OF_IT.search(text) else 1 if ONLY_MORE.search(text) else 0
 
 
 def changes(text: str, move: str = "") -> dict:
@@ -141,23 +155,26 @@ def on_his_way(heard: str) -> dict | None:
     """What somebody wants who says this while he walks. `side`: he is to go more to the "left" or the "right", `deg`: so far,
     `straight`: on from here, `steps`: so many from now on. What they do not say is not there. None: he is to stop, or to go
     at another pace."""
-    heard = when.digits(heard)  # "a hundred and eighty degrees" are not eighty after an "and"
+    heard = when.digits(WHY_NOT.sub("", heard))  # "a hundred and eighty degrees" are not eighty after an "and"
     parts, bit = re.split(PARTS, heard), re.compile(A_BIT, re.I)
     if TO_STOP.search(NOT_YET.sub("", heard)):
         return None
-    sides = {part: side[1].lower() for part in parts if not NOT_THERE.search(part) and (side := SIDEWAYS.search(part))}
-    straight, on = re.search(r"\bstraight\b|\bforwards?\b", heard, re.I), [part for part in parts if part not in sides]
-    if any(map(FAR_ENOUGH.search, sides)):
+    enough = [part for part in parts if NO_FURTHER.search(NOT_YET.sub("", part)) or (
+        FAR_ENOUGH.search(NOT_ENOUGH.sub("", part)))]
+    says = [NOT_MORE.sub("", part) for part in parts if part not in enough and not NOT_THERE.search(NOT_YET.sub("", part))]
+    sides, rest = {part: side[1].lower() for part in says if (side := SIDEWAYS.search(part))}, ", ".join(says)
+    straight, on = re.search(r"\bstraight\b|\bforwards?\b", rest, re.I), [part for part in says if part not in sides]
+    if any(map(SIDEWAYS.search, enough)):
         return {"straight": True}
     if not sides and not straight and (quicker(heard) or "size" in strides("", heard)):
         return None
     out = {"side": [*sides.values()][-1]} if sides else {}  # "not to the left, to the right!"
-    if deg := next(filter(None, (angle(part)[0] for part in parts)), 0) or BIT_DEG * any(
-            bit.search(part) and (part in sides or not (GOES_ON.search(part) or quicker(part))) for part in parts):
+    if deg := next(filter(None, (angle(part)[0] for part in says)), 0) or BIT_DEG * any(
+            bit.search(part) and (part in sides or not (GOES_ON.search(part) or quicker(part))) for part in says):
         out["deg"] = deg
     if straight:
         out["straight"] = True
-    if (n := how_many(heard)) or FAR_ENOUGH.search(heard):
+    if (n := how_many(heard if says == parts else rest)) or enough:
         out["steps"] = n
     elif any(NOT_YET.search(part) or ON_AND_ON.search(part) for part in on):
         out["steps"] = MANY_STEPS
@@ -170,12 +187,13 @@ def round_to(heard: str, deg: float) -> int | None:
     """So many degrees he is to turn in all, + = left, when somebody says this while he turns by `deg` on the spot. 0: that is
     enough. None: it is about something else, or he is to stop, to turn the other way or at another pace."""
     says, turn = on_his_way(heard), next((n for what, n in ROUNDS.items() if re.search(rf"\b(?:{what})\b", heard, re.I)), 0)
-    if says is None or "straight" in says or says.get("side") == ("right" if deg > 0 else "left") or (
-            NOT_ROUND.search(NOT_YET.sub("", heard))):
+    if says is None or "straight" in says or says.get("side") == ("right" if deg > 0 else "left") or NOT_ROUND.search(heard):
         return None
-    (far, _), more, steps = angle(heard), FURTHER.search(heard) or GOES_ON.search(heard), says.get("steps")
-    if steps == 0:
+    if (steps := says.get("steps")) == 0:
         return 0
+    if NOT_THERE.search(heard := NOT_MORE.sub("", NOT_YET.sub("", WHY_NOT.sub("", heard)))):
+        return None
+    (far, _), more = angle(heard), FURTHER.search(heard) or GOES_ON.search(heard)
     if far == TO_ITS_END:
         far = 360
     elif steps == MANY_STEPS:

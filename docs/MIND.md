@@ -471,8 +471,10 @@ address is what goes on the page, and Google wants the whole of it again after s
   to call `stop`. Since it says that his body does `stand`, which is what his rules name for these words, 0 of 34 times.
   Such trials need all that he is told on the robot: with a shorter prompt the first of these notes had looked like the
   cure. A move that he does not have ("can you fly?"), asked for on the way, no longer loses what was to come after it.
-  "That's enough" is just as gentle while he follows somebody or copies their poses, or whatever else of what he has
-  taught himself moves him, and so is "stay here", when his model does `stand` for it: the ability is told that it is over
+  "No further!", "don't go on" and "not another step" are the same as "that's enough", for his walk and for his head: they
+  had sent him on for twenty more steps, because of the words "further" and "go on" in them (`NO_FURTHER`). "That's
+  enough" is just as gentle while he follows somebody or copies their poses, or whatever else of what he has taught
+  himself moves him, and so is "stay here", when his model does `stand` for it: the ability is told that it is over
   (`abilities.end`). Else he had stood up straight and then gone on following them. Tried like the walk (2026-12-31).
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a

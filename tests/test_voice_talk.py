@@ -56,13 +56,13 @@ from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
     ABOUT_TO, AFTER_THAT, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AS_IT_PLAYS, AS_THEY_SAY, AT_HIS_BEST, AT_IT,
     AT_THAT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER, COUNTS, COUNTS_NOT, DANCE_ENDS, DANCING, DID, ENOUGH,
-    FEET_TOGETHER, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HOLDS_IT, IF_SILENT, IF_SO,
+    FEET_TOGETHER, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HIS_WAY, HOLDS_IT, IF_SILENT, IF_SO,
     IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LISTENING, LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE,
     NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, PROMISED,
     READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S,
     SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS,
     UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows, learning, moves_text, sentences,
-    spelled, turned, turned_on, values,
+    spelled, stems, turned, turned_on, values,
 )
 
 ROUTE = Route("eleven", "deepseek-v41-flash-1214", "none")
@@ -2914,9 +2914,22 @@ def test_he_owns_up_before_he_counts_his_steps(house):
     ("That's far enough.", {"steps": 0}), ("That will do, thanks.", {"steps": 0}), ("How many steps are left?", {}),
     ("Turn a hundred and eighty degrees.", {"deg": 180}), ("Good enough!", {"steps": 0}),
     ("You are too far to the left.", {}), ("Stop there.", None), ("Wait, more to the left.", None), ("Stand still.", None),
-    ("Turn left on the spot.", None), ("Faster!", None), ("Bigger steps.", None)])
+    ("Turn left on the spot.", None), ("Faster!", None), ("Bigger steps.", None), ("Don't go on so fast.", None),
+    ("Not far enough.", {}), ("If you go any further, you will fall.", {}), ("Don't go straight on.", {}),
+    ("That's further than I wanted.", {}), ("No further than the door.", {}), ("Not ten, five more steps.", {"steps": 5}),
+    ("No further to the left!", {"straight": True}), ("Don't stop walking on.", {"steps": 40}),
+    ("Couldn't you go a bit to the left?", {"side": "left", "deg": 20}), ("Why don't you go on?", {"steps": 20})])
 def test_what_they_want_who_say_this_while_he_walks(words, wants):
     assert on_his_way(words) == wants
+
+
+@pytest.mark.parametrize("words", [
+    "No further!", "Enough! No further!", "Don't go any further!", "Not further, please.", "Don't walk on.", "Don't go on.",
+    "Do not continue.", "Not another step!", "Not one more step.", "Don't take another step!", "Don't keep going.",
+    "You can't go further.", "That's too far, no further.", "Don't walk any more.", "That's as far as you can go."])
+def test_no_further_is_the_end_and_no_wish_for_more(words):
+    """It had sent him on for twenty more steps, by himself, before his voice had a word to say about it (2026-12-31)."""
+    assert on_his_way(words) == {"steps": 0} and round_to(words, 90) == 0 and not further(words) and not stems(words) - HIS_WAY
 
 
 def test_sent_another_way_while_he_walks_he_does_not_stop(house):

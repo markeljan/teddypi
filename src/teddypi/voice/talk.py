@@ -910,7 +910,7 @@ HIS_WAY = stems(" ".join(when.number(n) for n in range(1, 100))) | stems(
     "teddy tony no yes ok okay all now again still just can could would will ll s t is don not do stop say tell until till"
     " straight forward forwards ahead onwards further farther longer far long enough bit little touch tad slightly more keep go"
     " walk carry move continue stay turn bear head steer veer curve step steps degree degrees hundred another close near good"
-    " half quarter full whole circle only by thank thanks")
+    " half quarter full whole circle only by thank thanks any anymore never take too")
 
 
 def in_goes(step: str, own: set[str]) -> list[str]:
