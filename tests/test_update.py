@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -333,7 +334,10 @@ def test_he_says_how_it_went_when_his_human_asked_him_for_it(teddy, monkeypatch)
     told = []
     monkeypatch.setattr(bus, "publish", lambda topic, data, src: told.append(data["text"]))
     monkeypatch.setattr(sys, "argv", ["health.py", "--tell"])
-    for parts, ends, says in (((body,), 0, "every part of me works"), ((body, camera), 1, "something is wrong with my camera")):
+    moves = [{"name": name, "ok": True, "source": "basic moves"} for name in ("bow", "wave_right")]
+    monkeypatch.setattr(health, "TeddydClient", lambda: SimpleNamespace(call=lambda op: {"moves": moves}))
+    for parts, ends, says in (((body,), 0, "every part of me works. There are 2 moves that my body has never done."),
+                              ((body, camera), 1, "something is wrong with my camera.")):
         monkeypatch.setattr(health, "PARTS", parts)
         with pytest.raises(SystemExit) as end:
             health.main()

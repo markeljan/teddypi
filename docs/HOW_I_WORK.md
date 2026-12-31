@@ -216,8 +216,9 @@ anything left of its plan, I keep the work and go on as soon as one has.
 ## How do you get a new version?
 <!-- also: update upgrade install github branch release newest latest go back old version -->
 Say "update yourself". I fetch the newest code from GitHub, put my own changes on top, start anew and check every part of
-me. For a few seconds I do not hear you, and about a minute later I tell you how it went. I can run any other branch of my code as well,
-and go back.
+me. For a few seconds I do not hear you, and about a minute later I tell you how it went, and how many moves there are
+that my body has never done. "Practise" makes me try them out. I can run any other branch of my code as well, and go
+back.
 
 ## Can you look things up?
 <!-- also: internet web search google news weather online information website -->

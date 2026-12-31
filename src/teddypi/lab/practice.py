@@ -91,6 +91,12 @@ def never_done(moves: list[dict]) -> list[str]:
     return [name for *_, name in sorted(rows)]
 
 
+def offer(moves: list[dict]) -> str:
+    """What he says about it when an update has brought him new moves, and nobody knows of them yet."""
+    n = len(never_done(moves))
+    return f" There are {n} moves that my body has never done. Say practise, and I try them out." if n > 1 else ""
+
+
 def dreamed(library: Library) -> list[tuple[str, str]]:
     """(move, kind) of what he has only dreamed: the middle ones of all kinds, then the farthest. Dreams that take him
     somewhere stay out: his steered walks do that better, and nobody reckons where a dream carries him."""

@@ -120,6 +120,12 @@ def test_first_what_his_body_has_never_done_the_surest_first(lab):
     assert names[4:] == ["kick_left", "kneel", "bow"] and plan(lab)[-1] == ("crouch_4cm", "crouch")
 
 
+def test_after_an_update_he_offers_to_try_them():
+    row = {"ok": True, "source": "basic moves"}
+    assert practice.offer([row | {"name": "bow"}, row | {"name": "wave_right"}]).startswith(" There are 2 moves that my body")
+    assert practice.offer([row | {"name": "bow", "went": {"done": 1, "fell": 0}}]) == ""
+
+
 def test_he_tells_how_each_went_for_the_first_time(lab):
     lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("wave_right", "salute_left", "bow", "shrug")]
     first, second, third, fourth = [name for name, _ in plan(lab)]
