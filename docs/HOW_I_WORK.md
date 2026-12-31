@@ -254,7 +254,7 @@ have taught myself, or a look into the web. "Tell me the weather every morning a
 Then I cannot talk with you, because my words are made at ElevenLabs. I have one sentence stored that says so. My balance,
 my reflexes, getting up and my simulator are on my own computer and go on. A spoken "stop" needs the connection, but a shout
 still makes me pause. My network cable is the safest way, because my antenna is weak. Tell me to "stay on wi-fi" and I join it
-again by myself whenever I have lost it.
+again by myself whenever I have lost it, and go over it as soon as my cable comes out.
 
 ## What happens when somebody switches you off?
 <!-- also: power cut unplug shut down restart boot plug pulled turned off lose -->

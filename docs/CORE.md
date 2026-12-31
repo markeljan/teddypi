@@ -270,7 +270,7 @@ No brain is needed for these and none can switch them off:
   `tools/health.py` name it. `tools/update.sh` ends when everything is on the card.
 - **Switched on**, he hears and answers as soon as there is a way out of the house, by cable or by Wi-Fi, and hears 40 s
   after the switch in any case (`teddypi-voice.service`). `network-online.target` waits for both of them, for a weak Wi-Fi
-  up to a minute.
+  up to a minute. As soon as he could answer he says so, once ("I'm awake.", docs/BRAIN.md).
 - **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, and his workshop changes him over as to
   any other branch (docs/SELF.md; `tools/update.sh` in a unit of its own) as soon as he has said it, after what he is
   building just now. Then he says how it went, and offers to try out the moves that his body has never done
@@ -297,8 +297,9 @@ No brain is needed for these and none can switch them off:
 - **Wi-Fi**: when it is weak it throws him out now and then, and NetworkManager does not always go back to it. On 2026-12-29
   it did not try once in ten minutes while his cable was out, so he had no voice. The same service joins it again: after 10
   to 20 seconds, then every two minutes at the latest, only a network that he joins by himself, and never one that somebody
-  has left on purpose (`nmcli device disconnect`). His human switches the service on by telling him to stay on his Wi-Fi
-  (setting "stay on wi-fi"; he asks back once).
+  has left on purpose (`nmcli device disconnect`). When his cable comes out, new connections go over the Wi-Fi at once with it
+  (`ignore_routes_with_linkdown`), and else only when NetworkManager has noticed some seconds later. His human switches the
+  service on by telling him to stay on his Wi-Fi (setting "stay on wi-fi"; he asks back once).
 - **Torque off** 1.5 s after the last job. Every move of the library begins and ends with bent knees (`ready`), which stays
   up limp; if he has a stance, he goes into it first. Out of any other pose, the low squat of `rest` too, he gets ready
   before a move (`movebook._from_here`).

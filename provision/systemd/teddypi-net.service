@@ -3,7 +3,11 @@ Description=TeddyPi network keeper (a port that has stopped sending, a Wi-Fi tha
 After=NetworkManager.service
 
 [Service]
+# When his cable comes out, all that begins from then on goes over his Wi-Fi at once. Else it would go into the dead cable for
+# some seconds more, until NetworkManager takes that way out.
+ExecStartPre=-/usr/sbin/sysctl -qw net.ipv4.conf.all.ignore_routes_with_linkdown=1 net.ipv6.conf.all.ignore_routes_with_linkdown=1
 ExecStart=/usr/local/lib/teddypi/net-check
+ExecStopPost=-/usr/sbin/sysctl -qw net.ipv4.conf.all.ignore_routes_with_linkdown=0 net.ipv6.conf.all.ignore_routes_with_linkdown=0
 Restart=always
 RestartSec=30
 MemoryMax=64M
