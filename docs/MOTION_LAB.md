@@ -280,7 +280,8 @@ uv run python tools/browser_sim/build.py OUT --check
 python3 -m http.server -d OUT 8000            # http://localhost:8000
 ```
 
-A tap pushes him, a drag pulls him by whatever it caught, a tap on the rug sends him there, the arrow keys steer him. A
+A tap pushes him, a drag pulls him by whatever it caught, a tap on the rug sends him there, the arrow keys steer him,
+and on a phone a stick does: he goes where it points in the picture. A
 button throws balls, another shows a move in eight random worlds at once, and the floor (grip, softness, slope), his
 strength and gravity can be changed. On his knees he gestures, for anything else he gets up first, as teddyd does it. A
 dance that has a tune is danced to it. Nothing on the page reaches the real Teddy.

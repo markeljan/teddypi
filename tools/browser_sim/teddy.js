@@ -14,6 +14,7 @@ const ARM = /elbow|shoulder/, LEGS = 10;  // legs off by less than this many deg
 const clip = (x, limit) => Math.max(-limit, Math.min(limit, x));
 const round = (x) => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r; };  // as Python rounds
 const part = (x) => { const r = x % 1; return r < 0 ? r + 1 : r; };  // x % 1 in Python
+const around = (deg) => 360 * part(deg / 360 + 0.5) - 180;  // -180 .. 180
 const smooth = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
 
 // The nearest pose (degrees) that his servos can be told: they take whole counts. counts: the angle of every joint at its
@@ -849,7 +850,7 @@ export class Teddy {
     if (!this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
     const course = () => {
       const [px, py] = this.place, dx = x - px, dy = y - py, far = Math.hypot(dx, dy);
-      const off = ((Math.atan2(dx, -dy) / RAD - this.senses.heading + 540) % 360 + 360) % 360 - 180;
+      const off = around(Math.atan2(dx, -dy) / RAD - this.senses.heading);
       return { off, there: far < 0.035 || (far < 0.12 && Math.abs(off) > 60) };
     };
     const steer = (walk) => {
@@ -872,8 +873,22 @@ export class Teddy {
   drive(wish) {
     if (this.pulled) return;
     if (!this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
-    const steer = (walk) => { const w = wish(); if (w) walk.steer(w); else walk.finish(); };
+    const steer = (walk) => { const w = wish(walk); if (w) walk.steer(w); else walk.finish(); };
     this.start({ name: "drive", count: 1 }, { queue: [() => this.toStand(), () => this.steered(new Walk(this.facts.walk, { turn: 0 }), steer)] });
+  }
+
+  // Led by a thumb: wish() says { way, size }, the direction to go in (degrees as `senses.heading`) and how quickly (0 to
+  // 1), or nothing to stop. He walks there in a curve, and backwards to what is behind him.
+  lead(wish) {
+    const { walk_forward, walk_backward } = this.facts.gaits;
+    let back = null;
+    this.drive((walk) => {
+      const w = wish();
+      if (!w) return null;
+      const off = around(w.way - this.senses.heading);
+      back = Math.abs(off) > (back === null ? 100 : back ? 80 : 120);
+      return { forward: w.size * (back ? walk_backward : walk_forward).forward, heading: (walk.turned || 0) + (back ? around(off + 180) : off) };
+    });
   }
 
   rest() { this.queue = []; this.program = null; this.again = this.wish = null; this.doing = null; if (this.state === "moving") this.stop(); }

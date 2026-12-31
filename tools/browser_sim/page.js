@@ -18,7 +18,8 @@ const ABOUT = {
   original: () => "The recordings he came with. A number says in how many of 24 worlds he ends on his feet, where it is not nearly all.",
   dreamed: (facts) => `He varied his moves ${facts.dreamed.toLocaleString("en")} times in his head. This is the farthest he got with each, and it works on other floors too.` };
 const COUNT = { walk: 4 };  // steps at a tap
-const HINT = "Push him with a tap, pull him by a hand, or tap the rug and he walks there.";
+const HINT = matchMedia("(pointer: coarse)").matches ? "Push him with a tap, pull him by a hand, tap the rug, or lead him with the stick."
+  : "Push him with a tap, pull him by a hand, or tap the rug and he walks there.";
 const FELL_DEG = 30;
 const PUSH_N = 15;  // a tap rocks him by about 10 degrees; two in a row can tip him over
 
@@ -264,7 +265,8 @@ async function main() {
     moves: ({ name }) => {
       menu.press(moves.has(name) ? name : null);
       if (name === "go") return note("He walks there", "");
-      if (name === "drive") return note("You steer him", "Arrow keys: up and down walk, left and right turn.");
+      hideMark(); going = null;
+      if (name === "drive") return note("You steer him", thumb ? "He goes where you push. Let go and he stops." : "Arrow keys: up and down walk, left and right turn.");
       const row = moves.get(name);
       note(title(words(short(name))), row.raw ? `One of Hiwonder's own moves. He ends on his feet in ${row.held[0]} of ${row.held[1]} worlds.` : sentence(row.says));
     },
@@ -480,6 +482,26 @@ async function main() {
     m.geom_contype[b.geom] = m.geom_conaffinity[b.geom] = m.body_contype[b.body] = m.body_conaffinity[b.body] = 0; m.body_gravcomp[b.body] = 1;
     teddy.data.qpos.set([i, 0, -1, 1, 0, 0, 0], b.q); teddy.data.qvel.fill(0, b.v, b.v + 6); }
 
+  // A thumb on the stick: he goes where it points in the picture, however he stands.
+  const stick = $("stick"), REACH = 0.6;  // so far does the knob go, as a part of the way to the rim
+  let thumb = null;  // how far it is pushed, to the right and down
+  const led = () => {
+    const size = thumb && Math.hypot(thumb.x, thumb.y);
+    if (!size || size < 0.25) return null;
+    const at = local(camera.position), to = local(controls.target), [ax, ay] = [to.x - at.x, to.y - at.y];  // ahead in the picture
+    return { size, way: Math.atan2(ay * thumb.x - ax * thumb.y, ax * thumb.x + ay * thumb.y) * 180 / Math.PI };
+  };
+  const leads = (e) => {
+    if (e.type === "pointermove" && !thumb) return;
+    const r = stick.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width * 2 - 1) / REACH, y = ((e.clientY - r.top) / r.height * 2 - 1) / REACH, far = Math.max(1, Math.hypot(x, y));
+    thumb = { x: x / far, y: y / far }; touched = true;
+    stick.classList.add("held"); stick.firstElementChild.style.translate = `${thumb.x * REACH * r.width / 2}px ${thumb.y * REACH * r.height / 2}px`;
+    if (led() && teddy.doing?.name !== "drive") teddy.lead(led);
+  };
+  stick.addEventListener("pointerdown", (e) => { stick.setPointerCapture(e.pointerId); leads(e); });
+  stick.addEventListener("pointermove", leads);
+  stick.addEventListener("lostpointercapture", () => { thumb = null; stick.classList.remove("held"); stick.firstElementChild.style.translate = ""; });
+
   // Arrow keys steer him like a toy car.
   const keys = new Set(), { walk_forward, walk_backward } = facts.gaits, KEYS = { ArrowUp: "ahead", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right" };
   addEventListener("keydown", (e) => {
@@ -497,6 +519,7 @@ async function main() {
     const passed = Math.min(0.05, (now - last) / 1000) * pace;
     last = now; owed += passed;
     const live = ghosts.alive ? ghosts.all : [], begun = performance.now();
+    if (!teddy.busy && led()) teddy.lead(led);  // the thumb is still there, and he has got up or put his feet together
     let steps = Math.floor(owed / teddy.dt);
     owed -= steps * teddy.dt;
     while (steps-- > 0) {
