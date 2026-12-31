@@ -4,7 +4,8 @@ When he falls silent the last rows say what came before: an empty battery, heat,
 And when his charging cable is in but the battery goes down all the same, he says so himself.
 
 The board tells only the voltage. From how it goes he knows when he lives on his battery alone and for how many minutes he can
-still walk on it (`Pulse.left`). He asks for his charger in time, and when he has it again, whether to mind his cables.
+still walk on it (`Pulse.left`). He asks for his charger in time, and when he has it again, whether to mind his cables. Switched
+on with his charger in he asks that too, but only once until the cable limit has been on again.
 
 `cut_off` is for the moment when nobody answers him over the network: whether it is his own cable, which whoever stands
 beside him can mend.
@@ -66,6 +67,8 @@ class Pulse:
         self.calm: deque[tuple[float, float]] = deque()  # (when, volts) of the last minutes, while he rested in them
         self.ends: float | None = None  # when he can walk no longer on his battery alone
         self.told = math.inf  # ... for so many minutes he has said that already
+        self.new = True  # he has just been started, and doesn't know yet whether his charger is in
+        self.asked = path.with_name("cables-asked")  # it is there once he has asked, until he minds his cables again
         self.sent: dict[str, str] = {}  # what each network port had sent a minute ago
         self._over = threading.Event()
 
@@ -88,6 +91,8 @@ class Pulse:
 
     def beat(self, now: float, minute: Sequence[Now]) -> None:
         known, last, rested = [s.battery_mv for s in minute if s.battery_mv], minute[-1], all(s.rests for s in minute)
+        if last.plugged_in:
+            self.asked.unlink(missing_ok=True)
         volts = statistics.median(known) / 1000 if known else None
         if rested and volts:
             self.rested.append((now, volts))
@@ -112,12 +117,15 @@ class Pulse:
         if len(seen) >= FEWEST:
             pace = -statistics.linear_regression([t / 60 for t, _ in self.calm], [lasts(v) for v in seen]).slope
         if volts > CHARGER_V or min(seen[-2:]) > min(seen) + JUMP_V or pace is not None and pace < -SLOW:
-            if self.ends is not None and not last.plugged_in:
-                self.warn("I have my charger again, but I don't mind my cables just now. Shall I mind them again?", "battery")
-            self.ends, self.told = None, math.inf
+            if not last.plugged_in and (self.ends is not None or self.new and not self.asked.exists()):
+                self.warn(f"I have my charger{'' if self.ends is None else ' again'}, but I don't mind my cables just now. "
+                          "Shall I mind them again?", "battery")
+                self.asked.touch()
+            self.ends, self.told, self.new = None, math.inf, False
         elif volts < ALONE_V and (self.ends is not None or max(seen) > CHARGER_V or pace is not None and pace > SLOW):
             if max(seen) > CHARGER_V:  # the charger has just come out, and how the volts fell then says nothing about the pace
                 self.calm, pace = deque(list(self.calm)[-1:]), None
+            self.new = False
             pace = 1 + ((pace or 1) - 1) * min(1.0, 60 * len(self.calm) / WHILE_S)  # few minutes say little about it
             minutes = max(0.0, lasts(volts) - lasts(last.least_mv / 1000 + GIVES_V)) / min(FAST, max(SLOW, pace))
             self.ends, left = now + 60 * minutes, round(minutes)

@@ -66,6 +66,7 @@ def test_a_move_now_and_then_does_not_hide_it(pulse):
 @pytest.mark.parametrize("charged_before", [[12.62] * 10, []])
 def test_on_his_battery_alone_he_knows_how_long_he_can_walk(pulse, charged_before):
     at, thought, said = minutes(pulse, charged_before, plugged_in=False), [], []
+    pulse.said.clear()  # about his cables
     assert pulse.left(at) is None
     ends = int(np.argmax(ALONE < 11.1))  # that afternoon a walk ended here: the step had drawn it down to 10.9
     for i, v in enumerate(ALONE):
@@ -87,6 +88,17 @@ def test_he_has_his_charger_again(pulse, minds_cables, says):
     pulse.said.clear()
     minutes(pulse, [11.95, 12.0, *np.linspace(12.0, 12.62, 40)], plugged_in=minds_cables, start=at)
     assert pulse.left(at) is None and len(pulse.said) == len(says) and all(a in b for a, b in zip(says, pulse.said))
+
+
+def test_switched_on_with_his_charger_in_he_asks_once_about_his_cables(pulse):
+    def switched_on(volts, minds_cables=False) -> int:
+        p = Pulse(pulse.path, pulse.look, pulse.warn)
+        pulse.said.clear()
+        minutes(p, volts, plugged_in=minds_cables)
+        return sum("Shall I mind them again?" in text for text in pulse.said)
+    assert not switched_on(ALONE[:20])  # nobody has plugged him in
+    assert switched_on([12.62] * 5) == 1 and not switched_on([12.62] * 5)  # they don't want it
+    assert not switched_on([12.62] * 5, minds_cables=True) and switched_on([12.62] * 5) == 1  # it was on again since
 
 
 @pytest.mark.parametrize("volts", [

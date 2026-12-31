@@ -256,8 +256,9 @@ No brain is needed for these and none can switch them off:
   feed), and for how long he can still walk on his battery (`battery_left_min` in teddyd's `state`; about an hour in all,
   measured on 2026-12-29 while somebody played with him). He asks for his charger 15 minutes before he no longer can
   (setting "battery notice"), again when it is too low, and once he is charged, whether to mind his cables (`warn`, kind
-  `battery`). On his battery he does not dream. When nobody answers him over the network, `cut_off()` tells whether it is his
-  own cable: out, or stuck (see Network port).
+  `battery`); switched on with his charger in he asks that too, but only once until he has minded them again. On his battery
+  he does not dream. When nobody answers him over the network, `cut_off()` tells whether it is his own cable: out, or stuck
+  (see Network port).
 - **Switched off at any moment**: nobody has to shut him down first. A file he keeps is written beside the old one and then
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and

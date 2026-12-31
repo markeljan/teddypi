@@ -26,11 +26,12 @@ Status markers: [x] done · [~] in progress · [ ] todo
   board, 2026-12-25: 5 ms from a request to the first servo, 9 ms from a stop to the last one
 - [x] Falls: he feels one coming, lets go, gets up from his face, his back and his side and finishes what he was doing. On
   the real body he has done so after every fall since 23 December; he also says whether somebody pushed him
-- [~] Walking and turning, steered by his sense of balance: four real turns on 24 December without a fall, the walk fell. The
-  walk of 28 December, made for his soft carpet and for how his body bends, holds up in the simulator and still has to
-  be walked
-- [~] He knows where he stands, by his legs, the gyro and the carpet that his camera sees (2026-12-24): simulated within
-  6 cm; the real one has recognized his carpet after two turns
+- [x] Walking and turning, steered by his sense of balance: on 29 December he walked 39 times on his real carpet, ahead, back
+  and to both sides, without a fall, and turned a quarter in five seconds
+- [~] He knows where he stands, by his legs, the gyro and the carpet that his camera sees (2026-12-24). The real one recognized
+  his carpet after five of six moves on 29 December; he goes 5 cm further ahead than his legs say, and learns that from it
+- [~] New versions by himself, or by word, and whole at his next start when he is switched off in the middle of one
+  (2026-12-31, `docs/CORE.md`): rehearsed on the simulated one, still to be seen on the real one
 - [~] "Come here" and "go back to your place", looking at the floor in front of him first (2026-12-25): simulated only
 - [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `look`), `tools/latency.py --him` open
 
