@@ -157,8 +157,8 @@ class Twin:
             job["down"] = True  # he fell, and now he gets up: another story
         if job is None or job["down"]:
             return
-        if d.get("gait", "").startswith("walk"):
-            d = d | {"count": min(FEW, d["count"])}
+        if d.get("gait", "").startswith("walk") and d["count"] > FEW:
+            d, job["long"] = d | {"count": FEW}, True
         worlds, job["to_floor"] = job["worlds"], bool(d.get("to_floor"))
         trace, job["goal"] = play(self.lab, d, job["state"], job["goal"], worlds, job["models"])
         tilt = np.nan_to_num(trace.tilt, nan=180.0)
@@ -245,8 +245,9 @@ class Twin:
             fell, real_fell = fell | tips(tilt), bool(tips(rows["tilt"][after]))
         missed = fell != real_fell
         once = np.where(missed & ~missed.all(), 20.0, 0.0)  # when he falls in none of them, that says nothing about them
-        # how he lands is chance, and into another direction somebody has steered him
-        if not (real_fell or job["to_floor"] or d.get("steered")):
+        # how he lands is chance, into another direction somebody has steered him, and after a few steps more he faces ahead
+        # again, wherever the first ones have turned him
+        if not (real_fell or job["to_floor"] or d.get("steered") or job.get("long")):
             once = once + ((job["turn"] - (d.get("turn_deg") or 0.0)) / TURN_SD) ** 2
         lean, course, late = self._off(job, rows[::5])
         once, best = once + lean, float(course.min())
