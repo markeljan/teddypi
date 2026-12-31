@@ -45,6 +45,7 @@ teddy.moves()                                  # each with "ok" or "why" not, an
 teddy.aside("talk_open_left")                  # a gesture by the way, while he talks; BodyError = not now
 teddy.look_around()                            # his head turns left, right and back (10 s): the room as one wide picture
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
+teddy.steer(heading, count=5)                   # in the middle of a walk: this direction, and five steps from now on, 0 = stop
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.come(walks={"walk_forward": "walk_forward_140"})  # "walk to me with long strides", which `vary` has made
 teddy.go_to(0.3, -0.1)                          # a spot on the floor: metres ahead of his place and left of it, as `now().place`
@@ -128,7 +129,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `felt.slid` | teddyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
 | `felt.hands` | teddyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
 | `moving` | teddyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |
-| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say and the carpet has taught him; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `guard` (what broke it off: tilt, hot, low_battery, no_imu or cables), `label` |
+| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say and the carpet has taught him; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `steered` (a walk that got another direction on the way), `guard` (what broke it off: tilt, hot, warm, low_battery, no_imu or cables), `label` |
 | `placed` | teddyd | After steps, a turn or a fall he has recognized the carpet: where he stands (`ahead_cm`, `left_cm`, `turned_deg` from where his cables were laid out), `off_cm` (so far off was what he had reckoned), `points` (places on the carpet that say so), `job` (the last one) |
 | `falling` | teddyd | He gave a move up because he falls: `tilt`, `ahead` (where the tilt is heading), `move` |
 | `fell`, `recovered` | teddyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
@@ -158,9 +159,12 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 ## Where he stands (teddyd)
 
 His cables let him go half a metre, so teddyd has to know where he is (`tether` in the state: `ahead_cm`, `left_cm`,
-`turned_deg`, `teddyd/leash.py`). Turns count as the gyro has them. How far his steps take him his legs tell
-(`teddyd/legs.py`): the foot that carries him stays where it is, so his joints and his balance say how the rest of him moves
-over it. When a servo was silent for half a second meanwhile, his usual step counts, as it was measured in the simulator.
+`turned_deg`, `teddyd/leash.py`). Turns count as the gyro has them: how far his front has turned (`Senses._turns`), not how
+fast he turns round the vertical. With every step he rolls and nods, the one a little after the other, and that alone added
+up to 12 degrees in 30 simulated steps, 25 at worst, and in his quick walk to 60, although he faced the same way as before.
+How far his steps take him his legs tell (`teddyd/legs.py`): the foot that carries him stays where it is, so his joints and
+his balance say how the rest of him moves over it. When a servo was silent for half a second meanwhile, his usual step
+counts, as it was measured in the simulator.
 In 24 simulated worlds, with his joints and his balance 2 degrees off, that was off by (2026-12-28)
 
 | | his usual step | his legs |
@@ -242,7 +246,8 @@ No brain is needed for these and none can switch them off:
   reason in his own words, for a voice to pass on: "my battery is down to 10.80 V, and below 10.9 V I don't move". One that
   began with "tethered:" had him tell people that his cable had stopped him, whatever came after it. A step draws the battery
   down by 0.2 V, so in the end it is a walk that reaches its limit first: he puts his feet together with one more step, as
-  where his cables end. (Until 2026-12-29 he went limp with one foot in the air.)
+  where his cables end. (Until 2026-12-29 he went limp with one foot in the air.) A joint that gets to 70 °C on the way ends
+  a walk like that, too: forty steps take him 45 s, and he would not begin them any more.
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),

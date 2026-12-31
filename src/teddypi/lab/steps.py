@@ -10,7 +10,8 @@ What has come of that meets his usual steps in worlds that neither has seen. Whe
 surely, and throws him no more often, it goes through the check of every everyday move (check.py) and is a move of his
 own, `new_walk_forward`. So far it is only dreamed: when he is asked to practise he walks with both on his carpet, by
 turns (practice.py, contest.py). If it is the better one there too, it is `my_walk_forward` and how he walks from then
-on (motion/usual.py).
+on (motion/usual.py). When somebody improves his walk or the simulator, it goes through that check again. Where it does
+not pass any more he goes half the way back to how he was made, and only then gives it up.
 """
 
 from __future__ import annotations
@@ -293,8 +294,18 @@ class Steps:
         kind, updated = KINDS[about], False
         for who, files in self._doubtful(about).items():
             his = not files.keys().isdisjoint(usual.wanted().values())  # not what he has given up
-            if (who == WISH or len(files) == len(kind.moves)) and (yield from self._checked(files)):
+            whole = who == WISH or len(files) == len(kind.moves)
+            if whole and (yield from self._checked(files)):
                 updated |= his
+                continue
+            # Since he steers with his soles he walks at full speed all the time. The way that had won on his carpet asked too
+            # much of his joints then, in 9 of 64 worlds, and would have been gone. Half the way back it was still 20 % quicker
+            # than how he was made, and passed in 61 (2026-12-31)
+            if whole and his and who == MINE and (half := _half_back(kind, files)) and (yield from self._checked(half)):
+                updated = True
+                text = (f"My own way to {kind.says} did not hold up any more after my last update. Half the way back to how I "
+                        "was made it does, so that is how I do it now.")
+                bus.publish("learned", {"what": about, "text": text})
                 continue
             for name in files:
                 (user_dir() / "moves" / f"{name}.json").unlink(missing_ok=True)
@@ -340,8 +351,7 @@ class Steps:
         if not how["better"] and how["gain"] > BETTER and not made:
             # Quicker, but they throw him more often: the last rounds have gone too far. Half the way there he was still
             # quicker by 44 % and fell 3 times in 576 worlds, all the way 20 times, and the usual way 9 (2026-12-29)
-            was = kind.of(best(kind.moves[0]))
-            numbers = {k: float(f"{(was[k] + v) / 2:.4g}") for k, v in numbers.items()}
+            numbers = between(numbers, kind.of(best(kind.moves[0])))
             how = yield from self._meet(kind, numbers, where + APART)
         if not how["better"]:
             return None
@@ -432,6 +442,22 @@ class Steps:
         bus.publish("dreamed", {"name": name, "effect": about, "value": how["quicker"], "unit": "%", "says": says,
                                 "holds_up": f"{how['of'] - now} of {how['of']}", "text": text})
         return {"name": name, "says": says}
+
+
+def between(one: dict[str, float], other: dict[str, float]) -> dict[str, float]:
+    """The numbers of the steps half the way from one to the other."""
+    return {k: float(f"{(v + other[k]) / 2:.4g}") for k, v in one.items()}
+
+
+def _half_back(kind: Kind, files: dict[str, dict]) -> dict[str, dict]:
+    """These steps of his own, {name: its file}, half the way back to how he was made. {}: they have a number that his steps
+    do not have any more."""
+    try:
+        return {name: row | {"numbers": between(kind.of(user_dir() / "moves" / f"{name}.json"), kind.of(MOVES / f"{move}.json")),
+                             "description": f"{kind.says} my own way, half the way back to how I was made to"}
+                for move in kind.moves for name, row in files.items() if name == f"{MINE}_{move}"}
+    except ValueError:
+        return {}
 
 
 def compared(was: np.ndarray, now: np.ndarray) -> dict:

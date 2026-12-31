@@ -46,7 +46,7 @@ def leaned(rows) -> float:
 @needs_model
 def test_he_goes_as_far_once_more_as_he_did(lab, tmp_path):
     """Nobody measures where he is: the replay knows it from his joints and the foot that carries him."""
-    for walk, count in (("walk_forward", 3), ("turn_left", 2)):
+    for walk, count in (("walk_forward", 3), ("turn_left", 3)):
         trace = recording(lab.world.physics, tmp_path / "walk.npz", walk, count)
         did, seen = lab.world.trajectory(trace, 0), again.watch(lab, tmp_path / "walk.npz")
         for rows, off in ((seen["real"], 2), (seen["imagined"], 12)):  # imagined once more, a turn comes out a little different

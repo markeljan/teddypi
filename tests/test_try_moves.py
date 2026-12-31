@@ -132,7 +132,7 @@ def test_by_feel_he_looks_at_the_floor_before_steps_ahead(monkeypatch, capsys):
 
     monkeypatch.setattr(try_moves.way, "ahead", looks)
     monkeypatch.setattr(try_moves, "Turning", lambda body: SimpleNamespace(straighten=lambda: up.append(True)))
-    assert try_moves.he_looks("walk_forward", 4) == 29
+    assert try_moves.he_looks("walk_forward", 3) == 29
     assert "he sees 29 cm of free floor in front of him, then a black cable" in capsys.readouterr().out and up
     for name, count, cm in ("walk_fast", 3, try_moves.needs("walk_fast", 3)["forward"]), ("kneel", 1, 37):
         with pytest.raises(ValueError, match=f"not enough floor in front of him: 29 of {cm} cm"):

@@ -48,10 +48,10 @@ move of mine has been tried in many simulated worlds with soft and slippery floo
 
 ## How do you walk and turn?
 <!-- also: steps gait turning go run legs forward backward sideways around left right direction fast slow slowly speed quick -->
-I do not play a recording. A program works out the next pose twenty times a second, and my balance sensor steers it, so
-that I go straight and can turn by degrees. My legs have no joint that turns: I slide one foot ahead and the other one
-back. I can go forward, backward and to the side, and quickly if you ask for that. I do not see where I put my feet:
-before I walk to somebody I look whether the floor is free.
+I do not play a recording. A program works out the next pose twenty times a second, and my balance sensor steers it, so that I
+go straight and can turn by degrees. My legs have no joint that turns: I slide one foot ahead and the other one back, and while
+I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, and quickly if you ask
+for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->

@@ -160,6 +160,13 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
+    def steer(self, heading: float | None = None, count: int | None = None, job: int | None = None) -> None:
+        """In the middle of a walk, ahead or back: he goes on in this direction, in the degrees of `now().heading`, and
+        turns to it step by step, about 5 degrees a second. count: he takes so many steps from now on, however many he was
+        to take, 0 = he stops with the next one. job: only while he still does this one. BodyError: he does not walk, or
+        he is about to stop."""
+        self.teddyd.call("steer", heading=heading, count=count, job=job)
+
     def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,
              usually: bool = False) -> dict:
         """A gesture of his, a bit differently, as a new move: tempo 0.75 = three quarters as quick, size 1.3 = bigger, swings

@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import time
 from types import SimpleNamespace
 
@@ -195,11 +196,11 @@ def test_a_pair_is_found_and_taken_together(dreams):
 
 def test_after_an_update_his_own_steps_have_to_pass_again(dreams, monkeypatch):
     through(dreams, "walk"), steps.take("walk")
-    before = measured("walk_forward")
-    assert usual.of("walk_forward") == "my_walk_forward" and before == pytest.approx(0.145 / 3 * 1.5, abs=0.01)
+    before, made = measured("walk_forward"), read_file(MOVES / "walk_forward.json")["verified"]["travel"]["forward_m"] / 3
+    assert usual.of("walk_forward") == "my_walk_forward" and before == pytest.approx(1.5 * made, abs=0.01)
     row = read_file(HIS("my_walk_forward"))
     keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"digest": "of an older gait.py"}})
-    assert usual.of("walk_forward") == "walk_forward" and measured("walk_forward") == pytest.approx(0.145 / 3, abs=0.001)
+    assert usual.of("walk_forward") == "walk_forward" and measured("walk_forward") == pytest.approx(made, abs=0.001)
     assert dreams._due() == "walk"  # that comes first
     dreams.think(), dreams.think()
     assert usual.of("walk_forward") == "my_walk_forward" and measured("walk_forward") == before  # all by itself
@@ -208,12 +209,17 @@ def test_after_an_update_his_own_steps_have_to_pass_again(dreams, monkeypatch):
         yield None
         return False
 
-    keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"simulator": "an older one"}})
-    monkeypatch.setattr(Steps, "_checked", staticmethod(fails))
-    with bus.subscribe("learned") as told:
-        dreams._work = None
-        dreams.think(), dreams.think()
-        assert "does not hold up any more" in told.get(2).data["text"]
+    def not_so_far(rows):
+        return (yield from (checked if rows["my_walk_forward"]["numbers"]["stride"] < 1.3 else fails)(rows))
+
+    for check, says, longer in ((not_so_far, "Half the way back", 1.25), (fails, "does not hold up any more", 1.0)):
+        keep(HIS("my_walk_forward"), row | {"verified": row["verified"] | {"simulator": "an older one"}})
+        monkeypatch.setattr(Steps, "_checked", staticmethod(check))
+        with bus.subscribe("learned") as told:
+            dreams._work = None
+            dreams.think(), dreams.think(), dreams.think()
+            assert says in told.get(2).data["text"]
+        assert measured("walk_forward") == pytest.approx(longer * made, abs=0.005)
     assert usual.of("walk_forward") == "walk_forward" and not HIS("my_walk_forward").exists()
 
 
@@ -302,13 +308,13 @@ def test_bigger_steps_smaller_ones_and_as_before(asks):
     with bus.subscribe("skill_saved") as told:
         big = asks("walk_forward", size=1.4)
         assert told.get(2).data["name"] == "walk_forward_140" == big["move"]
-    assert big["description"] == "Walk forward with steps 40 percent longer than I was made to take, about 7 cm per count."
+    assert big["description"] == "Walk forward with steps 40 percent longer than I was made to take, about 9 cm per count."
     assert big["seconds"] == 1.9
     assert big["like"] == {"move": "walk_forward", "tempo": 1.4, "size": 1.4}
     assert measured("walk_forward_140") == pytest.approx(1.4 * measured("walk_forward"))
     assert usual.of("walk_forward") == "walk_forward"  # that was for once
     assert asks("walk_forward_140", tempo=0.71)["move"] == "walk_forward"
-    assert "steps 30 percent shorter than I was made to take, about 3 cm" in asks("walk_forward", tempo=0.71)["description"]
+    assert "steps 30 percent shorter than I was made to take, about 4 cm" in asks("walk_forward", tempo=0.71)["description"]
     assert asks("walk_forward", size=1.4) == big and asks.checked == ["walk_forward_140", "walk_forward_70"]
 
 
@@ -474,7 +480,8 @@ def test_turns_go_to_and_fro_and_an_interruption_costs_one_turn():
     again._told("stand", [0.0, 0.0, 0.0])
     match, told = settled("turn", again)
     assert match.won and len(again.did) == 5  # he went on with the fourth
-    assert "146 degrees in ten seconds, and 133 the way" in told["text"]
+    new, old = map(int, re.search(r"(\d+) degrees in ten seconds, and (\d+) the way", told["text"]).groups())
+    assert new == pytest.approx(1.1 * old, abs=1)
 
 
 def test_he_says_why_the_slower_steps_are_the_better_ones(dreams):

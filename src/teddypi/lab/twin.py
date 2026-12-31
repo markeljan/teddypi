@@ -49,6 +49,7 @@ COMMAND_S, READING_S = 0.00087, 0.002  # a frame reaches one servo after the oth
 LATE_S = np.arange(0, 0.0651, 0.005)  # how long the servos may take on top of that
 KEEP_S = 9.0  # teddyd keeps real samples a little longer than this
 KEEP = 4  # jobs
+FEW = 5  # steps of a walk: after that he goes on as before, and thirty would take the twin longer than him
 HELD = flags(held=True)
 
 
@@ -156,6 +157,8 @@ class Twin:
             job["down"] = True  # he fell, and now he gets up: another story
         if job is None or job["down"]:
             return
+        if d.get("gait", "").startswith("walk"):
+            d = d | {"count": min(FEW, d["count"])}
         worlds, job["to_floor"] = job["worlds"], bool(d.get("to_floor"))
         trace, job["goal"] = play(self.lab, d, job["state"], job["goal"], worlds, job["models"])
         tilt = np.nan_to_num(trace.tilt, nan=180.0)
@@ -242,7 +245,8 @@ class Twin:
             fell, real_fell = fell | tips(tilt), bool(tips(rows["tilt"][after]))
         missed = fell != real_fell
         once = np.where(missed & ~missed.all(), 20.0, 0.0)  # when he falls in none of them, that says nothing about them
-        if not (real_fell or job["to_floor"]):  # how he lands is chance
+        # how he lands is chance, and into another direction somebody has steered him
+        if not (real_fell or job["to_floor"] or d.get("steered")):
             once = once + ((job["turn"] - (d.get("turn_deg") or 0.0)) / TURN_SD) ** 2
         lean, course, late = self._off(job, rows[::5])
         once, best = once + lean, float(course.min())

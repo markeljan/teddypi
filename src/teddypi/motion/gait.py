@@ -99,6 +99,7 @@ class Gait:
     turn_slip: float = 0.5
     turn_by: float = 1.0  # his feet slide in the first part of the time that both stand; this share of it
     creep: float = 0.0  # mm/s he drifts forward when stepping on the spot; taken off
+    edge: float = 4.0  # degrees his soles tip at most, to hold his direction
 
     def tuned(self, **changes) -> Gait:
         known = {f.name for f in fields(self)}
@@ -201,7 +202,7 @@ QUICK = Gait(period=0.506, height=188.7, out=54.5, ahead=9.5, lean=-1.4, lean_sp
              rock=0.66, rises=1.7, starts=5.0, stops=4.0, dwell=1.9, lift=13.6, swing=0.405, push=2.1, hip_out=6.0,
              ankle_out=0.4, arms=11.2, roll_p=0.136, roll_d=0.042, pitch_p=-0.005, pitch_d=0.03, ankle_share=1.68,
              upright=0.5, level=0.7, level_share=1.0, level_rate=0.4, level_at=1.24, side_level=1.9, step_p=0.75,
-             step_d=0.07, max_forward=135.0, slip=0.835)
+             step_d=0.07, max_forward=135.0, slip=0.835, edge=6.0)
 # ... and turning quickly, which takes no steps but between two twists of his feet (Pivot).
 TWISTS = Twists()
 # Both feet flat, his weight over the middle of the soles. His hips are 7 mm further back than in Hiwonder's stand,
@@ -213,11 +214,14 @@ STAND = Gait(height=213.0, ahead=12.5, out=50.0, lean=0.0)
 STAND_ARMS = {"left_shoulder_pitch": 4.0, "right_shoulder_pitch": 4.0, "left_shoulder_roll": 10.0,
               "right_shoulder_roll": -10.0, "left_elbow": -8.0, "right_elbow": 8.0}
 HEADING_GAIN = 5.0  # degrees/s per degree off course, on the spot: slow steps would only twist his feet in the pile
-# While he walks he only holds his direction. His feet twist in the carpet and turn him 10 degrees to and fro with every
-# step, so the mean of a whole cycle counts. When he answered every twist at once, his feet slid apart in the middle of
-# walking, and that threw him (2026-12-24, 4:20 pm).
-STRAIGHT_GAIN, STRAIGHT_DPS = 0.67, 7.0
-STRAIGHT_SLOWS = 0.52  # and he walks this share slower while he steers as much as he may: at full speed it does nothing
+# While he walks he only holds his direction, by the mean of a whole cycle: every step turns him 10 degrees to and fro.
+# When he answered every twist at once, his feet slid apart in the middle of walking, and that threw him (2026-12-24,
+# 4:20 pm). Ahead and back he does it with the sole of the foot that carries him: tipped a little to one side it pushes
+# him on with that edge, past his middle, and that turns him, by about 2.5 degrees/s for every degree. His feet cannot do
+# that by sliding past each other: on a carpet like his it does not turn him while he walks, it only slows him down.
+EDGE_GAIN, EDGE_SUMS = 0.5, 0.15  # degrees per degree off course, and the same per second
+STRAIGHT_GAIN, STRAIGHT_DPS = 0.67, 7.0  # to the side and on the spot his feet slide
+STRAIGHT_SLOWS = 0.52  # and he goes this share slower while he steers as much as he may: at full speed it does nothing
 HEADING_OK = 4.0  # end a turn on the spot this close: the last step still turns him
 # While a left and a right step turn him less than this share of what they should, his feet slide further, up to so many
 # times as far, and so much more every second. A carpet that grips well needs that; on others it would only throw him.
@@ -269,6 +273,7 @@ class Walk:
         self.further = 1.0  # so many times as far do his feet slide
         self.roll = self.pitch = self.droll = self.dpitch = 0.0
         self.off_level = self.off_side = 0.0  # degrees the ankles have to make up for, mm the body
+        self.edge = self._missed = 0.0  # degrees his soles tip, + = he turns to the left; what he was off, summed up
         self.caught = {1: 0.0, -1: 0.0}  # mm each foot stands further ahead, to catch him
         self.placed = {1: [0.0, 0.0], -1: [0.0, 0.0]}  # ... and further ahead and out, in a stance of its own (Firm)
         self.place = {1: [0.0, 0.0], -1: [0.0, 0.0]}  # where the next step of each foot puts it
@@ -296,7 +301,7 @@ class Walk:
             return self.want[2]
         if self._on_the_spot():
             return _clip(HEADING_GAIN * self._off(), self.spinning.max_turn)
-        return _clip(STRAIGHT_GAIN * (self.heading - self._facing()), STRAIGHT_DPS)
+        return 0.0 if self.want[0] else _clip(STRAIGHT_GAIN * (self.heading - self._facing()), STRAIGHT_DPS)
 
     def _on_the_spot(self) -> bool:
         """He turns until he faces `heading`. In everything else he only holds it."""
@@ -314,6 +319,15 @@ class Walk:
         for i, (v, limit) in enumerate(zip((forward, side, turn), self._limits())):
             if v is not None:
                 self.want[i] = _clip(float(v), limit)
+
+    def face(self, heading: float) -> None:
+        """In the middle of a walk: from now on he holds this direction, in the degrees that `state.heading` counts."""
+        if self._last is not None:
+            self.steer(heading=self.turned + heading - self._last)
+
+    def go_on(self, seconds: float) -> None:
+        """In the middle of a walk that ends by itself: it ends after so many seconds more, 0 = with the next step."""
+        self.seconds += seconds - self.left
 
     def finish(self) -> None:
         self.ending = True
@@ -340,6 +354,11 @@ class Walk:
         """He lifts his feet. Before and after that he rocks."""
         return self.first <= self.phase < self.last
 
+    @property
+    def left(self) -> float:
+        """Seconds of steps that he has still before him, of a walk that ends by itself."""
+        return self.seconds - max(0.0, self.phase - self.first) * self.gait.period
+
     # ---- controller -------------------------------------------------------------------------------------------------
 
     def start(self, state=None) -> dict[str, float]:
@@ -360,6 +379,7 @@ class Walk:
             self._rest -= dt
             return self.pose()
         self._course()
+        self._edge(dt)
         g, rate = self.gait, 2 * dt / self.gait.period  # full speed after half a step
         if self._faced and self._on_the_spot() and self.phase > self.first + 1 and not self.ending:
             got = math.copysign(1.0, self.now[2]) * (self.turned - self._faced[0])
@@ -451,6 +471,17 @@ class Walk:
             self.finish()
         self._best = min(self._best, mean)
 
+    def _edge(self, dt: float) -> None:
+        """Walking ahead or back he tips his soles, until he faces where he should. Before two steps are through he does not
+        know where he faces."""
+        if self.heading is None or not self.want[0] or self.phase < self.first + 1:
+            self.edge = self._missed = 0.0
+            return
+        off, most = self.heading - self._facing(), self.gait.edge
+        if abs(self.edge) < most or off * self.edge < 0:
+            self._missed += off * dt
+        self.edge = _clip(EDGE_GAIN * off + EDGE_SUMS * self._missed, most)
+
     def _facing(self) -> float:
         """`turned` as the mean of a whole cycle: every step turns him to and fro."""
         return sum(self._faced) / len(self._faced) if self._faced else 0.0
@@ -478,6 +509,7 @@ class Walk:
         side_mm = self.now[1] * travel / g.side_slip
         out_mm += k * (g.turn_wide * abs(turn) / g.max_turn + g.side_wide * abs(self.now[1]) / g.max_side)
         slide = self.further * math.radians(turn * g.period / 2) * out_mm / g.turn_slip
+        tips = self.edge if self.want[0] > 0 else -self.edge  # backwards the other edge does it
         pose, swung = dict(STAND_ARMS), 1.0 if 0.25 < p < 0.75 else -1.0  # the arms swing against the legs
         for side, name, shift in ((1, "left", 0.0), (-1, "right", 0.5)):
             q = (p + shift + stand / 2 - 0.25) % 1.0  # 0..stand on the floor, then in the air; left mid stance at 1/4
@@ -494,7 +526,7 @@ class Walk:
             joints = leg(side, ahead + s * ahead_mm + side * spin * slide + k * self.caught[side] + further,
                          out_mm + side * (s * side_mm - body) + wider, height + k * (g.push * press - up_mm))
             joints["hip_roll"] -= side * k * g.hip_out * press
-            joints["ankle_roll"] += side * k * g.ankle_out * press
+            joints["ankle_roll"] += k * (side * g.ankle_out - tips) * press
             joints["hip_pitch"] += fix - lean
             joints["ankle_pitch"] += _clip(fix * g.ankle_share + k * self.off_level, ANKLE_MAX)
             pose |= {f"{name}_{j}": v for j, v in joints.items()}

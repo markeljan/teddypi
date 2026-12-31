@@ -12,7 +12,7 @@ from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
-from teddypi.motion import around
+from teddypi.motion import around, going
 from teddypi.motion.around import LEVEL_DEG, View, pixels
 from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, LEFT, LOW_DEG, NEAR_M, RIGHT, SPARE_CM, SPOT_CM, STOPS_CM, WAYS,
                                   UNREAD_CM, come, go_back, go_to)
@@ -23,6 +23,9 @@ BLANK = np.zeros((480, 640, 3), np.uint8)
 WAY = {AHEAD: (0.044, 0), BACK: (-0.03, 0), LEFT: (0, 0.022), RIGHT: (0, -0.022)}
 LONG = {AHEAD: "walk_forward_140", BACK: "walk_backward_140"}
 WAY |= {long: tuple(1.4 * m for m in WAY[move]) for move, long in LONG.items()} | {"walk_fast": (0.09, 0)}
+# So far a count takes him here, metres and degrees, whatever it does by now in the simulator.
+COUNTS = {AHEAD: 0.048, "walk_fast": 0.096, BACK: 0.046, LEFT: 0.057, RIGHT: 0.054, "turn_left": 14.7, "turn_right": 14.5,
+          "quick_left": 16.4, "quick_right": 16.5}
 UP = 32  # so far his head goes up
 THERE_M = NEAR_M + ABOUT_M
 
@@ -91,6 +94,9 @@ class Somebody:
 def views(monkeypatch):
     for sees in ("view", "_seen"):
         monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading))
+    measured = around.measured
+    for module in (around, going):
+        monkeypatch.setattr(module, "measured", lambda move: COUNTS.get(move) or measured(move))
 
 
 @pytest.mark.parametrize("ahead, left", [(2.0, 0.0), (1.2, 0.8), (0.3, -1.5), (1.0, 0.1)])

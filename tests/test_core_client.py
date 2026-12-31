@@ -311,7 +311,8 @@ def test_ten_push_ups_are_ten_in_one_go(teddy):
         book.resolve("push_ups", 11)
     with pytest.raises(ValueError, match="from 1 to 5"):
         book.resolve("squat", 6)
-    assert book.most("walk_forward") == 5 and book.most("quick_left") == book.most("turn_right") == 12  # half a turn
+    assert book.most("quick_left") == book.most("turn_right") == 12  # half a turn
+    assert book.most("walk_forward") == 40 and book.most("step_left") == 5  # what throws him is beginning and stopping
     leash = teddy.d.leash
     leash.x = -0.35  # one push-up takes his feet back by 12 cm, and so do ten
     leash.check(older("push_ups"), 10)
@@ -438,6 +439,58 @@ def test_he_can_have_a_way_to_step_of_his_own(client, teddy):
     verify(path, row | {"numbers": {"lfit": 30.0}})
     with pytest.raises(BodyError, match="no lfit"):
         client.act("march")
+
+
+def test_a_walk_is_steered_and_goes_on_as_long_as_somebody_says(client, teddy):
+    """He need not stop for another direction, nor to be told that there is more floor before him."""
+    folder, legs = teddy.body.studio.user_dir / "moves", []
+    client.teddyd.call("tether", on=False)
+    for name, steps in (("stroll", "walk_forward"), ("sidle", "step_left")):
+        verify(folder / f"{name}.json", {"description": name, "gait": steps})
+    follow, steers = teddy.body.book._follow, lambda: teddy.body._guard and teddy.body._guard.steer
+    teddy.body.book._follow = lambda walk: legs.append(walk) or follow(walk)
+    with pytest.raises(BodyError, match="not walking"):
+        client.steer(90)
+    with bus.subscribe("moved") as told:
+        job = client.act("stroll", 2)["id"]
+        until(lambda: steers() and legs[0].phase > 1)
+        assert legs[0].edge == 0 and legs[0].left < gait.WALK.period
+        client.steer(client.now().heading + 60, 20, job)
+        until(lambda: legs[0].edge == gait.WALK.edge)  # as far to the left as he may
+        assert 18 < legs[0].left / gait.WALK.period <= 20 and client.teddyd.call("job", id=job)["job"]["count"] in (21, 22)
+        for wrong, why in (({"heading": 0, "job": job + 1}, "not walking"), ({"count": 41}, "from 0 to 40"),
+                           ({"heading": math.inf}, "no direction")):
+            with pytest.raises(BodyError, match=why):
+                client.steer(**wrong)
+        client.steer(count=0)
+        until(lambda: legs[0].ending)
+        with pytest.raises(BodyError, match="about to stop"):
+            client.steer(count=5)
+        end = told.get(5).data
+        assert (end["job"], end["result"], end["steered"]) == (job, "done", True)
+        client.act("stroll", 40)
+        until(lambda: steers() and legs[-1].phase > 1)
+        teddy.body.hottest, cool = lambda *ids: (3, "left knee", 70), teddy.body.hottest  # he would begin no walk any more
+        end = told.get(5).data
+        assert end["result"] == "failed" and "left knee is getting too warm" in end["error"] and legs[-1].ending
+        teddy.body.hottest = cool
+    n = len(legs)
+    client.act("sidle")
+    until(lambda: len(legs) > n and teddy.body._guard and teddy.body._guard.walks)
+    with pytest.raises(BodyError, match="not walking"):
+        client.steer(90)
+    client.stop()
+
+
+def test_after_a_fall_he_walks_only_what_is_left(client, teddy):
+    """Thirty steps: up again after twenty of them he has ten before him, and not thirty."""
+    verify(teddy.body.studio.user_dir / "moves" / "stroll.json", {"description": "stroll", "gait": "walk_forward"})
+    legs = teddy.body.book.resolve("stroll", 30)[1]
+    walk = legs.make()
+    assert walk.plan["count"] == 30
+    for _ in range(round(20 * gait.WALK.period / gait.FRAME_S)):
+        assert walk.step(teddy.body.senses, gait.FRAME_S)
+    assert 10 <= legs.make().plan["count"] <= 12
 
 
 def test_a_sequence_repeats_only_its_starred_part(client, teddy, monkeypatch):

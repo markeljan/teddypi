@@ -164,7 +164,7 @@ def test_where_his_cables_end_he_stops_on_both_feet(move, most_cm):
     """Before a move begins he can only guess how far it takes him. His legs count on while he walks."""
     with simulated() as (_, c):
         until(lambda: c.state()["posture"] == "standing")  # he feels his legs
-        feed, walk = BodyFeed(), c.call("act", move=move, count=4)["job"]["id"]
+        feed, walk = BodyFeed(), c.call("act", move=move, count=3)["job"]["id"]
         until(lambda: feed.latest().place[0] > 0.05, 10)
         c.call("tether", on=True, max_steps=1)  # laid out where he began this walk, and good for one step
         until(lambda: c.call("job", id=walk)["job"]["state"] != "running", 10)

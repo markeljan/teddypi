@@ -236,7 +236,8 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   walks as he was made to again and says so (`steps.gives_up`). "Walk like before" is `usual.change("walk_forward")`,
   and "walk your own way again" `usual.change("walk_forward", "my_walk_forward")`. After an update of how he walks he
   takes the steps he was made with, until his own have passed the check again, which is the first thing he dreams of
-  then. If the way he was made to walk is better than his own by now, it gets its chance on the carpet like any other.
+  then. When they do not pass any more he goes half the way back to how he was made, before he gives them up. If the way
+  he was made to walk is better than his own by now, it gets its chance on the carpet like any other.
 - **Practising** (`practice.py`): when somebody asks, his body does what it has never done. Better steps come first.
   Then the everyday moves that are new to his body in just the version he has (`teddyd/record.py` counts them), so that
   nobody has to try out for him what an update brings: steps and turns to both sides, which have to take him at least

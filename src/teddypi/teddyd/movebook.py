@@ -36,7 +36,8 @@ from teddypi.teddyd.stance import Stance
 
 log = logging.getLogger(__name__)
 SHIPPED = REPO_DATA_DIR / "moves"
-MAX_COUNT = 5  # steps of a walk, or whole moves, in one request
+MAX_COUNT = 5  # steps to the side, or whole moves, in one request
+MOST_STEPS = 40  # of a walk, 2 m and more: what throws him is beginning and stopping, not going on
 MOST_ROUND = 12  # counts of a turn on the spot: half a turn in one piece, by his gyro all the way
 MOST_AGAIN = 10  # push-ups: what a move repeats of itself (`again`) goes on in one piece
 ARMS = (6, 7, 8, 14, 15, 16)
@@ -58,6 +59,7 @@ class Steered:
     step: Callable[[object, float], dict[int, int] | None]  # (senses, dt) -> servo -> counts; None = done
     plan: dict  # what the `moving` event says about it, so that the twin can do the same
     finish: Callable[[], None] | None = None  # a walk: puts his feet together with one more step, and is done
+    steer: Callable[[float | None, int | None], int] | None = None  # ... ahead or back: see `Body.steer`
     tells: Callable[[], str | None] | None = None  # what he has just found out, in his words, once
 
 
@@ -305,9 +307,30 @@ class MoveBook:
         first = [] if near(now, goal) or near(now, standing()) else self._to_stand().frames
         return Motion("stand", first + self._way(standing() if first else now, goal, GENTLY, THERE_MS))
 
-    def _steered(self, row: dict, count: int) -> Steered:
-        walk, what = gait.made(row, count), {k: row[k] for k in ("gait", "numbers") if k in row}
-        return Steered(row["gait"], self._follow(walk), what | {"count": count}, walk.finish)
+    def _steered(self, row: dict, count: int) -> Callable[[], Steered]:
+        """Steps. A walk ahead or back can be changed on the way, and called once more, because he fell, he walks only what
+        is left of it."""
+        what = {k: row[k] for k in ("gait", "numbers") if k in row}
+        legs = gait.made(row, count)  # a number that a walk does not have is refused here, not while he walks
+        walks = isinstance(legs, gait.Walk) and bool(legs.want[0])
+        each = legs.seconds / count if walks else 0.0
+
+        def begin() -> Steered:
+            nonlocal legs
+            n = max(1, round(legs.left / each)) if walks else count
+            legs = gait.made(row, n)
+            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks else None)
+
+        def steer(heading: float | None, more: int | None) -> int:
+            if legs.ending:
+                raise ValueError("I'm about to stop")
+            if heading is not None:
+                legs.face(heading)
+            if more is not None:
+                legs.go_on(more * each)
+            return round(legs.seconds / each)
+
+        return begin
 
     def balancing(self, motion: Motion, legs: str, start: dict[int, float] | None = None) -> Steered:
         """The same, and on top of it the ankles of these legs answer the balance sensor (motion/balance.py). It goes on
@@ -370,9 +393,8 @@ class MoveBook:
     def _segments(self, path: Path, count: int, aside: bool) -> list[Motion | Later]:
         row = read_move(path)
         if "gait" in row:
-            gait.made(row, count)  # a number that a walk does not have is refused here, not while he walks
             ms = round(1000 * (step.sways_s + count * step.seconds)) if (step := self.step(path.stem)) else 0
-            return [Later("stand", self._to_stand), Later(row["gait"], lambda: self._steered(row, count), ms)]
+            return [Later("stand", self._to_stand), Later(row["gait"], self._steered(row, count), ms)]
         if "hands" in row:  # once, however often he is asked to
             ms = round(1000 * row["verified"].get("seconds", 0))
             return [Later("stand", self._to_stand), Later(row["hands"], lambda: self._handling(row["hands"]), ms)]
@@ -420,9 +442,10 @@ class MoveBook:
 
     def most(self, name: str) -> int:
         """So often he does it at once."""
-        if self._row(name).get("gait", "").startswith(("turn", "quick")):
+        steps = self._row(name).get("gait", "")
+        if steps.startswith(("turn", "quick")):
             return MOST_ROUND
-        return MOST_AGAIN if self.repeats(name) else MAX_COUNT
+        return MOST_STEPS if steps.startswith("walk") else MOST_AGAIN if self.repeats(name) else MAX_COUNT
 
     def _tags(self, name: str) -> list[str]:
         return (self._row(name).get("move") or {}).get("tags") or []

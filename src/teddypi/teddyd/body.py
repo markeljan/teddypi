@@ -70,7 +70,8 @@ class Guard:
     over: int = 0
     falling: int = 0
     walks: bool = False  # what ends a walk puts his feet together first, unless he is falling or too hot
-    ends: str = ""  # ... and this is it: his cables or his battery
+    steer: Callable[[float | None, int | None], int] | None = None  # ... and changes it on the way (`Body.steer`)
+    ends: str = ""  # ... and this is it: his cables, his battery or a warm joint
 
 
 @dataclass
@@ -204,6 +205,9 @@ class Body:
     def _too_low(self, g: Guard) -> bool:
         return g.everyday and (self.board.battery_mv or 0) < EVERYDAY_MV
 
+    def _too_warm(self, g: Guard) -> bool:
+        return g.everyday and (hot := self.hottest()) is not None and hot[2] >= EVERYDAY_HOT_C
+
     def _check_imu(self) -> None:
         """While something plays, at least 10 times a second (player thread): a guard needs its sense of balance."""
         g, age = self._guard, self.senses.imu_age()
@@ -259,6 +263,14 @@ class Body:
             self.cancelled.set()
             self.motor.halt(freeze=False)
 
+    def steer(self, heading: float | None = None, count: int | None = None) -> int:
+        """The walk he is in goes on in this direction, in the degrees of `senses.heading`: he turns to it step by step. And
+        it ends after so many steps from now on, 0 = with the next one. Says how many it has altogether. ValueError: he
+        does not walk ahead or back, or he is about to stop."""
+        if (guard := self._guard) is None or guard.steer is None:
+            raise ValueError("I'm not walking")
+        return guard.steer(heading, count)
+
     def stop(self) -> None:
         """Stand still, now."""
         self.cancelled.set()
@@ -303,6 +315,7 @@ class Body:
                             **(m.plan if isinstance(m, Steered) else {"frames": [[f.ms, f.pos] for f in m.frames]}))
                 guard.feels = isinstance(m, Steered) and m.tells is not None
                 guard.walks = isinstance(m, Steered) and m.finish is not None
+                guard.steer = m.steer if isinstance(m, Steered) else None
                 steer = functools.partial(self._steer, m, guard, say)
                 if not (self.motor.control(m.name, steer) if isinstance(m, Steered) else self.motor.play(m)):
                     break
@@ -325,12 +338,16 @@ class Body:
             say("My battery ran too low, so I stopped and switched my motors off.")
         elif self.abort_reason == "cables":
             say("My cables don't reach any further, so I stopped.")
+        elif self.abort_reason == "warm":
+            say(f"My {self.hottest()[1]} is getting too warm, so I stopped to let it cool down.")
         return False
 
     def _steer(self, m: Steered, guard: Guard, say: Say, dt: float) -> dict[int, int] | None:
         """The next targets of a move that watches where he leans. A walk ends where his cables or his battery do, on both
-        feet: on 2026-12-29 it drew the battery down to 10.90 V, and he went limp with one foot in the air."""
-        if m.finish and (ends := "cables" if self.strained() else "low_battery" if self._too_low(guard) else guard.ends):
+        feet: on 2026-12-29 it drew the battery down to 10.90 V, and he went limp with one foot in the air. And where he
+        would begin none any more, because a joint is too warm: 40 steps take 45 s."""
+        if m.finish and (ends := "cables" if self.strained() else "low_battery" if self._too_low(guard) else
+                         "warm" if self._too_warm(guard) else guard.ends):
             guard.ends = ends
             m.finish()
         targets = m.step(self.senses, dt)

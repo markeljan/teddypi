@@ -80,7 +80,8 @@ export class Feel {
     const rest = this.calm >= f.REST_S && g.every((x, i) => Math.abs(x - this.bias[i]) - f.GYRO_STEP[i] / (this.up[0] > -0.5 ? 1 : 2) < 2);
     this.gyro = rest ? [0, 0, 0] : g.map((x, i) => x - this.bias[i]);
     this.fuse(a, dt, rest);
-    this.heading += this.up.reduce((sum, u, i) => sum + u * this.gyro[i], 0) * dt;
+    const [x, y, z] = this.up, [gx, gy, gz] = this.gyro, level = x * x + y * y;  // his front turns, not all of him
+    this.heading += (level > f.LEVEL ? (x * gx + y * gy) / level : x * gx + y * gy + z * gz) * dt;
   }
 
   fuse(acc, dt, rest) {
@@ -176,6 +177,7 @@ export class Walk {
     this.further = 1;  // so many times as far do his feet slide
     this.roll = this.pitch = this.droll = this.dpitch = 0;
     this.offLevel = this.offSide = 0;  // degrees the ankles have to make up for, mm the body
+    this.edge = this.missed = 0;  // degrees his soles tip, + = he turns to the left; what he was off, summed up
     const feet = (v) => ({ left: v(), right: v() });
     this.caught = feet(() => 0);  // mm each foot stands further ahead, to catch him
     this.placed = feet(() => [0, 0]);  // ... and further ahead and out, in a stance of its own (Firm)
@@ -199,7 +201,7 @@ export class Walk {
     const g = this.g;
     if (this.heading === null) return this.want[2];
     if (this.onTheSpot) return clip(g.HEADING_GAIN * this.off, g.SPIN.max_turn);
-    return clip(g.STRAIGHT_GAIN * (this.heading - this.facing), g.STRAIGHT_DPS);
+    return this.want[0] ? 0 : clip(g.STRAIGHT_GAIN * (this.heading - this.facing), g.STRAIGHT_DPS);
   }
 
   // He turns until he faces `heading`. In everything else he only holds it, by the mean of a whole cycle.
@@ -235,6 +237,7 @@ export class Walk {
     this.level(dt);
     if (this.rest > 0) { this.rest -= dt; return this.pose(); }
     this.course();
+    this.tip(dt);
     const g = this.gait, rate = 2 * dt / g.period;  // full speed after half a step
     if (this.onTheSpot && this.phase > this.first + 1 && !this.ending) {  // further while a cycle turns him too little
       const { ENOUGH, FURTHER, FURTHER_S } = this.g, got = (this.now[2] >= 0 ? 1 : -1) * (this.turned - this.faced[0]);
@@ -322,6 +325,13 @@ export class Walk {
     this.best = Math.min(this.best, mean);
   }
 
+  tip(dt) {  // walking ahead or back he tips his soles, until he faces where he should
+    const { EDGE_GAIN, EDGE_SUMS } = this.g, off = this.heading - this.facing, most = this.gait.edge;
+    if (this.heading === null || !this.want[0] || this.phase < this.first + 1) { this.edge = this.missed = 0; return; }
+    if (Math.abs(this.edge) < most || off * this.edge < 0) this.missed += off * dt;
+    this.edge = clip(EDGE_GAIN * off + EDGE_SUMS * this.missed, most);
+  }
+
   // `turned` as the mean of a whole cycle: every step turns him to and fro.
   get facing() { return this.faced.length ? this.faced.reduce((sum, a) => sum + a, 0) / this.faced.length : 0; }
 
@@ -343,6 +353,7 @@ export class Walk {
     const ahead = forward * travel / (forward > 0 ? g.slip : g.back_slip), sideways = this.now[1] * travel / g.side_slip;
     const out = s.out + k * (g.turn_wide * Math.abs(turn) / g.max_turn + g.side_wide * Math.abs(this.now[1]) / g.max_side);
     const slide = this.further * turn * g.period / 2 * RAD * out / g.turn_slip;
+    const tips = this.want[0] > 0 ? this.edge : -this.edge;  // backwards the other edge does it
     const pose = { ...STAND_ARMS };
     let swung = p > 0.25 && p < 0.75 ? 1 : -1;  // the arms: 1 the left one ahead .. -1 the right one, against the legs
     for (const [side, name, shift] of [[1, "left", 0], [-1, "right", 0.5]]) {
@@ -364,7 +375,7 @@ export class Walk {
       pose[`${name}_hip_pitch`] = j.hip_pitch + fix - lean;
       pose[`${name}_knee`] = j.knee;
       pose[`${name}_ankle_pitch`] = j.ankle_pitch + clip(fix * g.ankle_share + k * this.offLevel, this.g.ANKLE_MAX);
-      pose[`${name}_ankle_roll`] = j.ankle_roll + side * k * g.ankle_out * press;
+      pose[`${name}_ankle_roll`] = j.ankle_roll + k * (side * g.ankle_out - tips) * press;
     }
     const arm = k * g.arms * swung * (this.want[0] >= 0 ? 1 : -1);
     pose.left_shoulder_pitch -= arm; pose.right_shoulder_pitch += arm;

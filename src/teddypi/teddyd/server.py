@@ -59,7 +59,7 @@ from teddypi.teddyd.head import GESTURES, SAYS, Head, HeadBusy
 from teddypi.teddyd.leash import At, Leash, Step, older, risen
 from teddypi.teddyd.look import Look
 from teddypi.teddyd.motor import IDS
-from teddypi.teddyd.movebook import ARMS, MAX_COUNT, READY
+from teddypi.teddyd.movebook import ARMS, MAX_COUNT, MOST_STEPS, READY
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG, Exposure, Places
 from teddypi.teddyd.pulse import Now, Pulse
 from teddypi.teddyd.record import Record
@@ -563,7 +563,7 @@ class Teddyd:
             bus.publish("moved", {"move": job.move, "job": job.id, "result": job.state, "error": job.error,
                                   "t_start": job.t_start, "t_end": job.t_end, "max_tilt_deg": job.max_tilt_deg,
                                   "turn_deg": job.yaw_deg, "went_cm": job.went_cm, "lying": job.lying_after, "label": job.label,
-                                  "guard": (job.params or {}).get("guard"),
+                                  "guard": (job.params or {}).get("guard"), "steered": (job.params or {}).get("steered", False),
                                   "recoveries": (job.params or {}).get("recoveries", 0),
                                   "got_up_first": (job.params or {}).get("got_up_first", False)}, src="teddyd")
         try:
@@ -1048,6 +1048,20 @@ class Teddyd:
             reply(self.look.scan(msg.get("pans") or (30, 0, -30), msg.get("tilt_deg"), msg.get("settle_s", 0.2), asked_at))
         else:
             raise ValueError(f"unknown op {op!r}")
+
+    def _op_steer(self, msg):
+        """In the middle of a walk: another direction, or so many steps from now on. job: only while he still does this one."""
+        heading, count = msg.get("heading"), msg.get("count")
+        if heading is not None and not math.isfinite(heading := float(heading)):
+            raise ValueError(f"{heading} is no direction")
+        if count is not None and (type(count) is not int or not 0 <= count <= MOST_STEPS):
+            raise ValueError(f"count must be an integer from 0 to {MOST_STEPS}")
+        if (job := self.current) is None or msg.get("job") not in (None, job.id):
+            raise ValueError("I'm not walking")
+        job.count = max(1, self.body.steer(heading, count))
+        if heading is not None:
+            job.params["steered"] = True
+        return {"job": job.id, "count": job.count}
 
     def _op_aside(self, msg):
         return {"ms": self.aside(str(msg.get("move") or ""))}

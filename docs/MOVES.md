@@ -237,7 +237,8 @@ still knows how the move will end.
 ## Walking
 
 `Walk(forward, side, turn, heading, seconds)` in mm/s and degrees. It gives one pose per frame, 20 frames a second.
-`steer()` changes the walk while it runs, `finish()` ends it in the stand. Every walk starts and ends in `stand()`.
+`steer()`, `face()` and `go_on()` change the walk while it runs, `finish()` ends it in the stand. Every walk starts and ends
+in `stand()`.
 
 - He sways over one foot, then the other. How fast he tips forward or back goes to his hips, and three to four times as
   much of it to his ankles. Without an IMU he still walks, on a firm floor.
@@ -274,9 +275,18 @@ still knows how the move will end.
   63 and 59 it was, and 27 the one that something new had cut short. No fall, and 10 s each.
 - **While he does not get on, his feet slide further**, up to two times as far as at first (`FURTHER`). A carpet that
   grips well needs that, and on a slippery one it would throw him: how far his feet slide decides how often he falls.
-- **While he walks he holds his direction**, but he does not answer every twist: the mean heading of a whole step cycle
-  counts. He turns back by 0.67 degrees a second for every degree, 7 at most, and walks slower meanwhile, by half at
-  most: at full speed steering brings little.
+- **While he walks he holds his direction with the edge of his sole** (`edge`, 31 December, not yet on the real carpet). He
+  does not answer every twist: the mean heading of a whole step cycle counts. Is he off, the foot that carries him tips to
+  one side, half a degree for every degree and 4 at most. So he pushes himself on with one edge of it, past his middle, and
+  that turns him by 2.5 degrees a second for each degree, on carpets of every kind; backwards the other edge does it. Until
+  then his feet were to slide past each other for that, as in a turn on the spot, and he walked slower meanwhile, by half.
+  On a carpet like his that did nothing: after 30 counts he had come 0.6 to 1.2 metres and was 10 to 32 degrees off, and
+  now it is 1.2 to 1.8 metres and 3 to 7 degrees. To the side the edge does nothing, so there his feet still slide.
+- **He walks up to 40 counts in one go** (`MOST_STEPS`). What throws him is beginning and stopping, not going on: in 2,300
+  simulated walks he fell no more often in 30 counts than in five. On four kinds of carpet, 192 walks each, 40 counts took
+  him 1.7 to 2.4 metres (3 falls), back 1.4 to 2.1 (4), and in the quick walk 3.4 to 5.8 (8). On the way he can be given
+  another direction and more steps, so whoever sees where he goes need not stop him for it (`BodyClient.steer`). When he
+  has fallen on the way he walks only what was left.
 - When he leans to one side, his body moves over, 3 mm for a degree. A foot that carries too much never comes free of a
   carpet.
 - A turn to a heading measures itself with the gyro and ends 4 degrees before it, because the last step still turns him.
@@ -306,32 +316,35 @@ still knows how the move will end.
 
 `teddypi-lab check` lets every random world steer its own walk, three counts each, and it counts only if he went the way
 he should: 59 to 63 of 64 for each of the ten. In 384 other worlds, the same ones for each (the middle one, and what
-two of three stay within; in eight of these worlds he cannot even stand):
+two of three stay within; in six of these worlds he cannot even stand):
 
 | | fell | went | turned | in |
 |---|---|---|---|---|
-| `walk_forward`, five counts | 9 | 24 ± 6 cm | 1 ± 10 degrees | 8 s |
-| `walk_backward`, five counts | 8 | 23 ± 4 cm | 0 ± 6 degrees | 8 s |
-| `step_left`, five counts | 15 | 28 ± 6 cm | 1 ± 7 degrees | 9 s |
-| `step_right`, five counts | 16 | 27 ± 6 cm | 2 ± 8 degrees | 9 s |
-| `step_in_place`, five counts | 13 | 1 ± 3 cm | 1 ± 5 degrees | 11 s |
-| `walk_fast`, five counts | 12 | 50 ± 16 cm | 1 ± 14 degrees | 7 s |
-| `turn_left`, three counts | 7 | 4 ± 3 cm | 43 ± 5 degrees | 7 s |
-| `turn_right`, three counts | 8 | 4 ± 3 cm | 44 ± 5 degrees | 7 s |
-| `turn_left`, six counts | 7 | 7 ± 5 cm | 88 ± 6 degrees | 12 s |
-| `turn_right`, six counts | 8 | 7 ± 5 cm | 89 ± 6 degrees | 12 s |
-| `quick_left`, three counts | 8 | 4 ± 3 cm | 49 ± 5 degrees | 3 s |
-| `quick_right`, three counts | 8 | 4 ± 3 cm | 49 ± 5 degrees | 3 s |
-| `quick_left`, six counts | 12 | 7 ± 5 cm | 95 ± 6 degrees | 5 s |
-| `quick_right`, six counts | 15 | 7 ± 5 cm | 95 ± 6 degrees | 5 s |
+| `walk_forward`, five counts | 6 | 30 ± 3 cm | 0 ± 6 degrees | 7 s |
+| `walk_forward`, forty counts | 6 | 242 ± 27 cm | 1 ± 10 degrees | 45 s |
+| `walk_backward`, five counts | 7 | 27 ± 2 cm | 0 ± 4 degrees | 7 s |
+| `walk_backward`, forty counts | 9 | 214 ± 18 cm | 1 ± 8 degrees | 45 s |
+| `walk_fast`, five counts | 14 | 71 ± 10 cm | 0 ± 9 degrees | 7 s |
+| `walk_fast`, twenty counts | 20 | 295 ± 36 cm | 2 ± 10 degrees | 22 s |
+| `step_left`, five counts | 12 | 27 ± 6 cm | 0 ± 7 degrees | 9 s |
+| `step_right`, five counts | 20 | 28 ± 5 cm | 1 ± 9 degrees | 9 s |
+| `step_in_place`, five counts | 11 | 3 ± 2 cm | 1 ± 5 degrees | 11 s |
+| `turn_left`, three counts | 8 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
+| `turn_right`, three counts | 7 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
+| `turn_left`, six counts | 10 | 6 ± 5 cm | 88 ± 5 degrees | 12 s |
+| `turn_right`, six counts | 7 | 7 ± 5 cm | 89 ± 4 degrees | 12 s |
+| `quick_left`, three counts | 11 | 4 ± 3 cm | 51 ± 6 degrees | 3 s |
+| `quick_right`, three counts | 6 | 4 ± 3 cm | 50 ± 5 degrees | 3 s |
+| `quick_left`, six counts | 13 | 7 ± 4 cm | 95 ± 5 degrees | 5 s |
+| `quick_right`, six counts | 12 | 8 ± 5 cm | 96 ± 5 degrees | 4 s |
 
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
 and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
 
 **Walking twice as quickly** (`walk_fast`, with new numbers since 29 December; the same afternoon it worked on his real
 carpet) is the same formula with the numbers `QUICK`. A left and a right step take 0.51 s, not 1.06, and one count is two of
-each, about 10 cm. At full speed he gets on by 10 cm a second, and by 6.5 in worlds like his real walks, where the slow walk
-does 4.
+each, about 14 cm. Over twenty counts he gets on by 13 cm a second, the slow walk by 5.5; on the floors that are hardest for
+him it is 8 and 4.
 
 - **His feet come up**, by 10 mm in the body that his own lab believes in and by 5 in the one that fits his real walks.
   With the numbers of 28 December it was 2 and 0: they scraped.

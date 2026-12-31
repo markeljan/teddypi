@@ -95,7 +95,7 @@ def test_he_knows_his_moves_by_name_and_not_how_they_were_made(teddy):
     body = BodyClient()
     text = moves_text(body, {})
     assert "get_up (from lying to standing)" in text and "get_up_" not in text  # the body picks the side
-    assert "walk_forward (Walk forward, about 5 cm per count. Steers against leaning and pushes)" in text
+    assert "walk_forward (Walk forward, about 6 cm per count. Steers against leaning and pushes)" in text
     assert "squat (" in text and "knee_bends" not in text  # that one is for measuring his servos
     assert "play_lullaby (Brahms' lullaby, on your music box)" in text
     assert "kick_left (stand on the right foot, swing" in text and "kick_right (the other side)" in text
@@ -4590,7 +4590,7 @@ def test_he_goes_to_them_with_such_steps_and_back_no_further(walks, stretched):
             await sets("Walk like you used to.", "walk_forward", to="default")
             await w.go("Take three big steps.", "walk_forward_140", count=3, how="big steps")
             await w.go("And back.", "walk_backward_140", move="walk_backward", how="big steps", then=["walk_backward"] * 2)
-            assert w.talk.walked == ("walk_backward", "walk_backward_140", 3)  # and not 3, and one, and one
+            assert w.talk.walked == ("walk_backward", "walk_backward_140", 4)  # as far back, and not 3, and one, and one
             await w.go("Not such big ones.", "walk_backward", move="step_right", how="no, go back, the normal size")
             await w.go("Two more like that.", "walk_backward", move="walk_backward", how="two more, smaller steps")
             assert w.talk.walked[2] == 2

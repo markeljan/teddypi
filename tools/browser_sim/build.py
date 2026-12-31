@@ -319,7 +319,8 @@ def originals() -> list[dict]:
 def walking() -> dict:
     """The numbers of motion/gait.py, for the page's copy of `Walk`."""
     keep = ("HIP_OUT", "HIP_LINK", "THIGH", "SHANK", "FOOT_LINK", "SOLE_OUT", "SOLE_BACK", "SOLE_DOWN", "HEADING_GAIN",
-            "STRAIGHT_GAIN", "STRAIGHT_DPS", "STRAIGHT_SLOWS", "HEADING_OK", "LEVEL_MAX", "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
+            "STRAIGHT_GAIN", "STRAIGHT_DPS", "STRAIGHT_SLOWS", "EDGE_GAIN", "EDGE_SUMS", "HEADING_OK", "LEVEL_MAX",
+            "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
             "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "WRONG_DEG", "ENOUGH",
             "FURTHER", "FURTHER_S", "FRAME_S", "CATCH_MAX", "SINK_S", "ARMS_OUT", "TRUST_DEG", "ONE_MORE",
             "MORE_ROUNDS", "FURTHER_DEG", "WAIT_S", "TIPS_S")
@@ -348,7 +349,7 @@ def balancing() -> tuple[dict, dict]:
     """The numbers of his balance sensor and of the ankle that answers it, for the page's copies of both."""
     take = lambda module, names: {k: getattr(module, k) for k in names.split()}  # noqa: E731
     return (take(feel, "IMU_S LATE_S CROOKED_DEG ZERO_DPS") | {"GYRO_STEP": GYRO_STEP} | take(
-        senses, "GYRO_BIAS0 TILT_K TILT_K_JOLT TILT_K_REST COARSE_K ZERO_K OFF_MAX ZERO_MAX REST_S SURE_S CALM_G CALM_DPS"),
+        senses, "GYRO_BIAS0 TILT_K TILT_K_JOLT TILT_K_REST COARSE_K ZERO_K OFF_MAX ZERO_MAX REST_S SURE_S CALM_G CALM_DPS LEVEL"),
         take(balance, "PER_DEG PER_DPS PER_DEG_S BOTH MOST FASTEST NEAR FAR EASE_S"))
 
 

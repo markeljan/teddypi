@@ -28,18 +28,18 @@
  },
  "description": "March in place, knees up high and arms swinging, two steps per count.",
  "verified": {
-  "digest": "692146b4ede3461c9e42",
+  "digest": "06b1ff8e22f02540cdc3",
   "worlds": 64,
   "passed": 62,
-  "tilt_deg": 18.6,
+  "tilt_deg": 19.8,
   "travel": {
    "steps": 3,
-   "forward_m": -0.001,
-   "left_m": 0.006,
-   "turn_deg": -1.925
+   "forward_m": -0.002,
+   "left_m": 0.008,
+   "turn_deg": -0.805
   },
   "seconds": 8.0,
-  "t": "2026-12-29",
+  "t": "2026-12-31",
   "simulator": "7a761289ff"
  }
 }

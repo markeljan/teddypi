@@ -492,12 +492,39 @@ def test_his_feet_slide_further_while_he_does_not_get_on():
     assert slides.further == 1.0 and slides.steps
 
 
-def test_he_walks_slower_while_he_steers():
-    straight, off = gait.Walk(forward=50, seconds=9), gait.Walk(forward=50, seconds=9)
-    turn(straight, lambda t: 0.0, seconds=5)
-    turn(off, lambda t: -40.0 * min(1.0, t), seconds=5)
-    assert straight.now[0] == pytest.approx(50 - gait.WALK.creep) and off.now[2] == pytest.approx(gait.STRAIGHT_DPS)
-    assert off.now[0] == pytest.approx(50 * (1 - gait.STRAIGHT_SLOWS) - gait.WALK.creep)
+def test_he_holds_his_direction_with_the_soles_that_carry_him():
+    """Ahead and back he tips them to one side, and goes on as fast as before. To the side his feet slide, and he slows."""
+    def off_course(deg, **how):
+        """After 5 s, off by so much, and the joints of the leg in the middle of its step, beside those of who is not."""
+        walks = [gait.Walk(**how, seconds=9) for _ in range(2)]
+        for walk, faces in zip(walks, (deg, 0.0)):
+            turn(walk, lambda t: faces * min(1.0, t), seconds=5)
+            walk.phase = 9.25  # the left one stands
+        off, straight = walks
+        assert off.phase == straight.phase
+        poses = off.pose(), straight.pose()
+        return off, straight, {k: round(v - poses[1][k], 1) for k, v in poses[0].items() if abs(v - poses[1][k]) > 0.05}
+
+    most = gait.WALK.edge
+    off, straight, tips = off_course(-40.0, forward=50)  # he faces 40 degrees to the right
+    assert tips == {"left_ankle_roll": -most} and off.edge == most and straight.edge == 0
+    assert off.now == straight.now == [pytest.approx(50 - gait.WALK.creep), 0, 0]
+    assert off_course(40.0, forward=50)[2] == {"left_ankle_roll": most} == off_course(-40.0, forward=-37)[2]
+    off, straight, tips = off_course(-40.0, side=21)
+    assert off.edge == 0 and off.now[2] == pytest.approx(gait.STRAIGHT_DPS) and straight.now[1] == pytest.approx(21)
+    assert off.now[1] == pytest.approx(21 * (1 - gait.STRAIGHT_SLOWS))
+
+
+def test_he_tips_his_soles_no_longer_than_he_has_to():
+    walk = gait.Walk(forward=50, seconds=30)
+    faces = 0.0
+    for _ in range(500):  # something turns him to the right all the time, and his soles turn him by 2.5 for every degree
+        walk.step({"heading": faces}, gait.FRAME_S)
+        faces += (2.5 * walk.edge * (walk.size == 1) - 4.0) * gait.FRAME_S
+    assert abs(faces) < 1 and walk.edge == pytest.approx(4.0 / 2.5, abs=0.1)
+    walk.steer(forward=0.0)
+    walk.step({"heading": faces}, gait.FRAME_S)
+    assert walk.edge == 0
 
 
 def test_a_new_heading_gives_him_new_time():

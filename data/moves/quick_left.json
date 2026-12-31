@@ -2,18 +2,18 @@
  "gait": "quick_left",
  "description": "Turn left on the spot twice as fast as turn_left, 15 degrees per count, in big twists of both feet: a quarter turn (6 counts) in 5 to 6 seconds.",
  "verified": {
-  "digest": "e02251b9b7b242e93304",
+  "digest": "61592c206ae68e69ebe6",
   "worlds": 64,
   "passed": 61,
-  "tilt_deg": 16.9,
+  "tilt_deg": 17.3,
   "travel": {
    "steps": 3,
-   "forward_m": 0.002,
-   "left_m": 0.002,
-   "turn_deg": 49.07
+   "forward_m": 0.006,
+   "left_m": 0.008,
+   "turn_deg": 48.55
   },
   "seconds": 3.6,
-  "t": "2026-12-29",
+  "t": "2026-12-31",
   "simulator": "7a761289ff"
  }
 }

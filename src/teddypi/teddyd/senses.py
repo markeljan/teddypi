@@ -51,6 +51,7 @@ PENDULUM = 7.0  # 1/s = sqrt(g / height of his centre of mass)
 # into his stance on his carpet, 11.
 PUSHED_DPS = 16.0
 STILL_DPS = 6.0  # every gyro axis below this = not moving
+LEVEL = 0.25  # up to 60 degrees forward or back he has a front, and it is that which turns (`_turns`)
 SWEEP_S = 0.2  # a round of position reads this often while nothing moves
 READ_TIMEOUT_S = 0.025  # an answer takes 3 ms, plus 14 ms when a move for all 16 servos is on the bus before it
 MISSES = 3  # answers missed in a row before a servo counts as silent
@@ -127,8 +128,8 @@ class Senses:
         self._fuse(dt, rest)
         for i in range(3):
             self.rot[i] += self.gyro[i] * dt
-        if self.up is not None:  # around the vertical, + = left; within about 1 degree of what the camera saw
-            self.heading += sum(u * g for u, g in zip(self.up, self.gyro)) * dt
+        if self.up is not None:
+            self.heading += self._turns() * dt
         # over the last tenth of a second: one step of the coarse axis says little, and neither does a single jolt
         if not rest and max(abs(g - b) for g, b in zip(self._slow[3:], self.bias)) > STILL_DPS:
             self.still_since = sample.t
@@ -140,6 +141,14 @@ class Senses:
         self.past.append((sample.t, self.up, self.heading))
         for fn in self.on_sample:
             fn()
+
+    def _turns(self) -> float:
+        """How fast his front turns to the left, degrees/s. Not how fast he turns around the vertical: with every step he
+        rolls and nods, the one a little after the other, and that alone adds up to some degrees in a dozen steps, in his
+        fast walk to 60 in half a minute, although he faces the same way as before."""
+        (x, y, z), (gx, gy, gz) = self.up, self.gyro
+        level = x * x + y * y  # 1 upright, 0 on his back or on his face: there his front points up or down
+        return (x * gx + y * gy) / level if level > LEVEL else x * gx + y * gy + z * gz
 
     def _zero_z(self) -> None:
         if len(self.flat) == 2 and abs(z0 := sum(self.flat.values()) / 2) < Z0_MAX:

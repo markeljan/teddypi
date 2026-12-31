@@ -419,11 +419,11 @@ def test_he_knows_less_and_less_where_he_is(tmp_path):
 def test_quick_steps_make_him_less_sure_the_further_they_go(tmp_path):
     leash = Leash(tmp_path / "tether.json", tmp_path / "leash.json")
     quick = MoveBook(NS(user_dir=tmp_path), dict).step("walk_fast")
-    leash.check(quick, 4)
-    with pytest.raises(ValueError, match="48 cm from where my cables"):  # they reach that far, but he may be 10 cm off
-        leash.check(quick, 5)
-    leash.moved(quick, 4, 4 * quick.seconds + quick.sways_s, True, 0.0)
-    assert leash.public()["away_cm"] == 38 and leash.public()["walked"] == 8
+    leash.check(quick, 3)
+    with pytest.raises(ValueError, match="54 cm from where my cables"):  # they reach nearly that far, but he may be 10 cm off
+        leash.check(quick, 4)
+    leash.moved(quick, 3, 3 * quick.seconds + quick.sways_s, True, 0.0)
+    assert leash.public()["away_cm"] == 40 and leash.public()["walked"] == 8
 
 
 def test_a_fall_takes_him_the_way_he_faced_half_way_round(tmp_path):
@@ -747,6 +747,32 @@ def test_gyro_heading_learns_bias_while_still_and_integrates_turns():
         t += 0.01
         s.on_imu(NS(t=t, gyro=(-8.0, 0.0, 0.0), accel=(-1.0, 0.0, 0.0)))
     assert abs(s.heading - 9.0) < 0.5  # + = left
+
+
+def test_rolling_and_nodding_he_knows_that_he_still_faces_the_same_way():
+    """With every step he rolls and nods, the one a quarter of a step after the other. What his gyro says around the
+    vertical adds up then, to 70 degrees in twenty steps like these."""
+    def turned(t, front=0.0):
+        """His board's axes (down, right, back) in the room, as columns. front: degrees to the left."""
+        nod, roll, front = math.radians(8) * math.sin(6 * t), math.radians(8) * math.cos(6 * t), math.radians(front)
+        a, b, c = (np.array(m) for m in (
+            [[1, 0, 0], [0, math.cos(front), math.sin(front)], [0, -math.sin(front), math.cos(front)]],
+            [[math.cos(nod), 0, math.sin(nod)], [0, 1, 0], [-math.sin(nod), 0, math.cos(nod)]],
+            [[math.cos(roll), -math.sin(roll), 0], [math.sin(roll), math.cos(roll), 0], [0, 0, 1]]))
+        return a @ b @ c
+
+    s, plain, t = senses(), 0.0, 0.0
+    s.bias, s.step, s.moving = [0.0] * 3, [0.0] * 3, True
+    for front in (lambda t: 0.0, lambda t: 4.0 * t):  # 21 s straight ahead, and then in a curve to the left
+        began = s.heading
+        for i in range(2094):
+            now, then = turned(t, front(i / 100)), turned(t + 0.01, front((i + 1) / 100))
+            w = np.degrees(now.T @ (then - now)) / 0.01
+            gyro, t, up = (w[2, 1], w[0, 2], w[1, 0]), t + 0.01, -then[0]
+            s.on_imu(NS(t=t, gyro=gyro, accel=tuple(up)))
+            plain += sum(u * g for u, g in zip(up, gyro)) * 0.01
+        assert s.heading - began == pytest.approx(front(20.94), abs=2)
+    assert abs(plain - 84) > 100
 
 
 def test_fused_tilt_ignores_short_accelerometer_spikes_but_follows_real_leans():
