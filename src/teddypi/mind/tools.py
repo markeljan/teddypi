@@ -111,6 +111,8 @@ def _to_do(do: str) -> str:
         return " ".join(words)
     for n in range(len(words), 0, -1):
         name, rest = "_".join(words[:n]).lower().strip("`,:"), " ".join(words[n:])
+        if name in SONGS:  # "auld lang syne"
+            name = f"play_{name}"
         if name in own:
             return f"{name} {rest}".strip()
         if name in can:
@@ -522,12 +524,13 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
           "do": {**_S, "description": "Not for an alarm or a reminder, which you call out anyway. Only when they want you to "
                                       "do something else at that time: the name of one of your moves or songs, or of something "
                                       "that you have taught yourself, with how often, or what it takes (\"push_ups 10\", "
-                                      "\"rain seconds=600\"). Or \"countdown 10\", when you are to count down to a time "
-                                      "(\"Count down to midnight with us!\"): you count aloud by yourself then, by the clock, "
-                                      "remind_at is when it is over (\"00:00\"), and `say` what comes on the last second "
-                                      "(\"Happy New Year.\"). \"countdown 10, then dance\" goes as well. Or `search` with a "
-                                      "whole question, when they want to hear then what the web says (\"search Will it rain "
-                                      "here today?\"). You do it by yourself then, without asking."},
+                                      "\"rain seconds=600\"). Or \"countdown 10\", when they want you to count down to a "
+                                      "time (\"Count down to midnight with us!\"): you count aloud by yourself then, by the "
+                                      "clock, remind_at is when it is over (\"00:00\"), and `say` what comes on the last "
+                                      "second (\"Happy New Year.\"). A move goes behind it (\"countdown 10, then ...\") only "
+                                      "when they ask for one. Or `search` with a whole question, when they want to hear then "
+                                      "what the web says (\"search Will it rain here today?\"). You do it by yourself then, "
+                                      "without asking."},
           "wake": {"type": "boolean", "description": "true only for an alarm that is to wake them: then you call until they "
                                                      "answer."},
           "changes": {**_S, "description": "The id (n12) of a memory this corrects, if you saw one. For a reminder give its "
