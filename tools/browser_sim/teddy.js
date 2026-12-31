@@ -8,7 +8,7 @@ const RAD = Math.PI / 180;
 const SAME = 0.12 * RAD;  // half a servo count: a joint whose target stays is not told again
 const GUARD_TILT = 40, AHEAD = 6, HELD_OVER = 30, PENDULUM = 7;  // teddyd's fall guard, judged 100 times a second
 const DOWN_TILT = 85;  // the guard on the way to his knees or his seat, over his hands
-const UPRIGHT = 20, LYING = 60, STILL_S = 0.25, REST_S = 1.5, SMOOTH_MS = 60, SERVO_DPS = 300;
+const UPRIGHT = 20, LYING = 60, STILL_S = 0.25, REST_S = 1.5, HOLDS_ON_S = 120, SMOOTH_MS = 60, SERVO_DPS = 300;
 const ARM = /elbow|shoulder/, LEGS = 10;  // legs off by less than this many degrees are in a pose: his weight bends them
 
 const clip = (x, limit) => Math.max(-limit, Math.min(limit, x));
@@ -113,6 +113,15 @@ const lean = (pose, leg) => {
   const side = x * Math.cos(hip) + z * Math.sin(hip), up = z * Math.cos(hip) - x * Math.sin(hip);
   return [Math.atan2(y, up) / RAD, Math.atan2(-side, up) / RAD];
 };
+
+// How high his left foot and his right one are, seen from between his hips (mm): the lower one carries him (teddyd/legs.py).
+const feet = (g, pose, up) => ["left", "right"].map((leg, i) => {
+  const [roll, pitch, knee, foot] = ["hip_roll", "hip_pitch", "knee", "ankle_pitch"].map((part) => pose[`${leg}_${part}`] * RAD);
+  const shank = pitch + knee, sole = shank + foot;
+  const back = g.THIGH * Math.sin(pitch) + g.SHANK * Math.sin(shank) + g.FOOT_LINK * Math.sin(sole);
+  const down = g.HIP_LINK + g.THIGH * Math.cos(pitch) + g.SHANK * Math.cos(shank) + g.FOOT_LINK * Math.cos(sole);
+  return up[2] * back - up[1] * ((i ? -1 : 1) * g.HIP_OUT - down * Math.sin(roll)) + up[0] * down * Math.cos(roll);
+});
 
 // A pose on one leg, or the end of a get-up: the frames of a move, [ms, joint name -> degrees], the first with 0 ms, and on
 // top of them the ankles he stands on take off what he leans away from the pose. leg: "left", "right" or "both".
@@ -660,7 +669,7 @@ export class Teddy {
     this.n = this.end = this.from = 0;
     this.told = null; this.goal = this.standing.map((x, i) => x * RAD + this.offsets[i]); this.begin = [...this.goal];
     this.queue = []; this.program = null; this.doing = null; this.state = "standing";
-    this.idle = this.over = this.falling = this.stillFor = this.tries = 0; this.again = null; this.pulled = null;
+    this.idle = this.over = this.falling = this.stillFor = this.tries = 0; this.again = null; this.pulled = null; this.broken = false;
     this.motors(true);
     this.aim();
     this.mj.mj_forward(this.model, d);
@@ -747,8 +756,10 @@ export class Teddy {
   // queue: what to do when it is not a move from the list; tried once more if the wish says how. again: this is the second try.
   start(wish, { again = false, queue = null } = {}) {
     this.wish = null; this.again = again || (queue && !wish.go) ? null : wish;
-    this.motors(true); this.over = this.falling = this.idle = 0; this.begun = null;  // since when he is in the move itself
+    this.motors(true); this.broken = false; this.over = this.falling = this.idle = 0;
+    this.begun = null;  // since when he is in the move itself
     this.doing = wish; this.state = "moving"; this.program = null; this.queue = queue || this.segments(wish.name, wish.count);
+    if (this.onHisFeet && this.interrupted) this.queue.unshift(() => this.steadily());
     this.end = this.n;
     this.on("moves", wish);
   }
@@ -791,14 +802,37 @@ export class Teddy {
   // the way into the stand.
   beginsHere(row) {
     if (!row.anywhere || row.to === "up") return !!row.anywhere;
-    const near = (a, b) => a.every((v, i) => ARM.test(this.body.joints[i]) || Math.abs(v - b[i]) <= LEGS);
     const now = this.joints, first = row.keys[0][2];
-    return near(now, this.standing) || near(now, first) || row.keys.length === 1 && near(first, this.standing);
+    return this.near(now, this.standing) || this.near(now, first) || row.keys.length === 1 && this.near(first, this.standing);
+  }
+
+  // His legs are in the same pose, wherever his arms are.
+  near(a, b) { return a.every((v, i) => ARM.test(this.body.joints[i]) || Math.abs(v - b[i]) <= LEGS); }
+
+  // On one leg or in the middle of a step: his two legs are not alike, and he has not come to rest like that.
+  get interrupted() {
+    const now = this.joints, names = this.body.joints;
+    const other = names.map((j) => now[names.indexOf(j.replace(/left|right/, (side) => (side === "left" ? "right" : "left")))]
+      * (j.endsWith("roll") ? -1 : 1));
+    return !this.near(now, other) && !this.near(now, this.standing);
+  }
+
+  // From there into the stand: slower, and the ankles that carry him answer his lean on the way. [frames, which leg]
+  steadyWay() {
+    const { walk, steadily: { pace, lifted_mm: lifted } } = this.facts, way = this.wayToStand(this.standing, pace);
+    const held = this.told ? this.told.map((v, i) => (v - this.offsets[i]) / RAD) : this.joints;
+    const [left, right] = feet(walk, this.named(this.joints), this.senses.up);
+    return [[[0, held], ...way], Math.abs(left - right) < lifted ? "both" : left < right ? "left" : "right"];
+  }
+
+  steadily() {
+    const [way, legs] = this.steadyWay();
+    return this.steered(new Balanced(this.facts.balance, way.map(([ms, pose]) => [ms, this.named(pose)]), legs));
   }
 
   // Into the pose every move begins in, unless he is in it but for what his weight bends (teddyd/movebook.py).
-  wayToStand(stand = this.standing) {
-    const now = this.joints, [legs, arms] = this.facts.pace;
+  wayToStand(stand = this.standing, [legs, arms] = this.facts.pace) {
+    const now = this.joints;
     const ms = Math.max(...now.map((v, i) => Math.abs(v - stand[i]) * (ARM.test(this.body.joints[i]) ? arms : legs)));
     return ms > 100 ? eased(now, stand, round(ms), true) : [];
   }
@@ -890,8 +924,6 @@ export class Teddy {
       return { forward: w.size * (back ? walk_backward : walk_forward).forward, heading: (walk.turned || 0) + (back ? around(off + 180) : off) };
     });
   }
-
-  rest() { this.queue = []; this.program = null; this.again = this.wish = null; this.doing = null; if (this.state === "moving") this.stop(); }
 
   // ---- what happens to him ----------------------------------------------------------------------------------------
 
@@ -1001,7 +1033,9 @@ export class Teddy {
       if (tilt > LYING) this.down();
       else if (tilt > UPRIGHT && this.stillFor > 1) this.down();
       else if (this.wish && this.onHisFeet && !this.pulled) this.grant(this.wish);
-      else if (this.state === "standing" && (this.idle += tick) > REST_S) { this.motors(false); this.told = null; this.state = "resting"; this.on("rests"); }
+      else if (this.state === "standing" && (this.idle += tick) > REST_S && !this.holdsOn) {
+        this.motors(false); this.told = null; this.state = "resting"; this.on("rests");
+      }
     } else if (this.state === "lying") {
       if (this.wish) this.down();
       else if ((this.idle += tick) > REST_S && !this.limp) { this.motors(false); this.told = null; }
@@ -1046,8 +1080,19 @@ export class Teddy {
     if (wish) this.grant(wish, again);
   }
 
-  // Everything stops where it is, and he lets go a moment later.
-  stop() { this.state = "standing"; this.idle = 0; this.program = null; this.queue = []; this.end = this.n; }
+  // Everything stops where it is, and he lets go a moment later, unless he would tip over then.
+  stop() {
+    this.broken = this.state === "moving";
+    this.begin = this.goal = this.told = this.body.qadr.map((k) => this.data.qpos[k]);
+    this.state = "standing"; this.idle = 0; this.end = this.n;
+    this.program = this.doing = this.again = this.wish = null; this.queue = [];
+  }
+
+  // Stopped in the middle of a step or on one leg he stays as he is with his motors on, until he is asked for something else
+  // or somebody pulls at him (teddyd/server.py).
+  get holdsOn() {
+    return this.broken && this.idle < HOLDS_ON_S && !this.pulled && this.onHisFeet && !this.near(this.joints, this.standing);
+  }
 
   // ---- his head ---------------------------------------------------------------------------------------------------
 

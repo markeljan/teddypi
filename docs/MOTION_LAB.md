@@ -288,12 +288,13 @@ python3 -m http.server -d OUT 8000            # http://localhost:8000
 A tap pushes him, a drag pulls him by whatever it caught, a tap on the rug sends him there, the arrow keys steer him,
 and on a phone a stick does: he goes where it points in the picture. A
 button throws balls, another shows a move in eight random worlds at once, and the floor (grip, softness, slope), his
-strength and gravity can be changed. On his knees he gestures, for anything else he gets up first, as teddyd does it. A
+strength and gravity can be changed. On his knees he gestures, for anything else he gets up first, as teddyd does it;
+stopped on one leg or in the middle of a step he holds on, and keeps his balance on the way back. A
 dance that has a tune is danced to it. Nothing on the page reaches the real Teddy.
 `--check` (needs node) plays every move in Python and in the page's code and names those that end differently. Build the
 folder again after a change to `data/moves`, `data/dreams.json`, `motion/gait.py`, `motion/balance.py`, `lab/physics.py`,
-`lab/worlds.py`, `lab/feel.py` or `teddyd/senses.py`; when their logic changes and not only their numbers, `teddy.js` has to
-follow.
+`lab/worlds.py`, `lab/feel.py`, `teddyd/senses.py` or the ways into the stand in `teddyd/movebook.py`; when their logic
+changes and not only their numbers, `teddy.js` has to follow.
 
 ## Limits of the model
 

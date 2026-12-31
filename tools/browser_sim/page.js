@@ -328,7 +328,10 @@ async function main() {
     touched = true;
     ear ||= new AudioContext(); ear.resume();  // a page may make a sound once somebody has pressed something
     const row = moves.get(name), count = name.startsWith("quick") ? 6 : COUNT[groupOf(row)] || 1;  // a quarter turn
-    if (teddy.doing?.name === name) { teddy.stop(); menu.press(null); return note("He stops", ""); }
+    if (teddy.doing?.name === name) {
+      teddy.stop(); menu.press(null);
+      return note("He stops", teddy.holdsOn ? "He stays like that, with his motors on, until you ask for something else." : "");
+    }
     if (row.begins && row.begins !== teddy.posture) {  // a get-up begins on the floor
       const [x, y] = teddy.place;
       teddy.put(row.begins, [x, y, teddy.senses.heading]);

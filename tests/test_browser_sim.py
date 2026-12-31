@@ -18,6 +18,9 @@ from teddypi.lab.calibration import Calibration
 from teddypi.lab.joints import JOINTS
 from teddypi.lab.physics import SIDS
 from teddypi.motion import gait, recovery
+from teddypi.teddyd import server
+from teddypi.teddyd.movebook import LIFTED_MM, STEADILY, MoveBook
+from teddypi.teddyd.studio import Studio
 
 PAGE = Path(__file__).parents[1] / "tools" / "browser_sim"
 ASKED = [{"forward": 50, "seconds": 3.0}, {"forward": -32, "seconds": 2.0}, {"side": 25, "seconds": 2.0}, {"seconds": 1.5},
@@ -42,10 +45,28 @@ POSTURES = """
 ({ names, limits, seen }) => seen.map(([up, joints]) => Object.create(page.Teddy.prototype, {
   senses: { value: { up, gyro: [0, 0, 0] } }, joints: { value: names.map((n) => joints[n]) },
   facts: { value: { recovery: limits } }, body: { value: { joints: names } } }).posture)"""
+BACK = """
+({ names, facts, stand, seen }) => seen.map(([up, joints]) => {
+  const is = (value) => ({ value }), he = Object.create(page.Teddy.prototype, { senses: is({ up, gyro: [0, 0, 0] }),
+    joints: is(joints), told: is(null), standing: is(stand), facts: is(facts), body: is({ joints: names }) });
+  return he.interrupted ? he.steadyWay() : null;
+})"""
+STOPS = """
+({ names, stand, stopped, limits }) => stopped.map(([joints, moving]) => {
+  const is = (value) => ({ value }), said = [], he = Object.create(page.Teddy.prototype, { facts: is({ recovery: limits }),
+    senses: is({ up: [-1, 0, 0], gyro: [0, 0, 0] }), joints: is(joints), standing: is(stand), dt: is(0.004),
+    body: is({ joints: names, qadr: names.map((_, i) => i) }), data: is({ qpos: joints, qvel: [0, 0, 0, 0, 0, 0] }),
+    motors: is((on) => said.push([on, he.idle])), on: is((what) => said.push(what)) });
+  he.state = moving ? "moving" : "standing";
+  he.stop();
+  while (he.state !== "resting") he.watch();
+  return said;
+})"""
 FALLS = """
 ({ times }) => {
   const heard = [], he = Object.create(page.Teddy.prototype, {
-    onHisFeet: { value: true }, motors: { value() {} }, on: { value: (what) => heard.push(what) } });
+    onHisFeet: { value: true }, interrupted: { value: false }, motors: { value() {} },
+    on: { value: (what) => heard.push(what) } });
   he.goTo(0.3, 0.5);
   for (let i = 0; i < times; i++) { he.fall(); he.up(); }
   return heard;
@@ -184,6 +205,58 @@ def test_the_page_balances_as_he_does(name):
         if done:
             break
     assert he.done and moved > 2
+
+
+def _poses(name: str) -> list[dict[int, float]]:
+    """Degrees by servo, frame by frame, as he plays that move from the stand."""
+    move = lab_moves.read_file(PAGE.parents[1] / "data" / "moves" / f"{name}.json")["move"]
+    return [f["pose"] for f in lab_moves.compile_move(move, Calibration(), lab_moves.standing())["frames_deg"]]
+
+
+def _broken_off() -> list[dict[int, float]]:
+    """On one leg, in the middle of steps, low on both legs, near the stand."""
+    out = [pose for name in ("kick_left", "one_leg_right", "pose_crane", "bow", "rest", "wave_right")
+           for pose in _poses(name)[::4]]
+    for walk in (gait.Walk(forward=50, seconds=3.0), gait.Pivot(60.0)):
+        senses = _senses(random.Random(3), 0)
+        steps = [walk.start(senses[0])] + [walk.step(s, gait.FRAME_S) for s in senses[1:]]
+        out += [{s: pose[JOINTS[s].name] for s in SIDS} for pose in steps[::9]]
+    return out
+
+
+def test_out_of_a_step_and_off_one_leg_the_page_gets_back_as_he_does(tmp_path):
+    cal, rng, seen, mine = Calibration(), random.Random(9), [], []
+    for pose in _broken_off():
+        counts = {s: cal.to_pulse(s, deg) for s, deg in pose.items()}
+        pitch, roll = (math.radians(rng.uniform(-12, 12)) for _ in range(2))
+        up = [-math.cos(pitch) * math.cos(roll), math.sin(roll), math.sin(pitch) * math.cos(roll)]
+        book = MoveBook(Studio(tmp_path), lambda c=counts: {"raw": c, "held": c}, up=lambda u=up: u)
+        seen.append((up, [cal.to_deg(s, counts[s]) for s in SIDS]))
+        mine.append(book.steadily().plan if book.interrupted() else None)
+    facts = {"walk": _build().walking(), "steadily": {"pace": STEADILY, "lifted_mm": LIFTED_MM}}
+    there = _in_the_page(BACK, {"names": [JOINTS[s].name for s in SIDS], "stand": [lab_moves.standing()[s] for s in SIDS],
+                                "facts": facts, "seen": seen})
+    for here, page in zip(mine, there, strict=True):
+        assert (here is None) == (page is None)
+        if here:
+            (start, *way), legs = page
+            assert legs == here["balance"] and start[0] == 0 and [ms for ms, _ in way] == [ms for ms, _ in here["frames"]]
+            for (_, pose), (_, counts) in zip(way, here["frames"], strict=True):
+                assert pose == pytest.approx([cal.to_deg(s, counts[s]) for s in SIDS], abs=0.13)
+    assert {None if m is None else m["balance"] for m in mine} == {None, "left", "right", "both"}
+
+
+def test_stopped_on_one_leg_the_page_holds_on_as_he_does():
+    """In the stand, on one leg, low on both, and on one leg when no move was going on: when does he let go?"""
+    stand, squat = lab_moves.standing(), _poses("rest")[-1]
+    crane = max(_poses("pose_crane"), key=lambda pose: abs(pose[3] - pose[11]))
+    limits = {"upright_deg": recovery.UPRIGHT_DEG, "off_his_soles_deg": recovery.OFF_HIS_SOLES_DEG}
+    stopped = [(stand, True), (crane, True), (squat, True), (crane, False)]
+    said = _in_the_page(STOPS, {"names": [JOINTS[s].name for s in SIDS], "stand": [stand[s] for s in SIDS], "limits": limits,
+                                "stopped": [([pose[s] for s in SIDS], moving) for pose, moving in stopped]})
+    assert [what for _, what in said] == ["rests"] * 4 and all(on is False for (on, _), _ in said)
+    soon, late = server.IDLE_RELAX_S, server.HOLDS_ON_S
+    assert [round(after, 1) for (_, after), _ in said] == [soon, late, late, soon]
 
 
 def test_the_page_gets_the_frames_of_a_move_that_flows():

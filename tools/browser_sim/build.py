@@ -44,7 +44,7 @@ from teddypi.motion.library import ORIGINAL_DIR, REPO_DATA_DIR
 from teddypi.motion.recovery import OFF_HIS_SOLES_DEG, SIDE_LEAN, TRIES, UPRIGHT_DEG
 from teddypi.motion.tunes import RATE, Tunes
 from teddypi.teddyd import senses
-from teddypi.teddyd.movebook import PACE
+from teddypi.teddyd.movebook import LIFTED_MM, PACE, STEADILY
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -458,6 +458,7 @@ def write(out: Path, dreams: Path) -> None:
         "recovery": {"side_lean": SIDE_LEAN, "tries": TRIES, "upright_deg": UPRIGHT_DEG,
                      "off_his_soles_deg": OFF_HIS_SOLES_DEG},
         "stand": [round(lab_moves.standing()[s], 3) for s in SIDS], "pace": PACE,
+        "steadily": {"pace": STEADILY, "lifted_mm": LIFTED_MM},
         "dreamed": json.loads(dream.GIVEN.read_text())["tried"],  # variations he tried for them
     }
     dump = lambda name, data: (out / name).write_text(data)  # noqa: E731
