@@ -75,6 +75,7 @@ from teddypi.voice.changes import (
     WAY,
     angle,
     changes,
+    enough_so_far,
     further,
     how_many,
     on_his_way,
@@ -631,7 +632,11 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
           "film": {"type": "boolean", "description": "true: when you are asked for a video of it. The desk camera opens "
                                                      "first, which takes up to half a minute, and then you begin."}},
          (), None),
-    Tool("stop", "Stand still at once, and do not move again until your human asks you to.", {}, (), None),
+    # "Stand still at once" was what he took for "that's enough", too, 17 of 17 times, whatever his rules said (2026-12-31)
+    Tool("stop", "For \"stop\", \"freeze\", \"don't\", \"no further\", and for any warning (\"careful\", \"you will fall\", "
+         "\"there are stairs\"), with \"that's enough\" in front of it or without: you freeze in the middle of the step, and "
+         "do not move again until your human asks you to. A calm \"that's enough\" by itself is `act` with `stand` instead: "
+         "you finish the step and stand.", {}, (), None),
     Tool("look", "Turn your head. It answers with how far it goes, and says so when it goes no further. Turned to one "
          "side it comes back by itself after a while. Not to find out what is there: for that is `see`, which turns "
          "you by itself.",
@@ -1289,6 +1294,7 @@ class Talk:
         self.stroll: Stroll | None = None
         self.set_out = ""  # with which words he began his walk
         self.sent = "", NEVER  # words that have sent him another way since then, and when, as long as his voice lacks them
+        self.enough_by = ""  # of the sentence that somebody is just saying: so much of it he was to go no further by
         self.sent_to = self.sent_so = ""  # ... and to which side, and what his body does for it
         self.steers = threading.Lock()
         self.wrong: list[str] = []  # what went wrong just now, until he is told
@@ -1583,8 +1589,10 @@ class Talk:
             part = "step" if again and again.steps else "number"
             of = f", {part} {at} of {again.n}, and {again.n - at or 'none'} more after it" if at else ""
             self.go(self.tell(AT_IT.format(feet, doing.replace("_", " ") + of), answer=False, about="move"))
-        if paused and self.goes_somewhere:
-            self.go(self._goes_as_they_say(text))
+        words = text if paused else enough_so_far(text)
+        if words and words != self.enough_by and self.goes_somewhere:
+            self.go(self._goes_as_they_say(words))
+        self.enough_by = "" if paused else words or self.enough_by
 
     def doubted(self) -> None:
         """He is just being told that they are probably not for him."""
@@ -2902,6 +2910,8 @@ class Talk:
         ears, and he is told so before he answers, or else when he has answered (`says`) and done nothing."""
         if time.monotonic() - self.heard_t < READ_TOO_S and part_of(heard, self.request):
             heard = self.request  # his voice was quicker
+        if self.sent_so.endswith(FEET_TOGETHER) and time.monotonic() - self.sent[1] < HAD_S and part_of(self.sent[0], heard):
+            return  # "That's enough, or you will knock over the lamp.": by the first two words of it
         move, telling = self._plainly(heard), max(self.has_said, says, self.rest, key=len)
         if any(heard is words for words in (self.set_out, self.sent[0])) or not move or (
                 stems(heard) - HIS_WAY or A_QUESTION.search(heard) and not WISH.search(heard)) or (

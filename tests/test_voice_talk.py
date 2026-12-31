@@ -48,7 +48,7 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
-from teddypi.voice.changes import changes, further, how_many, on_his_way, round_to, strides
+from teddypi.voice.changes import changes, enough_so_far, further, how_many, on_his_way, round_to, strides
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
@@ -2918,7 +2918,10 @@ def test_he_owns_up_before_he_counts_his_steps(house):
     ("Not far enough.", {}), ("If you go any further, you will fall.", {}), ("Don't go straight on.", {}),
     ("That's further than I wanted.", {}), ("No further than the door.", {}), ("Not ten, five more steps.", {"steps": 5}),
     ("No further to the left!", {"straight": True}), ("Don't stop walking on.", {"steps": 40}),
-    ("Couldn't you go a bit to the left?", {"side": "left", "deg": 20}), ("Why don't you go on?", {"steps": 20})])
+    ("Couldn't you go a bit to the left?", {"side": "left", "deg": 20}), ("Why don't you go on?", {"steps": 20}),
+    ("Keep going until I say that's enough.", {"steps": 40}), ("Go on, and I tell you when that's enough.", {"steps": 20}),
+    ("Ten more steps should be far enough.", {"steps": 10}), ("Tell me when you are far enough.", {}),
+    ("Not another step until you have looked.", {"steps": 0}), ("That's enough, now turn left.", None)])
 def test_what_they_want_who_say_this_while_he_walks(words, wants):
     assert on_his_way(words) == wants
 
@@ -2930,6 +2933,43 @@ def test_what_they_want_who_say_this_while_he_walks(words, wants):
 def test_no_further_is_the_end_and_no_wish_for_more(words):
     """It had sent him on for twenty more steps, by himself, before his voice had a word to say about it (2026-12-31)."""
     assert on_his_way(words) == {"steps": 0} and round_to(words, 90) == 0 and not further(words) and not stems(words) - HIS_WAY
+
+
+@pytest.mark.parametrize("so_far, over", [
+    ("That's enough", ""), ("That's enough, or", "That's enough,"), ("No further, there", "No further,"),
+    ("Okay, that's far enough. You", "Okay, that's far enough."), ("No further than the", ""), ("Not far enough, go", ""),
+    ("Don't go on so fast, Teddy", ""), ("Keep going until I say that's enough, okay", ""),
+    ("Two more steps, that's enough, thank", ""), ("That's enough to the left, now", ""), ("Stop, that's enough, or", "")])
+def test_enough_is_enough_before_they_have_said_why(so_far, over):
+    assert enough_so_far(so_far) == over
+
+
+def test_he_ends_his_walk_before_they_have_said_why(house):
+    """"That's enough, or you will knock over the lamp." Once they had said all of it, his voice did not stop him at once for
+    that, 5 of 8 times (2026-12-31)."""
+    async def run():
+        async with house() as h:
+            h.teddy.c.call("tether", on=False)
+
+            def told():
+                return [m["text"] for m in h.eleven.got if "does `stand` by itself" in m.get("text", "")]
+
+            async def says(words, seconds, **args):
+                over = asyncio.get_running_loop().create_future()
+
+                async def answer(e):
+                    over.set_result((await e.calls("act", **args))["result"])
+                return asyncio.create_task(h.somebody_says(words, answer, seconds)), over
+            await ask(h, "Teddy, walk ten steps, and then bow.",
+                      lambda e: e.calls("act", move="walk_forward", count=10, then=["bow"]))
+            await asyncio.sleep(1.8)
+            at_it, over = await says("That's enough, or you will knock over the lamp.", 3, move="stand")
+            await soon(told, 1.5)
+            await soon(lambda: h.hub.body_now().move == "bow", 2.5)  # what was to come after his walk
+            assert not at_it.done() and not over.done()  # they are still talking
+            assert (await over)["without_a_stop"] == FEET_TOGETHER and len(told()) == 1
+            assert h.hub.body_now().move == "bow" and not h.hub.body_now().latched
+    asyncio.run(run())
 
 
 def test_sent_another_way_while_he_walks_he_does_not_stop(house):

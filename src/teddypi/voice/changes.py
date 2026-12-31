@@ -70,7 +70,10 @@ NOT_MORE = re.compile(r"\bany (?:further|farther|longer|more)\b"  # "... and you
                       r"|\b(?:further|farther|longer|more) than (?!(?:that|this|here|there|it)\b)", re.I)
 WHY_NOT = re.compile(r"\bwhy (?:not|don['\u2019]t (?:you|we))\b"  # "Couldn't you go a bit further?" is a wish
                      r"|\b(?:can|couldn|won|wouldn|shouldn)['\u2019]t (?:you|we)\b", re.I)
-NOT_ENOUGH = re.compile(_NOT + r"(?: [\w-]+){0,3} (?:far|long|close|near|good) enough\b", re.I)
+NOT_ENOUGH = re.compile(rf"(?:{_NOT}|\b(?:should|would|will|might|may|could|must) be\b)"  # "ten more should be enough"
+                        r"(?: [\w-]+){0,3} (?:(?:far|long|close|near|good) )?enough\b", re.I)
+# "Keep going until I say that's enough" had ended his walk (2026-12-31)
+TO_COME = re.compile(r"\b(?:until|till|before|unless|when|if|once|whether)\b[^,;.!?]*", re.I)
 FAR_ENOUGH = re.compile(r"\b(?:far|long|close|near|good) enough\b|\bthat['\u2019]?s enough\b|\bthat(?:['\u2019]ll| will) do\b"
                         r"|\b(?:that|this|here)(?:['\u2019]s| is) as far as\b"
                         r"|^\W*(?:(?:ok|okay|yes|teddy|tony)\W+)*enough\W*$", re.I)
@@ -159,13 +162,15 @@ def on_his_way(heard: str) -> dict | None:
     parts, bit = re.split(PARTS, heard), re.compile(A_BIT, re.I)
     if TO_STOP.search(NOT_YET.sub("", heard)):
         return None
-    enough = [part for part in parts if NO_FURTHER.search(NOT_YET.sub("", part)) or (
-        FAR_ENOUGH.search(NOT_ENOUGH.sub("", part)))]
+    enough = [part for part in parts if (now := TO_COME.sub("", part)) and (
+        NO_FURTHER.search(NOT_YET.sub("", now)) or FAR_ENOUGH.search(NOT_ENOUGH.sub("", now)))]
     says = [NOT_MORE.sub("", part) for part in parts if part not in enough and not NOT_THERE.search(NOT_YET.sub("", part))]
     sides, rest = {part: side[1].lower() for part in says if (side := SIDEWAYS.search(part))}, ", ".join(says)
     straight, on = re.search(r"\bstraight\b|\bforwards?\b", rest, re.I), [part for part in says if part not in sides]
     if any(map(SIDEWAYS.search, enough)):
         return {"straight": True}
+    if enough and any(parts.index(part) > parts.index(enough[0]) for part in sides):
+        return None  # "That's enough, now turn left.": on the spot
     if not sides and not straight and (quicker(heard) or "size" in strides("", heard)):
         return None
     out = {"side": [*sides.values()][-1]} if sides else {}  # "not to the left, to the right!"
@@ -181,6 +186,13 @@ def on_his_way(heard: str) -> dict | None:
     elif any(map(GOES_ON.search, on)):
         out["steps"] = SOME_STEPS
     return out
+
+
+def enough_so_far(text: str) -> str:
+    """What is over of a sentence that somebody is still saying, when he is to go no further by that: "That's enough," of
+    "That's enough, or you"."""
+    over = re.match(r".*[,;.!](?=\s|$)", text)
+    return over[0] if over and on_his_way(over[0]) == {"steps": 0} else ""
 
 
 def round_to(heard: str, deg: float) -> int | None:

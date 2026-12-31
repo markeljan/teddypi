@@ -469,13 +469,18 @@ address is what goes on the page, and Google wants the whole of it again after s
   model here, too. For "that's enough" his model used `stop` as well, which freezes him in the middle of a step and
   forgets the rest: 3 of 10 times when the note said that his body does "it" by itself, and 6 of 6 times when it said not
   to call `stop`. Since it says that his body does `stand`, which is what his rules name for these words, 0 of 34 times.
-  Such trials need all that he is told on the robot: with a shorter prompt the first of these notes had looked like the
-  cure. A move that he does not have ("can you fly?"), asked for on the way, no longer loses what was to come after it.
-  "No further!", "don't go on" and "not another step" are the same as "that's enough", for his walk and for his head: they
-  had sent him on for twenty more steps, because of the words "further" and "go on" in them (`NO_FURTHER`). "That's
-  enough" is just as gentle while he follows somebody or copies their poses, or whatever else of what he has taught
-  himself moves him, and so is "stay here", when his model does `stand` for it: the ability is told that it is over
-  (`abilities.end`). Else he had stood up straight and then gone on following them. Tried like the walk (2026-12-31).
+  With his real voice that note came a tenth of a second after he had called `stop`, 2 of 2 times. What cured it is the
+  tool itself, which says what it is for: a calm "that's enough" is `stand` for him now, 24 of 24 times without any note,
+  and a warning, "don't!" or "no further!" still `stop`, 38 of 38. "That's enough, or you will knock over the lamp" was
+  `stop` only 3 of 8 times, so his body no longer waits for the end of that sentence: he ends his walk while they are
+  still saying why (`enough_so_far`), and does not end it for "keep going until I say that's enough". Such trials need all
+  that he is told on the robot: with a shorter prompt the first of these notes had looked like the cure. A move that he
+  does not have ("can you fly?"), asked for on the way, no longer loses what was to come after it. "No further!", "don't
+  go on" and "not another step" are the same as "that's enough", for his walk and for his head: they had sent him on for
+  twenty more steps, because of the words "further" and "go on" in them (`NO_FURTHER`). "That's enough" is just as gentle
+  while he follows somebody or copies their poses, or whatever else of what he has taught himself moves him, and so is
+  "stay here", when his model does `stand` for it: the ability is told that it is over (`abilities.end`). Else he had
+  stood up straight and then gone on following them. Tried like the walk (2026-12-31).
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
   conversation is open he looks every two seconds whether a beat has come or gone, and is told so
