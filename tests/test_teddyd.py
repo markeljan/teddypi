@@ -528,6 +528,30 @@ def test_sent_off_in_the_middle_of_an_errand_he_looks_up_again_after_that(teddy,
     until(lambda: asked[1:] == [{"tilt": 0.0}], 15)
 
 
+def test_told_to_look_aside_his_head_does_not_stay_down_either(teddy, monkeypatch):
+    asked, head = [], teddy.d.head
+
+    def aim(pan=None, tilt=None, *_, **__):
+        head.wishes += 1
+        asked.append((pan, tilt))
+        return {"wish": head.wishes}
+
+    monkeypatch.setattr(head, "aim", aim)
+    head.goal = {"pan": 0.0, "tilt": 10.0}
+    teddy.c.act("wave", tilt_deg=-32, wait=False)
+    until(lambda: asked)
+    BodyClient().look(pan=40.0)  # on the way he goes on seeing the floor
+    until(lambda: len(asked) == 3, 15)
+    assert asked == [(None, -32), (40.0, None), (None, 10.0)]
+
+    teddy.c.act("wave", tilt_deg=-32, wait=False)
+    until(lambda: len(asked) == 4)
+    teddy.c.stop(latch=True)  # that is over before he could look up again
+    until(lambda: teddy.d.current is None)
+    BodyClient().look(pan=-40.0)
+    assert asked[4:] == [(-40.0, 10.0)]
+
+
 @pytest.mark.first
 def test_stop_latch_refuses_motion_until_unlatched(teddy):
     c = teddy.c

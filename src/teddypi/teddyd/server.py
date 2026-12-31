@@ -1180,8 +1180,13 @@ class Teddyd:
             if after in (wish, wish - 1 if for_job else wish):  # else somebody has wanted him to look somewhere since
                 self.lowered = wish, float(msg["tilt_deg"])
             return {"head_deg": self.head.goal, "wish": wish}
-        goal = self.head.aim(msg.get("pan_deg", 0), msg.get("tilt_deg", 0), msg.get("ms", 0), looked,
-                             stays=bool(msg.get("stays")))
+        pan, tilt, lowered = msg.get("pan_deg", 0), msg.get("tilt_deg", 0), self.lowered
+        aside = tilt is None and lowered and lowered[0] == self.head.wishes  # his head is only down for a walk, or for an errand
+        if aside and not self._busy():
+            tilt, aside = lowered[1], False  # that is over
+        goal = self.head.aim(pan, tilt, msg.get("ms", 0), looked, stays=bool(msg.get("stays")))
+        if aside:
+            self.lowered = goal["wish"], lowered[1]  # and goes up all the same when it is
         return {"wish": goal.pop("wish"), "head_deg": goal}
 
     def _op_snapshot(self, msg):
