@@ -34,7 +34,8 @@ _SINCE = re.compile(r"^since\b|\bsince\s*$", re.I)
 _LONG = re.compile(r"(?:(\d+(?:\.\d+)?) ?|\b(half )?an? )(s|m|h|d|w)(?:ec(?:ond)?|in(?:ute)?|(?:ou)?r|ay|eek)?s?(?![a-z])",
                    re.I)
 _WHICH = re.compile(rf"\b(?:(next) |this |on )?(today|tonight|tomorrow|{'|'.join(_DAYS)})\b,?", re.I)
-_CLOCK = re.compile(r"(?:at )?([01]?\d|2[0-3])(?:[:.]([0-5]\d))?(?: ?([ap])\.?m\.?)?", re.I)
+_CLOCK = re.compile(r"(?:at )?([01]?\d|2[0-3])(?:[:.]([0-5]\d)(?::([0-5]\d))?)?(?: ?([ap])\.?m\.?)?", re.I)
+_MIDNIGHT = re.compile(r"\b(?:at )?(?:(?:(?:00|12)(?::00)? )?midnight|24:00)\b,?", re.I)
 _HOURS = {w for n in _WORDS for w in n.split("-") if w} | {"half", "quarter", "noon", "midnight"}
 _TELLS = _HOURS | {*"a afternoon already am an and at clock evening exactly in is it just m minute minutes morning night now o "
                    "of oh p past pm s sharp the to".split()}  # "it's a quarter past seven in the morning" has no other words
@@ -299,12 +300,16 @@ def moment(text: str, now: float, up: bool = False) -> float | None:
         return (d if ":" in text else d.replace(hour=9)).timestamp()  # a day alone does not mean midnight
     if s := length(text):
         return now + s
+    if _MIDNIGHT.search(text):  # the one at the end of that day
+        noon = moment(f"{_MIDNIGHT.sub('', text).strip() or 'today'} 12:00", at.replace(hour=6).timestamp())
+        return noon and (datetime.fromtimestamp(noon) + timedelta(hours=12)).timestamp()
     text, on = _ON.sub("", re.sub(r"\bnoon\b", "12:00", text, flags=re.I), count=1), _ON.search(text)
     day, clock = _WHICH.search(text), _CLOCK.fullmatch(_WHICH.sub("", text, count=1).strip())
-    if not clock or not clock[2] and not clock[3]:  # "at 8": in the morning?
+    if not clock or not clock[2] and not clock[4]:  # "at 8": in the morning?
         return None
-    hour = int(clock[1]) % 12 + 12 * (clock[3] in "pP") if clock[3] else int(clock[1])
-    d, which = at.replace(hour=hour, minute=int(clock[2] or 0), second=0, microsecond=0), day[2].lower() if day else ""
+    hour = int(clock[1]) % 12 + 12 * (clock[4] in "pP") if clock[4] else int(clock[1])
+    d = at.replace(hour=hour, minute=int(clock[2] or 0), second=int(clock[3] or 0), microsecond=0)
+    which = day[2].lower() if day else ""
     if on:
         with suppress(ValueError):
             d = d.replace(int(on[5] or at.year), _month(on[2] or on[3]), int(on[1] or on[4]))

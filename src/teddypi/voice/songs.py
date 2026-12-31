@@ -57,7 +57,11 @@ SONGS = {
                          "D5/2 D5 F5/1.5 D5/.5 B4 C5/3 E5/3 C5 G4 E4 G4/1.5 F4/.5 D4 C4/3"),
     "merry_christmas": Song("We wish you a merry Christmas", 150, 3, "C F D G C a d C",
                             "G4 C5 C5/.5 D5/.5 C5/.5 B4/.5 A4 A4 A4 D5 D5/.5 E5/.5 D5/.5 C5/.5 B4 G4 G4 E5 E5/.5 F5/.5 "
-                            "E5/.5 D5/.5 C5 A4 G4/.5 G4/.5 A4 D5 B4 C5/2", 1)}
+                            "E5/.5 D5/.5 C5 A4 G4/.5 G4/.5 A4 D5 B4 C5/2", 1),
+    "auld_lang_syne": Song("Auld lang syne", 96, 4, "C G C F C G F C C G C F C G F C",
+                           "G3 C4/1.5 C4/.5 C4 E4 D4/1.5 C4/.5 D4 E4 C4/1.5 C4/.5 E4 G4 A4/3 A4 G4/1.5 E4/.5 E4 C4 "
+                           "D4/1.5 C4/.5 D4 E4 C4/1.5 A3/.5 A3 G3 C4/3 A4 G4/1.5 E4/.5 E4 C4 D4/1.5 C4/.5 D4 A4 "
+                           "G4/1.5 E4/.5 E4 G4 A4/3 A4 G4/1.5 E4/.5 E4 C4 D4/1.5 C4/.5 D4 E4 C4/1.5 A3/.5 A3 G3 C4/3", 1)}
 CHRISTMAS = ("jingle_bells", "silent_night", "merry_christmas")  # nobody wants to hear them in July
 
 
@@ -79,7 +83,9 @@ class Box:
 
 def lately() -> list[str]:
     """What he plays when nobody says what, in this order. "Happy birthday" he keeps for whoever asks for it."""
-    return [*(CHRISTMAS if time.localtime().tm_mon == 12 else ()), "ode_to_joy", "twinkle", "lullaby"]
+    day = time.localtime()
+    new_year = (day.tm_mon, day.tm_mday) in ((12, 31), (1, 1))
+    return [*["auld_lang_syne"] * new_year, *(CHRISTMAS if day.tm_mon == 12 else ()), "ode_to_joy", "twinkle", "lullaby"]
 
 
 def named_in(text: str) -> str:

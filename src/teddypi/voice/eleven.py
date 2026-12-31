@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx2
+import numpy as np
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedError
 
@@ -251,7 +252,7 @@ class Account:
             if not recorded(text):  # an empty one: he was switched off before it was on his card
                 part = file.with_suffix(".part")
                 with open(part, "wb") as f:
-                    f.write(b"".join([pcm async for pcm in self._speech(text)]))
+                    f.write(await self.sound(text))
                     f.flush()
                     os.fsync(f.fileno())
                 part.replace(file)
@@ -275,6 +276,9 @@ class Account:
             if speaker.cuts != cuts:  # somebody talked over him
                 return
             speaker.say(pcm, OUT_RATE)
+
+    async def sound(self, text: str) -> bytes:
+        return recorded(text) or b"".join([pcm async for pcm in self._speech(text)])
 
     async def _speech(self, text: str) -> AsyncIterator[bytes]:
         async with self.http.stream("POST", f"/v1/text-to-speech/{await self.voice()}/stream",
@@ -366,11 +370,15 @@ class ElevenTalk(Talk):
         await self._send(type="client_tool_result", tool_call_id=call_id, result=json.dumps(result, ensure_ascii=False),
                          is_error=not result["ok"])
 
-    async def say(self, text: str) -> None:
+    async def say(self, text: str, sound: np.ndarray | None = None, percent: float | None = None) -> None:
+        """Exactly this. `sound`: that is there already, and is to be so loud."""
         self._was_said()
         self.saying, self.words = text, []  # known before it is heard, or he might take it for somebody else's words
         try:
-            await self.account.speak(text, self.audio.speaker)
+            if sound is None:
+                await self.account.speak(text, self.audio.speaker)
+            else:
+                self.audio.speaker.say(sound, OUT_RATE, percent)
         except BaseException:
             self.saying = ""
             raise

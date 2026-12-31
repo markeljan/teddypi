@@ -841,6 +841,14 @@ def has_done(does: str, say: str, why: str) -> str:
         f' You said: "{say}"' * bool(say))
 
 
+def has_counted(first: int, say: str, due: float, then: str, why: str) -> str:
+    """The same, when it was to come on the stroke of midnight."""
+    did = [f"counted down from {when.number(first)}"] * bool(first) + [f'said "{say}"'] * bool(say)
+    did += [f"begun `{then}`"] * bool(then and not why)
+    return (f"{when.clock(due, due).capitalize()} you have {' and '.join(did)}, by yourself, as promised. That is over now: do "
+            "not do it again." + f" `{then}` did not work: {why}." * bool(why))
+
+
 def stretch(walk: str) -> float:
     """1.4 for "walk_forward_140", and 1 when he walks with the steps that he was made with."""
     return int(m[2]) / 100 if (m := STRETCHED.fullmatch(walk)) else 1.0

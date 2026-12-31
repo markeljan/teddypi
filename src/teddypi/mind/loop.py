@@ -18,6 +18,7 @@ from teddypi.mind import observer, when
 from teddypi.mind.legacy import import_old
 from teddypi.mind.memory import Memory, memory
 from teddypi.mind.models import NoModel, ask
+from teddypi.voice import countdown
 
 log = logging.getLogger(__name__)
 
@@ -117,13 +118,15 @@ class Mind(threading.Thread):
                 self.work.start()
 
     def remind(self, now: float) -> None:
-        for p in self.mem.due(now):
+        for p in self.mem.due(now + countdown.MOST + countdown.READY_S):
+            if p["due"] - countdown.ahead(p) > now:
+                continue
             if not self.say(p):
                 if now - p["due"] < 3600:
                     continue  # nobody there: again in a moment
                 if not 0 < when.step(p["every"]) < 86400:
                     store.inbox_add(f"Reminder from {time.strftime('%H:%M', time.localtime(p['due']))}: {p['text']}")
-            self.mem.kept(p, now)
+            self.mem.kept(p, max(now, p["due"]))
 
     def curious(self, now: float) -> bool:
         n, chars, talk = self.mem.backlog()

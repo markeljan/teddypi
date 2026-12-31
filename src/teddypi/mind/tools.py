@@ -16,6 +16,7 @@ from typing import Literal
 
 from teddypi.mind import pictures, signin, when
 from teddypi.mind.memory import alike, memory, related, tell
+from teddypi.voice import countdown
 
 log = logging.getLogger(__name__)
 MANY = 8  # more memories than that go only when somebody has said yes to it
@@ -48,6 +49,8 @@ LIVES_IN = re.compile(rf"(?:(?:Your|My|The) )?(?P<who>\w+)(?: and \w+)? lives? i
 WHICH_TOWN = ("nobody on the web knows where that is. If you do not know the town, ask them, and `remember` it. Then call `{}` "
               "again, with the town in the question")
 LOOKS_UP = "search "  # so begins what he does at a certain time when it is a question for the web
+_AT_MIDNIGHT = re.compile(r"\b(?:at|on the stroke of|when it(?:['’]s| is)) midnight\b", re.I)
+_NEW_YEAR = "Happy New Year."
 _ID = re.compile(r"\b[ne]\d+\b")
 _ONLY_SAID = re.compile(r'(?:Alarm|Timer|Reminder): "')  # so begins a note that was made of what he is to say then
 _BY_DAY = re.compile(r"\b(?:morning|noon|early|breakfast|lunch)\b|\d ?[ap]\.?m\b", re.I)
@@ -87,7 +90,8 @@ def for_the_web(question: str) -> str:
 
 def _to_do(do: str) -> str:
     """ "push ups", "rain(seconds=600)": the name of a move, a song or something that he has taught himself, and what it takes,
-    as `Hub.does` needs it. Or a question for the web. Nothing if he has nothing of that name."""
+    as `Hub.does` needs it. Or a question for the web, or counting down, and what comes after that. Nothing if he has nothing of
+    that name."""
     from teddypi import abilities
     from teddypi.core.client import BodyClient, BodyError
     from teddypi.voice.changes import QUICK, quicker
@@ -95,6 +99,10 @@ def _to_do(do: str) -> str:
 
     if asks := re.match(r"\W*search\b\W*(?:what\s*[=:]\W*)?(.*\w.*)", do, re.I | re.S):
         return LOOKS_UP + asks[1].strip(" `\"')")
+    if counts := countdown.read(do):  # "countdown 10, say Happy New Year, then dance"
+        parts = [p for p in counts[1] if not re.match(r"\s*(?:say|shout|tell|wish)\b", p, re.I)]
+        then = (_to_do("dance" if re.search(r"\bdanc", p, re.I) else p) for p in parts)
+        return _in_one(counts[0], next((t for t in then if t and not t.startswith(LOOKS_UP)), ""))
     words = re.sub(r"^(?:an?|the)\s", "", do.replace("(", " ").strip(" .`)"), flags=re.I).split()
     own = {a["name"] for a in abilities.known()}
     try:
@@ -112,6 +120,21 @@ def _to_do(do: str) -> str:
     return ""
 
 
+def _in_one(first: int, then: str) -> str:
+    return " then ".join(filter(None, (f"countdown {first}" if first else "", then)))
+
+
+def _on_the_stroke(due: float, does: str, say: str, said: str, timer: bool, now: float) -> float:
+    """"At midnight" was 23:59 for him, 2 of 3 times, and it can be the midnight that is over. What he counts down to is a full
+    minute."""
+    first, t = countdown.parts(does)[0], datetime.fromtimestamp(due)
+    midnight, means_it = when.moment("midnight", now), _AT_MIDNIGHT.search(said) or say.lower().startswith("happy new year")
+    if due < now and abs(due + 86400 - midnight) < 60 or (first and not timer or means_it) and (
+            midnight - (600 if first else 120) <= due <= midnight + 120):
+        return midnight
+    return due + (60 - t.second) * bool(first and t.second and not timer)  # that is when he would begin
+
+
 def remember(text: str = "", about: str = "human", remind_at: str = "", say: str = "", every: str = "",
              wake: bool | None = None, do: str = "", changes: str = "", **_) -> str:
     m, now, ids = memory(), time.time(), _ID.findall(changes)  # "n5 2 more minutes" was for n5
@@ -121,10 +144,19 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
     off = ()
     heard = m.events(("heard",), since=now - 300, n=2)
     lately = [e for e in heard if e["t"] > now - ASKED_S and e["data"].get("to_me", True)]
-    if do and wake and lately and not was and re.search(r"\b(?:wake|woken|alarm)\b", said := lately[-1]["text"], re.I) and (
-            when.only_when(said, _WAKES)):
+    said = lately[-1]["text"] if lately else ""
+    if do and wake and not was and re.search(r"\b(?:wake|woken|alarm)\b", said, re.I) and when.only_when(said, _WAKES):
         do = ""  # "Wake me at half past six every weekday": he would have played a tune with it, 1 of 3 times
     does = do and _to_do(do)
+    if remind_at and (counts := countdown.spelled(say)):  # "Three, two, one. Happy New Year."
+        does, say = _in_one(counts[0], countdown.parts(does)[1]), counts[1]
+    if countdown.parts(does)[0] and not say and (wishes := re.search(r"\b(?:say|shout)\b\W*([^,;.]*?\w)\W*(?:\bthen\b|$|[,;.])",
+                                                                     do, re.I)):  # "countdown 10, then say Happy New Year"
+        say = f"{wishes[1][0].upper()}{wishes[1][1:]}."
+    if was and does and not countdown.parts(does)[0] and "count" not in said.lower():  # "And dance after it."
+        does = _in_one(countdown.parts(was["does"])[0], does)
+    if wake:
+        does = countdown.parts(does)[1]  # nobody sleeps through a countdown to hear the end of it
     if do and not does and (_ITSELF.match(do) or alike(do, say) > 0.6):
         do = ""  # "alarm", "say: Time to get up.": that it does anyway, and he had it built, 4 of 5 times
     if do and not does:
@@ -142,7 +174,11 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
             return "Not noted: give the first time as remind_at too."
         remind_at = f"{when.step(every):.0f} seconds"
     elif does and not remind_at:
-        return "Not noted: give the time as remind_at too."
+        if not countdown.parts(does)[0]:
+            return "Not noted: give the time as remind_at too."
+        if "midnight" not in said.lower():
+            return "Not noted: give the time at which it is to be over as remind_at too. For one right now you say the numbers."
+        remind_at = "midnight"
     if was and was["due"] and remind_at:  # "two more minutes" often comes with nothing else: that stays as it was
         wake = was["wake"] if wake is None and (old or not text) else wake
         does = does or (not text or related(text, was["text"])) and was["does"] or ""
@@ -185,6 +221,8 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         if (due := due or when.moment(remind_at, now, up)) is None:
             return (f"Not noted: {remind_at!r} is neither a time like 18:30, tomorrow 08:00 or 2026-12-31T18:00 nor a length "
                     "like 10 minutes.")
+        if due != (stroke := _on_the_stroke(due, does, say, said, bool(timer), now)):
+            due, timer, since = stroke, None, None
         if lately and not timer and not up and (today := when.this_morning(due, lately[-1]["text"], now)):
             due, remind_at = today, "tomorrow"
         if old and old["every"] and not every and not timer and (all_of_them := _every_one(old, due, remind_at, lately, now)):
@@ -198,6 +236,15 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
     after_midnight = due and "tomorrow" in remind_at.lower() and when.date(due) == when.date(now)
     if asks:  # it is asked then: "the news today", and he had put a date into it, that of the day after
         does = LOOKS_UP + (asks := when.undated(asks, due + 86400 * after_midnight))
+    # "Count down with us", and then: "At midnight you wish everybody a happy new year, and dance." That is one thing
+    beside = next((n for n in m.notes(("promise",)) if not (n["wake"] or n["every"]) and abs((n["due"] or 0) - due) < 60 and (
+        countdown.ahead(n) or n["does"])), None) if due and not (wake or every or was) else None
+    if beside:
+        (first, then), (counts, goes_on) = countdown.parts(does), countdown.parts(beside["does"])
+        if (first or counts) and (does or countdown.WISH.search(say)):
+            old, does, say = beside, _in_one(first or counts, then or goes_on), say or beside["say"]
+    if countdown.parts(does)[0] and not say and f"{datetime.fromtimestamp(due):%m-%d %H:%M}" == "01-01 00:00":
+        say = _NEW_YEAR
     # "Wake me at seven with a rooster": for himself and for them, in one breath, 2 of 3 times, and it would have called twice
     twin = next((n for n in m.notes(("promise",)) if n["wake"] and when.comes_on(due, n["due"], n["every"]) and abs(
         when.that_day(when.date(due), n["due"], now) - due) < 60), None) if wake and due and not was else None
@@ -206,7 +253,6 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
         old, does, every = twin, does or twin["does"], every or soon and twin["every"] or ""
     fits = old and (old["kind"] == "promise" if due else _corrects(text, old["text"]))  # else he has guessed the id
     if old and old["due"] and not due:  # "Make it six", noted as a sentence, was the end of the timer, 7 times in 19 talks
-        said = lately[-1]["text"] if lately else ""
         out = [t for d in old["skip"].split() if (t := when.that_day(d, old["due"], now)) and t > now]
         if day := _DO.search(said) and not _DO_NOT.search(said) and when.which(said):
             if (t := when.that_day(day, old["due"], now)) in out:
@@ -239,6 +285,14 @@ def remember(text: str = "", about: str = "human", remind_at: str = "", say: str
     if does.startswith(LOOKS_UP):
         asks = does.removeprefix(LOOKS_UP)
         will = f"wake them with what the web says to \"{asks}\"," if wake else f"look up \"{asks}\" and tell them,"
+    if (counts := countdown.parts(does))[0]:
+        return (f"Noted as n{n}. You will count down aloud from {when.number(counts[0])} by yourself and by the clock, whoever "
+                f"is talking, so that it is over {when.spoken(due, now)}. " + f'Then you say "{say}" ' * bool(say) + (
+                    f"{'and' if say else 'Then you'} do `{counts[1]}`. " if counts[1] else
+                    "Nothing comes after it: what you gave for that is none of your moves and songs. "
+                    if re.search(r"\bthen (?!say|shout)", do, re.I) else "") +
+                "Nobody has to tell you when. For now that is all: no number yet, and none of it now. To call it off: "
+                f"`forget` with what=\"n{n}\".")
     got = [f"Noted as n{n}{in_all}. You will {will} {when.spoken(due, now)}, " + (
         f"and every {every} from then on" + (", at night only if they are up" if when.step(every) < 43200 else "")
         if every else "once") + (": you call, louder each time, until they answer." if wake else ".")]
@@ -468,9 +522,12 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
           "do": {**_S, "description": "Not for an alarm or a reminder, which you call out anyway. Only when they want you to "
                                       "do something else at that time: the name of one of your moves or songs, or of something "
                                       "that you have taught yourself, with how often, or what it takes (\"push_ups 10\", "
-                                      "\"rain seconds=600\"). Or `search` with a whole question, when they want to hear then "
-                                      "what the web says (\"search Will it rain here today?\"). You do it by yourself then, "
-                                      "without asking."},
+                                      "\"rain seconds=600\"). Or \"countdown 10\", when you are to count down to a time "
+                                      "(\"Count down to midnight with us!\"): you count aloud by yourself then, by the clock, "
+                                      "remind_at is when it is over (\"00:00\"), and `say` what comes on the last second "
+                                      "(\"Happy New Year.\"). \"countdown 10, then dance\" goes as well. Or `search` with a "
+                                      "whole question, when they want to hear then what the web says (\"search Will it rain "
+                                      "here today?\"). You do it by yourself then, without asking."},
           "wake": {"type": "boolean", "description": "true only for an alarm that is to wake them: then you call until they "
                                                      "answer."},
           "changes": {**_S, "description": "The id (n12) of a memory this corrects, if you saw one. For a reminder give its "

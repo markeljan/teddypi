@@ -67,7 +67,7 @@ from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
 from teddypi.teddyd.pulse import cut_off, ports
-from teddypi.voice import eleven, sock, songs
+from teddypi.voice import countdown, eleven, sock, songs
 from teddypi.voice.audio import (
     CHUNK_S,
     ECHO_TAIL_S,
@@ -83,7 +83,7 @@ from teddypi.voice.audio import (
 )
 from teddypi.voice.echo import IN_STEP
 from teddypi.voice.line import way_out
-from teddypi.voice.live import SHUT_OUT, LiveBrain
+from teddypi.voice.live import SHUT_OUT, LiveBrain, aloud
 from teddypi.voice.talk import (
     A_FEW,
     ABILITY_S,
@@ -94,6 +94,7 @@ from teddypi.voice.talk import (
     WAY_TO,
     Dream,
     degrees,
+    has_counted,
     has_done,
     has_rung,
     part_of,
@@ -128,6 +129,7 @@ LONG_S = 15.0  # ... and beside one that is longer he goes on with whatever he w
 WORD_READ_S, READ_LATE_S = 0.35, 0.6  # ... and has read most words so long after they were said, and the others then
 WORD_ALONE_S = 0.6  # after "Wait." and nothing new from the second pair of ears for so long, nobody says more
 SAID_ALL_S = 0.4  # ... and so long after the pause behind a whole sentence, 0.9 s after its last word
+TO_ALL, BEFORE_IT_S = 80, 2.0  # so loud he counts down to midnight, and he begins no answer so long before it
 NOT_TAKEN_S, NOT_TOLD_S = 0.7, 2.5  # ... and so long after it was told so (or not) his agent has it, or never will
 GIVE_UP_S = 10  # what has not reached him by then nobody waits for any more
 PAUSED_S = 0.15  # ... and so long after a pause whoever talks over him has finished, if the engine does not hear them go on
@@ -235,6 +237,7 @@ class Hub:
         self.played = 0  # so many without the dance
         self.sound: tuple[np.ndarray, float, str] | None = None  # what he played last without a dance, since when, its name
         self.ears_until = NEVER  # ... and so long the second pair of ears is needed for it
+        self.counts_until = NEVER  # he counts down to midnight, and only a "stop" or a "wait" keeps him from it
         self.music = Ears()  # what plays in the room, for its beat
         self.box: songs.Box | None = None  # ... or he plays himself
         self.new_dance = asyncio.Event()  # he has made one up
@@ -392,8 +395,8 @@ class Hub:
                 self._over_him(text, paused)
             elif first_t - open_t < missed_s and not (talks and talks.start > open_t + 0.1):
                 self.over, audio.shut = [text], True  # it was begun before the microphone was open again
-        elif not self.live.talk and now < audio.speaker.tune_until + ECHO_TAIL_S:  # no conversation, but he plays
-            self._over_him(text, paused)
+        elif not self.live.talk and now < max(audio.speaker.tune_until + ECHO_TAIL_S, self.counts_until):
+            self._over_him(text, paused)  # no conversation, but he plays
         self.engine.on_partial(text)
         if self.live.talk:
             self.live.talk.reads(text, paused)
@@ -494,9 +497,9 @@ class Hub:
         stop, wait, words, now = STOP_WORDS.match(text), WAIT_WORDS.match(text), len(text.split()), time.monotonic()
         if now - self.audio.began_t < READ_LATE_S or now - self.last_heard_t < 2 and part_of(text, self.answering):
             return  # it was said before he began
-        if not stop and not self.engine.talked_over(text):
+        if now < self.counts_until and not (stop or wait) or not stop and not self.engine.talked_over(text):
             return
-        if stop and self.sound and now < self.audio.speaker.tune_until:
+        if stop and (self.sound and now < self.audio.speaker.tune_until or now < self.counts_until):
             # as with a move, whoever says it. After a minute without a word the engine takes a lone "Stop." for doubtful, and
             # his clicks went on (2026-12-29)
             log.info("%r ends what he plays", text)
@@ -508,6 +511,9 @@ class Hub:
             return
         if self.live.talk:
             self.live.talk.interrupted()
+        elif now < self.counts_until:
+            self.audio.speaker.cut()
+        self.counts_until = NEVER
         self.over, self.alone, self.audio.shut = [text], not self.live.talk, True
 
     def let_in(self, seconds: float) -> None:
@@ -645,6 +651,10 @@ class Hub:
         Nobody to be noticed: they are asleep or next door, and he calls again after 1, 3, 7, 15 and 31 minutes, as long as
         the mind asks him to. What comes again within the day he says once, and at night only to somebody who is up. Whom he
         is to wake he calls three times as often, and louder, until they do something: seeing them is no sign of that."""
+        if countdown.ahead(promise):
+            if promise["due"] > time.time():
+                return self._on_the_stroke(promise)
+            promise = {**promise, "does": countdown.parts(promise["does"])[1]}  # he was switched off then, or asked too late
         text, wake, which = promise["say"] or promise["text"], promise["wake"], promise["id"]
         often, does, found = 0 < when.step(promise["every"]) < 86400, promise["does"], ""
         if often and time.localtime().tm_hour not in DAY and not self.engine.someone_near(UP_S):
@@ -708,6 +718,73 @@ class Hub:
         if self.live.talk:
             self._loop.call_soon_threadsafe(self.notice, self.rang[1], not why)
         return True
+
+    def _on_the_stroke(self, promise: dict) -> bool:
+        """He counts down to it, or has a wish for midnight, and does what comes after that. His mind has given it to him some
+        seconds early."""
+        (first, then), say, due = countdown.parts(promise["does"]), aloud(promise["say"]), promise["due"]
+        if asyncio.run_coroutine_threadsafe(self._counts_down(first, say, due, bool(then)), self._loop).result():
+            why = self.does(then) if then else ""
+            self.rang = time.monotonic(), has_counted(first, say, due, then, why)
+            if self.live.talk:
+                self._loop.call_soon_threadsafe(self.notice, self.rang[1], not why)
+        return True
+
+    async def _counts_down(self, first: int, say: str, due: float, goes_on: bool) -> bool:
+        """By the clock, whoever is talking or counts along: `say` comes at `due`, and "One." a second before it. False:
+        somebody has stopped him."""
+        live, audio, speaker = self.live, self.audio, self.audio.speaker
+
+        def left() -> float:
+            return due - time.time()
+        self.ears_until = max(self.ears_until, time.monotonic() + left())  # for a "stop"
+        words = {n: f"{when.number(n).capitalize()}." for n in countdown.numbers(first)} | ({0: say} if say else {})
+        few = asyncio.Semaphore(3)  # at once: ElevenLabs refuses twenty
+        made = dict(zip(words, await asyncio.gather(*(self._sound(text, few) for text in words.values()))))
+        words = {n: words[n] for n, pcm in made.items() if pcm and n < left() - 2 * SPEAKER_S}
+        if not words:  # another voice than his own, or no network, and not recorded
+            await asyncio.sleep(max(0, left()))
+            if say:
+                await live.say(say)
+            return True
+        await asyncio.sleep(max(0, left() - max(words) - BEFORE_IT_S))
+        if live.talk and not audio.talking:
+            live.talk.hush()  # what he answers now would be cut off at once
+        await asyncio.sleep(max(0, left() - max(words) - 2 * SPEAKER_S))
+        if audio.talking:
+            if live.talk:
+                live.talk.interrupted()
+            speaker.cut()
+        await asyncio.sleep(max(0, left() - max(words) - SPEAKER_S))
+        text, sound = " ".join(words.values()), countdown.sound({max(words) - n: made[n] for n in words}, eleven.OUT_RATE)
+        percent = speaker.percent if speaker.percent < NORMAL else max(speaker.percent, TO_ALL)
+        self._then(0, None)
+        self.over, audio.shut, cuts = [], False, speaker.cuts
+        self.counts_until = time.monotonic() + len(sound) / eleven.OUT_RATE + SPEAKER_S
+        if live.talk and live.talk.route.via == "eleven":
+            await live.talk.say(text, sound, percent)
+        else:
+            speaker.say(sound, eleven.OUT_RATE, percent)
+            live.on_said(text)
+        while left() > 0 and speaker.cuts == cuts:
+            await asyncio.sleep(0.02)
+        if goes_on:
+            await self.pause()  # a shout stops his body, and now everybody cheers
+        elif speaker.cuts == cuts and countdown.WISH.search(say):
+            with suppress(BodyError, OSError):  # his arms go up, if he stands there with nothing else to do
+                await asyncio.to_thread(BodyClient().aside, "cheer")
+        return speaker.cuts == cuts
+
+    async def _sound(self, text: str, few: asyncio.Semaphore) -> bytes:
+        """These words in his own voice, recorded or made now. Nothing when that is not to be had."""
+        pcm, r = eleven.recorded(text), models.pick("voice")
+        try:
+            async with few:
+                if not pcm and r and r.via == "eleven":
+                    pcm = await asyncio.wait_for(self.live.account(r).sound(text), 3)
+        except Exception as e:
+            log.warning("no sound of %r: %s: %s", text, type(e).__name__, e)
+        return pcm
 
     def does(self, what: str) -> str:
         """Begin something without a conversation, from another thread: a move, a song, or what he has taught himself, and what
@@ -800,7 +877,7 @@ class Hub:
                         await self.say_local(eleven.CANNOT)
                 return False
             if self.wake_failures:
-                models.health.forget()
+                models.health.forget(t0)
             self.voice, self.wake_failures, self.new_until = "on", 0, NEVER
             self.news.clear()  # he knows it now
             if self.local_fallback:
@@ -928,8 +1005,8 @@ class Hub:
                         await self.wake("it dropped in the middle", hold=ago if 0 < ago < UNHEARD_S else 0)
                     elif now - ready_t > (READY_SOON_S if now < self.new_until and not ready else READY_EVERY_S):
                         was, ready_t, ready = ready, now, await live.get_ready()
-                        if ready and not was:
-                            models.health.forget()
+                        if ready and not was and models.health.forget(now):
+                            ready_t = NEVER  # and at once he finds out who fails for another reason
                 elif (limit > 0 and self.senses and not live.busy() and not self.audio.sounds  # "faster", five minutes later
                       and not self.audio.replaying and self.voice_idle_s() > limit):
                     await self.sleep_voice(f"idle {limit:.0f} s")

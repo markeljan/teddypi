@@ -259,6 +259,7 @@ class _Health:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.bad: dict[Route, tuple[int, float, str]] = {}  # failures in a row, try again at, last error
+        self.bad_t: dict[Route, float] = {}  # ... and when that was
         self.took: dict[Route, float] = {}  # seconds of the last answer
 
     def resting(self, r: Route) -> str:
@@ -276,12 +277,16 @@ class _Health:
             return
         with self.lock:
             n = self.bad.get(r, (0, 0.0, ""))[0] + 1
-            self.bad[r] = (n, time.monotonic() + (rest_s or min(3600, 60 * 2 ** (n - 1))), why)
+            self.bad_t[r] = now = time.monotonic()
+            self.bad[r] = (n, now + (rest_s or min(3600, 60 * 2 ** (n - 1))), why)
 
-    def forget(self) -> None:
-        """It was he who had no network, and he has it again: nobody rests for that."""
+    def forget(self, before: float) -> bool:
+        """It was he who had no network until then, and he has it again: nobody rests for that. Did anybody?"""
         with self.lock:
-            self.bad.clear()
+            old = [r for r in self.bad if self.bad_t[r] < before]
+            for r in old:
+                del self.bad[r]
+        return bool(old)
 
 
 health = _Health()

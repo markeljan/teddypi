@@ -493,7 +493,7 @@ def house(teddy, monkeypatch):
             self.hub = hub = service.Hub()
             hub.live._account = Account(ROUTE, self.eleven.http)
             say = hub.audio.speaker.say
-            hub.audio.speaker.say = lambda pcm, rate: (self.played.append(pcm), say(pcm, rate))
+            hub.audio.speaker.say = lambda pcm, rate, percent=None: (self.played.append(pcm), say(pcm, rate, percent))
             self.sock = str(teddy.d.run_dir / "voice.sock")
             monkeypatch.setattr(service.Hub, "serve", lambda self_, path=self.sock, serve=service.Hub.serve: serve(self_, path))
             self.tasks = [asyncio.create_task(hub.main()), asyncio.create_task(self.microphone())]
@@ -4490,8 +4490,9 @@ def test_the_songs_of_his_music_box(monkeypatch):
         assert sum(beats) == s.bar * len(bars), name  # no note is missing
         sound = songs.song(name)
         assert sound.dtype == np.int16 and 10 < len(sound) / 48000 < 60 and np.abs(sound).max() < 20000
-    for month, first in ((12, "jingle_bells"), (7, "ode_to_joy")):
-        monkeypatch.setattr(songs.time, "localtime", lambda: SimpleNamespace(tm_mon=month))
+    for month, day, first in ((12, 24, "jingle_bells"), (12, 31, "auld_lang_syne"), (1, 1, "auld_lang_syne"),
+                              (7, 4, "ode_to_joy")):
+        monkeypatch.setattr(songs.time, "localtime", lambda: SimpleNamespace(tm_mon=month, tm_mday=day))
         assert songs.lately()[0] == first and "birthday" not in songs.lately()
 
 

@@ -763,6 +763,16 @@ conversation nor a model for it. A "stop" while he announces it counts, and whil
 An hour late, after he has been switched off, he leaves it. "Wake me with a song" plays between his calls. What is neither
 a move, a song nor an ability is refused when he notes it, and he builds it.
 
+"Count down to midnight with us" is such a note, too ("countdown 10 then dance", `voice/countdown.py`). Before that he
+refused it, because he would have to count for two hours, or asked at five to midnight whether he should, or waited to be
+told when it was time, in every written trial; and "at midnight" was 23:59 for him, 2 of 3 times (2026-12-31). Now the
+code puts the time right, whatever comes after it can be said later ("and then dance"), and his mind hands the note over
+some seconds early (`countdown.ahead`). The numbers are recorded, so nobody needs the internet for it. `Hub._counts_down`
+makes one piece of sound of them all: "One." comes a second before the time, and his wish on the time itself. Whoever
+talks beside it or counts along does not end it. "Stop" and "wait" do, as always. The dance begins when nobody cheers any
+more, because a shout would stop his body. A wish for midnight alone comes on the stroke of it, too. Of more than twenty
+seconds he says only the tens until ten.
+
 A question for the web can stand there, too ("search Will it rain in Oslo today?"): "tell me the weather every morning at
 eight", "wake me with the news". When its time has come he looks it up (`Hub._looks_up`) and says what he has found after
 the sentence that he has noted, again and again like any reminder, until somebody has heard it.
