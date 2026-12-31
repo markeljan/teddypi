@@ -383,6 +383,18 @@ def test_before_a_plain_wall_he_knows_what_his_head_does(hangs, ways, tmp_path):
         assert not n.locked and (abs(look.pan - head.pan) < 3 or not look.ok), (pan, look, head.pan)
 
 
+@pytest.mark.parametrize("step", [23, -23, 30, -13])
+def test_a_carpet_looks_different_after_one_degree(step, monkeypatch):
+    wool = cv2.GaussianBlur(np.random.default_rng(3).normal(0, 1, (1800, 3600)), (0, 0), 5)
+    world = np.clip(120 + 25 * wool / wool.std(), 0, 255).astype(np.uint8)
+    for lost in "turned", "matched":  # and no single point finds itself again
+        monkeypatch.setattr(neck, lost, lambda *a: None)
+    n, went = make(Head()), neck.GOES * step
+    a, b = (neck.Glance(view(0, tilt, world), None) for tilt in (-went, 0))
+    why, got = n._between(a, b, "tilt", step, {"pan": 0.0, "tilt": -went})
+    assert not why and got["tilt"] == pytest.approx(went, abs=0.5)
+
+
 def test_a_few_points_that_look_like_others_are_no_stuck_servo(tmp_path, monkeypatch):
     n, turned = make(Head(gain=neck.GOES), tmp_path), neck.turned
     hangs = neck.Turn(neck.axes(0, 0).T @ neck.axes(-1.4, 0), 16, 0.1)  # so they say whenever he turns

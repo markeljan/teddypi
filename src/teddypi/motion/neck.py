@@ -90,6 +90,7 @@ OTHER = 0.4
 LEAD = 0.2  # and so much less alike they have to be for any turn that is not the one
 BETTER = 0.03  # so much more alike they are at least when the head has done what it was told, than when it has not
 ROUGH_DEG = 3.0  # by the whole pictures he is no further off than that
+FINE_DEG, SHARED_DEG = 0.75, 45.0  # in such steps he compares them, and after a wider turn they share next to nothing
 SHARES = 1.0, 0.5, 0.25, 0.12  # of a turn: the first after which two pictures share enough
 CONTRAST, OVER_GRAIN = 0.05, 0.15  # what there has to be to see: a share of the brightness, and of its grain
 RESTLESS = "I can't watch my neck now: somebody moves me, or something moves in front of me"
@@ -266,13 +267,14 @@ def plain(image: np.ndarray) -> bool:
     return float(small(gray).std()) <= max(0.3, CONTRAST * float(gray.mean()), OVER_GRAIN * grain(gray))
 
 
-def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[np.ndarray]) -> np.ndarray:
+def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[np.ndarray], every: int = 1) -> np.ndarray:
     """How much the whole second picture looks like the first one, 1 is the same, whatever the light, if the camera turned
     like this in between: a number for each of `turns` (the second camera's axes seen from the first). -1: then they
-    would hardly share anything."""
+    would hardly share anything. every: only so many of the points, which is quicker and good to 0.05."""
     import cv2
 
-    (a, b), (at, rays), out = (small(before), small(after)), lens.grid, []
+    (a, b), ((y, x), rays), out = (small(before), small(after)), lens.grid, []
+    at, rays = (y[::every], x[::every]), rays[::every]
     for turn in turns:
         p, ok = lens.pixels(rays @ turn.T)
         if ok.mean() < 0.3:
@@ -696,9 +698,13 @@ class Neck:
         the right way? Where little in the picture tells them apart, along a wall, say, that is a guess ("blind")."""
         if plain(a.image) or plain(b.image):
             return "blind", None
-        ways = [{axis: k * step} for k in np.arange(-1, 2.51, 0.25)] if axis else [{}] + [
-            {k: d} for k in at for d in (-PROBE_DEG, PROBE_DEG)]
-        like = self._alike(a, b, swung, at, ways)
+        if axis:  # on a carpet they are no longer alike one degree beside the right one
+            part, ends = min(FINE_DEG, abs(step) / 4), np.clip(sorted((-step, 2.5 * step)), -SHARED_DEG, SHARED_DEG)
+            goes = np.union1d(part * np.arange(math.ceil(ends[0] / part), math.floor(ends[1] / part) + 1), [step])
+        ways = [{axis: float(deg)} for deg in goes] if axis else [{}] + [{k: d} for k in at for d in (-PROBE_DEG, PROBE_DEG)]
+        like = self._alike(a, b, swung, at, ways, 4)  # roughly first, because they are many
+        close = np.flatnonzero(like >= like.max() - LEAD / 2)
+        like[close] = self._alike(a, b, swung, at, [ways[i] for i in close])
         best = int(like.argmax())
         if like[best] < SAME:
             return "elsewhere" if like[best] < OTHER else "blind", None
@@ -706,19 +712,17 @@ class Neck:
             return ("", {"pan": 0.0, "tilt": 0.0}) if best == 0 else ("blind", None)
         if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
             return "blind", None  # where it should be by now they share too little to say, so what else looks alike proves nothing
-        sure = like[best] - like[abs(np.arange(len(ways)) - best) > 2].max() >= LEAD
-        if not sure and _as_told(ways[best][axis], step):  # nothing else explains it as well, least of all a head that hangs
+        sure = like[best] - like[abs(goes - goes[best]) > abs(step) / 2].max() >= LEAD
+        if not sure and _as_told(goes[best], step):  # nothing else explains it as well, least of all a head that hangs
             sure = like[best] >= like[ways.index({axis: 0.0})] + BETTER
-        l, c, r = like[max(0, best - 1)], like[best], like[min(len(ways) - 1, best + 1)]
-        more = 0.125 * (l - r) / (l - 2 * c + r) if l - 2 * c + r < 0 else 0.0  # the top lies between them
-        return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0} | {axis: ways[best][axis] + more * step}
+        return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0} | ways[best]
 
-    def _alike(self, a: Glance, b: Glance, swung: np.ndarray | None, at: dict[str, float], ways: list[dict[str, float]]
-               ) -> np.ndarray:
+    def _alike(self, a: Glance, b: Glance, swung: np.ndarray | None, at: dict[str, float], ways: list[dict[str, float]],
+               every: int = 1) -> np.ndarray:
         """`likeness` of the two for each of these turns of the head, in degrees of its axes."""
         first, back = axes(**at).T, np.eye(3) if swung is None else swung.T
         then = [axes(**{k: v + way.get(k, 0.0) for k, v in at.items()}) for way in ways]
-        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then])
+        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then], every)
 
     def _calm(self, cancelled: Callable[[], bool] = lambda: False) -> Glance | None:
         """A glance while the head rests and the view holds still. None: it does not, so no step could be judged."""

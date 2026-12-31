@@ -71,6 +71,10 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   pattern of the chip itself stay where they are when the head turns. So he asks the whole pictures whether the turn that he
   was told to make explains them better, and where both explain them as well, nobody can say. In front of a bare wall he had
   been up to 9 degrees wrong about where his head points, now it is half a degree.
+- The whole pictures are compared in steps of three quarters of a degree: one degree beside the right turn a carpet no longer
+  looks like itself. In quarters of the turn he had missed it, and when his head came up from the floor he took what he saw for
+  another place, twice, and locked his neck: in drawn rooms at 11 places of 16, now at none. Perhaps that is how his
+  sound neck came to be locked on the real carpet, too.
 - A stop or a newer look holds the head where it is on its way, within 40 ms.
 - The head does not stay far to one side: after a glance further than 12 degrees it looks ahead again within 8 seconds.
   Where somebody asked him to look he does so for a minute and then comes back to 10 degrees, where his neck may stay. More
