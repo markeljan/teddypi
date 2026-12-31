@@ -72,7 +72,7 @@ class Contest:
         was, job = standing_at(self.body), self._walk(name)
         now, fell = standing_at(self.body), falls(job)
         self.legs.append({"new": new, "side": side, "seconds": job["seconds"], "tilt": job["max_tilt_deg"] or 0.0,
-                          "fell": fell, "seen": _way(was, now) if was and now and not fell else None,
+                          "fell": fell, "seen": way_between(was, now) if was and now and not fell else None,
                           "felt": [*(job["went_cm"] or (0.0, 0.0)), job["yaw_deg"] or 0.0]})
         self._keep({"these": self.these, "legs": self.legs})
         fallen = {new: sum(r["fell"] for r in self.legs if r["new"] == new) for new in (True, False)}
@@ -94,8 +94,7 @@ class Contest:
         return STEPS * (2 if read_file(usual.file(name))["gait"].startswith("quick") else 1)
 
     def _home(self) -> None:
-        if self.body.now().head[1] > HIGH_DEG:  # he has to see the carpet
-            self.body.look(tilt=LOW_DEG, stays=True)
+        looks_down(self.body)
         back = self.body.go_back()
         if not back["there"]:
             raise BodyError(back["why"] or "I could not get back to my place")
@@ -153,7 +152,13 @@ class Contest:
         return out + (" From now on I do it the new way." if self.won else " So I keep the old one.")
 
 
-def _way(was: tuple[float, float, float], now: tuple[float, float, float]) -> list[float]:
+def looks_down(body: BodyClient) -> None:
+    """So far that he sees the carpet, which tells him where his steps have taken him."""
+    if body.now().head[1] > HIGH_DEG:
+        body.look(tilt=LOW_DEG, stays=True)
+
+
+def way_between(was: tuple[float, float, float], now: tuple[float, float, float]) -> list[float]:
     """From there to there as he saw it when he began: cm ahead, cm to the left, degrees to the left."""
     x, y, a = now[0] - was[0], now[1] - was[1], math.radians(was[2])
     c, s = math.cos(a), math.sin(a)

@@ -645,8 +645,9 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
     Tool("daydream", "Try out ways to move in your head while your body rests: a new move, or a better way to walk or to turn "
          "than you have now. You will notice what comes of it.",
          {"about": {**_S, "description": "What kind of move, exactly as listed in your instructions."}}, ("about",), None),
-    Tool("practise", "Do with your real body what you have only dreamed so far, the gentle things first. It goes on by itself "
-         "for some minutes, and anything else that you do ends it. You will notice when it is over.",
+    Tool("practise", "Do with your real body what it has never done: better steps that you have found, your new moves, what "
+         "you have only dreamed so far, the gentle things first. It goes on by itself for some minutes, and anything else "
+         "that you do ends it. You will notice when it is over.",
          {"minutes": {"type": "integer", "description": "Only when they say how long."},
           "keep_on": {"type": "boolean", "description": "true: for \"keep trying new things\" and \"until I stop you\". Then you "
                       "also try what you dream meanwhile, about every ten minutes, until ten in the evening or a stop."}},
@@ -2076,7 +2077,7 @@ class Talk:
                 self.practises_until = time.monotonic() + 60 * min(30, got["for_minutes_at_most"]) + 60
                 got["will_try"] = [ON_CARPET.format(m.replace("_", " ")) if m in WAY_TO else m for m in got["will_try"]]
             elif not args.get("keep_on"):
-                return {"ok": False, "why": "there is nothing you have only dreamed so far: `daydream` first"}
+                return {"ok": False, "why": "there is nothing that your body has not done already: `daydream` first"}
             return got | begun("practising")
         return got
 

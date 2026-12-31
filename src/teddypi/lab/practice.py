@@ -1,4 +1,4 @@
-"""Practising: Teddy does on his body what he has only dreamed so far.
+"""Practising: Teddy does on his body what he has only dreamed so far, or has never done.
 
 A dream holds up in the simulator. Whether his servos and his carpet agree, only his body can say. When he is asked to
 practise, every kind of thing he dreamed about gets its turn, first what keeps both his feet on the floor, later what lifts
@@ -9,7 +9,8 @@ move up when it has tipped him over twice, or when it does not hold up any more 
 dreams start from what he has learned.
 
 Before all of that comes a better way to walk or to turn, when he has found one (steps.py): it meets his usual one on the
-carpet (contest.py), four times each.
+carpet (contest.py), four times each. Then come the everyday moves that his body has never done in the version he has now,
+so nobody has to try out for him what an update brings (`never_done`).
 
 A round ends when the time is up, at a stop, when somebody picks him up or asks him for something else, when his battery
 is low and after three falls. When he gets warm he rests in between.
@@ -19,9 +20,11 @@ meanwhile, once nobody has needed him for a minute. That ends at a stop, when he
 those have carried him away from his place, and when the time is up: after eight hours at most, and at ten in the evening.
 He never begins it by himself, and a restart ends it too. Events:
 
-    practising  {"state": "begins", "moves": n}, {"state": "rests", "why"}, {"state": "over", "worked", "tried", "why"};
-                after a round that is not the last {"state": "waits", "worked", "tried", "why"}, with the numbers of that round
-    practised   {"name", "says", "worked", "why" not, "gone": he gives it up, "n", "of"}       after every move
+    practising  {"state": "begins", "moves": n}, {"state": "rests", "why"}, {"state": "over", "worked", "tried", "why"} and
+                "left": so many he has not come to; after a round that is not the last {"state": "waits"} and the same, with
+                the numbers of that round
+    practised   {"name", "says", "worked", "why" not, "gone": he gives it up, "n", "of"}       after every move;
+                "first": an everyday one that his body had never done
 """
 
 from __future__ import annotations
@@ -29,17 +32,21 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext, suppress
 
 from teddypi.brain import live_dir, store
 from teddypi.core import bus, overlay
-from teddypi.core.client import BodyError
+from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import kept
+from teddypi.motion import usual
+from teddypi.motion.around import falls
+from teddypi.motion.going import standing_at
 
-from .contest import Contest
+from .contest import Contest, looks_down, way_between
 from .dream import EFFECTS, voice_busy, what_for
 from .gate import UPRIGHT_DEG, Moved
 from .library import Library
+from .moves import ends, objective_of, read_file
 from .steps import KINDS, waiting
 
 log = logging.getLogger(__name__)
@@ -52,14 +59,41 @@ TIPS_OVER = 2  # so many times before he gives a move up
 FALLS, BREAKS = 3, 2  # so many end the round. A break: a move was ended by something else than a fall
 MOST_FALLS, FAR_CM = 6, 30  # and so many falls all of it, or when getting up has taken him so far from where he began
 LEARNS_S = 6.0  # the twin may need so long after a move to learn from it
+FIRST = "first"  # the kind of an everyday move that his body has never done
+BOTH_WAYS = [kind.moves for kind in KINDS.values() if len(kind.moves) == 2]  # these steps bring him back to where he was
+IN_PLACE = {"step_in_place", "brace"}
+STEPS, ENOUGH = 2, 0.5  # so many he tries, and they have to take him so far, as a share of what the simulator says
 
 
 overlay.when_changed("lab.practice:MINUTES", lambda: None)  # each round reads it anew
 
 
-def plan(library: Library) -> list[tuple[str, str]]:
-    """(move, kind) in the order to try them: better steps, then the middle ones of all kinds, then the farthest. Dreams that
-    take him somewhere stay out: his steered walks do that better, and nobody reckons where a dream carries him."""
+def never_done(moves: list[dict]) -> list[str]:
+    """What he was made with and has not done yet in exactly the version he has (teddyd/record.py), out of all that his body
+    says it can do. First steps and turns to both sides, then what is done on both his feet, on one, and on his knees, each
+    time the surest first. What has thrown him once comes last and gets one more try. Walks wait until somebody wants him to
+    go somewhere, and lying down until somebody has made room for it: he does not see what is around him."""
+    can = {m["name"]: m.get("went") or {"done": 0, "fell": 0} for m in moves
+           if m["ok"] and m.get("source") == "basic moves" and not m.get("aside") and usual.of(m["name"]) == m["name"]}
+    new = {name for name, went in can.items() if not went["done"] and went["fell"] < TIPS_OVER}
+    rows = [(max(can[a]["fell"] for a in pair), 0, n, name) for n, pair in enumerate(BOTH_WAYS)
+            if new & set(pair) and can.keys() >= set(pair) for name in pair]
+    for name in new:
+        row = read_file(usual.file(name))
+        if name in IN_PLACE:
+            late = 1
+        elif (move := row.get("move")) and objective_of(move) != "recover" and ends(move) != "lying":
+            late = 3 if ends(move) != "standing" else 1 + bool(move.get("balance"))
+        else:
+            continue
+        sure = row["verified"]
+        rows.append((can[name]["fell"], late, sure["worlds"] - sure["passed"] + sure["tilt_deg"] / 100, name))
+    return [name for *_, name in sorted(rows)]
+
+
+def dreamed(library: Library) -> list[tuple[str, str]]:
+    """(move, kind) of what he has only dreamed: the middle ones of all kinds, then the farthest. Dreams that take him
+    somewhere stay out: his steered walks do that better, and nobody reckons where a dream carries him."""
     kinds: dict[str, list] = {}
     for row in [library.get(r["name"]) for r in library.own()]:
         move = row["move"]
@@ -69,12 +103,19 @@ def plan(library: Library) -> list[tuple[str, str]]:
     for kind, moves in kinds.items():
         moves.sort(key=lambda m: m[0])
         done = max((i for i, (_, trials, _) in enumerate(moves) if trials["ok"]), default=-1)
-        left = [m for m in moves if not m[1]["ok"]] if EFFECTS[kind].composed else moves[done + 1:]  # no dance is part of another
+        # no dance is part of another
+        left = [m for m in moves if not m[1]["ok"]] if EFFECTS[kind].composed else moves[done + 1:]
         tips = any(trials["failed"] for _, trials, _ in left)
         for farthest, (_, _, move) in enumerate([left[(len(left) - 1) // 2], left[-1]][:len(left)] if left else []):
             later = EFFECTS[kind].lifts or EFFECTS[kind].composed or bool(move.get("balance"))
             order.append((tips, farthest, later, move["limits"]["max_tilt_deg"], kind, move["name"]))
-    return [(about, about) for about in waiting()] + [(name, kind) for *_, kind, name in sorted(order)]
+    return [(name, kind) for *_, kind, name in sorted(order)]
+
+
+def plan(lab) -> list[tuple[str, str]]:
+    """(move, kind) in the order to try them: better steps, what he has never done, what he has dreamed."""
+    new = never_done(lab.robot.moves()) if lab.robot.available else []
+    return [(about, about) for about in waiting()] + [(name, FIRST) for name in new] + dreamed(lab.library)
 
 
 def _till_late() -> float:
@@ -95,10 +136,10 @@ class Practice(threading.Thread):
         most = min(LONGEST, _till_late()) if keep_on else MOST_MINUTES
         self.lab, self.keep_on = lab, keep_on
         self.minutes = min(most, max(0.5, float(minutes or (most if keep_on else MINUTES))))
-        self.todo, self.began, self.until = plan(lab.library), time.time(), time.monotonic() + 60 * self.minutes
+        self.todo, self.began, self.until = plan(lab), time.time(), time.monotonic() + 60 * self.minutes
         self.worked = self.tried = self.falls = 0
         self.fell = self.breaks = 0  # in this round
-        self.left = ""  # what he could not try here and now, and why
+        self.left, self.more = "", 0  # what he could not try here and now, and why. So many he has not come to
         self.before = 0, 0  # how many had worked and how many he had tried when it began
         self.told_to_stop, self.away = False, self._state()["tether"]["away_cm"]
         self.wanted, self.waits = threading.Event(), threading.Event()  # somebody else wants the body; he leaves it alone
@@ -124,7 +165,7 @@ class Practice(threading.Thread):
             while self.keep_on and (over := self._waits_for_dreams(why)) is None:
                 why = self._round()
         why = over or why
-        bus.publish("practising", {"state": "over", "worked": self.worked, "tried": self.tried, "why": why})
+        bus.publish("practising", {"state": "over", "worked": self.worked, "tried": self.tried, "why": why} | self._more())
         log.info("practised: %d of %d worked (%s)", self.worked, self.tried, why)
         self.waits.set()
 
@@ -134,20 +175,29 @@ class Practice(threading.Thread):
 
     def _round(self) -> str:
         """Everything on the list, one after the other. Returns why it is over."""
-        self.fell, self.breaks, self.left, went = 0, 0, "", {}
+        self.fell, self.breaks, self.left, self.more, went = 0, 0, "", 0, {}
         self.before = self.worked, self.tried
         bus.publish("practising", {"state": "begins", "moves": len(self.todo)})
+        n = 1
         try:
             for n, (name, kind) in enumerate(self.todo, 1):
                 if not went.get(kind, True):
                     continue  # the one in the middle did not work, so the farthest will not
                 if against := self.against() or self._rest() or name in KINDS and self._meets(name):
-                    return against
-                if name not in KINDS:
+                    break
+                if kind == FIRST:
+                    self._does(name, n)
+                elif name not in KINDS:
                     went[kind] = self._try(name, n)
+            else:
+                return self.left or "I have tried them all"
         except (RuntimeError, OSError, ValueError) as e:  # teddyd, the lab or the preflight says no
-            return str(e)
-        return self.left or "I have tried them all"
+            against = str(e)
+        self.more += len(self.todo) - n + 1
+        return against
+
+    def _more(self) -> dict:
+        return {"left": self.more} if self.more else {}
 
     def _waits_for_dreams(self, why: str) -> str | None:
         """Until it is time for what he has dreamed meanwhile. Returns what ends it for good instead. why: the last round
@@ -163,7 +213,7 @@ class Practice(threading.Thread):
             if not self.waits.is_set():
                 self.waits.set()
                 bus.publish("practising", {"state": "waits", "worked": self.worked - self.before[0],
-                                           "tried": self.tried - self.before[1], "why": why})
+                                           "tried": self.tried - self.before[1], "why": why} | self._more())
             now, mind = time.monotonic(), store.autonomy_state()
             if (s is None or self.wanted.is_set() or s["busy"] or s["held"] or _low(s)
                     or max(mind["paused_until"], mind["body_paused_until"]) > time.time()):
@@ -172,7 +222,7 @@ class Practice(threading.Thread):
             elif self.asked.is_set() or now > begins and not voice_busy():
                 self.asked.clear()
                 begins = now + QUIET_S  # then he looks again, if there is nothing new
-                if todo := plan(self.lab.library):
+                if todo := plan(self.lab):
                     self.todo = todo
                     self.waits.clear()
                     if not self.wanted.is_set():
@@ -241,6 +291,7 @@ class Practice(threading.Thread):
                     fell = contest.leg()
                 except BodyError as e:
                     self.left = f"I could not try my new way to {KINDS[about].says} here and now: {e}"
+                    self.more += 1
                     return None
                 self.falls, self.fell = self.falls + fell, self.fell + fell
                 self._learned(twin, contest.job)
@@ -263,12 +314,10 @@ class Practice(threading.Thread):
                     self._stand()
                     got = self.lab.run_move(name)
             except Moved:  # somebody keeps moving him
-                self.breaks += 1
-                return None
+                return self._broken_off()
             if got["executed"]:
                 if got["body"]["broken_off"]:
-                    self.breaks += 1
-                    return None
+                    return self._broken_off()
                 if got["body"]["ok"] and n < len(self.todo):
                     self.lab.robot.stay()  # the next one begins with bent knees too
                 self._learned(twin, got["body"]["job"]["id"])
@@ -276,9 +325,59 @@ class Practice(threading.Thread):
         gone = not worked and (not got["executed"] or row["trials"]["failed"] >= TIPS_OVER)
         if gone:
             self.lab.library.delete(name)
-        fell = got["executed"] and not worked
-        self.tried, self.worked, self.falls, self.fell = self.tried + 1, self.worked + worked, self.falls + fell, self.fell + fell
-        bus.publish("practised", {
-            "name": name, "says": row["move"]["description"], "worked": worked, "gone": gone, "n": n, "of": len(self.todo),
-            "why": None if worked else "it tipped me over" if got["executed"] else "it does not work in my head any more"})
+        why = None if worked else "it tipped me over" if got["executed"] else "it does not work in my head any more"
+        self._tells(name, row["move"]["description"], n, got["executed"] and not worked, why, gone=gone)
         return worked
+
+    def _broken_off(self) -> None:
+        """Something else ended that one, which says nothing about the move."""
+        self.breaks, self.more = self.breaks + 1, self.more + 1
+
+    def _tells(self, name: str, says: str, n: int, fell: int, why: str | None, **more) -> None:
+        """That one is through. why it did not work, if it did not."""
+        self.tried, self.worked = self.tried + 1, self.worked + (why is None)
+        self.falls, self.fell = self.falls + fell, self.fell + fell
+        bus.publish("practised", {"name": name, "says": says, "worked": why is None, "why": why, "gone": False, "n": n,
+                                  "of": len(self.todo)} | more)
+
+    def _does(self, name: str, n: int) -> None:
+        """An everyday move for the first time, as somebody would ask him for it: his body program plays it, gets him up
+        when it throws him, and keeps the record."""
+        row = read_file(usual.file(name))
+        steps, was, way = "gait" in row and name not in IN_PLACE, None, None
+        with closing(bus.subscribe("compared")) as twin, closing(BodyClient()) if steps else nullcontext() as body:
+            if steps:
+                with suppress(BodyError):  # a locked neck stays where it is
+                    looks_down(body)
+                was = standing_at(body)
+            try:
+                job = self.lab.robot.act(name, STEPS if "gait" in row else 1, label="practice")
+            except BodyError as e:
+                if not steps:
+                    raise
+                # his cables do not let him go there, but all the rest he can do
+                self.left, self.more = f"I could not try {name.replace('_', ' ')} here and now: {e}", self.more + 1
+                return
+            if was and (now := standing_at(body)):
+                way = way_between(was, now)
+            self._learned(twin, job["id"])
+        fell = falls(job)
+        if not fell and (job["state"] != "done" or (job.get("params") or {}).get("pushed")):
+            return self._broken_off()
+        why = "it tipped me over" if fell else falls_short(row, job, way) if steps else None
+        self._tells(name, row.get("description") or row["move"].get("description", ""), n, fell, why, first=True)
+
+
+def falls_short(row: dict, job: dict, way: list[float] | None) -> str | None:
+    """Why these steps have not worked although he kept his feet: they took him less than half as far as in the simulator. A
+    turn his gyro has measured, a way only the carpet that he sees (cm ahead, cm to the left, degrees): when both his feet
+    slide his legs do not feel it."""
+    travel = row["verified"]["travel"]
+    turn, left = (travel[k] * STEPS / travel["steps"] for k in ("turn_deg", "left_m"))
+    if abs(turn) > 10:
+        return None if (got := job["yaw_deg"]) / turn >= ENOUGH else (
+            f"it turned me {abs(got):.0f} degrees{' the other way' if got * turn < 0 else ''} instead of {abs(turn):.0f}")
+    if way is None or abs(left) < 0.03 or (got := way[1]) / (100 * left) >= ENOUGH:
+        return None
+    got = max(0.0, got if left > 0 else -got)
+    return f"it took me {got:.0f} centimetres to the side instead of {abs(100 * left):.0f}"

@@ -60,11 +60,13 @@ def describe(topic: str, d: dict) -> str:
             "Nothing came of it that is new, or better than what I can do already")
     if topic == "practised" and d.get("name"):
         went = "it worked" if d.get("worked") else f"{d.get('why')}{', so I gave it up' if d.get('gone') else ''}"
-        return f"Practised a dreamed move with my body: {d['name'].replace('_', ' ')}: {went}"
+        what = "Did a move for the first time" if d.get("first") else "Practised a dreamed move with my body"
+        return f"{what}: {d['name'].replace('_', ' ')}: {went}"
     if topic == "practising" and (d.get("state") == "over" or d.get("state") == "waits" and d["tried"]):
-        return f"Practised with my body: {d['worked']} of {d['tried']} dreamed moves worked. " + (
+        return f"Practised with my body: {d['worked']} of {d['tried']} new moves worked. " + (
             f"It is over because: {d['why']}" if d["state"] == "over" else
-            f"{d['why']}. In about ten minutes I go on with what I dream up until then")
+            f"{d['why']}. In about ten minutes I go on with what I dream up until then") + (
+            f". {d['left']} more are left to try" if d.get("left") else "")
     return ""
 
 

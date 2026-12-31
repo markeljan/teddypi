@@ -301,11 +301,12 @@ def lab_dream(about: str | None = None, seconds: Annotated[int, Field(ge=5, le=6
 
 @_tool()
 def lab_practise(minutes: Annotated[int, Field(ge=1, le=480)] | None = None, keep_on: bool = False) -> dict:
-    """Motion Lab: do with your body what you have only dreamed so far, the gentle things first. What works is yours for
-    good, what tips you over twice you give up, and every try teaches you what your body and this floor are like, so your
-    next dreams fit them better. If you have found better steps, you walk with them and with your usual ones by turns, and
-    keep the better. Returns what you will try and goes on in the background for 5 minutes (30 at most), with
-    rests when you get warm; lab_moves counts the body trials. Anything else you do with your body ends it.
+    """Motion Lab: do with your body what it has never done, the gentle things first: everyday moves that are new to it, as
+    after an update, and what you have only dreamed so far. What works is yours for good, what tips you over twice you give
+    up, and every try teaches you what your body and this floor are like, so your next dreams fit them better. If you have
+    found better steps, you walk with them and with your usual ones by turns, and keep the better. Returns what you will try
+    and goes on in the background for 5 minutes (30 at most), with rests when you get warm; lab_moves counts the body trials
+    of your dreams. Anything else you do with your body ends it.
     keep_on: only when the owner asks you to go on until told to stop. Then you also try what you dream meanwhile, about
     every ten minutes and when nobody needs you, until a stop, or ten in the evening, or 8 hours."""
     with _robot():

@@ -1,5 +1,5 @@
-"""Practising (lab/practice.py): his body does what he has only dreamed so far. Here with a stand-in for the lab; through
-the whole daemon in test_dream.py."""
+"""Practising (lab/practice.py): his body does what it has never done, and what he has only dreamed so far. Here with a
+stand-in for the lab; through the whole daemon in test_dream.py."""
 
 import threading
 import time
@@ -16,6 +16,7 @@ from teddypi.lab.gate import Moved
 from teddypi.lab.library import Library
 from teddypi.lab.moves import MoveError
 from teddypi.lab.practice import Practice, plan
+from teddypi.mind.loop import describe
 
 STANDS = {"busy": False, "job": None, "held": False, "stop_latched": False, "lying": False, "tilt_deg": 2.0,
           "battery_mv": 11_800, "hottest": [6, "left elbow", 40], "tether": {"away_cm": 12}}
@@ -33,14 +34,20 @@ class Lab:
     def __init__(self, root, **state) -> None:
         self.library, self.ends, self.did, self.now = Library(root), {}, [], STANDS | state
         self.waited = 0  # so often he stayed ready for the next one
-        self.robot = SimpleNamespace(state=lambda fresh: dict(self.now), act=self.act, stay=self.stay)
+        self.can = []  # what his body says about its everyday moves
+        self.robot = SimpleNamespace(state=lambda fresh: dict(self.now), act=self.act, stay=self.stay, available=True,
+                                     moves=lambda: self.can)
 
     def stay(self) -> None:
         self.waited += 1
 
-    def act(self, name: str, label: str) -> None:
-        self.did.append(name)
+    def act(self, name: str, count: int = 1, label: str = "") -> dict:
+        self.did.append(f"{name} {count}" if count > 1 else name)
         self.now["tilt_deg"] = 2.0
+        end = self.ends[name].pop(0) if self.ends.get(name) else {}
+        if isinstance(end, BodyError):
+            raise end
+        return {"id": len(self.did), "state": "done", "params": {}, "yaw_deg": 0.0} | end
 
     def dreamt(self, name: str, tilt: float = 20, balance: str | None = None, travels: bool = False, author: str = "dream",
                done: bool = False) -> None:
@@ -87,13 +94,84 @@ def test_gentle_things_first_and_only_beyond_what_his_body_has_done(lab):
     lab.dreamt("left_foot_up_2cm", balance="right")
     lab.dreamt("turn_left_20deg", travels=True)  # his steered turns do that better
     lab.dreamt("hello", author="claude")  # a brain made it
-    assert plan(lab.library) == [("crouch_4cm", "crouch"), ("lean_forward_10deg", "lean_forward"),
+    assert plan(lab) == [("crouch_4cm", "crouch"), ("lean_forward_10deg", "lean_forward"),
                                  ("left_foot_up_2cm", "left_foot_up"), ("crouch_10cm", "crouch")]
     rows, over = lab.practise()
     assert lab.did == ["crouch_4cm", "lean_forward_10deg", "left_foot_up_2cm", "crouch_10cm"]
     assert all(r["worked"] and not r["gone"] for r in rows) and rows[0]["says"] == "Do crouch_4cm"
     assert (over["worked"], over["tried"], over["why"]) == (4, 4, "I have tried them all") and lab.waited == 3
-    assert plan(lab.library) == []  # nothing is left beyond the farthest that worked
+    assert plan(lab) == []  # nothing is left beyond the farthest that worked
+
+
+def test_first_what_his_body_has_never_done_the_surest_first(lab):
+    went = {"step_right": (1, 0), "turn_left": (3, 0), "turn_right": (1, 1), "bow": (0, 1), "shrug": (0, 2),
+            "salute_left": (4, 0)}
+    new = ("step_left", "quick_left", "step_in_place", "walk_fast", "wave_right", "kick_left", "kneel", "lie_down",
+           "get_up_back", "wave", "pick_up")
+    lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in new] + [
+        {"name": n, "ok": True, "source": "basic moves", "went": {"done": d, "fell": f}} for n, (d, f) in went.items()] + [
+        {"name": "quick_right", "ok": False, "source": "basic moves"}, {"name": "nod", "ok": True, "source": "head"},
+        {"name": "talk_open_left", "ok": True, "source": "basic moves", "aside": True},
+        {"name": "crouch_4cm", "ok": True, "source": "self-made"}]
+    lab.dreamt("crouch_4cm")
+    names = [name for name, kind in plan(lab) if kind == practice.FIRST]
+    # to both sides, so that he comes back. A walk, lying down and what he holds wait for somebody who wants them
+    assert names[:2] == ["step_left", "step_right"] and set(names[2:4]) == {"step_in_place", "wave_right"}
+    assert names[4:] == ["kick_left", "kneel", "bow"] and plan(lab)[-1] == ("crouch_4cm", "crouch")
+
+
+def test_he_tells_how_each_went_for_the_first_time(lab):
+    lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("wave_right", "salute_left", "bow", "shrug")]
+    first, second, third, fourth = [name for name, _ in plan(lab)]
+    lab.ends = {second: [{"params": {"recoveries": 1}}], third: [{"state": "failed", "params": {"guard": "hot"}}],
+                fourth: [{"params": {"recoveries": 1, "pushed": True}}]}
+    rows, over = lab.practise()
+    assert [(r["name"], r["worked"], r["why"], r["first"], r["gone"]) for r in rows] == [
+        (first, True, None, True, False), (second, False, "it tipped me over", True, False)]  # and he was held up twice
+    assert (over["worked"], over["tried"], over["left"]) == (1, 2, 2) and lab.did == [first, second, third, fourth]
+    assert describe("practised", rows[1]) == f"Did a move for the first time: {second.replace('_', ' ')}: it tipped me over"
+
+
+def test_he_says_how_many_he_has_not_come_to(lab):
+    lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("wave_right", "salute_left", "bow", "shrug")]
+    act = lab.robot.act
+    lab.robot.act = lambda *a, **k: lab.now.update(battery_mv=11_000) or act(*a, **k)
+    _, over = lab.practise()
+    assert (over["tried"], over["left"]) == (1, 3)
+    assert describe("practising", over) == ("Practised with my body: 1 of 1 new moves worked. It is over because: My "
+                                            "battery is low. 3 more are left to try")
+
+
+def test_what_his_cables_forbid_he_leaves_out(lab, monkeypatch):
+    monkeypatch.setattr(practice, "BodyClient", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(practice, "looks_down", lambda body: None)
+    monkeypatch.setattr(practice, "standing_at", lambda body: None)
+    lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("turn_left", "turn_right", "wave_right")]
+    lab.ends = {"turn_left": [BodyError("my cables would wind around me")], "turn_right": [{"yaw_deg": -28}]}
+    rows, over = lab.practise()
+    assert [r["name"] for r in rows if r["worked"]] == ["turn_right", "wave_right"] and over["left"] == 1
+    assert over["why"] == "I could not try turn left here and now: my cables would wind around me"
+    lab.ends = {"wave_right": [BodyError("not every servo answers")]}  # then no other move will work either
+    rows, over = lab.practise()
+    assert (len(rows), over["why"], over["left"]) == (2, "not every servo answers", 1)
+
+
+@pytest.mark.parametrize("move, seen, turned, why", [
+    ("step_left", (0, 9, 0), 0, None), ("step_left", (0, 2, 9), 0, "it took me 2 centimetres to the side instead of 11"),
+    ("step_right", (1, -8, 0), 0, None), ("step_right", (0, 3, 0), 0, "it took me 0 centimetres to the side instead of 11"),
+    ("step_left", None, 0, None), ("turn_left", None, 27, None),
+    ("turn_left", None, 8, "it turned me 8 degrees instead of 29"),
+    ("turn_right", None, 12, "it turned me 12 degrees the other way instead of 29")])
+def test_steps_have_to_take_him_somewhere(lab, monkeypatch, move, seen, turned, why):
+    """His first steps to the side moved his legs and hardly him, and only the carpet told (2026-12-29)."""
+    at = iter([(5, 5, 0) if seen else None, seen and tuple(a + b for a, b in zip((5, 5, 0), seen))])
+    monkeypatch.setattr(practice, "BodyClient", lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(practice, "looks_down", lambda body: None)
+    monkeypatch.setattr(practice, "standing_at", lambda body: next(at))
+    lab.ends[move], told = [{"yaw_deg": turned}], bus.subscribe("practised")
+    round_ = Practice(lab, 1)
+    round_._does(move, 1)
+    assert lab.did == [f"{move} 2"] and (told.get(1).data["why"], round_.worked) == (why, int(why is None))
 
 
 @pytest.fixture
@@ -214,7 +292,7 @@ def keeps_on(lab, monkeypatch):
 
 def test_until_he_is_stopped_he_tries_what_he_dreams_meanwhile(lab, keeps_on):
     lab.dreamt("crouch_4cm")
-    keeps_on.todo = plan(lab.library)
+    keeps_on.todo = plan(lab)
     keeps_on.start()
     assert keeps_on.told("waits") == {"state": "waits", "worked": 1, "tried": 1, "why": "I have tried them all"}
     lab.dreamt("crouch_6cm"), lab.dreamt("lean_back_10deg")
@@ -253,7 +331,7 @@ def test_asked_again_he_begins_at_once(lab, keeps_on):
 
 def test_who_wants_his_body_gets_it_and_he_goes_on_later(lab, keeps_on):
     lab.dreamt("crouch_4cm"), lab.dreamt("lean_back_10deg")
-    keeps_on.todo, begun, go, run_move = plan(lab.library), threading.Event(), threading.Event(), lab.run_move
+    keeps_on.todo, begun, go, run_move = plan(lab), threading.Event(), threading.Event(), lab.run_move
     lab.run_move = lambda name: begun.set() or go.wait(5) and run_move(name)
     keeps_on.start()
     assert begun.wait(5)

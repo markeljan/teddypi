@@ -45,6 +45,7 @@ DESK_CM = 35.0  # so far "plenty" of free floor goes at least, as the desk camer
 LOOKS = {"ahead": (0, 0), "up": (None, 30), "down": (None, -45), "left": (30, None), "right": (-30, None)}
 WAYS = {"walk_forward": "forward", "walk_fast": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
 SEEN_S = 300  # a look from the desk is good for a walk so long, and for a turn six times as long
+TRIES = 8  # of all that he is about to practise a model hears so many names
 NUMB_S = 2.0  # so long without a word from any joint: the line to them hangs or is cut (teddyd/body.py, numb)
 POWER = ((12_200, "full"), (11_500, "good"), (11_100, "getting low"), (10_900, "low"), (1, "too low to move"))
 
@@ -119,9 +120,10 @@ class LabClient:
         return self.call("dreams", timeout=5, since=since)
 
     def practise(self, minutes: float | None = None, keep_on: bool = False) -> dict:
-        """Do on the body what he has only dreamed so far, the gentle things first (lab/practice.py), in the background and
-        for 5 minutes, or until somebody asks for something else. keep_on: every ten minutes what he has dreamed since,
-        until he is told to stop or the time is up. `practised` events say how it went, `learned` which steps are better."""
+        """Do on the body what it has never done, everyday moves and dreams, the gentle things first (lab/practice.py), in
+        the background and for 5 minutes, or until somebody asks for something else. keep_on: every ten minutes what he has
+        dreamed since, until he is told to stop or the time is up. `practised` events say how it went, `learned` which steps
+        are better."""
         return self.call("practise", timeout=30, minutes=minutes, keep_on=keep_on)
 
 
@@ -399,9 +401,10 @@ class BodyClient:
         dream = Tool("daydream", "Work on a new move in your head while your body rests: you imagine thousands of ways, and "
                      f"one that works becomes a move of yours. You can think about: {kinds}", {
                          "about": {"type": "string", "enum": sorted(self._about)}}, ("about",))
-        practise = Tool("practise", "Do with your real body what you have only dreamed so far, the gentle things first. What "
-                        "works is yours, what tips you over twice you give up. Anything else you do ends it. Nothing on the "
-                        "list means: dream first.", {
+        practise = Tool("practise", "Do with your real body what it has never done: better steps that you have found, your "
+                        "new moves, what you have only dreamed so far, the gentle things first. What works is yours, what "
+                        "tips you over twice you give up. Anything else you do ends it. Nothing on the list means: dream "
+                        "first.", {
                             "minutes": {"type": "integer", "minimum": 1, "maximum": 480, "description": "Only when they say "
                                         "how long. Otherwise it is 5, or until you are told to stop."},
                             "keep_on": {"type": "boolean", "description": "For \"keep trying new things until I stop you\": "
@@ -458,9 +461,13 @@ class BodyClient:
 
     def _tool_practise(self, minutes: int | None = None, keep_on: bool = False) -> dict:
         got = self.lab.practise(minutes, bool(keep_on))
-        then = {"after_that": "every ten minutes what you have dreamed meanwhile, until you are told to stop"}
-        return {"will_try": got["moves"], "for_minutes_at_most": got["minutes"] and round(got["minutes"])} | (
-            then if got.get("keeps_on") else {})
+        out = {"will_try": got["moves"][:TRIES]}
+        if (more := len(got["moves"]) - TRIES) > 0:
+            out["and_more"] = more
+        out["for_minutes_at_most"] = got["minutes"] and round(got["minutes"])
+        if got.get("keeps_on"):
+            out["after_that"] = "every ten minutes what you have dreamed meanwhile, until you are told to stop"
+        return out
 
     def _tool_stop(self) -> dict:
         self.stop(latch=True)

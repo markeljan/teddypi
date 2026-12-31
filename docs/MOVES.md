@@ -34,7 +34,8 @@ shown and what it still has to confirm.
 
 teddyd plays a file from `data/moves` only while it carries `verified` with the digest of exactly this move. After any
 change: `teddypi-lab check --write data/moves/<name>.json` (64 random worlds). `tools/try_moves.py` then plays moves on
-the body, gentlest first, and writes down what happened.
+the body, gentlest first, and writes down what happened. Asked to practise ("Teddy, practise", `teddypi-lab practise`) he
+goes by himself through all that his body has never done in the version he has, five minutes at a time (docs/MOTION_LAB.md).
 
 After a correction of the simulator all of them have to be checked again: `teddypi-lab check --write data/moves/*.json`.
 `verified.simulator` names the simulator a move was checked in, and `tests/test_check.py` fails while any is from another

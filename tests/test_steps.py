@@ -484,7 +484,7 @@ def test_he_says_why_the_slower_steps_are_the_better_ones(dreams):
 
 
 def test_where_the_carpet_says_he_is():
-    assert contest._way((10.0, 5.0, 90.0), (10.0, 20.0, 95.0)) == [15.0, 0.0, 5.0]
+    assert contest.way_between((10.0, 5.0, 90.0), (10.0, 20.0, 95.0)) == [15.0, 0.0, 5.0]
     body = Body({})
     assert going.standing_at(body) is None
     body._told("walk_forward", [3.0, -1.0, 4.0])

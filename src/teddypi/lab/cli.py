@@ -12,7 +12,7 @@
     teddypi-lab convert RECORDING [--travels]                         one in servo counts as a move file, for `check`
     teddypi-lab dream [--seconds 60] [--about crouch]                 daydream (dream.py); without --seconds as a service
     teddypi-lab dream --pass-on                                       what was dreamed here, for every Teddy (data/dreams.json)
-    teddypi-lab practise [--minutes 5] [--keep-on]                    his body does what he has only dreamed (practice.py)
+    teddypi-lab practise [--minutes 5] [--keep-on]                    his body does what it has never done (practice.py)
     teddypi-lab refine FILE.json|NAME --objective '{"type": "stability"}'
 """
 
@@ -85,14 +85,16 @@ def practise(minutes: float | None, keep_on: bool) -> None:
     except BodyError as e:
         sys.exit(str(e))
     if not todo:
-        print("His body has done all he dreamed up.")
+        print("His body has done all he can and all he dreamed up.")
     while (todo or keep_on) and (ev := told.get()):
         d = ev.data
         if ev.topic == "practised":
             how = "worked" if d["worked"] else d["why"] + (", so he gives it up" if d["gone"] else "")
-            print(f"{d['n']:3} of {d['of']}  {d['says']}: {how}", flush=True)
+            what = d["name"].replace("_", " ") if d.get("first") else d["says"]
+            print(f"{d['n']:3} of {d['of']}  {what}: {how}", flush=True)
         elif d["state"] == "over":
-            print(f"{d['worked']} of {d['tried']} worked. {d['why']}.")
+            left = f" {d['left']} are left." if d.get("left") else ""
+            print(f"{d['worked']} of {d['tried']} worked. {d['why']}.{left}")
             break
         elif d["state"] == "waits":
             print(f"{d['worked']} of {d['tried']} worked. {d['why']}. He waits for new dreams.", flush=True)

@@ -4738,7 +4738,7 @@ def test_he_practises_and_tells_how_it_went(house, monkeypatch):
             bus.publish("practised", {"name": "crouch_4cm", "says": "", "worked": True, "why": "", "gone": False, "n": 1, "of": 1})
             await soon(lambda: any("crouch 4cm: it worked" in m.get("text", "") for m in h.eleven.got))
             bus.publish("practising", {"state": "over", "worked": 1, "tried": 1, "why": "that was all of it"})
-            told = await soon(lambda: [m for m in h.eleven.got if "1 of 1 dreamed moves worked" in m.get("text", "")])
+            told = await soon(lambda: [m for m in h.eleven.got if "1 of 1 new moves worked" in m.get("text", "")])
             assert told[0]["type"] == "user_message" and not h.hub.live.busy()  # now he speaks up
     asyncio.run(run())
 

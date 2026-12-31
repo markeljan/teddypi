@@ -146,8 +146,8 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `dreamed`, `skill_saved` | the dreamer, the lab (`skill_saved`) | A new move: `name`, `says`, `effect`, `value`, `unit`, `holds_up`, for better steps also `text` (a sentence), and `effect` is their kind (`walk` ...); `name`, `description`, `source` |
 | `dream.ask`, `dream.scene` | lab, dreamer | A wish for the dreamer; something of a dream to look at |
 | `dream.control` | teddy autonomy | Wake the dreamer to reread the saved schedule |
-| `practising` | the lab | His body practises what he dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
-| `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of` |
+| `practising` | the lab | His body does what it has never done, or he has only dreamed: `state` begins (`moves`: how many), rests (`why`) or over (`worked`, `tried`, `why`, and `left`: how many he has not come to). When he keeps on until somebody stops him, a round ends with waits (the same three, of that round) |
+| `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of`, and `first` for an everyday move that his body had never done |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
 | `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`), waits until a coding agent can work again (`waits`, not `ok`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
 | `did`, `broke` | his abilities | One that went on after its answer is through: `ability`, `s` (how long it took), `ok`, `says`, `why`; one that watches for something fails: `ability`, `why` |
@@ -336,9 +336,9 @@ No brain is needed for these and none can switch them off:
   check the body pause, lock, stop latch, battery and servo heat before starting the lab's guarded practice. It
   excludes travel moves and simulates each move again from the measured pose. The library records hardware results
   separately.
-- **Practice** (`lab/practice.py`, `LabClient().practise()`): when somebody asks for it, his body does what he has only
-  dreamed, one move after the other, and with `keep_on` also what he dreams meanwhile, until somebody stops him
-  (docs/MOTION_LAB.md, "Learning").
+- **Practice** (`lab/practice.py`, `LabClient().practise()`): when somebody asks for it, his body does what it has never
+  done, everyday moves that an update has brought and what he has only dreamed, one move after the other, and with
+  `keep_on` also what he dreams meanwhile, until somebody stops him (docs/MOTION_LAB.md, "Learning").
 - **Check** (`teddypi-lab check FILE`): the same worlds for the moves in `data/moves`; teddyd plays only what has passed.
   `teddypi-lab check --his` tries all of them in the worlds that he takes for his own by now, and names those that he should
   be careful with: after somebody has given him something to carry, or when a move goes wrong again and again.

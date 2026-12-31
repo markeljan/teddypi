@@ -76,9 +76,9 @@ const NEWS = {
   moved: (e) => { doing = null; return e.result === "done" ? null : e.result === "failed" ? `${words(e.move)} did not work out. ${e.error || ""}` : null; },
   dreaming: (e) => e.state === "thinking" ? `He is daydreaming${e.about ? ` about ${words(e.about)}` : ""}.` : null,
   dreamed: (e) => `He made up a new move: ${e.says}.`,
-  practising: (e) => e.state === "rests" ? `He rests. "${e.why}."` : e.state === "begins" ? "He practises what he has dreamed."
+  practising: (e) => e.state === "rests" ? `He rests. "${e.why}."` : e.state === "begins" ? "He practises."
     : e.state === "waits" ? "He dreams up something new to practise." : null,
-  practised: (e) => `${e.says}: ${e.worked ? "it works" : e.gone ? "it does not work, he gives it up" : "it did not work yet"}. That was ${e.n} of ${e.of}.`,
+  practised: (e) => `${e.first ? words(e.name) : e.says}: ${e.worked ? "it works" : e.gone ? "it does not work, he gives it up" : "it did not work yet"}. That was ${e.n} of ${e.of}.`,
   falling: () => "He is falling.", fell: (e) => `He fell, and gets up. "${e.text}"`, recovered: () => "He is on his feet again.",
   warn: (e) => e.text, foreseen: (e) => `He expects to fall in ${e.in_s} s.` };
 
@@ -103,7 +103,7 @@ function onEvent(e) {
   else if (NEWS[e.event]) { news = NEWS[e.event](e); clearTimeout(forget); forget = setTimeout(() => { news = null; describe(); }, 8000); }
   else return;
   if (e.event === "practising" && (e.state === "over" || e.state === "waits")) {
-    tell(`He tried ${e.tried} moves and ${e.worked} worked. "${e.why}."${e.state === "waits" ? " Every ten minutes he goes on with what is new, until you stop him." : ""}`);
+    tell(`He tried ${e.tried} moves and ${e.worked} worked. "${e.why}."${e.left ? ` ${e.left} more are left to try.` : ""}${e.state === "waits" ? " Every ten minutes he goes on with what is new, until you stop him." : ""}`);
     api("/api/can").then((can) => shelf(can.moves));
   }
   describe();
@@ -248,15 +248,15 @@ async function walkThere(mine, { ahead_m, left_m }) {
   } catch (e) { if (mine === turn) tell(e.message); }
 }
 
-// What he has only dreamed so far, done by his body: one round of it, or one after the other.
+// What his body has never done, or he has only dreamed so far: one round of it, or one after the other.
 const PRACTISE = { name: "practise" }, ALWAYS = { name: "keep practising" };
 async function practise(how) {
   const mine = pick(how), { moves, minutes } = await api("/api/practise");
   if (mine !== turn) return;
   tell(!body ? "His body is not answering."
-    : how === ALWAYS ? "He does for real what he has only dreamed so far, and every ten minutes what he has dreamed since. He keeps on until you stop him, until ten in the evening, or until he has fallen six times."
-    : !moves.length ? "His body has done all he dreamed up. He needs new dreams first."
-    : `He does for real what he has only dreamed so far, the gentle things first: ${moves.length} moves, ${minutes} minutes at most. What tips him over twice he gives up.`,
+    : how === ALWAYS ? "He does what his body has never done and what he has only dreamed so far, and every ten minutes what he has dreamed since. He keeps on until you stop him, until ten in the evening, or until he has fallen six times."
+    : !moves.length ? "His body has done all he can and all he dreamed up. He needs new dreams first."
+    : `He does what his body has never done and what he has only dreamed so far, the gentle things first: ${moves.length} moves, ${minutes} minutes at most. What tips him over twice he gives up.`,
   body && (moves.length > 0 || how === ALWAYS));
 }
 

@@ -303,7 +303,7 @@ def test_he_takes_over_once_what_a_faster_computer_dreamed(world, tmp_path):
     """All of it is there to practise at once, nothing of his own gets lost, and what he gave up does not come back."""
     from teddypi.lab.check import simulator
     from teddypi.lab.dream import EFFECTS, GIVEN, Dreamer, called, what_for
-    from teddypi.lab.practice import plan
+    from teddypi.lab.practice import dreamed
 
     file = json.loads(GIVEN.read_text())
     given = file["dreams"]
@@ -322,7 +322,7 @@ def test_he_takes_over_once_what_a_faster_computer_dreamed(world, tmp_path):
     assert first.library.get(his["name"])["move"] == his and first.library.get(other["name"])["move"] == other
     assert len(first.mind.elites) == len(given) - 1 and heard.get(0.1) is None  # no news: nobody has to hear it all
     assert not any(e.doubted for e in first.mind.elites.values())
-    assert len(plan(first.library)) > 20
+    assert len(dreamed(first.library)) > 20
     first.library.delete(other["name"])  # his body could not do it
     again = Dreamer(lab, world=world, seed=1)
     again.close()
@@ -717,17 +717,17 @@ def test_he_learns_how_stiffly_his_servos_hold(world, late, tmp_path):
 def test_his_body_practises_what_he_has_dreamed(lab, teddy, monkeypatch):
     """From the request to the counted trials, with the twin beside it. He has a stance of his own, and the simulator takes
     longer than his motors stay on after a move, as on his own computer. A move somebody asks for ends it."""
+    from teddypi.lab import practice
     from teddypi.lab.server import open_door
     from teddypi.lab.twin import Twin
 
+    monkeypatch.setattr(practice, "never_done", lambda moves: [])
     monkeypatch.setattr(server, "IDLE_RELAX_S", 0.1)
     teddy.body.book.stance.take(LAID)
     monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])  # the fixture has just put his joints where they are ...
     teddy.d.touch.held = False  # ... and that felt like hands
     for cm, deg in ((12, -40), (16, -60)):
-        lab.library.save({"name": f"left_hand_up_{cm}cm", "description": f"Raise the left hand {cm} cm", "author": "dream",
-                          "tags": ["dreamed", "left_hand_up"], "keyframes": [{"ms": 900, "pose": {"left_shoulder_pitch": deg}},
-                                                                             {"ms": 900, "pose": {"left_shoulder_pitch": 0}}]})
+        lab.library.save(_hand_up(cm, deg))
     door, twin, body, told = open_door(lab), Twin(lab), BodyClient(), bus.subscribe("practising", "practised", "compared")
     until(lambda: _answers(body.lab))
     assert body.call_tool("practise", {"minutes": 1}) == {
@@ -750,6 +750,37 @@ def test_his_body_practises_what_he_has_dreamed(lab, teddy, monkeypatch):
     assert not lab.practice.is_alive()
     twin.close()
     door.should_exit = True
+
+
+def test_his_body_does_what_it_has_never_done(lab, teddy, monkeypatch):
+    """What an update has brought, from the request to the record that his body keeps."""
+    from teddypi.lab import practice
+    from teddypi.lab.server import open_door
+
+    monkeypatch.setattr(practice, "LEARNS_S", 0.0)  # no twin beside it
+    monkeypatch.setattr(teddy.d.touch, "feed", lambda *a: [])
+    teddy.d.touch.held, some, all_new = False, {"step_left", "step_right", "wave_right"}, practice.never_done
+    monkeypatch.setattr(practice, "never_done", lambda moves: [name for name in all_new(moves) if name in some])
+    lab.library.save(_hand_up(12, -40))
+    door, body, told = open_door(lab), BodyClient(), bus.subscribe("practised")
+    until(lambda: _answers(body.lab))
+    assert len(all_new(body.moves())) > 100
+    monkeypatch.setattr("teddypi.core.client.TRIES", 3)  # a model need not hear all their names
+    got, todo = body.call_tool("practise"), ["step_left", "step_right", "wave_right", "left_hand_up_12cm"]
+    assert (got["will_try"], got["and_more"]) == (todo[:3], 1)
+    rows = [told.get(20).data for _ in todo]
+    assert [(r["name"], r["worked"], r.get("first", False), r["why"]) for r in rows] == [
+        (name, True, name in some, None) for name in todo]
+    until(lambda: not lab.practice.is_alive())
+    went = {m["name"]: m.get("went") for m in teddy.c.call("moves")["moves"]}
+    assert all(went[name] == {"done": 1, "fell": 0} for name in some) and body.lab.practise()["moves"] == []
+    door.should_exit = True
+
+
+def _hand_up(cm: int, deg: int) -> dict:
+    return {"name": f"left_hand_up_{cm}cm", "description": f"Raise the left hand {cm} cm", "author": "dream",
+            "tags": ["dreamed", "left_hand_up"], "keyframes": [{"ms": 900, "pose": {"left_shoulder_pitch": deg}},
+                                                               {"ms": 900, "pose": {"left_shoulder_pitch": 0}}]}
 
 
 def _answers(client: LabClient) -> bool:

@@ -173,7 +173,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         if request.method == "POST":
             b = await body(request)
             return await call(lambda: lab.practise(b.get("minutes"), b.get("keep_on") is True))
-        return await call(lambda: {"moves": [name for name, _ in practice.plan(lab.library)],
+        return await call(lambda: {"moves": [name for name, _ in practice.plan(lab)],
                                    "minutes": practice.MINUTES})
 
     async def api_move(request):

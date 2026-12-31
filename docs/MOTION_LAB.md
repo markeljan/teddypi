@@ -177,7 +177,7 @@ Every save changes the calibration digest, which invalidates older simulation re
 | Dashboard chat (Teddy himself) | yes | yes | when asked for it, through the gate; not once "Body armed" was switched off by hand |
 | Teddy's brains (MCP `lab_*`, or `BodyClient.act` with the name of a move he made up) | yes | yes | yes, through the gate; hidden in no-body sessions |
 | The dreamer | yes | yes (90 % of 64 likely worlds) | never by itself |
-| Practising (`lab_practise`, Teddy live, `teddypi-lab practise`) | yes | no, it gives moves up | yes, through the gate, when somebody asks for it |
+| Practising (`lab_practise`, Teddy live, `teddypi-lab practise`) | yes | no, it gives moves up | yes, dreams through the gate, when somebody asks for it |
 | CLI `teddypi-lab run` | yes | yes | yes, through the gate |
 | A learning brain or RoboHarness (learning profile, `simulate_motion`) | any keyframes in servo counts, unjudged | no | not from here |
 
@@ -237,12 +237,17 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   and "walk your own way again" `usual.change("walk_forward", "my_walk_forward")`. After an update of how he walks he
   takes the steps he was made with, until his own have passed the check again, which is the first thing he dreams of
   then. If the way he was made to walk is better than his own by now, it gets its chance on the carpet like any other.
-- **Practising** (`practice.py`): when somebody asks, his body does what he has only dreamed: better steps first, then the
-  gentle things, and last what tipped him over before. A move has worked when he still stands a second after it; what tips
-  him over twice, or does not hold up any more in the worlds he has come to know, he gives up. Every try teaches the twin, so
-  the next dreams fit his body and his floor better. Ask with `lab_practise`, "Practise" on Teddy live or `teddypi-lab
-  practise`. The round ends after 5 minutes, at a stop, when somebody picks him up or asks for something else, on a low
-  battery and after three falls; from 62 °C on he rests in between.
+- **Practising** (`practice.py`): when somebody asks, his body does what it has never done. Better steps come first.
+  Then the everyday moves that are new to his body in just the version he has (`teddyd/record.py` counts them), so that
+  nobody has to try out for him what an update brings: steps and turns to both sides, which have to take him at least
+  half as far as in the simulator, by his gyro and by the carpet he sees, then what is done on both his feet, on one,
+  and on his knees, the surest first. Walks and lying down wait for somebody who asks for them, because they need room.
+  Last comes what he has only dreamed, the gentle things first and what tipped him over before at the end. A move has
+  worked when he still stands a second after it; what tips him over twice, or does not hold up any more in the worlds he
+  has come to know, he gives up. Every try teaches the twin, so the next dreams fit his body and his floor better. Ask
+  with `lab_practise`, "Practise" on Teddy live or `teddypi-lab practise`. The round ends after 5 minutes, at a stop,
+  when somebody picks him up or asks for something else, on a low battery and after three falls; from 62 °C on he rests
+  in between.
   "Keep trying new things until I stop you" is `keep_on` ("Keep practising" on Teddy live, `--keep-on`): every ten minutes
   he goes on with what he has dreamed since, when nobody has needed him for a minute and his ears work, so that a stop
   reaches him. That ends at a stop, when he is sent to sleep, after six falls or when getting up again has taken him 30 cm
