@@ -302,6 +302,7 @@ WHICH_THERE_ARE = "Tell them in a sentence or two: which one you run, and what i
 ALL_HE_BUILT = "on your page, under \"What he built\""
 # "The fire has finished. The rain is still going": they had asked for the rain in its place (2026-12-29)
 HAS_ENDED = "The sound has ended"  # so begins what abilities/sounds.py says then
+OVERTAKEN = "given something else to do"  # so say motion/around.py and following.py: a newer wish has taken its place
 ABILITY_S = 0.3  # what comes of it so soon is the answer to his call. Until then he does not say a word
 SHORTLY_S = 0.5  # "Bark, and then take a bow": he asked for the bow first, 1 of 3 times, and 0.2 s later for the bark
 CAME_OF_IT = "You are through with `{}`, and this has come of it: {}"
@@ -2500,8 +2501,8 @@ class Talk:
             job = None
         else:
             self.at_work.pop(name, None)
-        if mine and self._stopped_since(began):  # nothing more comes after it, and he is quiet
-            ok, mine, result = True, False, "cancelled"
+        if mine and (self._stopped_since(began) or OVERTAKEN in f"{ev.data.get('why')} {says}"):
+            ok, mine, result = True, False, "cancelled"  # nothing more comes after it, and he is quiet
         else:
             result = "done" if ok else "failed"
         wrong, left = self.moved(job, "", result) if job and doing == name else ("", [])

@@ -3839,6 +3839,10 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             ends("The sound has ended: a crackling fire.", 5)  # the rain has taken its place, and nobody needs to hear that
             assert (await soon(lambda: told("a crackling fire")))[0]["type"] == "contextual_update"
             assert not told("Another tempo") and t.at_work.pop("hum")
+            t.at_work["go"] = time.monotonic()  # "Go to the ball." And on his way: "Sit down." Nothing has gone wrong
+            t.did(bus.Event("did", {"ability": "go", "s": 1, "ok": False, "why": "I was given something else to do"},
+                            mono=time.monotonic() + 1))
+            assert not (t.at_work or t.wrong)
             t.row, watch = (None, "", []), {"watching_for": "the cat jumps down", "goes_on": True}
             for words in (0, 3):  # "Watching the cat." He has said so already, and it has not jumped
                 t.at_work["watch"], t.n_said = time.monotonic(), words

@@ -468,7 +468,7 @@ address is what goes on the page, and Google wants the whole of it again after s
   way to somebody ("that's close enough"), and what was to come after it still comes. Clear words his body has without his
   model here, too. For "that's enough" his model used `stop` as well, which freezes him in the middle of a step and
   forgets the rest: 3 of 10 times when the note said that his body does "it" by itself, and 6 of 6 times when it said not
-  to call `stop`. Since it says that his body does `stand`, which is what his rules name for these words, 0 of 26 times.
+  to call `stop`. Since it says that his body does `stand`, which is what his rules name for these words, 0 of 34 times.
   Such trials need all that he is told on the robot: with a shorter prompt the first of these notes had looked like the
   cure. A move that he does not have ("can you fly?"), asked for on the way, no longer loses what was to come after it.
   "That's enough" is just as gentle while he follows somebody or copies their poses, or whatever else of what he has
