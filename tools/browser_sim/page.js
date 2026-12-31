@@ -277,6 +277,7 @@ async function main() {
       const goes = mark.visible = wish?.name === "go";
       note("Back on his feet", goes ? "And on to where you pointed." : wish && moves.has(wish.name) ? `And ${wish.again ? "once more" : "now"}: ${words(short(wish.name))}.` : "");
     },
+    later: ({ name }) => note({ kneel: "He kneels down first", sit_down: "He sits down first" }[name] || "He lies down first", "Halfway down he would tip over."),
     already: (how) => note({ kneeling: "He is on his knees already", sitting: "He sits already", lying: "He lies already" }[how], ""),
     rests: () => {
       const how = teddy.posture;

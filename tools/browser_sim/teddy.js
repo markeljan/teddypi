@@ -723,7 +723,8 @@ export class Teddy {
     const row = this.moves.get(name), now = this.posture, wish = { name, count };
     const there = row.to === now && row.tags.includes("rest");  // push-ups end on the floor too, but he does them again
     this.again = this.wish = null;
-    if (now === "kneeling" && !this.pulled && (there || this.handsOnly(row))) {
+    if (this.sinks) this.later(wish);
+    else if (now === "kneeling" && !this.pulled && (there || this.handsOnly(row))) {
       this.start(wish, { queue: this.onHisKnees(row) });
       if (there) this.on("already", now);
     } else if (there && (!this.busy || this.state === "lying")) this.on("already", now);
@@ -731,7 +732,15 @@ export class Teddy {
     else this.start(wish);
   }
 
+  // On his way down to the floor he leans already, or is about to: turning back from there he would tip over (Body.cancel in
+  // teddyd/body.py).
+  get sinks() {
+    return this.state === "moving" && Math.max(this.tilt, this.ahead) > UPRIGHT && !!this.moves.get(this.doing?.name)?.tags.includes("rest");
+  }
+  later(wish) { this.wish = wish; this.on("later", this.doing); }
+
   upFirst(wish) {
+    if (this.sinks) return this.later(wish);
     this.wish = wish;
     if (this.state === "standing" || this.state === "resting" || this.state === "moving") this.down();
   }
@@ -883,7 +892,7 @@ export class Teddy {
   // Walks to a point on the floor (metres): turns towards it, walks on, and turns once more when he has come off his way.
   goTo(x, y, again = false) {
     if (this.pulled) return;
-    if (!this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
+    if (this.sinks || !this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
     const course = () => {
       const [px, py] = this.place, dx = x - px, dy = y - py, far = Math.hypot(dx, dy);
       const off = around(Math.atan2(dx, -dy) / RAD - this.senses.heading);
@@ -908,7 +917,7 @@ export class Teddy {
   // Steered from outside: wish() says { forward, side, turn } for now, or nothing to stop.
   drive(wish) {
     if (this.pulled) return;
-    if (!this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
+    if (this.sinks || !this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
     const steer = (walk) => { const w = wish(walk); if (w) walk.steer(w); else walk.finish(); };
     this.start({ name: "drive", count: 1 }, { queue: [() => this.toStand(), () => this.steered(new Walk(this.facts.walk, { turn: 0 }), steer)] });
   }
@@ -1010,7 +1019,7 @@ export class Teddy {
   }
 
   finished() {
-    const was = this.doing, rising = this.state === "rising";
+    const was = this.doing, rising = this.state === "rising", { wish } = this;
     this.idle = 0;
     if (rising) { this.state = "checking"; return; }
     const lies = this.tilt > LYING;
@@ -1018,6 +1027,9 @@ export class Teddy {
     this.state = lies ? "lying" : "standing";
     this.doing = this.again = null;
     this.on("done", was);
+    if (!wish) return;
+    this.wish = null;  // it came while he went down
+    if (wish.go) wish.go(); else this.play(wish.name, wish.count);
   }
 
   // Teddyd's reflexes, about 100 times a second.

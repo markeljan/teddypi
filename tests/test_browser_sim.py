@@ -72,6 +72,21 @@ FALLS = """
   return heard;
 }"""
 
+SINKS = """
+({ leans }) => leans.map(([lean, doing, wish]) => {
+  const is = (value) => ({ value }), said = [], tags = { kneel: ["legs", "rest"], bow: ["body"], wave: ["arms"] };
+  const he = Object.create(page.Teddy.prototype, { tilt: { get() { return this.lean; } }, ahead: { get() { return this.lean; } },
+    posture: { get() { return this.lean ? "standing" : "kneeling"; } }, onHisFeet: { get() { return this.lean < 20 && this.lean > 0; } },
+    handsOnly: is((row) => row.tags.includes("arms")), onHisKnees: is(() => []), interrupted: is(false), motors: is(() => 0),
+    segments: is(() => []), moves: is(new Map(Object.entries(tags).map(([name, tags]) => [name, { name, tags }]))),
+    on: is((what, about) => said.push([what, about?.name || about])) });
+  he.lean = lean; he.start({ name: doing });
+  if (wish === "go") he.goTo(1, 0); else he.play(wish);
+  he.lean = 0;  // he is on his knees by now
+  if (he.state === "moving") he.finished();
+  return [said, he.state];
+})"""
+
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
 
@@ -257,6 +272,17 @@ def test_stopped_on_one_leg_the_page_holds_on_as_he_does():
     assert [what for _, what in said] == ["rests"] * 4 and all(on is False for (on, _), _ in said)
     soon, late = server.IDLE_RELAX_S, server.HOLDS_ON_S
     assert [round(after, 1) for (_, after), _ in said] == [soon, late, late, soon]
+
+
+def test_asked_for_something_on_his_way_down_the_page_goes_down_first():
+    """Not before he leans, and not out of a bow: that he can break off anywhere."""
+    knees, begins = ["later", "kneel"], ["moves", "kneel"]
+    there = _in_the_page(SINKS, {"leans": [(25, "kneel", "wave"), (25, "kneel", "bow"), (25, "kneel", "go"), (10, "kneel", "bow"),
+                                           (25, "bow", "wave"), (25, "kneel", "kneel")]})
+    assert there[0] == [[begins, knees, ["done", "kneel"], ["moves", "wave"]], "moving"]  # on his knees his hands are free
+    assert there[1] == [[begins, knees, ["done", "kneel"]], "down"] == there[2]  # and for a bow or a walk he gets up again
+    assert there[3][0][:2] == [begins, ["moves", "bow"]] and there[4][0][:2] == [["moves", "bow"], ["falls", "bow"]]
+    assert there[5][0][1:3] == [knees, ["done", "kneel"]]
 
 
 def test_the_page_gets_the_frames_of_a_move_that_flows():
