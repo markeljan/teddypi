@@ -37,7 +37,7 @@ from teddypi.workshop.parts import REPO, run
 
 log = logging.getLogger("teddypi.workshop")
 BUSY = ("waiting", "building", "testing", "starting")
-KEEPS = 60  # builds he remembers
+KEEPS, UNASKED = 60, 3  # builds he remembers, and among them versions that he got by himself
 AGAIN = 2  # so often he goes on with something after he was switched off in the middle of it
 YES_S = 0.3  # nobody has heard his question and said yes to it within this time
 JUST_S = 600  # "take that back", said twice within this time, is about the same thing
@@ -270,6 +270,9 @@ def redo(name: str = "") -> str:
 def branch(name: str = "main", **more) -> dict:
     """Run any branch of his, from GitHub or his own: "main" is the way back. Told and taken back like a build. `unasked`: he does
     it by himself (core/version.py), so nobody hears of it when it works, and nobody means it who does not name it."""
+    if more.get("unasked"):  # several a day, and they would push out what he has built
+        for old in [b for b in builds() if b.get("unasked") and b["state"] not in BUSY][UNASKED - 1:]:
+            file(old["name"]).unlink(missing_ok=True)
     it = f"branch-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[-30:]}-{int(time.time())}"
     write(file(it), {"name": it, "wish": f"Run the branch {name}", "branch": name, "said": "", "state": "waiting", "t": time.time(),
                      "title": "my newest version" if name == "main" else f"the branch {name.rpartition('/')[2]}", "live": [], "words": []}

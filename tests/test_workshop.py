@@ -1052,9 +1052,13 @@ def newest(teddy, monkeypatch):
 def test_a_new_version_that_nobody_has_asked_for(teddy, newest):
     goes_on, gets = newest
     main = lambda: (teddy.git("branch", "--show-current"), teddy.git("rev-parse", "main"))  # noqa: E731
+    for n in range(5):  # of these he remembers the last ones only: his list is for what he has built
+        shop.write(shop.file(f"branch-main-{n}"), {"name": f"branch-main-{n}", "wish": "", "branch": "main", "state": "live", "t": n,
+                                                   "live": [], "words": [], "unasked": True})
     with bus.subscribe("felt", "warn") as heard:
         good = goes_on(walk="well")
         assert gets(good, unasked=True)["state"] == "live" and main() == ("main", good)
+        assert [b["t"] for b in shop.builds()][1:] == [4, 3]
         ev = heard.get(5)
         assert ev.topic == "felt" and "newest version by myself. New in it: Walks well." in ev.data["text"]
         with pytest.raises(ValueError):
