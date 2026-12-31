@@ -469,11 +469,13 @@ def house(teddy, monkeypatch):
     monkeypatch.setattr(models, "binary", lambda name: None)
     monkeypatch.setattr(models, "health", models._Health())
     monkeypatch.setattr(service.Mind, "start", lambda self: None)
+    monkeypatch.setattr(service, "switched_on", lambda: False)
     monkeypatch.setattr(service.Audio, "_open_mic", lambda self: asyncio.sleep(0))
     monkeypatch.setattr(service.Audio, "_read_mic", lambda self: asyncio.sleep(0))
     monkeypatch.setattr("teddypi.voice.audio.Speaker.open", staticmethod(
         lambda: subprocess.Popen([sys.executable, "-c", SOUND_CARD], stdin=subprocess.PIPE)))
     monkeypatch.setattr("teddypi.voice.echo.Filter.KNOWS", 0)  # he has heard himself before
+    monkeypatch.setattr("teddypi.voice.echo.Step.__call__", lambda self, seconds: 0.1)  # pretend voices are always as loud
     monkeypatch.setattr("teddypi.voice.talk.minute_s", lambda: 60)  # the clock does not change in the middle of a test
     monkeypatch.setattr(sounds, "GESTURES", {})  # they would be made at ElevenLabs
 
@@ -5159,6 +5161,25 @@ def test_somebody_talks_over_him_and_he_listens(house):
     asyncio.run(run())
 
 
+def test_a_scrap_of_his_own_voice_is_nobody_who_talks_over_him(house, monkeypatch, caplog):
+    """The noise of his hands lets it through, and his ears make other words of it. "Stop" counts, whoever it was."""
+    caplog.set_level("INFO")
+
+    async def run():
+        async with house() as h:
+            await tells_a_story(h)
+            monkeypatch.setattr("teddypi.voice.echo.Step.__call__", lambda self, seconds: 0.5)  # as loud and as soft as he is
+            got = len(h.eleven.got)
+            h.eleven.saying, h.level = "It is so heavy.", 6000
+            await asyncio.sleep(1.5)
+            h.level = 200
+            await soon(lambda: "his own voice, by 0.50: 'It is so heavy.'" in caplog.messages)
+            assert h.hub.audio.talking and not h.hub.over and h.eleven.got[got:] == []
+            await h.somebody_says("Teddy, stop.", lambda e: e.speaks("Stopped."))
+            await soon(lambda: said()[1:] == ["Stopped."])
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("words_first", [False, True])
 def test_told_to_stop_in_a_story_he_knows_how_far_he_got(house, words_first):
     async def run():
@@ -5809,6 +5830,36 @@ def test_the_second_pair_of_ears_is_there_when_he_moves_without_a_conversation(h
     asyncio.run(run())
 
 
+def test_when_his_cable_comes_out_in_a_talk_he_goes_on_over_his_wifi(house, monkeypatch):
+    """What comes over a line through a port that is down is only silence. His computer goes on sending there for a while."""
+    from teddypi.voice import service
+
+    up, way, renewed = {"eth0": "9", "wlan0": "5"}, "eth0", []
+    monkeypatch.setattr(eleven, "port_of", lambda address: "eth0")
+    monkeypatch.setattr(eleven, "ports", lambda: up)
+    monkeypatch.setattr(service, "ports", lambda: up)
+    monkeypatch.setattr(service, "way_out", lambda: way)
+    monkeypatch.setattr(Account, "call_anew", lambda self: renewed.append(self))
+
+    async def run():
+        nonlocal up, way
+        async with house() as h:
+            await h.somebody_says("Teddy, hello.", lambda e: e.speaks("Hello."))
+            await soon(lambda: said() == ["Hello."])
+            talk, up = h.hub.live.talk, {}
+            await asyncio.sleep(1.5)
+            assert h.hub.live.talk is talk and not talk.over.is_set()  # nothing else is there: it may be back in a moment
+            up, way = {"wlan0": "5"}, ""
+            await soon(lambda: talk.over.is_set() and h.hub.voice == "off")
+            await asyncio.sleep(1.2)
+            assert h.hub.voice == "off" and renewed  # no new line over a dead cable
+            way = "wlan0"
+            await soon(lambda: h.hub.voice == "on" and h.hub.live.talk not in (talk, None))
+            await h.somebody_says("Are you still there?", lambda e: e.speaks("Yes."))
+            await soon(lambda: said() == ["Hello.", "Yes."])
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("needed_s", [0.2, 9])
 def test_his_second_pair_of_ears_hangs_up_and_gets_no_goodbye(monkeypatch, needed_s):
     """ElevenLabs does not always answer it. That is no failure, unless he still needs them."""
@@ -5823,7 +5874,7 @@ def test_his_second_pair_of_ears_hangs_up_and_gets_no_goodbye(monkeypatch, neede
 
         async with serve(ears, "127.0.0.1", 0) as server:
             monkeypatch.setattr(eleven, "API", f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}")
-            audio, hears, t0 = SimpleNamespace(open_ring=[], open_listeners=[]), [], time.monotonic()
+            audio, hears, t0 = SimpleNamespace(open_ring=[], open_listeners=[], sounds=False), [], time.monotonic()
             reading = asyncio.create_task(eleven.read_along(
                 audio, print, lambda: time.monotonic() < t0 + needed_s, lambda yes: hears.append((yes, time.monotonic() - t0))))
             while not reading.done():

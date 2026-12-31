@@ -33,9 +33,10 @@ from teddypi.brain import live_dir
 from teddypi.core.files import keep, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
-from teddypi.teddyd.pulse import LOOSE, STUCK
+from teddypi.teddyd.pulse import LOOSE, STUCK, ports
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.hands import SIGNS, about_signs
+from teddypi.voice.line import port_of
 from teddypi.voice.talk import LONG, TO_SAY, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
@@ -136,15 +137,24 @@ def agent_config(voice: str, route: Route, tool_ids: list[str]) -> dict:
                               "overrides": {"conversation_config_override": {"agent": {"prompt": {"prompt": True}}}}}}
 
 
+def client() -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(base_url=API, timeout=10, limits=httpx2.Limits(keepalive_expiry=120),
+                              headers={"xi-api-key": os.environ.get("ELEVENLABS_API_KEY", "")})
+
+
 class Account:
     def __init__(self, route: Route, http: httpx2.AsyncClient | None = None) -> None:
         self.route = route  # the model that thinks for the voice
-        self.http = http or httpx2.AsyncClient(base_url=API, timeout=10, limits=httpx2.Limits(keepalive_expiry=120),
-                                               headers={"xi-api-key": os.environ.get("ELEVENLABS_API_KEY", "")})
+        self.http = http or client()
         self.file = live_dir() / "eleven.json"  # what was made: {"voice", "agent", "tools": ids, "want"}
         self._busy = asyncio.Lock()
         self._refused = ""  # a "want" that ElevenLabs did not accept
         self._next: tuple[str, float] = ("", 0.0)  # an address kept ready, and until when it is good
+
+    def call_anew(self) -> None:
+        """The connections that it keeps open go through a cable that is out: he would wait for an answer in vain."""
+        self._closing = asyncio.create_task(self.http.aclose())  # kept, or it could vanish half done
+        self.http = client()
 
     async def _call(self, method: str, path: str, **kw) -> dict:
         r = await self.http.request(method, path, **kw)
@@ -318,6 +328,19 @@ class ElevenTalk(Talk):
             await self._on(m)
         self.rate = int(m["conversation_initiation_metadata_event"]["agent_output_audio_format"].removeprefix("pcm_"))
         self.go(self._read())
+        self.go(self._watch_port())
+
+    async def _watch_port(self) -> None:
+        """His cable comes out in the middle of a talk, and he has his Wi-Fi. Over this line nothing comes any more, and nobody
+        tells him. Without another way he waits: a Wi-Fi that is back in two seconds goes on with the same line."""
+        if port := port_of(self.ws.local_address[0]):
+            out = 0
+            while out < 5:
+                await asyncio.sleep(0.2)
+                out = out + 1 if (up := ports()) and port not in up else 0
+            self.account.call_anew()
+            self.ws.transport.abort()  # there is nobody to say goodbye to
+            raise ConnectionError(f"{port} is down")
 
     async def _close(self) -> None:
         self.whom.close()
@@ -665,7 +688,7 @@ async def read_along(audio: Audio, words: Callable[[str, bool], None], needed: C
     async def listen() -> None:
         nonlocal over
         while needed():
-            pcm = closer(b"".join([await mic.get() for _ in range(3)]))
+            pcm = closer(b"".join([await mic.get() for _ in range(3)]), audio.sounds)
             await ws.send(json.dumps({"message_type": "input_audio_chunk", "commit": False, "sample_rate": MIC_RATE,
                                       "audio_base_64": base64.b64encode(pcm).decode()}))
         over = True

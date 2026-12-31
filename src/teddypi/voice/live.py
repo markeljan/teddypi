@@ -34,6 +34,8 @@ import sys
 import time
 from pathlib import Path
 
+import httpx2
+
 from teddypi.brain import live_dir
 from teddypi.companion.attention import STOP_WORDS
 from teddypi.core import bus
@@ -68,6 +70,7 @@ MAX_WORKERS = 3
 TASK_OLD_S, TASK_AGAIN = 86400, 3  # a background task that broke off goes on: not one from long ago, and not again and again
 L_MAX_AGE_S = 20 * 3600  # rotate L to a new thread when older than this ...
 L_MAX_INPUT_TOKENS = 90_000  # ... or when its last request sent more input tokens than this
+NO_NET_S = 4  # his voice is not to blame when he has no network, and rests no longer than that
 STUCK_S = 30  # a turn without a sign of life for this long is stuck ...
 STUCK_TOOL_S = 300  # ... unless one of its tools is at work: tests or a long walk say nothing until they are done
 THOUGHTS = ("reasoning", "agentMessage", "userMessage", "plan")  # what is in a turn and is not a tool
@@ -498,16 +501,18 @@ class LiveBrain(Codex):
         self._account.route = r
         return self._account
 
-    async def get_ready(self) -> None:
+    async def get_ready(self) -> bool:
         """Now and then while nobody talks: what makes the next start of the voice quicker, and what he is to say within a
-        week. A voice that cannot be reached is found out now, not when somebody talks to him."""
+        week. A voice that cannot be reached is found out now, not when somebody talks to him. True: his own can be."""
         promised = [aloud(p["say"] or p["text"]) for p in memory().due(time.time() + 8 * 86400)] + NUMBERS
         while (r := models.pick("voice")) and r.via == "eleven":
             try:
-                return await self.account(r).get_ready(promised)
+                await self.account(r).get_ready(promised)
+                return True
             except Exception as e:
                 log.warning("no voice from %s: %s", r, e)
-                models.health.failed(r, str(e))
+                models.health.failed(r, str(e), NO_NET_S if isinstance(e, httpx2.TransportError) else 0)
+        return False
 
     def was_restarted(self) -> bool:
         """Did he restart himself a moment ago? Asked once."""

@@ -29,6 +29,7 @@ import logging
 import math
 import os
 import queue
+import random
 import re
 import threading
 import time
@@ -65,7 +66,7 @@ from teddypi.motion import usual
 from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
-from teddypi.teddyd.pulse import cut_off
+from teddypi.teddyd.pulse import cut_off, ports
 from teddypi.voice import eleven, sock, songs
 from teddypi.voice.audio import (
     CHUNK_S,
@@ -80,6 +81,8 @@ from teddypi.voice.audio import (
     Audio,
     resample,
 )
+from teddypi.voice.echo import IN_STEP
+from teddypi.voice.line import way_out
 from teddypi.voice.live import SHUT_OUT, LiveBrain
 from teddypi.voice.talk import (
     A_FEW,
@@ -108,12 +111,15 @@ TALK_IDLE_S = float(os.environ.get("TEDDYPI_TALK_IDLE_S", "180"))
 # real exchange.
 HEARD_AWAKE_S = float(os.environ.get("TEDDYPI_HEARD_AWAKE_S", "120"))
 VOICE_START_TIMEOUT_S = 28.0  # below the 30 s the microphone is held: what was said is not lost
-READY_EVERY_S = 60
+READY_EVERY_S, READY_SOON_S = 60, 5
+NEW_S, WAITS_S = 120, 600  # his computer has been on for less than that when he starts, so somebody has switched him on ...
+AWAKE = "I'm awake.", "I'm up. I can hear you now.", "There. I'm awake.", "Awake again. I'm listening."  # ... and wants to know
 RETRY_S = 120  # the deep brain, or the cloud voice while the local ears stand in
 SOFTER, WHISPER = 0.6, 10  # one step of his loudness, and how many percent are a whisper
 WAKE_FAILS_LOCAL = 2  # failed starts in a row before the local ears take over
 CANNOT_EVERY_S = 300  # somebody who goes on talking to him hears only this often that he can't answer
 UNHEARD_S = 15  # the line to his voice broke: what was said this long ago he hears once more
+OTHER_WAY_S = 8  # ... because his cable came out: by then his computer sends everything over his Wi-Fi
 BODY_POLL_S = 0.05
 EARS_STAY_S = 10  # the second pair of ears goes this long after it was last needed
 EARS_COME_S = 2.0  # ... and is there within this time, when a conversation begins
@@ -187,6 +193,14 @@ def stops(text: str) -> bool:
     return not asks and len(text.split()) < 5 and bool(STOP_WORDS.match(text) or WAIT_WORDS.match(text))
 
 
+def switched_on() -> bool:
+    """Has his computer been on for a moment only?"""
+    try:
+        return float(Path("/proc/uptime").read_text().split()[0]) < NEW_S
+    except OSError:  # a Mac
+        return False
+
+
 class Hub:
     def __init__(self) -> None:
         self.audio = Audio()
@@ -213,6 +227,7 @@ class Hub:
         self.fell = False  # ... and has not stood upright since
         self.untold: dict[str, str] = {}  # what is wrong with his body, until somebody is there to hear it
         self.asleep = 0.0  # since when (epoch): nothing wakes him but his name. Lasts over a restart
+        self.new_until = time.monotonic() + WAITS_S if switched_on() else NEVER  # so long he may say that he can hear now
         self._listens: asyncio.Task | None = None  # ... for it
         self.tunes = Tunes(user_dir() / "lab/moves")  # to his dances
         # ... and to the drums, the guitar and the like that he plays in the air: what is heard then, and the sound
@@ -361,7 +376,7 @@ class Hub:
         do not count."""
         now, audio = time.monotonic(), self.audio
         first_t, self.read_t = self.read_t or now, 0.0 if paused else self.read_t or now
-        if self.live.own_words(text, paused):
+        if self.live.own_words(text, paused) or self._himself(text, now - first_t, paused):
             return
         self.read = [*(r for r in self.read[-9:] if r[0] != first_t), (first_t, text)]
         self.words_t, self.word_t = (NEVER, self.word_t) if paused else (now, now)
@@ -391,6 +406,17 @@ class Hub:
             self._then(SILENT_S if not paused else PAUSED_S if whole else HALFWAY_S, self._pass_on, now)
         elif self.live.talk and (short or whole and paused):
             self._then(WORD_ALONE_S if short else SAID_ALL_S, self._no_more, now, text)
+
+    def _himself(self, text: str, for_s: float, paused: bool) -> bool:
+        """The noise of his hands lets a scrap of his own voice through to his ears, and they make other words of it: "It has
+        seven hills" was "It is heavy". He took that for somebody who talks over him, broke off and answered it (2026-12-30).
+        A "stop" or a "wait" counts, whoever it was."""
+        if STOP_WORDS.match(text) or WAIT_WORDS.match(text):
+            return False
+        step = self.audio.echo.himself(for_s + 1.5)  # words are read about a second after they were said
+        if paused and step:
+            log.info("%s, by %.2f: %r", "his own voice" if step > IN_STEP else "not his own voice", step, text)
+        return step > IN_STEP
 
     def _then(self, seconds: float, what: Callable | None, *args) -> None:
         """What comes next unless somebody says more. Only one thing at a time: with two of these, he was told the first half
@@ -773,7 +799,9 @@ class Hub:
                     if not (mend and await self.say_local(mend)):
                         await self.say_local(eleven.CANNOT)
                 return False
-            self.voice, self.wake_failures = "on", 0
+            if self.wake_failures:
+                models.health.forget()
+            self.voice, self.wake_failures, self.new_until = "on", 0, NEVER
             self.news.clear()  # he knows it now
             if self.local_fallback:
                 self.local_fallback = False
@@ -864,11 +892,13 @@ class Hub:
     async def keep_voice(self) -> None:
         """Once a second: end a conversation nobody has, bring back one that dropped in the middle, prepare the next one,
         and try the cloud again while the local ears stand in."""
-        ready_t = NEVER
+        ready_t, ready, dropped_t = NEVER, False, NEVER
         while True:
             await asyncio.sleep(1.0)
             live, now = self.live, time.monotonic()
             try:
+                if ready and now < self.new_until:
+                    self._says_he_hears()
                 if self.voice == "starting":
                     continue
                 if self.mode == "local":
@@ -878,7 +908,7 @@ class Hub:
                             self.mode = "local"
                     continue
                 if self.voice == "on" and not live.voice_on:
-                    self.voice, self.next_retry_t, self.reconnect = "off", NEVER, not self.asleep
+                    self.voice, self.next_retry_t, self.reconnect, dropped_t = "off", NEVER, not self.asleep, now
                     self.unheard_t = self._unheard_since()
                     log.warning("the voice dropped%s", ", and somebody waits for an answer" * (self.unheard_t < now))
                     await live.stop_voice()
@@ -892,16 +922,27 @@ class Hub:
                     await self.sleep_voice("he sleeps until he is called")
                 if self.voice == "off":
                     if self.reconnect and now >= self.next_retry_t:
+                        if now - dropped_t < OTHER_WAY_S and ports() and not way_out():
+                            continue  # his cable is out, and his computer has not noticed it yet
                         ago = now - self.unheard_t
                         await self.wake("it dropped in the middle", hold=ago if 0 < ago < UNHEARD_S else 0)
-                    elif now - ready_t > READY_EVERY_S:
-                        ready_t = now
-                        await live.get_ready()
+                    elif now - ready_t > (READY_SOON_S if now < self.new_until and not ready else READY_EVERY_S):
+                        was, ready_t, ready = ready, now, await live.get_ready()
+                        if ready and not was:
+                            models.health.forget()
                 elif (limit > 0 and self.senses and not live.busy() and not self.audio.sounds  # "faster", five minutes later
                       and not self.audio.replaying and self.voice_idle_s() > limit):
                     await self.sleep_voice(f"idle {limit:.0f} s")
             except Exception as e:
                 log.warning("keeping the voice: %s: %s", type(e).__name__, e)
+
+    def _says_he_hears(self) -> None:
+        """Somebody has switched him on, and nobody can see when he begins to hear. So he says it, once, when he can answer,
+        too: by day, or to whoever is up. Told to sleep, or in a conversation by then, he does not."""
+        if self.audio.learned[0] and not self.audio.sounds:  # the hiss that teaches him the room is over
+            self.new_until = NEVER
+            if not self.asleep and (time.localtime().tm_hour in DAY or self.engine.someone_near(UP_S)):
+                self.say(random.choice(AWAKE))
 
     async def keep_brain(self) -> None:
         """Codex, the deep brain: started again whenever it goes away. A voice of his own does not wait for it."""

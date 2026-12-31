@@ -278,6 +278,11 @@ class _Health:
             n = self.bad.get(r, (0, 0.0, ""))[0] + 1
             self.bad[r] = (n, time.monotonic() + (rest_s or min(3600, 60 * 2 ** (n - 1))), why)
 
+    def forget(self) -> None:
+        """It was he who had no network, and he has it again: nobody rests for that."""
+        with self.lock:
+            self.bad.clear()
+
 
 health = _Health()
 

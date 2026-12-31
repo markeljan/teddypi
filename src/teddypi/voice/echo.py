@@ -7,7 +7,8 @@ the microphone does to a sound, and subtracts it. It is thorough and slow. When 
 down, the way is another one from word to word, and `Follower` takes out what the first one then leaves: without it he heard
 himself in 8 of 10 answers, broke them off and answered himself, with it in 1 of 144. What cannot be learned at all, the
 bending of a small loudspeaker above all, still has words in it, so `Gate` holds it back unless there is more than he can
-have left behind.
+have left behind. The noise of his hands is more than that: then a scrap of him gets through beside it, and `Step` tells that it
+is he himself.
 
 `Filter` learns little from his answers, which are short, so it is given a soft hiss first (`Audio._learn_room`).
 """
@@ -24,6 +25,7 @@ BINS = PIECE + 1  # 25 Hz apart
 CLIPPED = 32_700
 SILENCE = bytes(6 * PIECE)  # 20 ms at 48 kHz
 WINDOW = np.sqrt(np.hanning(2 * PIECE + 1)[:-1]).astype(np.float32)  # 40 ms
+IN_STEP = 0.3  # words out of what is more in step with him than that (`Step`) are his own, misheard
 
 
 def power(spectrum: np.ndarray) -> np.ndarray:
@@ -98,6 +100,32 @@ class Filter:
                       + (1 - self.KEEPS ** 2) * power(self.way))
 
 
+class Step:
+    """Is that he himself? What the filters leave of him is loud and soft when he is, tone by tone. Somebody else is not, nor
+    are his servos."""
+
+    TONES = np.array([10, 13, 16, 20, 25, 31, 39, 49, 61, 77, 96, 121, 152])  # x 25 Hz: 250 to 3800 Hz
+    KEPT, LEAST, SMOOTH = 250, 50, 5  # frames, 10 ms apart: the last 2.5 s, no less than half a second, and 50 ms count as one
+
+    def __init__(self) -> None:
+        self.frames: collections.deque[np.ndarray] = collections.deque(maxlen=self.KEPT)
+
+    def add(self, left: np.ndarray, him: np.ndarray) -> None:
+        """Another 10 ms: the tones of what is left, and of him."""
+        self.frames.append(np.add.reduceat(power(np.stack((left, him))), self.TONES, axis=1)[:, :-1])
+
+    def __call__(self, seconds: float) -> float:
+        """How much in step with him was what is left of the last `seconds`? 1: it is he. 0: it has nothing to do with him, or
+        there was too little of it."""
+        if (n := min(len(self.frames), round(100 * seconds))) < self.LEAST:
+            return 0.0
+        loud = np.sqrt(np.stack(list(self.frames)[-n:]))
+        loud = np.lib.stride_tricks.sliding_window_view(loud, self.SMOOTH, axis=0).mean(-1)
+        usual = loud.mean(0)
+        left, him = np.moveaxis((loud - usual) / (usual + 10), 1, 0)  # soft tones count as much as loud ones, silence does not
+        return float((left * him).sum() / np.sqrt((left ** 2).sum() * (him ** 2).sum() + 1e-9))
+
+
 class Follower:
     """What has changed about the way since `Filter` learned it: least squares over the last tenth of a second, for each tone
     by itself, from what that one takes for him to what it leaves. While he is moved it takes 13 dB more of him away, and of
@@ -109,7 +137,7 @@ class Follower:
     DONE = np.convolve(WINDOW ** 2, np.tile([0.5] + [0] * (PIECE // 2 - 1), 5))[LATE:PIECE + 2 * LATE].astype(np.float32)
 
     def __init__(self) -> None:
-        self.left = np.zeros(PIECE + self.LATE, np.float32)
+        self.left, self.step = np.zeros(PIECE + self.LATE, np.float32), Step()
         self.silence(self.left[:PIECE])
 
     def silence(self, mic: np.ndarray) -> None:
@@ -120,6 +148,7 @@ class Follower:
         self.tones = np.zeros((BINS, self.FRAMES), np.complex64)  # of him, the newest frame first
         self.his = np.zeros((BINS, self.FRAMES, self.FRAMES), np.complex64)  # him with himself, and with what is left
         self.shared = np.zeros((BINS, self.FRAMES), np.complex64)
+        self.step.frames.clear()
 
     def __call__(self, left: np.ndarray, him: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """20 ms of what is left now, of him, and of what was taken away here."""
@@ -131,7 +160,9 @@ class Follower:
             self.his = self.KEEPS * self.his + self.tones[:, :, None].conj() * self.tones[:, None]
             self.shared = self.KEEPS * self.shared + self.tones.conj() * sound[:, None]
             way = np.linalg.solve(self.his + self.LEAST, self.shared[..., None])[..., 0]
-            self.out[frame] += np.fft.irfft(sound - (way * self.tones).sum(1)) * WINDOW / 2
+            rest = sound - (way * self.tones).sum(1)
+            self.out[frame] += np.fft.irfft(rest) * WINDOW / 2
+            self.step.add(rest, self.tones[:, 0])
         out = self.out[:PIECE]
         return out, self.him[:PIECE], self.left[:PIECE] - out
 
@@ -154,6 +185,7 @@ class Gate:
         self.room_db, self.n = 0.0, 0  # the quiet, and for how many pieces it has been listened to
         self.over_db = 0.0
         self.open = 0  # pieces that it stays open
+        self.since = 0  # pieces with somebody else in them since he himself was last to be heard
         self.waiting: collections.deque[tuple[np.ndarray, bool]] = collections.deque()
         self.words = False  # somebody else is to be heard in the piece that it has just given back
 
@@ -174,6 +206,7 @@ class Gate:
         self.over_db = over_db
         words = (over_db + was_db) / 2 > self.OVER_DB
         self.open = self.HOLD if words else max(0, self.open - 1)
+        self.since += words
         nothing_of_him = his < 0.5 * room
         if nothing_of_him and not self.open:
             self.waiting.clear()
@@ -202,7 +235,7 @@ class Gate:
             if lessons < 2:
                 self.leaves_db[:] = 0
             if his.sum() > 1e6:  # for each band, what is left in 6 of 10 pieces
-                step = max(0.07, 2 / (1 + lessons / 20))
+                self.since, step = 0, max(0.07, 2 / (1 + lessons / 20))
                 above = (10 * np.log10(sound / self.rings) > self.leaves_db) & (sound > self.strays)
                 self.leaves_db = np.maximum(self.leaves_db + step * np.where(above, 0.6, -0.4), -36)
         return float(np.maximum(self.rings * 10 ** (self.leaves_db / 10), self.strays).sum())
@@ -212,6 +245,7 @@ class Echo:
     """The microphone without his own voice. It has to know what the loudspeaker plays."""
 
     LAG = 3  # pieces of 20 ms that wait here, so that neither side has to be punctual
+    QUICK = 4  # pieces: somebody else for 0.08 s after his last word has answered him, if only with "yes"
     LOW_PASS = np.sinc(np.arange(-24, 25) / 3) * np.hamming(49) / 3  # from 48 to 16 kHz
 
     def __init__(self, given: collections.deque[bytes]) -> None:
@@ -236,6 +270,11 @@ class Echo:
             self.follower.silence(mic)
             out = self.gate(mic)
         return bytes(len(chunk)) if out is None else out.clip(-32768, 32767).astype(np.int16).tobytes()
+
+    def himself(self, seconds: float) -> float:
+        """How much of what got through in the last `seconds` was he himself (`Step`)? Nothing, if somebody was to be heard
+        after his last word: beside a whole sentence of his, a quick "yes" is little."""
+        return 0.0 if self.gate.since >= self.QUICK else self.follower.step(seconds)
 
     def _beside(self) -> bytes:
         """The piece for the loudspeaker that belongs beside this one from the microphone. Both run on the clock of the

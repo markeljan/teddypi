@@ -51,6 +51,7 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
     count, tools, refused = Counter(), Counter(), Counter()
     loud: dict[str, list[float]] = {"yes": [], "maybe": [], "no": []}
     soon, shouts, known, waited, began = [], [], [], [], 0.0
+    step: dict[bool, list[float]] = {True: [], False: []}
     for line in lines:
         if not (m := LINE.match(line)):
             continue
@@ -70,6 +71,8 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
             count["over"] += 1
             count["over, his own"] += (own := his_own(words, t, said))
             count["he cut in"] += t - began < CUT_IN_S and not own
+        elif m := re.match(r"(not )?his own voice, by ([-\d.]+): ", text):
+            step[not m[1]].append(float(m[2]))
         elif m := re.match(r"he answers ([\d.]+) s after", text):
             soon.append(float(m[1]))
             began = t
@@ -92,6 +95,8 @@ def numbers(lines: Iterable[str], said: list[tuple[float, str]]) -> list[str]:
         f"sentences he heard: {count['heard yes']} for him, {count['heard maybe']} perhaps, {count['heard no']} not",
         f"of {count['long']} with three words or more, his own: {count['long, his own']}",
         f"somebody talked over him: {count['over']}, his own words: {count['over, his own']}",
+        f"how much in step with him was what he read while he talked, taken for his own voice: {spread(step[True], 2)}; for "
+        f"somebody else's: {spread(step[False], 2)}",
         f"he stayed silent: {count['he stays silent']}",
         f"seconds from the last word to his first sound: {spread(soon, 1)}; did not wait for more "
         f"{count['nothing more after']} times, cut in perhaps {count['he cut in']} times",

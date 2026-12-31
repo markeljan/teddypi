@@ -24,7 +24,7 @@ from teddypi.voice.audio import (
     resample,
     rms,
 )
-from teddypi.voice.echo import PIECE, SILENCE, Echo, Follower, Gate, others_since
+from teddypi.voice.echo import IN_STEP, PIECE, SILENCE, Echo, Follower, Gate, Step, others_since
 
 
 def chunk(level: int) -> bytes:
@@ -51,6 +51,7 @@ def test_a_soft_voice_is_brought_closer():
         closer(x)
     assert 3.9 < audio.rms(closer(said(200)[0])) / audio.rms(said(200)[0]) < 4.1
     assert not any(closer(bytes(1280)))  # he does not hear himself, and nothing times four is nothing
+    assert [closer(x, himself=True) for x in said(200)][1:] == said(200)[1:]  # what is left of him while he talks stays soft
     loud = np.frombuffer(audio.Closer()(said(30_000)[0]), np.int16)
     assert abs(int(loud.min())) == 32768 and loud.max() == 32767  # cut off, and not the wrong way round
 
@@ -201,6 +202,29 @@ def test_he_does_not_hear_himself_when_somebody_turns_him_while_he_talks():
     sarah[at] = talk(1, MIC_RATE, 210, 3000, seed=9)
     left = through(Echo(Speaker().given), mic + sarah, his)
     assert db(left[at], quiet) > 20 and db(left[:8 * MIC_RATE], quiet) < 0  # whoever holds him can still be heard
+
+
+def test_what_is_left_of_him_is_loud_and_soft_when_he_is():
+    his, hers = talk(3, MIC_RATE, 110, 3000, seed=1), talk(3, MIC_RATE, 210, 1000, seed=50)
+    rest, hands = 0.3 * abs(his), np.random.default_rng(0).normal(0, 300, len(his))  # what a small loudspeaker bends stays
+
+    def in_step(left: np.ndarray, seconds: float = 2.5) -> float:
+        step = Step()
+        for i in range(0, len(his) - 2 * PIECE, PIECE // 2):
+            step.add(np.fft.rfft(left[i:i + 2 * PIECE]), np.fft.rfft(his[i:i + 2 * PIECE]))
+        return step(seconds)
+    assert in_step(rest + hands) > IN_STEP > 2 * max(in_step(hands), in_step(hers + hands), in_step(rest + hers + hands))
+    assert in_step(rest, 0.3) == 0  # so little says nothing
+
+
+def test_a_quick_yes_after_his_last_word_is_not_he_himself(monkeypatch):
+    monkeypatch.setattr(Step, "__call__", lambda self, seconds: 0.9)  # his whole last sentence counts, a "yes" does not
+    played = np.concatenate((talk(3, 48_000, 110, 5000, seed=1), np.zeros(48_000)))
+    for yes, own in (0, 0.9), (700, 0):
+        mic, echo = room(played), Echo(Speaker().given)
+        mic[int(3.3 * MIC_RATE):int(3.6 * MIC_RATE)] += talk(0.3, MIC_RATE, 210, yes, seed=9) if yes else 0
+        through(echo, mic, played)
+        assert echo.himself(1.5) == own
 
 
 def test_what_the_way_from_the_loudspeaker_has_become_is_learned_in_a_tenth_of_a_second():
@@ -550,6 +574,7 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
         ("31", "companion: stop {'why': \"heard 'stop' while moving\", 'latch': True}"),
         ("32", "companion: stop {'why': 'startled by a sudden loud sound (52 dB)', 'latch': False}"),
         ("33", 'act({"move": "bow"}): {\'ok\': False, \'why\': \'too hot\'} in 0.02 s'),
+        ("34", "his own voice, by 0.41: 'a lamp of bees'"), ("35", "not his own voice, by -0.02: 'Which lamp?'"),
         ("40", "for him: 12 of 100 so far, known after 0.93 s"),
         ("41", "for him: 9 of 100, known after 0.68 s"),
         ("42", "that was for somebody else, and he falls silent"),
@@ -561,7 +586,8 @@ def test_numbers_from_his_log_without_a_word_of_it(monkeypatch):
     got = "\n".join(numbers(log, [(t, "The moon is a lamp that nobody has to dust.")]))
     assert not any(word in got for word in ("moon", "lamp", "hot", "sing"))
     for line in ("conversations: 1, broken off 0", "for him, 0 perhaps, 1 not", "with three words or more, his own: 1",
-                 "talked over him: 2, his own words: 1", "silent: 1",
+                 "talked over him: 2, his own words: 1", "his own voice: 1: median 0.41", "else's: 1: median -0.02",
+                 "silent: 1",
                  "first sound: 2: median 0.9, the highest tenth from 1.1, highest 1.1; did not wait for more 1 times, cut in "
                  "perhaps 1 times", "in writing: 1",
                  "for him, dB over the quiet: 1: median 31", "by words: 1, by hands: 0, by a loud sound: 1 [52] dB",

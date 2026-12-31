@@ -20,8 +20,9 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
 - `live.py`: the deep half: Codex thread L, the `teddy_*` tools, background workers, the autonomy host. `think` in a fast
   voice ends up here. `autonomy.py` is the scheduler for my own goals.
 - `audio.py`: microphone, speaker, the replay of what was said before a voice was up or while I talked. `echo.py` takes my
-  own voice out of what I hear while I talk; the soft hiss when I start is how it learns the room. `client.py`: the
-  voice.sock client.
+  own voice out of what I hear while I talk, and tells whether a scrap that got through all the same was me
+  (`Echo.himself`); the soft hiss when I start is how it learns the room. `line.py`: does my line go through the cable or
+  over the Wi-Fi? `client.py`: the voice.sock client.
 - `songs.py`: my music box, seven old songs in notes. I do not sing. Any other sound there is: `../abilities/sounds.py`.
 - `hands.py`: my arms while I talk: small gestures without a model, each with the word that it belongs to ("tiny", "over
   there"), and the ones with a meaning, which my own voice writes into its words as a sign ("👋 Goodnight.") and does not

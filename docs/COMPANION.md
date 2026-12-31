@@ -26,6 +26,7 @@ camera 1 Hz ─> motion diff ─> (rate-limited) cloud look: people, facing, ges
 | Before | Now |
 |---|---|
 | sherpa-onnx wake word "Tony" started GPT-Live | Any speech onset that stands out from the background wakes the voice; while his motors run, the first words do. The 2 s before that are held and replayed, so the first words arrive whole. People arriving or waving, and being handled, wake it too. |
+| Switched on, nobody could tell when he began to hear | He says it, once, when he can answer, too ("I'm awake."): by day, or to somebody who is up. |
 | GPT-Live slept after 30 s; only "Tony" woke it | The voice sleeps after 3 minutes with nothing going on (`TEDDYPI_TALK_IDLE_S`; GPT-Live after 60 s, `TEDDYPI_VOICE_IDLE_S`). The senses never sleep, so the next words wake it. |
 | Keyword stop: spotter + transcript regex, latched | Stop is an intent in the engine (below). |
 | Bridge only if "Tony" was said within 60 s | Bridge only what the engine judged addressed. L gets an `<attention>` note when the engine doubts. |
@@ -135,6 +136,16 @@ get what he hears and what he says and does (the prompt: `mind/roles/whom.md`; w
   (`LiveBrain.own_words`). One or two words are his when he is just saying them, or when exactly these are among the last six
   of the line before. (Compared with his whole story, somebody's "Wait." was his own "waits", and he talked on.) Three and
   more may be misheard, and those at the place where he is in his sentence more than others (`Talk.near`).
+- **A scrap of his own voice.** His hands move while he talks, and their noise opens the gate (below): for a moment what
+  the filters have left of him gets through beside it, and his ears make other words of it. "It has seven hills" was "It
+  is heavy". He took that for somebody who talks over him, broke off and answered it (the owner noticed it on 2026-12-30).
+  But what is left of him is loud and soft when he is, tone by tone, and somebody else is not (`echo.Step`,
+  `Hub._himself`). In simulated rooms, standing, moved, held or covered, with still hands and with busy ones, he took
+  himself for somebody else in 129 of 384 answers, now in 52. Of the people who talk over him he notices 108 instead of
+  123. A quick answer is little beside his whole last sentence, and every second "yes" would have been his own: so it is
+  not he if somebody is to be heard for as little as 0.08 s after his last word (`Echo.QUICK`), and of 365 such answers of
+  one to three words 12 get lost, the ones said over that word. A "stop" or a "wait" counts, whoever it was. His log tells
+  how much in step a sentence was ("his own voice, by 0.41"). In his own ears it is not measured yet.
 - **A quick answer.** The microphone stays closed until 0.45 s after his last word, because the room still rings with it.
   Whoever begins to talk in that time, or just before it, the second pair of ears hears all the same, and the conversation
   is told in words what they said. As sound it brought back the end of his own last sentence, twice in his first long
@@ -241,7 +252,8 @@ someone talks. What comes in while Teddy talks himself is ignored here.
   that sound like people: 5 dB above the noise of his room the agent took 2 of 24 sentences, the same four times louder 12
   of 14. So what is soft goes to both pairs of ears up to four times louder, and what is near stays as it is
   (`audio.Closer`): 27 of 28 at 5 dB, 10 of 14 at 3 dB, all of them at 9, 15 and 24 dB, and as soon as before. The noise
-  of the room alone made no turn.
+  of the room alone made no turn. While he himself is to be heard nothing goes louder to the second pair: what his filters
+  leave of him is better left soft.
 - **What the agent does not take** he gets in writing, if it was surely for him: 0.7 s after the agent was given the quiet
   (`Hub._not_taken`, `Whom.missed`). Then he answered 13 of 14 at 3 dB, 0.2 to 0.4 s later and once each. In writing
   together with the quiet he answered twice, or 5 to 7 s late. What only stops him, and half a sentence, is not handed on.

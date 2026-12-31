@@ -97,10 +97,11 @@ class Closer:
     def __init__(self) -> None:
         self.level, self.times = 0.0, CLOSER
 
-    def __call__(self, pcm: bytes) -> bytes:
+    def __call__(self, pcm: bytes, himself: bool = False) -> bytes:
+        """himself: he is to be heard just now, and what his filters leave of him is better left soft."""
         x, before = np.frombuffer(pcm, np.int16), self.times
         self.level = max(rms(pcm), self.level * math.exp(-len(x) / MIC_RATE / NEAR_S))
-        self.times = min(CLOSER, max(1.0, NEAR / max(1.0, self.level)))
+        self.times = 1.0 if himself else min(CLOSER, max(1.0, NEAR / max(1.0, self.level)))
         if before == self.times == 1:
             return pcm
         return (x * np.linspace(before, self.times, len(x))).clip(-32768, 32767).astype(np.int16).tobytes()

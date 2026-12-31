@@ -4,8 +4,10 @@ import asyncio
 import base64
 import importlib.util
 import json
+import math
 import logging
 import re
+import sys
 import time
 from functools import partial
 from pathlib import Path
@@ -20,7 +22,7 @@ from teddypi.core import bus
 from teddypi.mind import accounts, models
 from teddypi.mind.memory import memory
 from teddypi.teddyd.pulse import LOOSE
-from teddypi.voice import codex, eleven, live, service
+from teddypi.voice import codex, eleven, line, live, service
 from teddypi.voice.audio import MIC_CHUNK, NEVER, Audio
 
 
@@ -709,6 +711,7 @@ class FakeVoiceLive:
 def _voice_hub(monkeypatch, idle=0.3):
     """A Hub with a fake voice session, a body that lies still and recorded words from Piper."""
     monkeypatch.setattr(service, "VOICE_IDLE_S", idle)
+    monkeypatch.setattr(service, "switched_on", lambda: False)
     hub = service.Hub()
     hub.senses, hub.said, hub.still = True, [], _body(monkeypatch, hub)
 
@@ -768,6 +771,42 @@ def test_voice_disconnects_when_idle_and_someone_talking_brings_it_back(monkeypa
         assert hub.voice == "off" and fake.starts == 3
         keeper.cancel()
     asyncio.run(run())
+
+
+def test_switched_on_he_says_once_that_he_can_hear(monkeypatch):
+    """Nobody can see when he begins to. The network comes up later than he does, and that is nobody's fault."""
+    monkeypatch.setattr(service, "READY_SOON_S", 0)
+    monkeypatch.setattr(service, "DAY", range(24))
+    monkeypatch.setattr(service.models, "health", service.models._Health())
+
+    async def run():
+        hub, lines, said = _voice_hub(monkeypatch), [False, True], []
+
+        async def get_ready():
+            return lines.pop(0)
+        hub.live.get_ready, hub.live.speak, hub.audio.learned, hub.new_until = get_ready, said.append, (1, 1), math.inf
+        service.models.health.failed(service.models.Route("claude", "x"), "no network")
+        keeper = asyncio.create_task(hub.keep_voice())
+        await asyncio.sleep(1.5)
+        assert not said and service.models.health.bad and len(lines) == 1
+        await asyncio.sleep(2.7)
+        assert len(said) == 1 and said[0] in service.AWAKE and not service.models.health.bad
+        keeper.cancel()
+        for asleep, day, up, says in (1, True, True, False), (0, False, False, False), (0, False, True, True):
+            monkeypatch.setattr(service, "DAY", range(24) if day else ())
+            hub.asleep, hub.new_until, hub.engine.social.person_t = asleep, math.inf, time.monotonic() if up else -math.inf
+            said.clear()
+            hub._says_he_hears()
+            assert bool(said) == says and hub.new_until < 0
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only his computer tells it like that")
+def test_he_knows_the_network_port_that_a_line_goes_through(monkeypatch):
+    monkeypatch.setattr(line, "ports", lambda: {"none": "0", "lo": "1"})
+    assert line.port_of("127.0.0.1") == "lo" and line.port_of("192.0.2.1") == line.port_of("::1") == ""
+    monkeypatch.setattr(line, "ports", lambda: {})
+    assert line.way_out() == ""  # none that is up
 
 
 def test_he_finishes_his_story_before_the_news_and_does_not_wait_for_his_own_motors(monkeypatch):

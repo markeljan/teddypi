@@ -31,16 +31,23 @@ brain dir ~/.local/share/teddypi/brain (memory.sqlite, goals, learning) ← mind
   him), holds the mic from 2 s before the onset and replays it into the voice once it is ready (3 times as fast,
   GPT-Live 1.5 times, silences over 0.2 s skipped), so "Teddy, wave" arrives whole. People arriving or waving (camera)
   and being handled wake it too.
+- Switched on: nobody can see when he begins to hear, so he says it, once ("I'm awake."), when the hiss that teaches him
+  the room is over and he could answer, too: by day, or to somebody who is up, not when he was told to sleep or is already
+  being talked to (`Hub._says_he_hears`). As long as the network is not there he tries again every 5 s, for ten minutes.
 - Sleeping: after 3 minutes with nothing going on (`TEDDYPI_TALK_IDLE_S`; GPT-Live 60 s, `TEDDYPI_VOICE_IDLE_S`). Speech
   that leads nowhere (a TV) keeps it up at most `TEDDYPI_HEARD_AWAKE_S` (120) s past the last exchange. Autonomy doesn't
   keep it awake.
 - What he has to say by himself goes through `say()`: into the conversation if there is one, else ElevenLabs' text to
   speech, else a new conversation, else Piper where local models are allowed. It tells whether he could say it, and so
   does `say` on voice.sock: an error when he could not, `spoken: false` when he waits for a pause. A voice that drops
-  while it is needed reconnects with backoff. Two failed starts in a row: with local models "fallback"
-  (`teddypi-models`), the local ears (streaming ASR) send what the engine judges meant for him to L and Piper answers;
-  with "off" (the default) nothing local loads: he says that he can't reach his mind (a recorded sentence, in his own
-  voice, at most every 5 min) and tries again when somebody talks to him. `status`: `session`, `voice`, `idle_s`, `busy`, `wakes`, `replay`, `local_models`, `companion`.
+  while it is needed reconnects with backoff. That a line is dead he notices after 5 to 7 s without an answer, but when
+  his cable is pulled out in the middle of a talk and his Wi-Fi is there, his network port tells him within a second or
+  two (`eleven.py: _watch_port`), and he opens a new line as soon as his computer sends new ones over the Wi-Fi
+  (`line.py`): for some seconds they would still go into the dead cable. Two failed starts in a row: with local models
+  "fallback" (`teddypi-models`), the local ears (streaming ASR) send what the engine judges meant for him to L and Piper
+  answers; with "off" (the default) nothing local loads: he says that he can't reach his mind (a recorded sentence, in his
+  own voice, at most every 5 min) and tries again when somebody talks to him. `status`: `session`, `voice`, `idle_s`,
+  `busy`, `wakes`, `replay`, `local_models`, `companion`.
 - Stop is an intent in the engine, not a keyword override: a stop at the start of an utterance stops a moving body on
   the partial transcript (latched, before any model); while nothing moves, only a stop judged meant for him stops
   and latches, and a doubtful one goes to the voice with an <attention> note. A shout pauses a moving body (no
