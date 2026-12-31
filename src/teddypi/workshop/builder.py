@@ -368,7 +368,7 @@ class Build:
 
     def _stays(self, nothing: str) -> str:
         """Where it stands when he leaves it: what is in him of it stays there."""
-        return nothing if not self.b["live"] else "kept" if shop.public(self.b) else "live"
+        return nothing if not self.b["live"] else "kept" if shop.public(self.b) and not self.b.get("branch") else "live"
 
     def _wait_for_an_agent(self, why: str) -> None:
         """His plans are used up, or a sign-in is over. The wish stays, and he goes on with it by himself (shop.go_on)."""
@@ -987,7 +987,7 @@ def undo(name: str) -> None:
     it = Build(name)
     with it._alone():
         if not (out := shop.last(it.b)):  # somebody has done it already
-            return
+            return it.update(leaves=None)
         settles = (it.b.get("default") or {}).get("simply")
         need = {*parts.who(new_in(out[1:] if settles else out)), *(it.b["default"]["after"] if settles else ())}
         parts.wait_until_free(who := [p for p in parts.PARTS if p in need and p in parts.pids()])
@@ -1003,12 +1003,14 @@ def undo(name: str) -> None:
                         git("revert", "--no-edit", *reversed(mine))
                     except RuntimeError:
                         git("revert", "--abort", check=False)
+                        it.update(leaves=None)
                         return shop.start(f"Take back what the commits {' '.join(c[:9] for c in mine)} have built ({shop.called(b)}). What "
                                           "was built later stays") and None
                     back = commits([[was, "HEAD"]])[len(mine) - len(public):]  # the last is about the first
                 n = len(left)
                 it.update(live=left, published=min(b.get("published", 0), n), settled=min(b.get("settled", n), n), taken=out,
-                          behind=[k for k in b.get("behind", ()) if k < n], undone_at=time.time(), lacks=None)
+                          behind=[k for k in b.get("behind", ()) if k < n], undone_at=time.time(), lacks=None,
+                          leaves=None)
                 it.update(state=it._stays("undone"))
             with parts.alone(who):
                 wrong = into_work(files_of(out), who, parts.pids())
@@ -1026,7 +1028,8 @@ def undo(name: str) -> None:
 
 def change_over(name: str, want: str, back: bool = False) -> None:
     """tools/update.sh brings him there. A version that leaves him without his voice or his body he leaves again by himself, and one
-    that nobody has asked for (core/version.py) when any part of him is worse off with it."""
+    that nobody has asked for (core/version.py) when any part of him is worse off with it. Also when somebody says stop meanwhile:
+    he tells them that he is as he was."""
     it = Build(name)
     if back:  # that somebody wants
         it.update(unasked=False)
@@ -1035,7 +1038,7 @@ def change_over(name: str, want: str, back: bool = False) -> None:
         try:
             if want == "main" and not back:
                 it._after_the_others()
-            it.update(state="starting", begun=time.time())
+            it.update(state="starting", begun=time.time(), leaves=None)
             git("fetch", "-q", "origin", check=False)
             if not back and (want := which_branch(want)) != "main":
                 it.update(title=f"the branch {want.rpartition('/')[2]}")
@@ -1047,18 +1050,21 @@ def change_over(name: str, want: str, back: bool = False) -> None:
                 was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
                 waits = _version(want, was, before)
                 gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
-                ill = [] if gone else _ill(SURE_S if unasked else WELL_S, but=ill)
-                if gone := gone or [n for n in ill if unasked or n in NEEDS]:
+                ill = [] if gone else _which_parts(_ill(SURE_S if unasked else WELL_S, but=ill))
+                gone = gone or [n for n in ill if unasked or n in NEEDS]
+                if gone or it._ended():
                     _version(before, was, before)
                     if was:  # main is where it was, too
                         git("switch", "-q", "-C", was)
-                if back and not gone:
+                elif back:
                     _onto(it.b.get("was", ""))
                 _way_back().unlink(missing_ok=True)
                 if gone:
                     raise RuntimeError(f"{_my(gone[0])} does not come up with it")
+                if it.over.is_set():
+                    raise Stopped
         except Stopped:
-            return it.update(state="stopped")
+            return it.update(state=it._stays("stopped"))
         except (RuntimeError, NotNow, subprocess.SubprocessError) as e:
             return it._failed(str(e))
         says = "I am back to what I was before" if back else f"I run {shop.called(it.b)} now"
@@ -1066,12 +1072,12 @@ def change_over(name: str, want: str, back: bool = False) -> None:
             says += f", but something is wrong with {' and '.join(map(_my, ill))}"
         if not back and not any((parts.REPO / "src").glob("*/workshop/builder.py")):  # whatever he was called then
             says += ". It is from before I could change myself, so tell me to update myself when I shall come back"
+        it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
+                  was=was, published=1, says=f"{says}.", taken=back or None, **({"undone_at": time.time()} if back else {}))
         # asked of the version that is at work now: this one is still the one before
         tries = "" if back or ill or want != "main" else run(
             parts.python(), "-c", "from teddypi.lab import practice; print(practice.untried())", check=False)
-        it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
-                  was=was, published=1, says=f"{says}. {tries}".strip(), tries=tries, taken=back or None,
-                  **({"undone_at": time.time()} if back else {}))
+        it.update(says=f"{says}. {tries}".strip(), tries=tries)
         it._tell(True, undone=back)
     if git("branch", "--show-current") == "main":
         for branch in waits:
@@ -1083,9 +1089,16 @@ def take_in(name: str) -> None:
     """They want to keep the branch that he runs: it goes into his main version as one commit, he goes with it, and from there to
     GitHub. After that it is like anything else that he has built, and can be taken back."""
     it = Build(name)
+
+    def as_he_was() -> None:
+        git("switch", "-q", *it.b["keeps"])
+        git("branch", "-q", "-f", "main", it.b["merging"][0])
+
     with it._watched(), shop.lock(name):
+        if (half := it.b.get("merging")) and git("rev-parse", "HEAD") == half[1]:
+            as_he_was()  # he was switched off just then: once more, as a whole
         runs, at = git("branch", "--show-current"), git("rev-parse", "HEAD")
-        it.update(state="building", begun=time.time())
+        it.update(state="building", begun=time.time(), keeps=[runs] if runs else ["--detach", at], merging=None)
         try:
             main = it._beside_main(at)
             if wrong := it._wrong(it._files()):
@@ -1093,21 +1106,26 @@ def take_in(name: str) -> None:
             files = git("diff", "--name-only", "--no-renames", at, it.branch).splitlines()  # what is different for him
             it.update(state="starting")
             parts.wait_until_free(who := parts.who(files), it.over)
+            if it._ended():
+                raise Stopped
             with shop.lock("live"), parts.alone(who):
                 before = parts.pids()
+                it.update(merging=[git("rev-parse", "main"), git("rev-parse", it.branch)])
                 git("switch", "-q", "-C", "main", it.branch)
                 os.sync()
-                if wrong := into_work(files, who, before):
-                    git("switch", "-q", *([runs] if runs else ["--detach", at]))
+                if (wrong := into_work(files, who, before)) or it._ended():
+                    as_he_was()
                     into_work(files, who, parts.pids())
-                    raise Failed(f"it does not work together with my main version: {wrong}")
+                    raise Failed(f"it does not work together with my main version: {wrong}") if wrong else Stopped
+        except Stopped:
+            return it.update(state="live", keeps=None, merging=None)
         except (Failed, NotNow, RuntimeError, models.NoModel) as e:
-            it.update(state="live")
+            it.update(state="live", keeps=None, merging=None)
             log.warning("%s: %s", name, e)
             return it._tell(False, says=f"I run {shop.called(it.b)}, and it is not in my main version yet.",
                             why=str(e).partition("\n")[0][:300])
         it.update(state="live", live_at=time.time(), live=[[main, git("rev-parse", "main")]], published=0, settled=1, branch="",
-                  says=f"{shop.sentence(shop.called(it.b))} is in my main version now.")
+                  keeps=None, merging=None, says=f"{shop.sentence(shop.called(it.b))} is in my main version now.")
         it._tell(True)
         it._remove()
     publish(name)
@@ -1153,7 +1171,12 @@ def _ill(wait_s: float = 0, but: list[str] = ()) -> list[str]:
     while (ill := [part for part in re.findall(r"^WRONG (\w+)", run(parts.python(), "tools/health.py", "--wait=0", check=False), re.M)
                    if part not in but]) and time.monotonic() < end:
         time.sleep(1)
-    return [part for part in ill if part != "services"] or ill  # that a program does not run says less than which part it is
+    return ill
+
+
+def _which_parts(ill: list[str]) -> list[str]:
+    """That a program of his does not run says less than which part it is."""
+    return [part for part in ill if part != "services"] or ill
 
 
 def _my(part: str) -> str:

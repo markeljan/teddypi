@@ -33,6 +33,7 @@ from teddypi.core import bus
 from teddypi.core.files import keep as write
 from teddypi.core.files import kept
 from teddypi.core.paths import run_dir, user_dir
+from teddypi.workshop import parts
 from teddypi.workshop.parts import REPO, run
 
 log = logging.getLogger("teddypi.workshop")
@@ -243,10 +244,12 @@ def undo(name: str = "") -> str:
             settings.undo(build=b["name"])
     if b["state"] in BUSY and alive(b):
         _flag(b["name"], "stop").touch()
-        return "I have stopped, and I am as I was."
+        return "I am in the middle of it, so I go back as soon as I am through." if b.get("branch") and (
+            parts.REPO / ".git/way-back").exists() else "I have stopped, and I am as I was."
     if b["state"] not in ("live", "kept"):
         update(b["name"], state="stopped", lacks=None)
         return "Then I leave it, and I am as I was."
+    update(b["name"], leaves=True)  # also when he is switched off before he gets to it
     spawn("undo", b["name"])
     return "I take it back."
 
@@ -311,15 +314,21 @@ def bring_back(branch: str) -> dict:
 
 
 def catch_up() -> None:
-    """After he was switched off in the middle of it: what he was building goes on, what is live finds its way to GitHub, and he
-    begins once more to change to another version of him."""
-    for b in builds():
-        if alive(b) or b.get("branch") and b["state"] != "starting" or b.get("again", 0) >= AGAIN or time.time() - b["t"] > 2 * 86400:
+    """After he was switched off in the middle of it: what he was building goes on, what he was to take back goes, what is live finds
+    its way to GitHub, and he begins once more to change to another version of him."""
+    for b in reversed(builds()):
+        if alive(b):
             continue
-        if b["state"] in BUSY or b["state"] == "live" and not public(b):
+        if b.get("leaves"):
+            spawn("undo", b["name"])
+        elif b.get("again", 0) < AGAIN and time.time() - b["t"] < 2 * 86400 and (
+                b["state"] in BUSY or b["state"] == "live" and not public(b)):
             update(b["name"], again=b.get("again", 0) + 1)
-            spawn(("undo" if b["live"] else "branch") if b.get("branch") else "finish" if b["state"] == "live" else
-                  "keep" if b.get("yes") and b["state"] == "starting" else "run", b["name"])
+            if b.get("branch"):  # it stays, or is to go, or he was only on his way there
+                what = "take_in" if b.get("keeps") else "undo" if b["live"] else "branch"
+            else:
+                what = "finish" if b["state"] == "live" else "keep" if b.get("yes") and b["state"] == "starting" else "run"
+            spawn(what, b["name"])
 
 
 def nobody() -> str:
