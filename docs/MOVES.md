@@ -920,6 +920,16 @@ The whole simulated Teddy, with stand-ins for his camera and the models, was in 
 one walk with eight looks in passing, and on a carpet as hard for him as the real one after 74 s; when he stopped every five
 steps it was 130 and 264 s. In dim light he still has to stop, because one picture is not enough then.
 
+**Told how many steps to take, he looks where he goes, too** (`going.Told`, `BodyClient.act`). "Walk twenty steps" is 1.2 m,
+and until then he saw nothing of it. Now his head goes down first, which takes a second, and the first picture is taken while
+he sways before the first step. He is about 20 cm on by the time somebody has read it, so what lies nearer than that when he
+begins he does not see, and for up to five steps he does not look at all, because they are over by then. What he sees in his
+way ends the walk 8 cm before it, "I stopped in front of a black cable", and after what he saw from afar he looks once more
+when he is nearer. Nothing else stops him: he was told how many steps, so he takes them also where it is too dark to see or no
+model answers. The whole simulated Teddy, with stand-ins for his camera and the model, stopped 5 to 11 cm before cables that
+lay 55 to 110 cm ahead of his toes, and 7 and 10 cm on a carpet as hard as the real one. His fast walk is too quick for that,
+and behind him and beside him he sees nothing.
+
 How well he sees the floor in passing depends on his balance: what lies 80 cm before his toes he puts 2 cm off, 5 in one of
 ten pictures, in his longest strides 3 and 9, in the fast walk 3 and 11, and at 50 cm less than half as much. In the fast
 walk even the calmest picture of a step is blurred by some 10 pixels, too much for a thin cable. And with that walk he would

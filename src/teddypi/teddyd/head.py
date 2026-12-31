@@ -48,6 +48,7 @@ class Head:
         self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0
         self.revision = 0  # counts the pulses sent; a picture carries the one it was taken under
+        self.wishes = 0  # counts what somebody has asked of it; a stop is no wish
         self.settled_at = 0.0
         self.busy = False  # somebody has asked it to look somewhere, and it has not got there
         self.blocked = False  # the stop latch
@@ -176,6 +177,7 @@ class Head:
                 raise HeadBusy("cancelled before start by stop or a newer command")
             self._drop()
             self._todo, self.busy = (self.epoch, fn, done), True
+            self.wishes += 1
             return self.epoch
 
     def _drop(self) -> None:

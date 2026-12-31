@@ -71,7 +71,8 @@ class Guard:
     falling: int = 0
     walks: bool = False  # what ends a walk puts his feet together first, unless he is falling or too hot
     steer: Callable[[float | None, int | None], int] | None = None  # ... and changes it on the way (`Body.steer`)
-    ends: str = ""  # ... and this is it: his cables, his battery or a warm joint
+    ends: str = ""  # ... and this is it: his cables, his battery, a warm joint, or something in his way
+    why: str = ""  # what he says of the last one: whoever watches his way has seen it
 
 
 @dataclass
@@ -263,13 +264,17 @@ class Body:
             self.cancelled.set()
             self.motor.halt(freeze=False)
 
-    def steer(self, heading: float | None = None, count: int | None = None) -> int:
+    def steer(self, heading: float | None = None, count: int | None = None, why: str = "") -> int:
         """The walk he is in goes on in this direction, in the degrees of `senses.heading`: he turns to it step by step. And
-        it ends after so many steps from now on, 0 = with the next one. Says how many it has altogether. ValueError: he
-        does not walk ahead or back, or he is about to stop."""
+        it ends after so many steps from now on, 0 = with the next one. why: with the next one, because something is in his
+        way, and the job has failed for that reason. Says how many it has altogether. ValueError: he does not walk ahead or
+        back, or he is about to stop."""
         if (guard := self._guard) is None or guard.steer is None:
             raise ValueError("I'm not walking")
-        return guard.steer(heading, count)
+        steps = guard.steer(heading, 0 if why else count)
+        if why:
+            guard.why, guard.ends = why, "in_the_way"
+        return steps
 
     def stop(self) -> None:
         """Stand still, now."""
@@ -340,6 +345,8 @@ class Body:
             say("My cables don't reach any further, so I stopped.")
         elif self.abort_reason == "warm":
             say(f"My {self.hottest()[1]} is getting too warm, so I stopped to let it cool down.")
+        elif self.abort_reason == "in_the_way":
+            say(guard.why)
         return False
 
     def _steer(self, m: Steered, guard: Guard, say: Say, dt: float) -> dict[int, int] | None:

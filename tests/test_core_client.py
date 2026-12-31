@@ -11,7 +11,7 @@ from conftest import until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import BodyFeed, EyeWriter
+from teddypi.core.feed import BodyFeed, Eye, EyeWriter
 from teddypi.core.paths import robot_lock
 from teddypi.home import desk
 from teddypi.lab.calibration import Calibration
@@ -20,6 +20,7 @@ from teddypi.mind.models import NoModel
 from teddypi.motion import around, gait, going, usual, way
 from teddypi.motion.library import REPO_DATA_DIR, Frame
 from teddypi.motion.neck import Look
+from teddypi.teddyd import server
 from teddypi.teddyd.leash import older
 
 ARM_UP = {"name": "arm_up", "description": "raise the left arm", "return_to_start": True, "return_ms": 400,
@@ -482,6 +483,50 @@ def test_a_walk_is_steered_and_goes_on_as_long_as_somebody_says(client, teddy):
     with pytest.raises(BodyError, match="not walking"):
         client.steer(90)
     client.stop()
+
+
+def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client, teddy, monkeypatch):
+    client.teddyd.call("tether", on=False)
+    head, looks = teddy.d.head, []
+
+    def sees(turning, seen, to, passing):
+        looks.append((head.goal["tilt"], head.busy, passing, teddy.body._guard is not None))
+        return way.Free(8.0, "a black cable", at=client.now().place)
+
+    monkeypatch.setattr(client, "room_ahead", sees)
+    monkeypatch.setattr(server, "LOOKS_FIRST_S", 5.0)  # without a camera his neck feels its way
+    eye = EyeWriter("head", 64, 48)
+
+    def walks(count, **how):
+        eye.write(np.zeros((48, 64, 3), np.uint8))
+        return client.act("walk_forward", count, **how)
+
+    client.look(tilt=10)
+    until(lambda: not head.busy)
+    assert walks(5, wait=True)["state"] == "done" and not looks and head.goal["tilt"] == 10  # over too soon
+    with bus.subscribe("moved") as told:
+        job = walks(20)["id"]
+        end = next(ev.data for ev in iter(lambda: told.get(20), None) if ev.data["job"] == job)
+        assert looks == [(way.TILT, False, True, True)]  # his head was down before he took the first step
+        assert (end["result"], end["guard"]) == ("failed", "in_the_way")
+        assert end["error"] == "I stopped in front of a black cable." and not teddy.body.lying()
+    until(lambda: head.goal["tilt"] == 10)  # and up again
+    done = walks(20, wait=True)
+    assert done["state"] == "failed" and "a black cable" in done["error"] and done["count"] < 20
+    looks.clear()
+    walks(20, looks=False)
+    until(lambda: teddy.body._guard and teddy.body._guard.steer)
+    assert head.goal["tilt"] == way.TILT  # he had no time to look up
+    client.stop(latch=True)
+    time.sleep(0.5)
+    assert not looks and head.goal["tilt"] == way.TILT  # whoever is stopped keeps his head still, too
+    client.unlatch()
+    until(lambda: head.goal["tilt"] == 10)
+    monkeypatch.setattr(Eye, "latest", lambda self, max_age=2.0: None)  # his camera has dropped off
+    walks(20)
+    until(lambda: teddy.body._guard and teddy.body._guard.steer)
+    client.stop()
+    assert not looks and head.goal["tilt"] == 10
 
 
 def test_after_a_fall_he_walks_only_what_is_left(client, teddy):

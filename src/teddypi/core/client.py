@@ -26,7 +26,9 @@ import http.client
 import json
 import socket
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from teddypi.core import bus
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
 BodyError = TeddydError
 EYE_AGE_S = {"head": 2.0}  # other eyes come over the network, seconds late
 MOVES_S = 30.0  # the list of moves is asked again after this long, or when a move was saved
+BLINDLY = 5  # so many steps ahead he takes without a look at the floor: they are over before somebody has read his picture
 DESK_CM = 35.0  # so far "plenty" of free floor goes at least, as the desk camera's look counts it (home/judge.py)
 LOOKS = {"ahead": (0, 0), "up": (None, 30), "down": (None, -45), "left": (30, None), "right": (-30, None)}
 WAYS = {"walk_forward": "forward", "walk_fast": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
@@ -142,15 +145,20 @@ class BodyClient:
     # ---- acting -----------------------------------------------------------------------------------------------------
 
     def act(self, move: str, count: int = 1, wait: bool = False, timeout: float = 120.0, label: str | None = None,
-            hold_s: float = 0.0) -> dict:
+            hold_s: float = 0.0, looks: bool = True) -> dict:
         """Do a move by name; it takes over from a running one. BodyError says why it may not. A move he made up, which his
         body does not know, is simulated first, from where he is now (about 0.3 s). hold_s: more is to come, so he stays
         that long as he ends it before he goes back to how he stands around. The job's "ms": about how long it takes.
-        "wave" is the wave that somebody has chosen as his usual one (motion/usual.py): the job's "skill"."""
+        "wave" is the wave that somebody has chosen as his usual one (motion/usual.py): the job's "skill".
+        looks: for more than five of his usual steps ahead he looks down first, about a second, and again on the way
+        (motion/going.py). What he sees in his way ends the walk before he gets there: the job has failed then, and its
+        "error" says what it is. Where he cannot see the floor he walks all the same."""
         move = usual.of(move)
+        ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s)
         try:
-            return self.teddyd.call("act", timeout=timeout + 5 if wait else 5, move=move, count=count, wait=wait,
-                                   wait_s=timeout, label=label, hold_s=hold_s)["job"]
+            if looks and count > BLINDLY and (went := self._along(move, ask, timeout if wait else 0.0)):
+                return went
+            return ask(timeout=timeout + 5 if wait else 5, wait=wait, wait_s=timeout)["job"]
         except BodyError:
             own = next((m for m in self.moves() if m["name"] == move and m["source"] == "self-made"), None)
             if own is None:
@@ -160,12 +168,25 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
-    def steer(self, heading: float | None = None, count: int | None = None, job: int | None = None) -> None:
+    def _along(self, move: str, ask: Callable[..., dict], wait_s: float) -> dict | None:
+        """He begins these steps and looks where he goes. None: they are not of that kind, or his camera is out."""
+        from teddypi.motion import going
+
+        if not going.by_sight(move) or Eye("head").latest() is None:
+            return None
+        job, watcher = going.along(self, lambda: ask(timeout=5, tilt_deg=going.TILT)["job"], move, self.room_ahead)
+        if not wait_s:
+            return job
+        watcher.join(wait_s)
+        return self.teddyd.call("job", id=job["id"])["job"]
+
+    def steer(self, heading: float | None = None, count: int | None = None, job: int | None = None, why: str = "") -> None:
         """In the middle of a walk, ahead or back: he goes on in this direction, in the degrees of `now().heading`, and
         turns to it step by step, about 5 degrees a second. count: he takes so many steps from now on, however many he was
-        to take, 0 = he stops with the next one. job: only while he still does this one. BodyError: he does not walk, or
-        he is about to stop."""
-        self.teddyd.call("steer", heading=heading, count=count, job=job)
+        to take, 0 = he stops with the next one. why: he stops with the next one because something is in his way, in his own
+        words, and the job has failed for that. job: only while he still does this one. BodyError: he does not walk, or he
+        is about to stop."""
+        self.teddyd.call("steer", heading=heading, count=count, job=job, why=why)
 
     def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,
              usually: bool = False) -> dict:

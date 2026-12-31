@@ -85,6 +85,7 @@ LOOK_EVERY_S = 600  # and now and then, because the light changes
 LOOK_SHAKEN_S = 2.0  # and still for so long after something shook him: somebody may have moved him
 SLID_CM = 5  # further than he sways: that was somebody
 NO_EYE_S = 1.0  # as long as there is no picture he tries again this often
+LOOKS_FIRST_S = 2.0  # he waits no longer for his head before he begins to walk
 HEAD_RESTS_S, DOWN_S = 5.0, 6.0  # his head rests so long before he lowers it for that himself, and so long he looks there
 SELF_RIGHT = os.environ.get("TEDDYPI_SELF_RIGHT", "1") == "1"  # get up after a fall that happened outside a job
 REFLEX = "reflex"  # the label of that job
@@ -126,6 +127,7 @@ class Job:
     trace: str | None = None  # path of the IMU trace when asked for (trace: true)
     everyday: bool = False  # verified library moves with bounded recovery
     aside: bool = field(default=False, repr=False)  # a gesture by the way (Teddyd.aside): nobody is told about it
+    tilt_deg: float | None = field(default=None, repr=False)  # his head goes there before he begins, and back afterwards
     in_hands: bool = field(default=False, repr=False)  # somebody was handling him when it was asked for
     in_stance: bool = field(default=False, repr=False)  # his legs carry him in his stance, or are on their way there
     step: Step = field(default=Step(), repr=False)  # how far one count usually takes him
@@ -179,6 +181,7 @@ class Teddyd:
         self.places, self.eye, self.exposure, self.looked = Places(self.leash), Eye("head"), Exposure(), -1e9
         self.looked_after: int | None = None  # the job before the last look
         self.dips = self.dipped = False  # he lowers his head to see where he stands; he did, and has seen nothing
+        self.lowered: tuple[int, float] | None = None  # for a job: which wish of his head that was, and where it goes back to
         self.torque_maybe_on = True
         self.limp_t = 0.0  # since then
         self.unsettled = False  # he did something, and stands as he ended it
@@ -316,10 +319,11 @@ class Teddyd:
 
     def submit(self, skill: str, count: int = 1, frames=None, hold_s: float = 0.0, guard_tilt_deg: float | None = None,
                label: str | None = None, trace: bool = False, everyday: bool = False, since: int | None = None,
-               aside: bool = False, balance: str | None = None, balance_from: int = 0) -> Job:
+               aside: bool = False, balance: str | None = None, balance_from: int = 0, tilt_deg: float | None = None) -> Job:
         """Queue a job; it starts within a millisecond and takes over from a running one. ValueError = refused.
         since: the `generation` it was decided at; refused when a stop or another job came in between.
-        balance: the legs whose ankles keep his balance (motion/balance.py) from frame `balance_from` on."""
+        balance: the legs whose ankles keep his balance (motion/balance.py) from frame `balance_from` on.
+        tilt_deg: his head goes there first, about a second, so that he sees where he walks, and back when he is done."""
         params, ms = None, 0
         if everyday:
             if frames is not None:
@@ -350,7 +354,7 @@ class Teddyd:
         job = Job(next(self.ids), skill, steps, hold_s=max(0.0, min(120.0, float(hold_s or 0))), frames=frames,
                   guard_tilt_deg=None if guard_tilt_deg is None else max(5.0, min(120.0, float(guard_tilt_deg))),
                   label=None if label is None else str(label)[:80], params=params, want_trace=bool(trace),
-                  ms=ms or None, everyday=everyday, in_hands=self.touch.held, step=step, aside=aside)
+                  ms=ms or None, everyday=everyday, in_hands=self.touch.held, step=step, aside=aside, tilt_deg=tilt_deg)
         with self.command_lock:
             if since not in (None, self.generation):
                 raise ValueError("overtaken by a stop or a newer command")
@@ -466,7 +470,7 @@ class Teddyd:
                 self.hold_s, self.current, self.ended = job.hold_s, None, job
                 self.last_end = time.monotonic()
                 self.torque_maybe_on = True
-                on_his_feet = state == "done" or body.abort_reason == "cables"
+                on_his_feet = state == "done" or body.abort_reason in ("cables", "in_the_way")
                 self.unsettled = on_his_feet and job.skill != "stand" and (job.everyday or job.move != job.skill)
                 if job.in_stance and (body.report.recoveries or body.abort_reason == "tilt"):
                     self._tipped()
@@ -490,6 +494,9 @@ class Teddyd:
             if job.skill in GESTURES:
                 ok = self._gesture_job(job.skill)
             elif job.everyday:
+                if job.tilt_deg is not None:
+                    body.ready()  # else he says why not before he looks anywhere
+                    self._looks_first(job.tilt_deg)
                 ok = body.perform(job.skill, job.count, job.said.append, job.aside)
                 if ok and body.lying():
                     self.upright_t = -1e9  # he lay down, that was no fall
@@ -527,6 +534,26 @@ class Teddyd:
             if self.body.cancelled.is_set():
                 return False
         return out[0].ok
+
+    def _looks_first(self, tilt_deg: float) -> None:
+        """His head goes there while the rest of him keeps still: the camera cannot check a turn of it once he walks."""
+        back = self.lowered[1] if self.lowered and self.lowered[0] == self.head.wishes else self.head.goal["tilt"]
+        with contextlib.suppress(HeadBusy):  # a stop came first
+            self.head.aim(tilt=tilt_deg)
+            self.lowered = self.head.wishes, back
+        end = time.monotonic() + LOOKS_FIRST_S
+        while self.head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
+            pass
+
+    def _looks_up(self, now: float) -> None:
+        """The job for which his head went down is over, and he has seen on the carpet where he stands."""
+        if (self.lowered is None or self.stop_latched or self._busy()
+                or self.places.due and now < self.last_end + DOWN_S):
+            return
+        (wish, back), self.lowered = self.lowered, None
+        if self.head.wishes == wish:  # else somebody has wanted him to look somewhere since
+            with contextlib.suppress(HeadBusy):
+                self.head.aim(tilt=back)
 
     def _finish(self, job: Job, state: str, error: str | None = None) -> None:
         """Record it and tell whoever waits. The slow part (log file, events, replies) is the postman's."""
@@ -686,6 +713,7 @@ class Teddyd:
                 if now >= next_watch and self._idle_for(now):
                     next_watch = now + WATCH_S
                     self._watch(now)
+                self._looks_up(now)
                 self._where(now)  # last, because it takes a tenth of a second
             except Exception:
                 log.exception("housekeeping")
@@ -1004,7 +1032,7 @@ class Teddyd:
                 reply({"job": {"skill": name, "state": "running"} | ({"note": note} if note else {})})
             return
         self._job(self.submit(name, msg.get("count", 1), label=msg.get("label"), trace=bool(msg.get("trace")),
-                              hold_s=msg.get("hold_s", 0), everyday=True), msg, reply)
+                              hold_s=msg.get("hold_s", 0), everyday=True, tilt_deg=msg.get("tilt_deg")), msg, reply)
 
     def _job(self, job: Job, msg: dict, reply) -> None:
         if not msg.get("wait"):
@@ -1050,15 +1078,16 @@ class Teddyd:
             raise ValueError(f"unknown op {op!r}")
 
     def _op_steer(self, msg):
-        """In the middle of a walk: another direction, or so many steps from now on. job: only while he still does this one."""
-        heading, count = msg.get("heading"), msg.get("count")
+        """In the middle of a walk: another direction, or so many steps from now on. why: he stops, for this reason. job: only
+        while he still does this one."""
+        heading, count, why = msg.get("heading"), msg.get("count"), str(msg.get("why") or "")[:200]
         if heading is not None and not math.isfinite(heading := float(heading)):
             raise ValueError(f"{heading} is no direction")
         if count is not None and (type(count) is not int or not 0 <= count <= MOST_STEPS):
             raise ValueError(f"count must be an integer from 0 to {MOST_STEPS}")
         if (job := self.current) is None or msg.get("job") not in (None, job.id):
             raise ValueError("I'm not walking")
-        job.count = max(1, self.body.steer(heading, count))
+        job.count = max(1, self.body.steer(heading, count, why))
         if heading is not None:
             job.params["steered"] = True
         return {"job": job.id, "count": job.count}

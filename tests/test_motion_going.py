@@ -80,7 +80,7 @@ class Body:
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head}
 
-    def act(self, move, count, wait=False, hold_s=0.0):
+    def act(self, move, count, wait=False, hold_s=0.0, looks=True):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
         ahead, left = (d * count * self.steps + ((d > 0) - (d < 0)) * self._more(move) for d in WAY.get(move, (0, 0)))
         a = math.radians(turned)
@@ -429,6 +429,47 @@ def test_after_a_fall_he_looks_again_before_he_goes_on():
     assert go_to(body, 1.6, 0.0, sees(floor)).there and len(walks(body)) == 2
     after = [look for look in looks if look[0] > 49]
     assert after and not after[0][2] and abs(after[0][1]) < 15  # he has turned back to his way, stands and looks
+
+
+def told(body, floor, count=20):
+    """Told to take so many steps he looks at the floor on the way: what stops him, and where he has looked."""
+    looks = []
+
+    def ahead(turning, seen, to, passing):
+        looks.append(100 * body.x)
+        assert passing and abs(around.Turning(body).pan) < 1 and going.towards((body.x, body.y, body.turned), to)[0] > 5
+        if isinstance(got := floor(), Exception):
+            raise got
+        return got
+
+    watch, job = going.Told(around.Turning(body), ahead, AHEAD, count), body.act(AHEAD, count)["id"]
+    while body.walks:
+        CLOCK.sleep(around.TICK_S)
+        body.goes(around.TICK_S)
+        if body.walks and watch(body.now(), job):
+            assert body.walks.to is None  # nobody has steered him
+            return watch.free.what, looks
+    return None, looks
+
+
+def test_told_how_many_steps_to_take_he_stops_before_what_he_sees():
+    last = 100 * around.measured(AHEAD) / 2  # half a step, which he takes however soon he is to stop
+    left = lambda: 60.0 - 100 * body.x - last  # noqa: E731
+    what, looks = told(body := Body(), lambda: Free(left() + last, "a black cable"))
+    assert what == "a black cable" and SPARE_CM - 1 < left() < SPARE_CM + 1 and looks[0] < 1 and len(looks) == 2
+    # so far away he did not see it at first, and then he takes a second look at it
+    left = lambda: 120.0 - 100 * body.x - last  # noqa: E731
+    what, looks = told(body := Body(), lambda: Free(left() + last, "a box") if left() < 80 else Free(80.0), 40)
+    assert what == "a box" and SPARE_CM - 1 < left() < SPARE_CM + 1 and 3 <= len(looks) <= 5
+    # and what was only a shadow does not stop him
+    what, looks = told(body := Body(), lambda: Free(75.0, "a black cable") if body.x < 0.1 else Free(80.0))
+    assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02)
+
+
+@pytest.mark.parametrize("floor, looks", [(Free(80.0), 3), (BodyError("I can't see the floor clearly while I walk"), 2)])
+def test_told_how_many_steps_to_take_he_takes_them_also_where_he_sees_nothing(floor, looks):
+    what, where = told(body := Body(), lambda: floor)
+    assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02) and 2 <= len(where) <= looks
 
 
 def test_pushed_aside_he_steers_back_to_his_way():

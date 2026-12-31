@@ -297,6 +297,9 @@ def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypa
     assert len(view.joints) == 16 and 40 < abs(view.joints["left_knee"] - view.joints["right_knee"]) + 90
     rows["joints"][75, 3] = UNKNOWN
     assert around.Turning(body).passing().joints is None
+    frames[:], rows["gyro"] = [(0.7, {})], 1.0  # before his first step he stands, and no picture gets better than that
+    monkeypatch.setattr(Eye, "next", lambda self, after, timeout, first=Eye.next: first(self, after, timeout) or pytest.fail())
+    assert around.Turning(body).passing().place == pytest.approx((0.07, 0, 0))
 
 
 def test_a_stop_ends_it_at_once(views):

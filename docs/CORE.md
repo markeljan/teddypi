@@ -39,6 +39,7 @@ for ev in bus.subscribe("felt", "moved"):     # ev.topic, ev.data, ev.t, ev.src
     ...
 teddy = BodyClient()
 teddy.act("wave")                              # also moves he made up; those are simulated first
+teddy.act("walk_forward", 20)                  # he looks where he goes, and stops before a cable: failed, "error" says why
 teddy.tool_schemas("openai")                   # act, stop, look, see, feel, daydream, practise; or "gemini", "anthropic"
 teddy.call_tool("act", {"move": "bow"})        # {"ok": true, "takes_about_s": 3.4, ...} or {"ok": false, "why": "..."}
 teddy.moves()                                  # each with "ok" or "why" not, and how it goes: {"went": {"done": 9, "fell": 1}}
@@ -129,7 +130,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `felt.slid` | teddyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
 | `felt.hands` | teddyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
 | `moving` | teddyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |
-| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say and the carpet has taught him; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `steered` (a walk that got another direction on the way), `guard` (what broke it off: tilt, hot, warm, low_battery, no_imu or cables), `label` |
+| `moved` | teddyd | A job is over: `move`, `job`, `result` (done, failed, cancelled), `error` (why, whenever it failed), `t_start`, `t_end`, `max_tilt_deg`, `turn_deg` (+ = left), `went_cm` ([ahead, to his left] of where it began, as his legs say and the carpet has taught him; none for a brain's own frames), `lying`, `recoveries` (falls on the way that he got up from), `got_up_first` (he was lying when it began; lean and turn count from his feet on), `steered` (a walk that got another direction on the way), `guard` (what broke it off: tilt, hot, warm, low_battery, no_imu, cables or in_the_way), `label` |
 | `placed` | teddyd | After steps, a turn or a fall he has recognized the carpet: where he stands (`ahead_cm`, `left_cm`, `turned_deg` from where his cables were laid out), `off_cm` (so far off was what he had reckoned), `points` (places on the carpet that say so), `job` (the last one) |
 | `falling` | teddyd | He gave a move up because he falls: `tilt`, `ahead` (where the tilt is heading), `move` |
 | `fell`, `recovered` | teddyd | He lies there and did not lie down himself, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
@@ -248,6 +249,12 @@ No brain is needed for these and none can switch them off:
   down by 0.2 V, so in the end it is a walk that reaches its limit first: he puts his feet together with one more step, as
   where his cables end. (Until 2026-12-29 he went limp with one foot in the air.) A joint that gets to 70 °C on the way ends
   a walk like that, too: forty steps take him 45 s, and he would not begin them any more.
+- **Something in his way** ends a walk with both feet on the floor as well: op `steer {why: "I stopped in front of a black
+  cable."}` is for whoever watches his way, and the job has failed with these words (`guard` is `in_the_way`). For that his
+  head has to look down, and it can be checked only while he stands. So `act` takes a `tilt_deg`: his head goes there first
+  (about a second, he waits 2 s at most), then he walks, and when he has seen on the carpet where he stands it goes back to
+  where it was, unless somebody has asked it for something else since, and after a `stop` only when the latch is lifted.
+  `BodyClient.act` does all that by itself for more than five usual steps ahead (docs/MOVES.md, "Coming, and going back").
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),

@@ -106,8 +106,9 @@ def _execute(skill: str, count: int, wait: bool) -> dict:
 @_tool()
 def move(direction: Literal["forward", "backward", "turn_left", "turn_right", "side_left", "side_right"], steps: StepCount = 1, wait: StrictBool = True) -> dict:
     """So many steps in one go, straight on by his gyro: up to 40 ahead or back, about 6 cm each and one a second, 5 to a
-    side, 12 of a turn. Better all of them at once than a few again and again: he falls as he begins and as he stops. He does
-    not see where he walks: look first, or use go, which watches the floor."""
+    side, 12 of a turn. Better all of them at once than a few again and again: he falls as he begins and as he stops. For more
+    than five ahead he looks down and stops before what he sees in his way (error says what). The others he takes blindly:
+    look first, or use go, which watches the floor."""
     names = {"forward": "walk_forward", "backward": "walk_backward", "turn_left": "turn_left",
              "turn_right": "turn_right", "side_left": "step_left", "side_right": "step_right"}
     if direction not in names:

@@ -4,6 +4,7 @@
     come(BodyClient(), look)     # "come here": he turns to whoever is there, walks up and stops in front of them
     go_back(BodyClient())        # "go back to your place": where his cables are laid out, looking the way he did there
     go_to(BodyClient(), 0.3, -0.1)  # 30 cm ahead of that place and 10 cm to the right of it, as `now().place` counts
+    BodyClient().act("walk_forward", 20)  # "walk twenty steps": he sees where he goes, too (`along`)
 
 Before he walks he looks at the floor in front of him (motion/way.py), and he goes no further than it is free. In the same
 picture he sees their feet, and with those in his eyes he need not raise his head until he is there.
@@ -14,6 +15,9 @@ to where they are by now step by step. His legs are never told to go further tha
 next picture in time, or nobody be there any more to tell them to go on, they stop by themselves. Then he stands and looks.
 Where he only reckons, back, to the side and close to his place, he takes a few steps at a time. His cable, the stop and his
 balance watch over each step, as always. Whoever sends him somewhere else meanwhile ends it.
+
+Told how many steps to take he takes as many, also where he cannot see the floor. But he looks as well (`Told`), and what he
+sees in his way ends his walk before he gets there.
 
 "Come here, quick!" is quick=True: he turns in big twists, and what he need not look at the floor for he walks fast. For the
 rest he is quickest with his usual steps: the fast ones take him to the end of what he sees before somebody has read his next
@@ -35,8 +39,10 @@ from threading import Event, Thread
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
-from teddypi.motion.around import THERE_DEG, Ended, Turning, _jpeg, _now, bearing, falls, find, measured
-from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TOES, Free, towards
+from teddypi.core.files import kept
+from teddypi.motion import usual
+from teddypi.motion.around import THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, falls, find, measured
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, towards
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
@@ -64,6 +70,8 @@ STEP_S, SWAYS_S = 1.0, 0.8  # a step of any walk; and before the first one he on
 FOLLOW_CM = 30  # so far after the last picture he takes the next one, where somebody's feet may be or something lies
 MISSED = 2  # so many times in a row he does not see their feet, or nothing at all, before he believes it
 STUCK_S = 5.0  # not a step further in so long: his legs get him nowhere, or he does not feel how far they do
+AFAR_M = 9.0  # ahead of him is the spot that he goes to when he was told how many steps and not where to
+LONGEST_S = 240.0  # no walk takes longer, not with a fall on the way
 AFTER = 1.2  # times as far as somebody was when he first saw their feet he goes after them at most, before he looks at them
 TELL_S, CARROT_M = 0.5, 0.35  # so often he tells his legs how far and where to: to the strip's middle so far ahead of him
 OFF_CM, OFF_DEG = 8.0, 8.0  # so far beside the strip, or so differently, leads his way before nobody has seen the floor there
@@ -395,21 +403,26 @@ class Floor:
         if self.look and self.look.done():
             self._take()
         place, each = now.place, self.turning.per_count[self.move]
-        left, (gone, aside), t = self._left(place), self._gone(place), time.monotonic()
+        left, (_, aside), t = self._left(place), self._gone(place), time.monotonic()
         if math.dist(place[:2], self.step[1]) > ABOUT_M:
             self.step = t, place[:2]
         if (self.fell or self.wrong or self.lost >= MISSED or left <= STOPS_CM or abs(aside) > OFF_CM
                 or t > self.step[0] + STUCK_S or self.near_m and self._leads(place) > ASIDE_DEG):
             return True
-        ends = not self.free.what and self._floor(place) < min((READ_S + EARLY_S) / STEP_S * each, self._way(place))
-        if self.look is None and self.missed < MISSED and (ends or gone > FOLLOW_CM and (self.near_m or self.free.what)):
-            self.look = Look(self.ahead, self.turning, self.to, passing=True)
+        self._looks_again(place)
         if t >= self.told + TELL_S:
             self.told = t
             strip = self.free.at[2] + self.free.off - math.degrees(math.atan2(aside / 100, CARROT_M))
             with suppress(BodyError):  # he does not walk yet, or puts his feet down already
                 self.turning.body.steer(now.heading + _wrap(strip - place[2]), min(FAR, math.ceil(left / each)), job)
         return False
+
+    def _looks_again(self, place: tuple) -> None:
+        """In time before he is at the end of what he sees, and nearer to what may move, or what he saw from afar."""
+        each, gone = self.turning.per_count[self.move], self._gone(place)[0]
+        ends = not self.free.what and self._floor(place) < min((READ_S + EARLY_S) / STEP_S * each, self._way(place))
+        if self.look is None and self.missed < MISSED and (ends or gone > FOLLOW_CM and (self.near_m or self.free.what)):
+            self.look = Look(self.ahead, self.turning, self.to, passing=True)
 
     def _take(self) -> None:
         """Somebody has read his last picture."""
@@ -453,6 +466,63 @@ class Floor:
 
     def _left(self, place: tuple) -> float:
         return min(self._way(place), self._floor(place), self.most_cm - 100 * math.dist(place[:2], self.began))
+
+
+class Told(Floor):
+    """The same where somebody has told him how many steps to take, straight ahead of where he stands. He takes them also
+    where nobody sees whether the floor is free, and only what he has seen in his way stops him."""
+
+    def __init__(self, turning: Turning, ahead: Callable[..., Free], move: str, count: int) -> None:
+        super().__init__(turning, ahead, _spot(_now(turning.body).place, (AFAR_M, 0.0)), Free(AGAIN_CM))
+        self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
+
+    def __call__(self, now: BodyState, job: int) -> bool:
+        if self.look and self.look.done():
+            self._take()
+        self._looks_again(now.place)
+        half = self.turning.per_count[self.move] / 2  # of a step he still takes, whenever he is told to stop
+        return bool(self.free.what) and self._floor(now.place) <= half
+
+    def _way(self, place: tuple) -> float:
+        return self.goes - 100 * math.dist(place[:2], self.began)
+
+
+def by_sight(move: str) -> bool:
+    """Steps ahead for which he looks where he goes: so slow that somebody has read his picture before he is there."""
+    path = usual.file(move)
+    return path is not None and kept(path, {}).get("gait") == AHEAD
+
+
+def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callable[..., Free]) -> tuple[dict, Thread]:
+    """Somebody has told him to take so many steps ahead, and he looks where he goes. begin: he begins, with his head down
+    (`TILT`), and this is the job. A thread watches the floor then, and what he sees in his way ends the job. Answers the
+    job and the thread, which is over when the job is."""
+    events, until = bus.subscribe("moving", "moved"), time.monotonic() + LONGEST_S
+
+    def watch(job: int) -> None:
+        floor: Told | None = None
+        with events, suppress(BodyError):  # his body does not answer any more
+            turning = Turning(body)
+            while (now := _now(body)).job <= job and time.monotonic() < until:
+                if (ev := events.get(TICK_S)) is None:
+                    if floor and floor(now, job):
+                        what, floor = floor.free.what, None
+                        with suppress(BodyError):  # he is about to stop as it is
+                            body.steer(job=job, why=f"I stopped in front of {what}.")
+                elif ev.data.get("job") == job:
+                    if ev.topic == "moved":
+                        break
+                    # his steps, or the way up from the floor, and then the rest of them
+                    floor = Told(turning, ahead, move, ev.data["count"]) if "gait" in ev.data else None
+
+    try:
+        job = begin()
+    except BaseException:
+        events.close()
+        raise
+    watcher = Thread(target=watch, args=(job["id"],), name="floor", daemon=True)
+    watcher.start()
+    return job, watcher
 
 
 def _spot(at: tuple[float, float, float], seen: tuple[float, float]) -> tuple[float, float]:

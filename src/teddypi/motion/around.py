@@ -57,6 +57,7 @@ NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at 
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
 PASSING_S = 1.1  # a step to the left and one to the right: in the middle of a walk he takes the calmest picture of so long
 SHAKY_DPS, SAME_S = 40.0, 0.03  # turning or tipping faster than that he sees nothing clearly; so well a pose fits a picture
+CALM_DPS = 8.0  # and slower than that, as before his first step, as clearly as he needs: he waits for no better picture
 UPRIGHT_DEG = 20.0  # leaning more than this he gets up before he looks
 PX_PER_DEG, UP_DEG, DOWN_DEG = 6, 40, 40  # of the wide picture
 SIDE_DEG = 30  # so far to each side he sees at least (`sides`)
@@ -197,7 +198,7 @@ class Turning:
 
     def _until(self, enough: Callable[[BodyState, int], bool], move: str, count: int, hold_s: float) -> dict:
         with bus.subscribe("moved") as ends:
-            job, cut = self.body.act(move, count, hold_s=hold_s)["id"], False
+            job, cut = self.body.act(move, count, hold_s=hold_s, looks=False)["id"], False  # whoever asks sees where he goes
             try:
                 while (end := ends.get(TICK_S)) is None or end.data["job"] != job:
                     if not cut and (now := _now(self.body)).job == job and enough(now, job):
@@ -315,6 +316,8 @@ class Turning:
             turns = float(np.linalg.norm(rows["gyro"][max(0, at - 2):at + 3].mean(0)))
             if turns < calm and abs(rows["mono"][at] - frame.mono) < SAME_S:
                 calm, best = turns, (frame.bgr, rows[at])
+                if calm < CALM_DPS:
+                    break
         if best is None:
             raise BodyError("I see nothing clearly while I walk")
         (bgr, row), pan = best, self.pan
