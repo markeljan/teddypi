@@ -1,5 +1,6 @@
 """The process his abilities run in: reads each file of this folder, and again when it has changed. Socket
-<run dir>/abilities.sock, a JSON object per line: {"op": "list"}, {"op": "do", "name", "given", "wait_s"}, {"op": "reload"}."""
+<run dir>/abilities.sock, a JSON object per line: {"op": "list"}, {"op": "do", "name", "given", "wait_s"}, {"op": "end", "name"},
+{"op": "reload"}."""
 
 from __future__ import annotations
 
@@ -217,6 +218,11 @@ class Host:
                         "wrong": self.wrong, "at": self.at_work()}
             case "do":
                 return self.do(str(asked["name"]), asked.get("given") or {}, float(asked.get("wait_s", abilities.WAIT_S)))
+            case "end":
+                its = [c for c in list(self.calls) if c.name == asked["name"]]
+                for call in its:
+                    call.stop.set()
+                return {"ok": bool(its)}
             case "reload":
                 return {"wrong": self.load()}
         return {"ok": False, "why": f"unknown op {asked.get('op')!r}"}

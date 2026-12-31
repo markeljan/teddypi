@@ -36,7 +36,7 @@ from teddypi.companion import sight
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
 from teddypi.core.client import BLINDLY, LOOKS, WAYS, BodyClient, BodyError
-from teddypi.core.feed import BodyState
+from teddypi.core.feed import BodyState, Eye
 from teddypi.core.paths import user_dir
 from teddypi.home import desk
 from teddypi.mind import accounts, models, myself, pictures, soul, when
@@ -950,10 +950,12 @@ def turned(body: BodyClient, move: str, deg: float, came: float = 0.0, slowly: b
 def turned_on(body: BodyClient, job: int, move: str, began: float, end: float | None, slowly: bool) -> tuple[bool, str]:
     """The same when somebody has changed that turn on its way: his body has been told so and ends the part of it that it is
     in, and then comes what is left. began, end: which way he faced, and is to face. None: that is enough, wherever it is."""
-    bus.publish("errand", {"by": f"{os.getpid()}-{threading.get_ident()}"})  # who has led him until now would turn him back
+    me, asked = f"{os.getpid()}-{threading.get_ident()}", time.monotonic()
+    bus.publish("errand", {"by": me})  # who has led him until now would turn him back
     while (s := body.now()) and s.job == job or (did := body.teddyd.job(job))["state"] in ("queued", "running"):
         time.sleep(0.05)
-    if did["state"] != "done":
+    newest = bus.recent("errand", n=1, max_age_s=time.monotonic() - asked)
+    if did["state"] != "done" or newest and newest[0].data["by"] != me:  # "a bit further", and once more: that one leads him
         raise BodyError(did.get("error") or "I was given something else to do")
     at = s.heading if s else began
     off = 0.0 if end is None else end - at
@@ -1251,7 +1253,7 @@ class Talk:
         self.repeats: Repeats | None = None  # how far he is with the move that he does more than once
         self.aloud = False  # ... and he counts them
         self.stroll: Stroll | None = None
-        self.set_out = "", False  # with which words he began his walk, and whether he looks where he goes: only when it is far
+        self.set_out = ""  # with which words he began his walk
         self.sent = "", NEVER  # words that have sent him another way since then, and when, as long as his voice lacks them
         self.sent_to = self.sent_so = ""  # ... and to which side, and what his body does for it
         self.steers = threading.Lock()
@@ -2730,7 +2732,7 @@ class Talk:
         if says is None or how is None or later and (row or not on) or (
                 name.startswith("step_") and STEPS_OF_HIS.search(heard)):
             return None
-        says = how | says if new and heard is not self.set_out[0] else {}  # else he has seen to all of it already
+        says = how | says if new and heard is not self.set_out else {}  # else he has seen to all of it already
         n, rest = int(args.get("count") or number or 0), [*then]
         way = side[1] if side else says.get("side", "") if on and not WHEN_OVER.search(heard) else ""
         deg = says.get("deg") or degrees(n if side and not name.startswith("step_") else 0)
@@ -2753,14 +2755,15 @@ class Talk:
         if curve > (left if steps is None else steps):
             steps = curve
         steps, more = steps and min(steps, MANY_STEPS), 0
-        if doing == "walk_forward" and not self.set_out[1]:  # on this walk nobody looks at the floor
+        turn = (deg if (way == "left") is not (back and not TURNS_HIMSELF.search(heard)) else -deg) if way else 0
+        if (got := self._goes_on(job, turn, straight, steps)) is None:
+            return None
+        total, looks = got
+        if doing == "walk_forward" and not looks and (steps or 0) > BLINDLY and Eye("head").latest():
+            steps, more = BLINDLY, min(steps, MOST) - BLINDLY  # his head is turned aside. On the next walk he looks ahead
+            total, _ = self._goes_on(job, 0, False, steps) or got
             if curve > BLINDLY:
                 return None
-            if steps and steps > BLINDLY:
-                steps, more = BLINDLY, min(steps, MOST) - BLINDLY  # ... but on the next one he does
-        turn = (deg if (way == "left") is not (back and not TURNS_HIMSELF.search(heard)) else -deg) if way else 0
-        if (total := self._goes_on(job, turn, straight, steps)) is None:
-            return None
         walk.steps, self.sent_to = total or walk.steps, way or self.sent_to * (not new)
         aloud = bool(args.get("aloud")) and any(map(COUNTING.search, self.they_said))
         if steps is not None:
@@ -2824,8 +2827,12 @@ class Talk:
 
     @property
     def goes_somewhere(self) -> bool:
-        """He walks, turns on the spot or comes to somebody: what they say now may be about that."""
-        return WAYS.get(self.row[1]) in ("forward", "back") or self.row[1] in ALL_OF_HIM.values()
+        """He walks, turns on the spot, comes to somebody or follows them: what they say now may be about that."""
+        return WAYS.get(self.row[1]) in ("forward", "back") or self.row[1] in ALL_OF_HIM.values() or bool(self._led())
+
+    def _led(self) -> list[str]:
+        """What he has taught himself, is at just now, and moves him: he follows them, copies their poses, maps the room."""
+        return [name for name in list(self.at_work) if self.taught.get(name, {}).get("moves")]
 
     def _plainly(self, heard: str) -> str:
         """The move that this is about his way, when that is clear without his voice."""
@@ -2845,7 +2852,7 @@ class Talk:
         if time.monotonic() - self.heard_t < READ_TOO_S and part_of(heard, self.request):
             heard = self.request  # his voice was quicker
         move, telling = self._plainly(heard), max(self.has_said, says, self.rest, key=len)
-        if any(heard is words for words in (self.set_out[0], self.sent[0])) or not move or (
+        if any(heard is words for words in (self.set_out, self.sent[0])) or not move or (
                 stems(heard) - HIS_WAY or A_QUESTION.search(heard) and not WISH.search(heard)) or (
                 len(telling.split()) >= LONG and not ABOUT_HIS_WAY.search(heard)):  # "go on" is about his story
             return
@@ -2871,20 +2878,21 @@ class Talk:
             time.sleep(0.02)
         return self.stroll
 
-    def _goes_on(self, job: int, turn: int, straight: bool, steps: int | None) -> int | None:
-        """His body does it. So many steps he takes in all then, 0 = as before. None: he is about to stop, or has fallen."""
+    def _goes_on(self, job: int, turn: int, straight: bool, steps: int | None) -> tuple[int, bool] | None:
+        """His body does it. So many steps he takes in all then, 0 = as before, and whether he looks where he goes. None: he is
+        about to stop, or has fallen."""
         end = time.monotonic() + 0.5
         while turn or straight or steps is not None:
             with suppress(BodyError):
                 goes, now = (self.body.teddyd.job(job).get("params") or {}).get("heading"), self.body.now()
                 # "No, to the right!", while he still turns to the left: from where he faces by now
                 here = now and (straight or turn and goes is not None and math.remainder(goes - now.heading, 360) * turn < 0)
-                return self.body.teddyd.call("steer", job=job, count=steps, turn=0 if here else turn,
-                                             heading=now.heading + turn if here else None)["count"]
+                got = self.body.steer(now.heading + turn if here else None, steps, job, turn=0 if here else turn)
+                return got["count"], got["looks"]
             if self.row[0] != job or time.monotonic() > end:
                 return None
             time.sleep(0.05)
-        return 0
+        return 0, True
 
     def _counts_on(self, walk: Stroll, move: str, aloud: bool, row: list[str]) -> None:
         """He takes more steps than he was to take, or fewer, or is to count them from now on."""
@@ -2998,12 +3006,16 @@ class Talk:
             return self._turns(SWINGS[move], then, partial(self._head_swings, move, count))
         if self.row[1] and move not in MADE_HERE | {m["name"] for m in self.body.moves()}:
             return {"ok": False, "why": f"no such move: {move}{GOES_ON}"}  # and so does what was to come after it
+        for name in self._led() * (move == "stand"):  # "stay here": or he would go on following them after it
+            self.at_work.pop(name)  # and he need not tell them that it is over
+            with suppress(abilities.AbilityError):
+                abilities.end(name)
         self.row, self.felt = (None, "", []), ""
         s = self.body.now()
         name = self.strides.get(move, move) if move != ARMS_DOWN else (
             "kneel" if s and s.kneeling else "sit_down" if s and s.sitting else "stand")
         again = self._again(move, max(1, count), then)
-        self.set_out = self.request, count > BLINDLY
+        self.set_out = self.request
         self.asking.append(name)
         try:
             got = self.body.call_tool("act", {"move": name, **({"count": -(-count // (1 + (move == MARCH)))} if count else {})})
@@ -3436,7 +3448,7 @@ class Talk:
 
     def _turn(self, move: str, count: int, then: list[str]) -> dict:
         """To somebody, to his place, or by so many degrees."""
-        self.set_out = self.request, False
+        self.set_out = self.request
         if go := {FACE: self._to_human, COME: self._up_to_human, HOME: self._to_his_place, BACK: self._back}.get(move):
             if self.at_his_best and self.row[1] == ALL_OF_HIM[move] != TURNS[BACK]:
                 return self._goes_on_so(then)

@@ -28,10 +28,11 @@ def look(): ...
 - Arguments are plain types with defaults, so that a voice can fill them in: `str`, `int`, `float`, `bool`, `Literal[...]`.
 - What does not work is an `AbilityError` with a sentence he can say. Everything else that breaks is told too, and harms nobody.
 - Something that takes long waits with `wait(seconds)`, which is False as soon as somebody says stop, or asks `stopped()` in its
-  loop. He talks and moves meanwhile, and what it returns he tells when it is over. What has only begun by then (a watch) says so
-  with `"goes_on": True` in the dict that it returns, and what they have to know about it at once is `"but"`, a sentence or two as he
-  would say it: "I can't see the door from here. When the lamp is out I turn back to it." A watcher that comes round again after a
-  stop has to remember that they did not want it, until tomorrow for example.
+  loop. Both hear "that's enough", too, when his voice ends only this one (`abilities.end`). He talks and moves meanwhile, and
+  what it returns he tells when it is over. What has only begun by then (a watch) says so with `"goes_on": True` in the dict that
+  it returns, and what they have to know about it at once is `"but"`, a sentence or two as he would say it: "I can't see the door
+  from here. When the lamp is out I turn back to it." A watcher that comes round again after a stop has to remember that they did
+  not want it, until tomorrow for example.
 - `play` only begins a sound and returns how many seconds it lasts: `wait(play(sound))` is until it is over. He talks and
   hears beside it. "Stop" ends it, and so does the next one, but not something short that is heard over it: `play(bell,
   over=True)`. What has to be steady (a metronome) is one sound of the whole length, up to ten minutes. What just goes on

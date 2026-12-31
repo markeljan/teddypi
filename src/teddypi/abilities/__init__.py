@@ -84,7 +84,7 @@ def every(seconds: float) -> Callable[[Callable], Callable]:
 
 
 def stopped() -> bool:
-    """Somebody has said stop since this began: whatever takes long asks this in its loop, and ends."""
+    """Somebody has said stop, or that it is enough, since this began: whatever takes long asks this in its loop, and ends."""
     return (now := _call.get()) is not None and now.stop.is_set()
 
 
@@ -188,3 +188,8 @@ def do(name: str, given: dict | str | None = None, wait_s: float = WAIT_S, **mor
     given = (given if isinstance(given, str) and not more else {**(json.loads(given) if isinstance(given, str) else given or {}),
                                                                 **more})
     return ask("do", timeout=wait_s + 5, name=name, given=given, wait_s=wait_s)
+
+
+def end(name: str) -> bool:
+    """That's enough of it: for this one `stopped()` is true now, and whatever else he does goes on. False: he is not at it."""
+    return ask("end", name=name)["ok"]

@@ -108,6 +108,10 @@ def test_something_long_goes_on_until_it_is_done_or_somebody_says_stop(his):
         assert parts.busy(waiting := ["abilities/waiting"], quiet=True) == waiting  # a new version that nobody waits for comes later
         bus.publish("stopped", {})
         assert told.get(3).data["says"] == "stopped" and not parts.busy(waiting, quiet=True)
+        for _ in range(2):  # "that's enough" ends this one alone, however often he has begun it
+            assert abilities.do("wait_for", seconds=30, wait_s=0.05)["still"]
+        assert abilities.end("wait_for") and [told.get(3).data["says"] for _ in range(2)] == ["stopped"] * 2
+        assert not abilities.end("wait_for")
 
 
 def test_he_watches_for_something_or_does_it_again_and_again(his, tmp_path):

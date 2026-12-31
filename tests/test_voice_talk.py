@@ -2952,23 +2952,26 @@ def test_sent_another_way_while_he_walks_he_does_not_stop(house):
     asyncio.run(run())
 
 
-def test_what_he_does_for_it_without_a_stop_and_what_not():
+def test_what_he_does_for_it_without_a_stop_and_what_not(monkeypatch):
+    monkeypatch.setattr("teddypi.voice.talk.Eye", lambda name: SimpleNamespace(latest=lambda: "his picture"))
+
     async def run():
         talk, sent = ElevenTalk(Brain(), ROUTE, Account(ROUTE)), []
-        talk.loop, goes = asyncio.get_running_loop(), [None]
+        talk.loop, goes, looks = asyncio.get_running_loop(), [None], [True]
         talk.body = SimpleNamespace(
-            teddyd=SimpleNamespace(job=lambda job: {"params": goes[0] and {"heading": goes[0]}},
-                                   call=lambda op, job, **how: sent.append(how) or {"count": 9}),
+            teddyd=SimpleNamespace(job=lambda job: {"params": goes[0] and {"heading": goes[0]}}),
+            steer=lambda heading, count, job, turn: sent.append({"heading": heading, "count": count, "turn": turn}) or {
+                "count": 9, "looks": looks[0]},
             now=lambda: SimpleNamespace(heading=10.0),
             moves=lambda: [{"name": n} for n in (*WAYS, "bow", "wave", "stand", "turn_left", "turn_right")])
 
-        def says(words, move, *then, walk="walk_forward", row=(), far=True, new=True, **args):
+        def says(words, move, *then, walk="walk_forward", row=(), new=True, **args):
             """He has walked 2 steps of 8. What his body is told, and what comes after it."""
             sent.clear()
             talk.at_it.clear()
             talk.row, talk.stroll = (7, walk, [*row]), Stroll(7, walk, time.monotonic() - 2, 1.0, 8)
             if new:
-                talk.set_out, talk.repeats = ("Walk ten steps ahead.", far), None
+                talk.set_out, talk.repeats = "Walk ten steps ahead.", None
                 talk.they_said.append("".join(words))
             got = talk._on_the_way(move, [*then], args)
             assert got is None or got["doing"] == walk and got.get("then", []) == talk.row[2]
@@ -2983,7 +2986,6 @@ def test_what_he_does_for_it_without_a_stop_and_what_not():
             assert says(words, move, **args) is None and not sent, words
         assert says("Go left.", "step_left", count=3) == ({"turn": 45}, [])
         assert says("Turn left by ninety degrees.", "turn_left 90") == ({"turn": 90, "count": 8}, [])  # so many it takes
-        assert says("Turn left by ninety degrees.", "turn_left 90", far=False) is None  # nobody would look at the floor
         assert says("A bit to the right.", "turn_right", walk="walk_backward") == ({"turn": 20}, [])  # his back leads there
         assert says("Turn a bit to the right.", "turn_right", walk="walk_backward") == ({"turn": -20}, [])
         assert says("Keep going.", "walk_forward", walk="walk_backward") == ({"count": 40}, [])  # back, as he does
@@ -3000,15 +3002,18 @@ def test_what_he_does_for_it_without_a_stop_and_what_not():
         assert says("And then ten more steps.", "walk_forward", count=10, after=True, row=["bow"]) is None
         assert says("Keep going.", "walk_forward", row=["walk_forward 10", "bow"]) == ({"count": 40}, ["bow"])
         assert talk.walked[2] == 9 and talk.repeats.n == 9
-        assert says("Keep going.", "walk_forward 3", far=False, row=["bow"]) == ({"count": 5}, ["walk_forward 15", "bow"])
-        assert talk.repeats.n == 24  # after five steps he looks at the floor, and goes on
+        looks[0] = False  # his head is turned aside: after five steps he looks at the floor, and goes on
+        assert says("Keep going.", "walk_forward 3", row=["bow"]) == ({"count": 5}, ["walk_forward 15", "bow"])
+        assert talk.repeats.n == 24 and says("Five more steps.", "walk_forward 5") == ({"count": 5}, [])
+        assert says("Turn left by ninety degrees.", "turn_left 90") is None and [s["count"] for s in sent] == [8, 5]
+        looks[0] = True
         assert says("Yes, like that.", "walk_forward", count=3) == ({}, [])  # he has more than that before him
         assert says("That's far enough to the left.", "stand") == ({"heading": 10.0}, [])
         goes[0] = 40.0
         assert says("Left.", "turn_left") == ({"turn": 45}, [])  # and once more
         assert says("No, to the right!", "turn_right") == ({"heading": -35.0}, [])
         talk.they_said.append("Walk to the window, and go around the chair.")
-        talk.set_out = talk.request, True
+        talk.set_out = talk.request
         assert says("", "turn_left 30", new=False) == ({"turn": 30}, [])  # he has seen the chair, and goes around it
     asyncio.run(run())
 
@@ -3060,9 +3065,9 @@ def test_when_he_only_says_that_he_goes_left_he_does(monkeypatch):
         talk.they_said.append(talk.sent[0])
         talk.heard_t = time.monotonic()
         assert not await reads("To the right.")  # his voice was quicker and has done it
-        talk.set_out = "Walk ahead until I say stop.", True
+        talk.set_out = "Walk ahead until I say stop."
         talk.they_said.append("Hm.")
-        assert not await after(talk.set_out[0])
+        assert not await after(talk.set_out)
         talk.row = None, "", []
         assert not await after("To the left.")
     asyncio.run(run())
@@ -3190,6 +3195,33 @@ def test_what_he_does_about_a_turn_that_he_is_in_and_what_not(monkeypatch):
         talk.last_turn = *talk.last_turn[:4], -7  # with a locked neck he looks aside like that, and that is no turn of theirs
         assert talk._on_the_way("turn_left", [], {}, "A bit further.") is None
     asyncio.run(run())
+
+
+def test_sent_further_twice_only_the_last_word_counts():
+    """Each time somebody waits for the end of the twist that he is in. The first of them turned him back 20 degrees then."""
+    twists, went, ends = [True], [], []
+    body = SimpleNamespace(
+        now=lambda: SimpleNamespace(job=7 if twists[0] else 0, heading=105.0),
+        teddyd=SimpleNamespace(job=lambda job: {"state": "done"}),
+        turn=lambda deg, **how: went.append(deg) or {"turned_deg": deg, "why": None})
+
+    def turns_on(end):
+        try:
+            ends.append(turned_on(body, 7, "turn_left", 0.0, end, False))
+        except BodyError as e:
+            ends.append(str(e))
+    for wants, says in ((130.0, "You have turned 130 degrees to the left."), (None, "You have turned 105 degrees to the left.")):
+        both = [threading.Thread(target=turns_on, args=(end,)) for end in (110.0, wants)]
+        for one in both:
+            one.start()
+            time.sleep(0.1)
+        twists[0] = False
+        for one in both:
+            one.join(3)
+        assert sorted(ends, key=str) == [(True, says), "I was given something else to do"] and went.pop() == (wants or 105) - 105
+        assert not went
+        twists[0] = True
+        ends.clear()
 
 
 def test_told_to_turn_further_he_turns_on_and_then_does_the_rest(house, monkeypatch):
@@ -3871,6 +3903,69 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             await asyncio.sleep(0.2)
             assert len(told("`watch`, does not work just now")) == 1 and not h.hub.news
             moving.close()
+            host.end()
+    asyncio.run(run())
+
+
+FOLLOWS = '''
+from teddypi.abilities import ability, stopped, wait
+from teddypi.core.client import BodyClient, BodyError
+
+@ability
+def follow_human(steps: int = 20) -> str:
+    """Walk after the person who asks."""
+    try:
+        BodyClient().act("walk_forward", steps, wait=True, looks=False)
+    except BodyError:
+        pass
+    while wait(0.05):
+        pass  # they stand still, and may go on
+    return "I have followed you for a metre."
+'''
+
+
+def test_enough_of_following_somebody(house, monkeypatch, tmp_path):
+    """His voice had only `stop` for that, which froze him in the middle of a step. And after "stay here" he stood up straight
+    and went on following them."""
+    (tmp_path / "learnt").mkdir()
+    (tmp_path / "learnt" / "__init__.py").touch()
+    (tmp_path / "learnt" / "following.py").write_text(FOLLOWS)
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
+            h.teddy.c.call("tether", on=False)
+            host = Host(tmp_path / "learnt", "learnt")
+            threading.Thread(target=host.serve, daemon=True).start()
+            await soon(lambda: abilities.known())
+            h.eleven.patience_s = 0.7  # as in his own ears, the second pair is the quicker one
+
+            def told(words):
+                return [m for m in h.eleven.got if words in m.get("text", "")]
+
+            async def follows(e, tool="act", **how):
+                got = await e.calls(tool, **how)
+                await e.speaks("Coming.", 0.3)
+                return got["result"]
+            got = await ask(h, "Follow me, and then bow.", partial(follows, move="follow_human", then=["bow"]))
+            assert got["then"] == ["bow"]
+            t = h.hub.live.talk
+            await soon(lambda: h.hub.body_now().busy)
+            await ask(h, "That's enough.", lambda e: e.speaks("Stopped."))
+            assert told("does `stand` by itself: " + FEET_TOGETHER + AFTER_THAT.format("bow")) and not t.at_work
+            await soon(lambda: h.hub.body_now().move == "bow", 5)
+            await soon(lambda: not host.calls)
+            assert not h.hub.body_now().latched
+            assert [m["type"] for m in told("followed you for a metre")] == ["contextual_update"]  # he need not say so
+            await soon(lambda: not (h.hub.body_now().busy or t.row[1]), 12)
+
+            await ask(h, "Follow me.", partial(follows, tool="ability", name="follow_human", given="1"))
+            await soon(lambda: t.at_work and not h.hub.body_now().busy, 12)
+            assert host.calls  # he stands beside them and waits
+            await ask(h, "Stay here now.", lambda e: e.calls("act", move="stand"))
+            await soon(lambda: not host.calls)
+            assert not t.at_work and not abilities.end("follow_human")
             host.end()
     asyncio.run(run())
 

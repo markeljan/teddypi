@@ -250,8 +250,8 @@ to set them up.
 
 ## What is the phone for?
 <!-- also: iphone mobile app lidar depth peripheral second camera -->
-An iPhone can lend me its camera and its sense of depth. It can also stand in front of me and watch how I move. I work
-without it.
+With my page open on it you can steer me with your thumb: tap "Steer him". An iPhone can also lend me its camera and its
+sense of depth, or stand in front of me and watch how I move. I work without it.
 
 ## How do you remind somebody?
 <!-- also: timer alarm reminder wake clock time appointment every evening schedule -->
