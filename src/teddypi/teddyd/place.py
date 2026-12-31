@@ -25,6 +25,7 @@ NEAR, FAR, ASIDE = 0.3, 1.7, 1.0  # metres from the lens; further out a pixel of
 EDGE = 1.3  # further out than this (squared, in focal lengths) the lens data is not to be trusted
 POINTS, PATCH = 2000, 31  # places on the floor to remember, and pixels around each that say what it looks like
 ENOUGH, SURE = 25, 80  # points that have to agree, and so many are beyond doubt
+AGAIN, BESIDE_M = 0.3, 0.05  # where a pattern repeats, such a share of them agrees one repeat further, too: the nearest counts
 WEAK = 50  # so few from close by: the light has changed, or something lies there now
 SAME_M = 0.015  # a point is where it should be
 TURN_OK = 10.0  # degrees; the gyro knows better than that how far he has turned
@@ -117,7 +118,7 @@ class Places:
 
     @staticmethod
     def _recognized(p: Place, now: Floor, was: At, doubt: float, pushed: bool) -> tuple[At, int] | None:
-        got = between(p.floor, now, was.turned - p.at.turned)
+        got = between(p.floor, now, was.since(p.at))
         if got is None:
             return None
         at, points = p.at.then(got[0]), got[1]
@@ -202,9 +203,9 @@ def floor(picture: np.ndarray, up, pan: float = 0.0, tilt: float = 0.0, joints: 
     return Floor(np.stack([FAR - row * CELL + here[0], ASIDE - col * CELL + here[1]], 1), looks, here)
 
 
-def between(a: Floor, b: Floor, turned: float) -> tuple[At, int] | None:
-    """Where he stood when he saw b, reckoned from where he saw a, and how many points say so. turned: the same in
-    degrees as the gyro has it. None when he does not recognize one in the other."""
+def between(a: Floor, b: Floor, about: At) -> tuple[At, int] | None:
+    """Where he stood when he saw b, reckoned from where he saw a, and how many points say so. about: the same as his legs
+    and the gyro have it. None when he does not recognize one in the other."""
     import cv2
 
     pairs = [m[0] for m in cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(a.looks, b.looks, k=2)
@@ -216,14 +217,16 @@ def between(a: Floor, b: Floor, turned: float) -> tuple[At, int] | None:
     i, j = np.random.default_rng(0).integers(0, len(a), (2, 1000))
     da, db = a[j] - a[i], b[j] - b[i]
     turn, apart = np.degrees(np.arctan2(da[:, 1], da[:, 0]) - np.arctan2(db[:, 1], db[:, 0])), np.hypot(*da.T)
-    more = (turn - turned + 180) % 360 - 180
+    more = (turn - about.turned + 180) % 360 - 180
     ok = (apart > 10 * SAME_M) & (abs(apart - np.hypot(*db.T)) < 2 * SAME_M) & (abs(more) < TURN_OK)
     if not ok.any():
         return None
-    turn = np.radians(turned + more)
+    turn = np.radians(about.turned + more)
     ways = np.c_[a[i] - _turned(b[i], turn), turn][ok]
     off = _turned(b[None], ways[:, 2:]) + ways[:, None, :2] - a
-    return _fit(a, b, ways[((off**2).sum(-1) < SAME_M**2).sum(1).argmax()], lens)
+    agree, far = ((off**2).sum(-1) < SAME_M**2).sum(1), np.hypot(*(ways[:, :2] - about[:2]).T)
+    good = agree >= min(agree.max(), max(ENOUGH, AGAIN * agree.max()))
+    return _fit(a, b, ways[np.where(good & (far < far[good].min() + BESIDE_M), agree, 0).argmax()], lens)
 
 
 def _fit(a: np.ndarray, b: np.ndarray, way: np.ndarray, lens: np.ndarray) -> tuple[At, int] | None:

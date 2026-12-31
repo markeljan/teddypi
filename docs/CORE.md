@@ -205,6 +205,9 @@ that all the same, the move ends like where his cables end.
 So he looks. Once he stands still for 0.3 s after steps, a turn or a fall, he takes the floor out of the picture of his own
 camera, as if seen from straight above, and compares it with how it looked from places he knows (`teddyd/place.py`). The
 first of them is where his cables were laid out. That takes 20 to 60 ms on a PC, and `tether.looking` is true until it is done.
+Where a pattern repeats, more than one place fits: of all that at least 30 % as many points speak for as for the best one he
+takes the one nearest to what he has reckoned. On a drawn carpet that repeats every 33 cm he is right in 34 of 40 looks with
+that, and was in 14 before; where nothing repeats it changes nothing (2026-12-31).
 With his head up, in front of somebody's face, he sees no carpet: a few seconds later he looks down for a moment
 (docs/CAMERA_HEAD.md).
 Where his lens is, he reckons from his legs: with straight knees it is a centimetre higher and 2.5 further back.

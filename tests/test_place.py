@@ -63,14 +63,14 @@ def test_a_way_there_and_back():
 def test_he_sees_how_far_he_has_come(carpet, there):
     head = -8.0, 5.0
     before, now = floor(*carpet.seen(HERE)), floor(*carpet.seen(there, lean=2.0, light=0.8, head=head), *head)
-    got, points = between(before, now, there.turned + 3)  # the gyro is a little off
+    got, points = between(before, now, there._replace(turned=there.turned + 3))  # the gyro is a little off
     assert near(got, there) and points > 60
 
 
 def test_with_straight_knees_he_sees_the_same_carpet_from_higher_up(carpet):
     there = At(-0.05, 0.03, 20.0)
     before, (picture, up) = floor(*carpet.seen(HERE)), carpet.seen(there, lean=-5.0, joints=STRAIGHT)
-    got, points = between(before, floor(picture, up, joints=STRAIGHT), 20.0)
+    got, points = between(before, floor(picture, up, joints=STRAIGHT), there)
     assert near(got, there, cm=1.0) and points > 60
     # in the stand his hips are as far back as with straight knees, only 12 mm lower
     assert seen_from(up, joints=STRAIGHT) - seen_from((-1, 0, 0)) == pytest.approx((0.0, 0.0, 0.012), abs=0.003)
@@ -98,12 +98,27 @@ def test_where_his_lens_is_fits_the_model():
 def test_a_full_circle_is_a_full_circle(carpet):
     before, now = floor(*carpet.seen(HERE)), floor(*carpet.seen(At(0.03, 0.0, 5.0)))
     for turned in (-355.0, 5.0, 365.0):
-        assert near(between(before, now, turned)[0], At(0.03, 0.0, turned))
+        assert near(between(before, now, At(0.0, 0.0, turned))[0], At(0.03, 0.0, turned))
 
 
 def test_he_does_not_take_another_carpet_for_his(carpet):
     his, other = floor(*carpet.seen(HERE)), floor(*Carpet(2).seen(HERE))
-    assert between(his, other, 0.0) is None and between(his, his, 40.0) is None  # nor his own where the gyro says no
+    assert between(his, other, HERE) is None and between(his, his, At(turned=40.0)) is None  # nor his own where the gyro says no
+
+
+def test_where_a_pattern_repeats_he_stands_next_to_where_he_should_be(monkeypatch):
+    """A woven carpet looks the same every 33 cm, and one repeat further more of the two pictures can agree than where he is."""
+    woven, right = Carpet(1), {}
+    woven.wool = np.tile(woven.wool[:83, :83], (13, 13))[:1024, :1024]
+    before = floor(*woven.seen(HERE))
+    for there in (At(0.3, -0.1, -35.0), At(-0.25, 0.12, 10.0), At(-0.2, -0.2, 30.0), At(-0.3, -0.05, -15.0)):
+        now = floor(*woven.seen(there))
+        for share in (1.0, place.AGAIN):
+            with monkeypatch.context() as m:
+                m.setattr(place, "AGAIN", share)
+                got = between(before, now, At(there.x + 0.05, there.y - 0.04, there.turned + 2))
+            right.setdefault(share, []).append(near(got[0], there))
+    assert all(right[place.AGAIN]) and not any(right[1.0])
 
 
 def test_in_the_dark_and_on_a_floor_without_a_pattern_he_sees_nothing(carpet):
