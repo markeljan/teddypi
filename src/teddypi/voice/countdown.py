@@ -59,6 +59,14 @@ def ahead(promise: dict) -> float:
     return first + READY_S if (first or midnight) and not promise["wake"] else 0
 
 
+def click(rate: int) -> np.ndarray:
+    """What a camera sounds like: its shutter opens, and closes a moment later."""
+    t = np.arange(rate * 9 // 100) / rate
+    x = np.random.default_rng(1).normal(size=len(t)) * (np.exp(-t / 0.004) + 0.7 * (t > 0.055) * np.exp(-(t - 0.055) / 0.007))
+    x -= np.convolve(x, np.ones(rate // 2000) / (rate // 2000), "same")  # his small loudspeaker has no lows
+    return (x / np.abs(x).max() * 26000).astype(np.int16)
+
+
 def sound(words: dict[float, bytes], rate: int) -> np.ndarray:
     """Each of these recordings (16 bit) so many seconds after the beginning. What is quiet before a word does not count, and
     it is over when the next one comes."""

@@ -24,7 +24,8 @@ is speech for), `docs/GPT_LIVE.md` (the ChatGPT voice).
   (`Echo.himself`); the soft hiss when I start is how it learns the room. `line.py`: does my line go through the cable or
   over the Wi-Fi? `client.py`: the voice.sock client.
 - `songs.py`: my music box, eight old songs in notes. I do not sing. Any other sound there is: `../abilities/sounds.py`.
-- `countdown.py`: "count down to midnight with us": each number on its second, whoever is talking.
+- `countdown.py`: "count down to midnight with us", "take a picture of us in ten seconds": each number on its second,
+  whoever is talking.
 - `hands.py`: my arms while I talk: small gestures without a model, each with the word that it belongs to ("tiny", "over
   there"), and the ones with a meaning, which my own voice writes into its words as a sign ("👋 Goodnight.") and does not
   say. A new gesture gets its words in `FITS` or its sign in `SIGNS`. My body plays them only when it has nothing else to

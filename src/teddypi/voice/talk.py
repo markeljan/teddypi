@@ -42,7 +42,7 @@ from teddypi.home import desk
 from teddypi.mind import accounts, models, myself, pictures, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
-from teddypi.mind.tools import WHICH_TOWN, Tool, for_the_web
+from teddypi.mind.tools import PICTURE, WHICH_TOWN, Tool, for_the_web
 from teddypi.motion import gait, neck, usual
 from teddypi.motion.beat import HEARS_S, Beat, Ears
 from teddypi.motion.around import (
@@ -360,6 +360,7 @@ PAGE = "on your page, under Pictures and clips"  # the lab's dashboard, /desk/
 NOT_YET = f"not taken yet, it will be {PAGE}"  # he has to turn first, or the desk camera to open
 SAID = "If you have already said something about it, end your turn without another word."
 TAKEN_BACK = "You have taken it back already. " + SAID
+TAKES_IT = "You have noted that picture already, and you take it by yourself when it is time. " + SAID
 # "Play the sound of rain" he gave to his workshop, and in the same breath to his deeper mind, 1 of 3 times (2026-12-29)
 BUILDING_IT = "You are building just that already. " + SAID
 SEEN_LATER = "What you see comes to you by itself, without another call. " + SAID
@@ -648,7 +649,9 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
                                  "around, for both sides or to find something. You look to both sides for it, which takes "
                                  "a while, and you will notice when it is over. desk: yourself and the room, seen "
                                  "from the desk camera."},
-          "keep": {"type": "boolean", "description": "true: when you are asked to take a picture. Your human gets it."},
+          "keep": {"type": "boolean", "description": "true: when you are asked to take a picture now. Your human gets it. One "
+                                                     "in ten seconds, on three or at midnight is `remember`, with "
+                                                     "\"picture\" as `do`."},
           "film": {"type": "integer", "description": "When you are asked for a video of your human, or of anything else in "
                                                      "front of you: how many seconds, 10 if nobody says. It runs from now "
                                                      "on while you go on talking, and you will notice when it is over."}},
@@ -737,7 +740,10 @@ WIDE = "You have just turned your head left and right to take this one wide pict
        "sentences and say where things are, like \"about 30 degrees to your left\". Say only what can really be seen, and " \
        "say so when it cannot be told." + MODEST
 BLIND = "nobody could tell you what is on it"
+ON_IT = "They have asked you to take it. Who and what is on it? If a head is cut off, say whose, and at which edge."
 LAST = " The last they heard of you was \"{}\"."
+# "Still counting.", he said, and "the numbers are still mine to finish", 1 of 2 times (2026-12-31)
+NO_MORE_COUNT = " With that your countdown is over: you do not count on, and what was to come after it does not come either."
 GO_ON = "<senses>You have stopped in the middle, and nobody talked over you."
 # "Go on from there" brought another piece that ended in dots, six times in a row once, or began the sentence anew. With his
 # last words the whole rest came at once, 13 of 13 times (2026-12-25)
@@ -836,17 +842,36 @@ def has_rung(text: str, wake: bool) -> str:
 
 def has_done(does: str, say: str, why: str) -> str:
     """What he was to do at this time, he has begun by himself, or could not."""
-    return (f'At {time.strftime("%H:%M")} you were to do `{does}`, as promised. ' + (
+    what = "take a picture" if does == PICTURE else f"do `{does}`"
+    return (f'At {time.strftime("%H:%M")} you were to {what}, as promised. ' + (
         f"It did not work: {why}." if why else "You have begun it by yourself, so do not do it again.") +
         f' You said: "{say}"' * bool(say))
 
 
-def has_counted(first: int, say: str, due: float, then: str, why: str) -> str:
-    """The same, when it was to come on the stroke of midnight."""
+def has_counted(first: int, say: str, due: float, went: dict[str, str]) -> str:
+    """The same, when it was to come on the stroke of midnight. went: what came after it, and why that did not work."""
     did = [f"counted down from {when.number(first)}"] * bool(first) + [f'said "{say}"'] * bool(say)
-    did += [f"begun `{then}`"] * bool(then and not why)
+    did += ["taken the picture" if what == PICTURE else f"begun `{what}`" for what, why in went.items() if not why]
     return (f"{when.clock(due, due).capitalize()} you have {' and '.join(did)}, by yourself, as promised. That is over now: do "
-            "not do it again." + f" `{then}` did not work: {why}." * bool(why))
+            "not do it again." + "".join(f" `{what}` did not work: {why}." for what, why in went.items() if why))
+
+
+def seen_on(got: dict, question: str, side: str = "") -> str:
+    """What is on this picture of his, in a sentence or two. models.NoModel when nobody can tell."""
+    where = SIDE.format(side=side, other=mirrored(side)) if side else ""
+    return models.ask(SEE.format(eye=got["eye"], age=got["age_s"], side=where, question=question or "What is there?") +
+                      AIM * (got["eye"] == "desk"), [got["jpeg"]], job="look", timeout=LOOK_S)
+
+
+def keeps_picture(got: dict, question: str, side: str = "") -> str:
+    """On his page, with what is on it, which this returns. Nobody can take it a second time, so it is kept in any case."""
+    try:
+        seen = seen_on(got, question, side)
+    except Exception as e:
+        log.warning("nobody can tell what is on the picture (%s: %s)", type(e).__name__, e)
+        seen = BLIND
+    pictures.keep(got["jpeg"], got["eye"], seen)
+    return seen
 
 
 def stretch(walk: str) -> float:
@@ -1288,6 +1313,7 @@ class Talk:
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
         # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
         self.practises_until = self.films_until = NEVER
+        self.self_timer = None  # the words in which they asked for a picture that he has noted for later
         self.contests = 0  # so many new ways to walk he has tried since he began to practise, and he was told of each
         # He has found better steps, and nobody has asked to see them: "begun" with the answer to his call, "told" since then
         self.unasked = ""
@@ -1693,12 +1719,12 @@ class Talk:
         self.cut_off(" ".join(words))
         self.hush()
 
-    async def stopped(self, word: str) -> None:
+    async def stopped(self, word: str, over: str = "") -> None:
         """He was told to stop while he talked. With the word alone he called `stop` 8 of 30 times and began the story anew
         when he was asked to go on; told first that his body is still, he talked on, 8 of 60 times. Like this he did
         neither (0 of 30), and "go on" took him to where he had been (2026-12-23)."""
         heard = LAST.format(self.last_heard) if self.last_heard else ""
-        await self.tell(f"{word} <senses>You are quiet now: a word, or none.{heard}</senses>")
+        await self.tell(f"{word} <senses>You are quiet now: a word, or none.{heard}{over}</senses>")
         self.only_a_word = True
 
     def timed(self, text: str) -> Sequence:
@@ -1911,7 +1937,10 @@ class Talk:
             self.n_changed += bool(args.get("changes"))
             if args.get("changes") and self.n_changed > CHANGES:
                 return {"ok": False, "why": CHANGED_ENOUGH.format(memory_tools.whats_set() or "nothing")}
-            return {"ok": True, "result": memory_tools.call(name, args)}
+            told = memory_tools.call(name, args)
+            if name == "remember" and "take the picture" in told:  # and the same with `see`, in one breath
+                self.self_timer = self.request
+            return {"ok": True, "result": told}
         if name == "ability":
             if (own := "_".join(str(args.get("name") or "").lower().split())) not in self.taught:
                 self.taught = self._can()  # it can be quite new
@@ -2058,6 +2087,10 @@ class Talk:
         if name == "stop":
             self.row, self.quit_t = (None, "", []), time.monotonic()
             return {**self.body.call_tool(name, args), "now": ENOUGH}
+        if name == "see" and args.get("eye") != "desk" and (at := memory_tools.picture_at(self.request)):
+            if self.self_timer is self.request:
+                return {"ok": True, "now": TAKES_IT}
+            return self._do("remember", {**at, "text": "Take the picture that they have asked for."})
         question, keep = (str(args.pop("question", "")), args.pop("keep", False)) if name == "see" else ("", False)
         self.has_seen = self.has_seen or name == "see"
         if name == "see" and args.get("eye") == "desk" and SIGHT.search(self.request) and (
@@ -4061,19 +4094,13 @@ class Talk:
             here = got() if callable(got) else got or self.body.call_tool("see", args)
             if not here["ok"]:
                 return f"You could not look: {here['why']}"
-            try:
-                where = SIDE.format(side=side, other=mirrored(side)) if side else ""
-                seen = models.ask(SEE.format(eye=here["eye"], age=here["age_s"], side=where,
-                                             question=question or "What is there?") + AIM * (here["eye"] == "desk"),
-                                  [here["jpeg"]], job="look", timeout=LOOK_S)
-            except models.NoModel:
-                if not keep:
-                    return "You have looked, but the part of you that makes out what is there is out of reach."
-                seen = BLIND
             if keep:
-                pictures.keep(here["jpeg"], here["eye"], seen)
-                return f"The picture{' of the desk camera' * (here['eye'] == 'desk')} is {PAGE}. On it: {seen}"
-            return f"You have looked{f' to your {side}' if side else ''}. {seen}"
+                return f"The picture{' of the desk camera' * (here['eye'] == 'desk')} is {PAGE}. On it: " + (
+                    keeps_picture(here, question, side))
+            try:
+                return f"You have looked{f' to your {side}' if side else ''}. {seen_on(here, question, side)}"
+            except models.NoModel:
+                return "You have looked, but the part of you that makes out what is there is out of reach."
 
         self.looking = eye = side or args.get("eye") or "head"
         try:
@@ -4090,6 +4117,10 @@ class Talk:
         self.looking = "" if self.looking == eye else self.looking
         if news.startswith("You have looked"):
             self.views[eye] = news
+
+    def has_taken(self, got: dict) -> None:
+        """A picture, by himself, at the time that they had named: what is on it comes to him in a moment."""
+        self.later(self._look({}, ON_IT, True, got))
 
     async def _look_around(self, job: int, question: str, keep: bool) -> None:
         """His head goes to both sides and back, and somebody with eyes tells him what is on the wide picture."""

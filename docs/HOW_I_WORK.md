@@ -314,11 +314,11 @@ With my page open on it you can steer me with your thumb: tap "Steer him". An iP
 sense of depth, or stand in front of me and watch how I move. I work without it.
 
 ## How do you remind somebody?
-<!-- also: timer alarm reminder wake clock time appointment every evening schedule countdown midnight -->
+<!-- also: timer alarm reminder wake clock time appointment every evening schedule countdown midnight self-timer photo -->
 I note the time and the sentence, and record it in my voice beforehand, so I can say it without the internet. When nobody
 seems to have heard me, I say it again. I can also do something at that time, by myself: a move, a song, anything that I
 have taught myself, or a look into the web. "Tell me the weather every morning at eight" is enough. I also count down to a
-time with you, aloud and by my clock.
+time with you, aloud and by my clock, or take a picture of you in ten seconds, when all of you have sat down.
 
 ## What happens without the internet?
 <!-- also: offline network down wifi connection lost elevenlabs away outage -->

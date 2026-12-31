@@ -1,6 +1,7 @@
 """Counting down by the clock: what he understands of it, when his mind hands it over, and each word on its second."""
 
 import asyncio
+import threading
 import time
 from datetime import datetime
 
@@ -14,6 +15,7 @@ from teddypi.mind import tools
 from teddypi.mind.loop import Mind
 from teddypi.mind.memory import memory
 from teddypi.voice import countdown
+from teddypi.voice.talk import ON_IT
 
 RATE = 24_000
 
@@ -67,6 +69,59 @@ def asks(monkeypatch):
 NEW_YEAR = "01-01 00:00:00"
 
 
+@pytest.mark.parametrize("said, at, do", [
+    ("Teddy, take a picture of all of us in ten seconds.", "10 seconds", "picture"),
+    ("Give us half a minute, then take a photo.", "30 seconds", "picture"),
+    ("Take a picture in ten!", "10 seconds", "picture"), ("Take a selfie of us at midnight.", "midnight", "picture"),
+    ("Take a picture of us on the count of three!", "5 seconds", "countdown 3 then picture"),
+    ("Count down from five and take our picture.", "7 seconds", "countdown 5 then picture")])
+def test_a_picture_at_a_certain_time(said, at, do):
+    assert tools.picture_at(said) == {"remind_at": at, "do": do}
+
+
+@pytest.mark.parametrize("said", [
+    "Take a picture of us.", "Take a picture of the three of us.", "Take a picture in a second.", "Take three pictures.",
+    "Film us for ten seconds.", "Take a video of us in ten seconds.", "Pose for a picture in ten seconds.",
+    "What was on the picture that you took at midnight?", "Look at the picture on the wall.",
+    "Remind me to take a picture of the cake in ten minutes."])
+def test_and_one_right_now(said):
+    assert not tools.picture_at(said)
+
+
+def test_what_is_noted_for_a_picture(asks):
+    ten = "Take a picture of us in ten seconds."
+    told, noted = asks("14:05", ten, do="see", remind_at="10 seconds")
+    assert noted == [("12-31 14:05:10", "countdown 3 then picture", "")] and "The picture is not taken yet." in told
+    _, noted = asks("14:05", "At noon take a picture of my plant.", do="take a picture", remind_at="12:00", every="day")
+    assert noted[-1] == ("01-01 12:00:00", "picture", "")  # nobody has to smile
+    for said, args in (("Count down to midnight with us.", {"do": "countdown 10"}), ("And then dance.", {"do": "dance"}),
+                       ("And take a picture of us then.", {"do": "picture"})):
+        _, noted = asks("21:40", said, remind_at="00:00", **args)
+    assert noted[-1] == (NEW_YEAR, "countdown 10 then picture then dance", "Happy New Year.")
+
+
+@pytest.mark.parametrize("said, args, noted", [
+    ("Okay everybody, squeeze in. Teddy, take a picture of us on three!",  # what his model made of it
+     {"do": "picture", "remind_at": "3 seconds", "say": "Picture, in three seconds."},
+     ("12-31 14:05:05", "countdown 3 then picture", "")),
+    ("Count down from three, say cheese and take a picture of us.",
+     {"do": "countdown 3", "remind_at": "3 seconds", "say": "Cheese."},
+     ("12-31 14:05:05", "countdown 3 then picture", "Cheese.")),
+    ("Take a picture of us in ten seconds.",
+     {"text": "Take a picture of everyone.", "remind_at": "10 seconds", "say": "Smile."},
+     ("12-31 14:05:10", "countdown 3 then picture", "")),
+    ("Count down to midnight with us, and then take a picture.",
+     {"do": "countdown 10", "remind_at": "23:59:50", "say": "Happy New Year."},
+     (NEW_YEAR, "countdown 10 then picture", "Happy New Year.")),
+    ("Take a picture of us in ten seconds, and remind me at six to call Kim.",
+     {"text": "Call Kim.", "remind_at": "18:00", "say": "Call Kim."}, ("12-31 18:00:00", "", "Call Kim.")),
+    ("Remind me to take a picture of the cake in ten minutes.",
+     {"text": "Take a picture of the cake.", "remind_at": "10 minutes", "say": "The cake wants its picture taken."},
+     ("12-31 14:15:00", "", "The cake wants its picture taken."))])
+def test_their_words_count_and_not_what_he_makes_of_them(asks, said, args, noted):
+    assert asks("14:05", said, **args)[1] == [noted]
+
+
 @pytest.mark.parametrize("args", [
     {"do": "countdown 10", "remind_at": "00:00"}, {"do": "count down from ten aloud", "remind_at": "23:59 tonight"},
     {"do": "countdown 10", "remind_at": "midnight", "say": "Happy New Year."}, {"do": "countdown 10"},
@@ -89,6 +144,21 @@ def test_what_comes_after_it_can_be_said_later(asks):
     told, noted = asks("21:43", "Do the macarena instead.", changes=n, do="macarena")
     assert noted == [(NEW_YEAR, "countdown 10 then macarena", "Happy New Year, everybody.")] and "do `macarena`" in told
     assert "none of your moves" in asks("21:44", "No, juggle.", changes=n, do="countdown 10, then juggle", remind_at="00:00")[0]
+
+
+def test_he_thinks_aloud_in_what_he_is_to_say(asks):
+    """"Dance next, then. Fine." would have been his wish for the new year."""
+    asks("21:40", "Count down to midnight with us.", do="countdown 10", say="Happy New Year, Sam.")
+    _, noted = asks("21:41", "And then dance.", do="countdown 10, then dance", remind_at="00:00", say="Dance next, then. Fine.")
+    assert noted == [(NEW_YEAR, "countdown 10 then dance", "Happy New Year, Sam.")]
+    _, noted = asks("21:42", "No, count down and shout Prosit Neujahr!", do="countdown 10", remind_at="00:00",
+                    say="Prosit Neujahr!")
+    assert noted == [(NEW_YEAR, "countdown 10 then dance", "Prosit Neujahr!")]
+
+
+def test_what_he_would_say_at_the_new_year(asks):
+    _, noted = asks("21:40", "And then dance.", do="countdown 10, then dance", remind_at="00:00", say="Dance next, then. Fine.")
+    assert noted == [(NEW_YEAR, "countdown 10 then dance", "Happy New Year.")]
 
 
 def test_other_times(asks):
@@ -127,8 +197,8 @@ def counts(h, monkeypatch, does: str, in_s: float, say: str = "Happy New Year.")
     """He is to be through with it in so many seconds. Each number lasts 0.1 s here, and his wish 0.1 s, too."""
     due = time.time() + in_s
     monkeypatch.setattr(countdown, "ahead", lambda p: 9)
-    return due, asyncio.create_task(asyncio.to_thread(h.hub.remind, {
-        "id": "n1", "text": "", "say": say, "every": "", "wake": False, "does": does, "due": due, "t": time.time() - 60}))
+    memory().note("To count", "promise", due=due, say=say, does=does)
+    return due, asyncio.create_task(asyncio.to_thread(h.hub.remind, memory().notes(("promise",))[-1]))
 
 
 def test_he_counts_down_by_the_clock_and_dances(house, monkeypatch, caplog):  # noqa: F811
@@ -194,6 +264,34 @@ def test_he_counts_down_in_a_conversation(house, monkeypatch):  # noqa: F811
     asyncio.run(run())
 
 
+def test_after_a_stop_he_knows_that_it_is_over(house, monkeypatch):  # noqa: F811
+    """"Still counting.", he said."""
+    async def run():
+        async with house() as h:
+            await ask(h, "Hello, Teddy.", lambda e: e.speaks("Hello.", 0.3))
+            await soon(lambda: not h.hub.audio.talking)
+            _, done = counts(h, monkeypatch, "countdown 3 then bow", 5)
+            await soon(lambda: h.hub.counts_until > time.monotonic(), 5)
+            await asyncio.sleep(0.9)
+            h.hub.reads("Stop.")
+            h.hub.reads("Stop.", paused=True)
+            await soon(lambda: any("Stop. <senses>You are quiet now" in m.get("text", "")
+                                   and "your countdown is over" in m["text"] for m in h.eleven.got), 4)
+            assert await done
+    asyncio.run(run())
+
+
+def test_called_off_in_the_last_moment(house, monkeypatch):  # noqa: F811
+    """His mind has given it to him already."""
+    async def run():
+        async with house() as h:
+            _, done = counts(h, monkeypatch, "countdown 3 then bow", 6)
+            await asyncio.sleep(0.3)
+            memory().end([int(memory().notes(("promise",))[-1]["id"][1:])])
+            assert await done and not h.played and not h.hub.rang[1]
+    asyncio.run(run())
+
+
 def test_too_late_for_the_numbers(house, monkeypatch):  # noqa: F811
     """He was switched off at midnight. Whoever switches him on again hears his wish, and no numbers."""
     async def run():
@@ -204,4 +302,56 @@ def test_too_late_for_the_numbers(house, monkeypatch):  # noqa: F811
             h.eleven.read_out.clear()
             due, done = counts(h, monkeypatch, "countdown 10", 2.5)  # asked for it in the last moment: two, one ...
             assert await done and h.hub.live.last_lines[-1] == "Two. One. Happy New Year."
+    asyncio.run(run())
+
+
+@pytest.fixture
+def camera(monkeypatch):
+    """When he has taken a picture, and which are kept."""
+    taken, kept = [], []
+    monkeypatch.setattr(BodyClient, "_tool_see", lambda self, eye="head": taken.append(time.time()) or {
+        "eye": eye, "age_s": 0.0, "jpeg": b"jpeg"})
+    monkeypatch.setattr("teddypi.voice.talk.models.ask",
+                        lambda text, *a, **k: "Two people, and a cat." if ON_IT in text else "")
+    monkeypatch.setattr("teddypi.voice.talk.pictures.keep", lambda jpeg, eye, seen, mp4=b"": kept.append((eye, seen, mp4)))
+    return taken, kept
+
+
+def test_he_counts_down_to_a_picture(house, camera):  # noqa: F811
+    """The voice would film the next five seconds."""
+    async def run():
+        taken, kept = camera
+        async with house() as h:
+            mind = Mind(h.hub.remind)
+            threading.Thread(target=mind.run, daemon=True).start()
+
+            async def then(e) -> None:
+                got = (await e.calls("see", eye="head", film=5, keep=True))["result"]
+                assert got["ok"] and "The picture is not taken yet." in got["result"]
+                assert "already" in (await e.calls("see", eye="head", keep=True))["result"]["now"]  # in the same breath
+                await e.speaks("In five seconds. Look at me.", 0.5)
+            await ask(h, "Teddy, take a picture of all of us in five seconds.", then)
+            note = memory().notes(("promise",))[0]
+            assert note["does"] == "countdown 3 then picture" and not taken
+            await soon(lambda: kept, 9)
+            assert 0 <= taken[0] - note["due"] < 0.2 and len(taken) == 1
+            assert "Three. Two. One." in h.hub.live.last_lines and abs(len(h.played[-1]) / RATE - 0.09) < 0.01  # click
+            assert kept == [("head", "Two people, and a cat.", b"")]
+            await soon(lambda: any("On it: Two people" in m.get("text", "") for m in h.eleven.got), 5)
+            assert any("counted down from three and taken the picture" in m.get("text", "") for m in h.eleven.got)
+            mind.close()
+    asyncio.run(run())
+
+
+def test_a_picture_at_midnight_and_then_he_dances(house, camera, monkeypatch):  # noqa: F811
+    """Nobody has talked to him for a while."""
+    async def run():
+        taken, kept = camera
+        async with house() as h:
+            due, done = counts(h, monkeypatch, "countdown 3 then picture then bow", 4.5)
+            assert await done
+            await soon(lambda: h.hub.body_now().move == "bow", 3)
+            assert 0.05 < taken[0] - due < 0.6  # when he has said his wish
+            await soon(lambda: kept, 3)
+            assert "taken the picture and begun `bow`" in h.hub.rang[1]
     asyncio.run(run())

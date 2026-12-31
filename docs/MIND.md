@@ -773,6 +773,12 @@ talks beside it or counts along does not end it. "Stop" and "wait" do, as always
 more, because a shout would stop his body. A wish for midnight alone comes on the stroke of it, too. Of more than twenty
 seconds he says only the tens until ten.
 
+**His self-timer** is made of the same: "Take a picture of us in ten seconds", "on three", "at midnight". He had made a
+video of ten seconds, at once, 5 of 6 times (2026-12-31). Now the code reads the time out of their own words, whichever
+tool he picks (`mind/tools.picture_at`), and notes "countdown 3 then picture". He counts "Three. Two. One.", it clicks,
+and a moment later he is told who is on it, and whose head is cut off. The picture is on his page also when nobody talks
+with him, or no model can tell what is on it. One at noon every day, of a plant, he takes without counting.
+
 A question for the web can stand there, too ("search Will it rain in Oslo today?"): "tell me the weather every morning at
 eight", "wake me with the news". When its time has come he looks it up (`Hub._looks_up`) and says what he has found after
 the sentence that he has noted, again and again like any reminder, until somebody has heard it.

@@ -199,6 +199,7 @@ class Memory:
         self._backup = self.path.with_suffix(".bak.sqlite")
         self._local = threading.local()
         self.shown = 0.0, set(), 0  # what he was told would go for good (tools.forget): when, what, the newest event then
+        self.promised = threading.Event()  # something new for whoever keeps his promises (mind/loop.py): "on three!"
 
     @property
     def db(self) -> sqlite3.Connection:

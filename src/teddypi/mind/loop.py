@@ -88,7 +88,8 @@ class Mind(threading.Thread):
         except Exception:  # an old file that cannot be read must not keep him from remembering; next start tries again
             log.exception("the old logs")
         with bus.subscribe(*KEEP, on_event=self.notice):
-            while not self.done.wait(TICK_S):
+            while not (self.mem.promised.wait(TICK_S) and self.done.is_set()):
+                self.mem.promised.clear()
                 try:
                     self.step()
                 except Exception:
@@ -96,6 +97,7 @@ class Mind(threading.Thread):
 
     def close(self) -> None:
         self.done.set()
+        self.mem.promised.set()
 
     def notice(self, ev: bus.Event) -> None:
         kind, weight = KEEP[ev.topic.split(".")[0]]

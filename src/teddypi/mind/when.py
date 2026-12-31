@@ -41,6 +41,8 @@ _TELLS = _HOURS | {*"a afternoon already am an and at clock evening exactly in i
                    "of oh p past pm s sharp the to".split()}  # "it's a quarter past seven in the morning" has no other words
 _MORE = re.compile(r"\b(?:more|another|longer|extra|later)\b ?", re.I)
 _LESS = re.compile(r"\b(?:less|fewer|shorter|sooner|earlier)\b ?", re.I)
+_FROM_NOW = re.compile(r"(?:in|after|wait(?: for)?|give (?:me|us)|(?:i|we) need) (?:about |exactly |just )?(.+)"
+                       r"|(.+) from now", re.I)
 _CLAUSE = re.compile(r"[.,;:!?]+(?:\s|$)")
 _ALL = re.compile(r"\b(?:in all|in total|altogether|make (?:it|that|them))\b", re.I)
 _PART = {"morning": (5, 12), "afternoon": (12, 18), "evening": (17, 24), "night": (18, 32)}  # hours; 32 = 8 am next day
@@ -288,6 +290,18 @@ def whole(text: str) -> float | None:
     found = {s for clause in _CLAUSE.split(text)
              if _ALL.search(clause) and (s := next(filter(None, map(length, _runs(clause))), None))}
     return found.pop() if len(found) == 1 and not more(text) else None
+
+
+def from_now(text: str) -> float | None:
+    """The seconds until then, where a sentence says how long that is: 10 in "Take a picture of us in ten seconds", "... in
+    ten" and "Give us ten seconds"."""
+    for clause in _CLAUSE.split(text):
+        for p in _runs(clause):
+            if m := _FROM_NOW.fullmatch(p):
+                n = digits(m[1] or m[2])
+                if s := length(n) or (float(n) if clause.endswith(p) and re.fullmatch(r"[3-9]|[1-6]\d", n) else None):
+                    return s
+    return None
 
 
 def moment(text: str, now: float, up: bool = False) -> float | None:

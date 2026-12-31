@@ -61,7 +61,8 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
-from teddypi.mind.tools import LOOKS_UP, for_the_web
+from teddypi.mind.memory import memory
+from teddypi.mind.tools import LOOKS_UP, PICTURE, for_the_web
 from teddypi.motion import usual
 from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.tunes import TUNES, Tunes
@@ -87,7 +88,9 @@ from teddypi.voice.live import SHUT_OUT, LiveBrain, aloud
 from teddypi.voice.talk import (
     A_FEW,
     ABILITY_S,
+    NO_MORE_COUNT,
     OF_HIS,
+    ON_IT,
     SONG,
     TUNE,
     TURNS,
@@ -97,6 +100,7 @@ from teddypi.voice.talk import (
     has_counted,
     has_done,
     has_rung,
+    keeps_picture,
     part_of,
     turned,
     values,
@@ -238,6 +242,7 @@ class Hub:
         self.sound: tuple[np.ndarray, float, str] | None = None  # what he played last without a dance, since when, its name
         self.ears_until = NEVER  # ... and so long the second pair of ears is needed for it
         self.counts_until = NEVER  # he counts down to midnight, and only a "stop" or a "wait" keeps him from it
+        self.count_cut = False  # one of them just has
         self.music = Ears()  # what plays in the room, for its beat
         self.box: songs.Box | None = None  # ... or he plays himself
         self.new_dance = asyncio.Event()  # he has made one up
@@ -477,7 +482,11 @@ class Hub:
         talk.hush()
         talk.heard(text)
         self.unanswered = self.unanswered and bool(why)  # nobody can tell when something was said over him
-        talk.go(talk.stopped(text) if stops(text) else talk.tell(text))
+        over, self.count_cut = NO_MORE_COUNT * self.count_cut, False
+        if stops(text):
+            talk.go(talk.stopped(text, over))
+        else:  # with a "wait" he has stopped counting, too
+            talk.go(talk.tell(f"{text} <senses>{over.strip()}</senses>" if over else text))
 
     async def _begins_with(self, text: str) -> None:
         """Somebody talks to him beside what he plays, while no conversation is open: now there is one, and it begins with
@@ -513,7 +522,7 @@ class Hub:
             self.live.talk.interrupted()
         elif now < self.counts_until:
             self.audio.speaker.cut()
-        self.counts_until = NEVER
+        self.count_cut, self.counts_until = self.count_cut or now < self.counts_until, NEVER
         self.over, self.alone, self.audio.shut = [text], not self.live.talk, True
 
     def let_in(self, seconds: float) -> None:
@@ -653,7 +662,8 @@ class Hub:
         is to wake he calls three times as often, and louder, until they do something: seeing them is no sign of that."""
         if countdown.ahead(promise):
             if promise["due"] > time.time():
-                return self._on_the_stroke(promise)
+                asyncio.run_coroutine_threadsafe(self._on_the_stroke(promise), self._loop).result()
+                return True
             promise = {**promise, "does": countdown.parts(promise["does"])[1]}  # he was switched off then, or asked too late
         text, wake, which = promise["say"] or promise["text"], promise["wake"], promise["id"]
         often, does, found = 0 < when.step(promise["every"]) < 86400, promise["does"], ""
@@ -706,7 +716,7 @@ class Hub:
     def _keeps(self, does: str, say: str, late_s: float) -> bool:
         """ "Play the rain every evening at ten", "dance at five": he does it then, once, whoever is there. An hour late nobody
         wants it any more."""
-        if late_s > 3600:
+        if late_s > (60 if PICTURE in does else 3600):
             return False
         began = time.monotonic()
         if say:
@@ -719,25 +729,38 @@ class Hub:
             self._loop.call_soon_threadsafe(self.notice, self.rang[1], not why)
         return True
 
-    def _on_the_stroke(self, promise: dict) -> bool:
+    async def _on_the_stroke(self, promise: dict) -> None:
         """He counts down to it, or has a wish for midnight, and does what comes after that. His mind has given it to him some
         seconds early."""
         (first, then), say, due = countdown.parts(promise["does"]), aloud(promise["say"]), promise["due"]
-        if asyncio.run_coroutine_threadsafe(self._counts_down(first, say, due, bool(then)), self._loop).result():
-            why = self.does(then) if then else ""
-            self.rang = time.monotonic(), has_counted(first, say, due, then, why)
-            if self.live.talk:
-                self._loop.call_soon_threadsafe(self.notice, self.rang[1], not why)
-        return True
+        if not await self._counts_down(first, say, due, lambda: any(
+                n["id"] == promise["id"] for n in memory().notes(("promise",)))):
+            return
+        cuts, went, move = self.audio.speaker.cuts, {}, then.removeprefix(PICTURE).removeprefix(" then ")
+        if then.startswith(PICTURE):
+            await asyncio.sleep(max(0, self.counts_until - time.monotonic()))
+            went[PICTURE] = await asyncio.to_thread(self._takes_picture)
+        if move:
+            await self.pause()  # a shout stops his body, and now everybody cheers
+        elif countdown.WISH.search(say) and self.audio.speaker.cuts == cuts:
+            with suppress(BodyError, OSError):  # his arms go up, if he stands there with nothing else to do
+                await asyncio.to_thread(BodyClient().aside, "cheer")
+        if self.audio.speaker.cuts > cuts:
+            return
+        if move:
+            went[move] = await asyncio.to_thread(self.does, move)
+        self.rang = time.monotonic(), has_counted(first, say, due, went)
+        if self.live.talk:
+            self.notice(self.rang[1], not any(went.values()))
 
-    async def _counts_down(self, first: int, say: str, due: float, goes_on: bool) -> bool:
+    async def _counts_down(self, first: int, say: str, due: float, wanted: Callable[[], bool]) -> bool:
         """By the clock, whoever is talking or counts along: `say` comes at `due`, and "One." a second before it. False:
-        somebody has stopped him."""
+        somebody has stopped him, or it is not `wanted` any more when he is to begin."""
         live, audio, speaker = self.live, self.audio, self.audio.speaker
 
         def left() -> float:
             return due - time.time()
-        self.ears_until = max(self.ears_until, time.monotonic() + left())  # for a "stop"
+        self.ears_until, self.count_cut = max(self.ears_until, time.monotonic() + left()), False  # for a "stop"
         words = {n: f"{when.number(n).capitalize()}." for n in countdown.numbers(first)} | ({0: say} if say else {})
         few = asyncio.Semaphore(3)  # at once: ElevenLabs refuses twenty
         made = dict(zip(words, await asyncio.gather(*(self._sound(text, few) for text in words.values()))))
@@ -748,6 +771,8 @@ class Hub:
                 await live.say(say)
             return True
         await asyncio.sleep(max(0, left() - max(words) - BEFORE_IT_S))
+        if not await asyncio.to_thread(wanted):  # "Wait, make it twenty seconds!"
+            return False
         if live.talk and not audio.talking:
             live.talk.hush()  # what he answers now would be cut off at once
         await asyncio.sleep(max(0, left() - max(words) - 2 * SPEAKER_S))
@@ -768,11 +793,6 @@ class Hub:
             live.on_said(text)
         while left() > 0 and speaker.cuts == cuts:
             await asyncio.sleep(0.02)
-        if goes_on:
-            await self.pause()  # a shout stops his body, and now everybody cheers
-        elif speaker.cuts == cuts and countdown.WISH.search(say):
-            with suppress(BodyError, OSError):  # his arms go up, if he stands there with nothing else to do
-                await asyncio.to_thread(BodyClient().aside, "cheer")
         return speaker.cuts == cuts
 
     async def _sound(self, text: str, few: asyncio.Semaphore) -> bytes:
@@ -790,6 +810,9 @@ class Hub:
         """Begin something without a conversation, from another thread: a move, a song, or what he has taught himself, and what
         it takes ("rain seconds=600"). Why it does not work, or nothing."""
         name, _, how = what.partition(" ")
+        if name == PICTURE:
+            why = self._takes_picture()
+            return self.does(then) or why if (then := how.removeprefix("then ")) else why
         try:
             if name == TUNE or name in SONG:
                 got = {"ok": self.play_music(SONG.get(name, ""))[0] > 0, "why": "nobody would hear a \"stop\" beside it"}
@@ -803,6 +826,18 @@ class Hub:
             got = {"ok": False, "why": str(e)}
         log.info("by himself: %s: %s", what, got)
         return "" if got["ok"] else str(got["why"])
+
+    def _takes_picture(self) -> str:
+        """The one that he was to take now, with a click. What is on it he is told in a moment, if somebody talks with him. Why
+        there is none, or nothing."""
+        got = BodyClient().call_tool("see", {"eye": "head"})
+        if got["ok"]:
+            self.audio.speaker.say(countdown.click(eleven.OUT_RATE), eleven.OUT_RATE)
+            if talk := self.live.talk:
+                self._loop.call_soon_threadsafe(talk.has_taken, got)
+            else:
+                threading.Thread(target=keeps_picture, args=(got, ON_IT), daemon=True).start()
+        return "" if got["ok"] else got["why"]
 
     def _call(self, text: str, percent: float = 0, or_else: str = "") -> bool:
         """Say it, from another thread, and at least this loud, or else what he has recorded. Without a voice not every two
