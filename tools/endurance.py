@@ -252,6 +252,36 @@ class Life:
     def turns(self) -> None:
         self.ask(self.body.turn, self.rng.uniform(-90, 90))
 
+    def a_long_walk(self) -> None:
+        """As somebody walks him who watches his way: another direction and more steps every moment, until that is enough."""
+        self.ask(self.body.teddyd.call, "tether", on=self.rng.random() < 0.3, reset=True)
+        self.doing.append(self.rng.choice(["walk_forward", "walk_backward", "walk_fast"]))
+        if (job := self.ask(self.body.act, self.doing[-1], count=self.rng.randint(5, 40))) is None:
+            return
+
+        def steer(count: int) -> str:
+            self.body.steer(self.body.now().heading + self.rng.uniform(-60, 60), count, job["id"])
+            return "goes on"
+
+        for _ in range(self.rng.randint(1, 20)):
+            time.sleep(self.rng.uniform(0.05, 1))
+            self.ask(steer, self.rng.randint(1, 40))
+        ends = self.rng.choice(["a stop", "a move", "a shove", "enough", "his steps"])
+        self.doing.append(ends)
+        if ends == "a stop":
+            self.body.stop()
+            if not until(lambda: not self.state()["busy"], 0.2, 0.01):
+                self.bad("he walks on after a stop", self.state()["job"])
+            if self.ask(steer, 5):
+                self.bad("he can be sent on after a stop")
+        elif ends == "a move":
+            self.move()
+        elif ends == "a shove":
+            self.push(self.rng.uniform(5, 11))
+        elif ends == "enough":
+            self.ask(steer, 0)
+        self.rest()
+
     def goes_back(self) -> None:
         self.ask(self.body.go_back)
 
@@ -278,8 +308,8 @@ class Life:
         time.sleep(self.rng.uniform(1, 12))
 
     OFTEN = {a_move: 10, cut_short: 6, something_dreamed: 4, something_made_up: 3, a_shove: 4, a_stop: 3, a_latched_stop: 2,
-             laid_down: 2, turns: 2, goes_back: 1, another_pose: 1, a_storm: 1, practice: 0.7, gestures_by_the_way: 3, looks: 3,
-             lab_crashes: 0.4, teddyd_crashes: 0.4, a_pause: 3}
+             laid_down: 2, turns: 2, a_long_walk: 2, goes_back: 1, another_pose: 1, a_storm: 1, practice: 0.7,
+             gestures_by_the_way: 3, looks: 3, lab_crashes: 0.4, teddyd_crashes: 0.4, a_pause: 3}
 
     # ---- and what has to hold meanwhile -----------------------------------------------------------------------------
 

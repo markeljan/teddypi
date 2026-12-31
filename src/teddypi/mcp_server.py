@@ -362,8 +362,6 @@ def list_skills() -> dict:
 @_tool()
 def run_skill(skill: str, count: StepCount = 1, wait: StrictBool = True) -> dict:
     """Run any move that status lists. count: how often, 5 at most, but 40 steps of a walk, 12 of a turn and 10 push-ups."""
-    if type(count) is not int or not 1 <= count <= 10 or type(wait) is not bool:
-        raise ToolError("count must be an integer from 1 to 10 and wait must be boolean")
     return _execute(skill, count, wait)
 
 
