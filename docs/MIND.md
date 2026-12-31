@@ -774,14 +774,14 @@ a move, a song nor an ability is refused when he notes it, and he builds it.
 refused it, because he would have to count for two hours, or asked at five to midnight whether he should, or waited to be
 told when it was time, in every written trial; and "at midnight" was 23:59 for him, 2 of 3 times (2026-12-31). Now the
 code puts the time right, whatever comes after it can be said later ("and then dance"; when he only answers that he will,
-or wants to dance at once, 2 of 7 times, the code notes it: `mind/tools.then_too`), and his mind hands the note over some
-seconds early (`countdown.ahead`). The numbers are recorded, so nobody needs the internet for it. `Hub._counts_down` makes
-one piece of sound of them all: "One." comes a second before the time, and his wish on the time itself. Whoever talks
-beside it or counts along does not end it, and what his voice answers to that nobody hears: it would come when it is over.
-"Stop" and "wait" do, as always. The dance begins when nobody cheers any more, because a shout would stop his body. A wish
-for midnight alone comes on the stroke of it, too. Of more than twenty seconds he says only the tens until ten. To "at
-midnight you wish everybody a happy new year" he adds a countdown by himself, 6 of 6 times: that is right on this one
-evening. On any other day there is one only when somebody has spoken of counting.
+or wants to dance at once or to think about it, 6 of 14 times, the code notes it: `mind/tools.then_too`), and his mind
+hands the note over some seconds early (`countdown.ahead`). The numbers are recorded, so nobody needs the internet for it.
+`Hub._counts_down` makes one piece of sound of them all: "One." comes a second before the time, and his wish on the time
+itself. Whoever talks beside it or counts along does not end it, and what his voice answers to that nobody hears: it would
+come when it is over. "Stop" and "wait" do, as always. The dance begins when nobody cheers any more, because a shout would
+stop his body. A wish for midnight alone comes on the stroke of it, too. Of more than twenty seconds he says only the tens
+until ten. To "at midnight you wish everybody a happy new year" he adds a countdown by himself, 6 of 6 times: that is
+right on this one evening. On any other day there is one only when somebody has spoken of counting.
 
 **His self-timer** is made of the same: "Take a picture of us in ten seconds", "on three", "at midnight". He had made a
 video of ten seconds, at once, 5 of 6 times (2026-12-31). Now the code reads the time out of their own words, whichever

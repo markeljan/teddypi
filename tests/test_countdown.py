@@ -353,6 +353,7 @@ def test_what_he_only_says_that_he_will_do_after_it_is_noted(house):  # noqa: F8
 
             async def at_once(e):
                 assert "and do `macarena`" in (await e.calls("act", move="macarena", after=True))["result"]["result"]
+                assert (await e.calls("think", task="Arrange it."))["result"]["result"] == tools.NOTED_SO
                 await e.speaks("And then the macarena.", 0.3)
             await ask(h, "And after that do the macarena!", at_once)
             await asyncio.sleep(1.5)
@@ -477,6 +478,6 @@ def test_a_picture_at_midnight_and_then_he_dances(house, camera, monkeypatch):  
             await soon(lambda: h.hub.body_now().move == "bow", 3)
             assert 0.05 < taken[0] - due < 0.6  # when he has said his wish
             await soon(lambda: kept, 3)
-            assert "taken the picture and begun `bow`" in h.hub.rang[1]
+            assert "taken the picture and begun `bow`" in h.hub.rang[1] and "`bow` goes on until it is done" in h.hub.rang[1]
             await soon(lambda: not h.hub.looks_up, 10)
     asyncio.run(run())

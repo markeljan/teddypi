@@ -862,8 +862,11 @@ def has_counted(first: int, say: str, due: float, went: dict[str, str]) -> str:
     """The same, when it was to come on the stroke of midnight. went: what came after it, and why that did not work."""
     did = [f"counted down from {when.number(first)}"] * bool(first) + [f'said "{say}"'] * bool(say)
     did += ["taken the picture" if what == PICTURE else f"begun `{what}`" for what, why in went.items() if not why]
-    return (f"{when.clock(due, due).capitalize()} you have {' and '.join(did)}, by yourself, as promised. That is over now: do "
-            "not do it again." + "".join(f" `{what}` did not work: {why}." for what, why in went.items() if why))
+    begun = next((what for what, why in went.items() if not why and what != PICTURE), "")  # "The dancing is done", he said
+    return (f"{when.clock(due, due).capitalize()} you have {' and '.join(did)}, by yourself, as promised. " + (
+        f"`{begun}` goes on until it is done, all else is over: do none of it again." if begun else
+        "That is over now: do not do it again.") + "".join(
+        f" `{what}` did not work: {why}." for what, why in went.items() if why))
 
 
 def seen_on(got: dict, question: str, side: str = "") -> str:
@@ -1879,6 +1882,9 @@ class Talk:
                     result = self.at_it[same]
                 elif name in IN_TURN and self._stopped_since(t0):  # while it waited for its turn
                     result = STOPPED
+                elif self.to_count and name in ("ability", "act", "build", "see", "think") and (
+                        noted := await asyncio.to_thread(self._after_the_count, name)):
+                    result = {"ok": True, "result": noted}
                 elif name == "act" and (self.will_see or not self.has_seen) and IF_SEEN.search(self.request) and (
                         not str(args.get("move")).startswith(TO_SEE)):
                     result = UNSEEN if self.will_see else LOOK_FIRST
@@ -1953,6 +1959,17 @@ class Talk:
         # told now that it is not finished, he sat down and looked around a second time, 1 of 3 times (2026-12-25)
         return result | {"finished": True} if self.view and not self.row[1] and result is not UNSEEN else result
 
+    def _after_the_count(self, name: str) -> str:
+        """"The dance comes after the countdown.", he said, and danced at once, or he wanted to think about it (2026-12-31).
+        That it is noted now, when they wish for something after the countdown that he has just noted."""
+        noted = memory_tools.then_too(self.request) if THEREAFTER.search(self.request) else ""
+        if noted:
+            self.clock_t = NEVER
+            self.used.add("remember")
+        elif name in ("ability", "act"):
+            self.to_count = False
+        return noted
+
     def _do(self, name: str, args: dict) -> dict:
         if name in memory_tools.TOOLS:
             if name != "recall":
@@ -1967,12 +1984,6 @@ class Talk:
                 if "take the picture" in told:  # and the same with `see`, in one breath
                     self.self_timer = self.request
             return {"ok": True, "result": told}
-        if self.to_count and name in ("ability", "act", "see"):  # "The dance comes after the countdown", and he danced at once
-            if THEREAFTER.search(self.request) and (noted := memory_tools.then_too(self.request)):
-                self.clock_t = NEVER
-                self.used.add("remember")
-                return {"ok": True, "result": noted}
-            self.to_count = name == "see"
         if name == "ability":
             if (own := "_".join(str(args.get("name") or "").lower().split())) not in self.taught:
                 self.taught = self._can()  # it can be quite new
