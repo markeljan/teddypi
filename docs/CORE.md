@@ -48,6 +48,7 @@ teddy.look_around()                            # his head turns left, right and 
 teddy.turn(-45); teddy.face()                   # to the right by his gyro; to whoever looks at him ("look at me")
 teddy.steer(turn=20)                            # "a bit to the left" in the middle of a walk: he goes on, in a curve
 teddy.steer(heading, count=5)                   # the same: this direction, and five steps from now on, 0 = stop
+teddy.steer(count=20)["looks"]                  # "twenty more steps": from now on he looks where he goes, as with `act`
 teddy.steer(count=2)                            # in the middle of a turn: 30 degrees more from where he faces by then, 0 = enough
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.follow()                                  # "follow me": after somebody through the room, until they stand still for a minute
@@ -264,12 +265,17 @@ No brain is needed for these and none can switch them off:
   a walk like that, too: forty steps take him 45 s, and he would not begin them any more.
 - **Something in his way** ends a walk with both feet on the floor as well: op `steer {why: "I stopped in front of a black
   cable."}` is for whoever watches his way, and the job has failed with these words (`guard` is `in_the_way`). For that his
-  head has to look down, and it can be checked only while he stands. So `act` takes a `tilt_deg`: his head goes there first
-  (about a second, he waits 3 s at most), and straight ahead if it was turned to somebody beside him. Then he walks, and when
-  he has seen on the carpet where he stands it comes up again as far as it was, unless somebody has asked it for something
-  else since, and after a `stop` only when the latch is lifted. In the simulator it makes no difference to a walk or a get-up
-  where his head looks meanwhile (2026-12-31).
-  `BodyClient.act` does all that by itself for more than five usual steps ahead (docs/MOVES.md, "Coming, and going back").
+  head has to look down, and only while he stands can his camera check that it does. So `act` takes a `tilt_deg`: his head
+  goes there first (about a second, he waits 3 s at most), and straight ahead if it was turned to somebody beside him. Then
+  he walks, and when he has seen on the carpet where he stands it comes up again as far as it was, unless somebody has asked
+  it for something else since, and after a `stop` only when the latch is lifted. In the simulator it makes no difference to a
+  walk or a get-up where his head looks meanwhile (2026-12-31).
+  Sent further in the middle of a walk that he had begun without a look, he can do it on the way: `steer {tilt_deg}`. His
+  head goes down at once, in 0.6 s, unchecked and only where it has always gone. One that is turned aside by more than 10
+  degrees stays so, and the answer's `looks` says whether he looks where he goes. In 384 simulated walks with such a nod in
+  the middle of a step he fell 12 times, in the same without it 14 times.
+  `BodyClient.act` and `BodyClient.steer` do all that by themselves for more than five usual steps ahead (docs/MOVES.md,
+  "Coming, and going back").
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),

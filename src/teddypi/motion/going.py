@@ -481,8 +481,9 @@ class Floor:
         if t >= self.told + TELL_S:
             self.told = t
             strip = self.free.at[2] + self.free.off - math.degrees(math.atan2(aside / 100, CARROT_M))
+            to, steps = now.heading + _wrap(strip - place[2]), min(FAR, math.ceil(left / each))
             with suppress(BodyError):  # he does not walk yet, or puts his feet down already
-                self.turning.body.steer(now.heading + _wrap(strip - place[2]), min(FAR, math.ceil(left / each)), job)
+                self.turning.body.steer(to, steps, job, looks=False)
         return False
 
     def _looks_again(self, place: tuple) -> None:
@@ -545,11 +546,18 @@ class Floor:
 class Told(Floor):
     """The same where somebody has told him how many steps to take, straight ahead of where he stands. He takes them also
     where nobody sees whether the floor is free, and only what he has seen in his way stops him. On the way they may send him
-    further or in another direction (`BodyClient.steer`), and he looks where he goes now."""
+    further or in another direction (`BodyClient.steer`), and he looks where he goes now.
 
-    def __init__(self, turning: Turning, ahead: Callable[..., Free], move: str, count: int) -> None:
-        super().__init__(turning, ahead, _spot(_now(turning.body).place, (AFAR_M, 0.0)), Free(AGAIN_CM))
+    before, heading: he walks already, so many steps until now, and in this direction, in the degrees of `now().heading`."""
+
+    def __init__(self, turning: Turning, ahead: Callable[..., Free], move: str, count: int, before: int = 0,
+                 heading: float | None = None) -> None:
+        now = _now(turning.body)
+        super().__init__(turning, ahead, _spot(now.place, (AFAR_M, 0.0)), Free(AGAIN_CM))
+        if heading is not None:
+            self.to = _afar(now, heading)
         self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
+        self.before = before
         self.known: tuple | None = None  # how many steps, and in which direction, as he was told last
         self.heard = 0.0  # when he asked for that
 
@@ -569,9 +577,9 @@ class Told(Floor):
             return  # what he had been told before this walk began, or before he fell
         (count, heading), each = self.known, self.turning.per_count[self.move]
         if count != was[0]:
-            self.goes = count * each
+            self.goes = (count - self.before) * each
         if heading != was[1]:
-            self.to = _spot(now.place, (AFAR_M, _wrap(heading - now.heading)))
+            self.to = _afar(now, heading)
             self.look = self.look if self._leads(now.place) <= OFF_DEG else None
 
     def _looks_again(self, place: tuple) -> None:
@@ -591,16 +599,19 @@ def by_sight(move: str) -> bool:
     return path is not None and kept(path, {}).get("gait") == AHEAD
 
 
-def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callable[..., Free]) -> tuple[dict, Thread]:
+def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callable[..., Free], left: int = 0
+          ) -> tuple[dict, Thread]:
     """Somebody has told him to take so many steps ahead, and he looks where he goes. begin: he begins, with his head down
     (`TILT`), and this is the job. A thread watches the floor then, and what he sees in his way ends the job. Answers the
-    job and the thread, which is over when the job is."""
+    job and the thread, which is over when the job is. left: he walks already and has so many steps before him. Then his
+    head goes down now, and the job also says in which "heading" he goes."""
     events, until = bus.subscribe("moving", "moved"), time.monotonic() + LONGEST_S
 
-    def watch(job: int) -> None:
-        floor: Told | None = None
+    def watch(job: int, floor: Told | None = None) -> None:
         with events, suppress(BodyError):  # his body does not answer any more
             turning = Turning(body)
+            if left:
+                floor = Told(turning, ahead, move, left, begun["count"] - left, begun["heading"])
             while (now := _now(body)).job <= job and time.monotonic() < until:
                 if (ev := events.get(TICK_S)) is None:
                     if floor and floor(now, job):
@@ -614,13 +625,18 @@ def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callabl
                     floor = Told(turning, ahead, move, ev.data["count"]) if "gait" in ev.data else None
 
     try:
-        job = begin()
+        begun = begin()
     except BaseException:
         events.close()
         raise
-    watcher = Thread(target=watch, args=(job["id"],), name="floor", daemon=True)
+    watcher = Thread(target=watch, args=(begun["id"],), name="floor", daemon=True)
     watcher.start()
-    return job, watcher
+    return begun, watcher
+
+
+def _afar(now: BodyState, heading: float) -> tuple[float, float]:
+    """The spot that he goes to when he is only told in which direction."""
+    return _spot(now.place, (AFAR_M, _wrap(heading - now.heading)))
 
 
 def _spot(at: tuple[float, float, float], seen: tuple[float, float]) -> tuple[float, float]:

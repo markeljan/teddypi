@@ -128,7 +128,7 @@ class Body:
     def _too_far(self, x, y):
         return math.hypot(x, y) > max(self.cable_m, math.hypot(self.x, self.y))
 
-    def steer(self, heading=None, count=None, job=None, turn=0.0):
+    def steer(self, heading=None, count=None, job=None, turn=0.0, looks=True):
         if not (w := self.walks) or w.sways > 0 or w.left <= 0 or w.fell or job not in (None, w.id):
             raise BodyError("I'm not walking")
         if heading is not None or turn:
@@ -661,6 +661,36 @@ def test_sent_further_while_he_walks_he_looks_all_the_way():
 
     what, looks = told(body, lambda: Free(80.0), 10, says)
     assert what is None and body.x == pytest.approx(0.3 + 20 * 0.9 * WAY[AHEAD][0], abs=0.04) and looks[-1] > 60
+
+
+@pytest.mark.parametrize("turn, fewer", [(0.0, 0), (45.0, 0), (0.0, 12)])
+def test_sent_further_in_the_middle_of_a_few_blind_steps_he_looks_from_then_on(turn, fewer):
+    body, looks = Body(), []
+    job = body.act(AHEAD, 5)["id"]
+    while body.x < 0.12:
+        CLOCK.sleep(around.TICK_S)
+        body.goes(around.TICK_S)
+    body.steer(count=20, turn=turn)
+    began, goes = (body.x, body.y), body.walks.told
+
+    def ahead(turning, seen, to, passing):
+        gone = 100 * math.dist(began, (body.x, body.y))
+        looks.append((gone, going.towards((body.x, body.y, body.turned), to)[1]))
+        return Free(70.0 - gone, "a box") if not fewer else Free(80.0)
+
+    watch = going.Told(around.Turning(body), ahead, AHEAD, 20, goes["count"] - 20, goes["params"].get("heading", 300.0))
+    while body.walks and not watch(body.now(), job):
+        CLOCK.sleep(around.TICK_S)
+        body.goes(around.TICK_S)
+        if fewer and watch.known and body.walks and body.walks.told["count"] > 20:
+            body.steer(count=fewer)  # and then not so far after all
+    gone, (first, off) = 100 * math.dist(began, (body.x, body.y)), looks[0]
+    if fewer:
+        assert not body.walks and len(looks) == 1
+        assert watch.goes == pytest.approx(fewer * watch.turning.per_count[AHEAD], rel=0.05)
+    else:
+        assert 70 - SPARE_CM - 5 < gone < 70 - SPARE_CM + 1 and body.turned == pytest.approx(turn, abs=1)
+        assert first < 1 if turn == 0 else abs(off) <= going.ASIDE_DEG + going.OFF_DEG  # as soon as he sees that far aside
 
 
 def test_pushed_aside_he_steers_back_to_his_way():

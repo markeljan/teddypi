@@ -972,6 +972,12 @@ one as soon as it is no more than 20 degrees beside him. Until then he walks wit
 went past the box that had been in his way and stopped 8 to 10 cm before the cable that now was. Backwards a curve takes him
 twice as long.
 
+Up to five steps he begins without a look. Sent on by more than five in the middle of them he looks from then on, without a
+stop: his head goes down while he walks, 1.5 to 2 seconds later he has his first picture, and he is 25 cm on by the time
+somebody has read it. The whole simulated Teddy, with eyes that follow his neck through a drawn room, stopped 10 cm before a
+cable that was 76 cm ahead of his toes when he was sent on, and 3 to 4 cm before one at 37 cm. With his head turned to
+somebody beside him, without his camera or with fast steps he goes on without a look, and the answer says so (`looks`).
+
 **A turn on the spot goes on for as long as somebody says**, too: `steer(count=3)` in the middle of it is 45 degrees more from
 where he faces by then, `count=0` is enough. Sent on like that seven times a second, `quick_left` gets him 24 degrees a second
 round, and of 128 simulated Teddys 2 fell in 4 seconds, 4 in 8. When he is told that it is enough he turns another 14 to 18

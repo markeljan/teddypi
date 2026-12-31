@@ -341,6 +341,20 @@ def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypa
     assert len(view.joints) == 16 and 40 < abs(view.joints["left_knee"] - view.joints["right_knee"]) + 90
     rows["joints"][75, 3] = UNKNOWN
     assert around.Turning(body).passing().joints is None
+    waited, clock = [], [0.0]
+    monkeypatch.setattr(around, "time", SimpleNamespace(monotonic=lambda: clock[0], time=time.time, sleep=time.sleep))
+
+    def after(self, seq, timeout, first=Eye.next):
+        waited.append(timeout)
+        clock[0] += 0.5
+        return first(self, seq, timeout)
+
+    frames[:] = [(0.7, {"head_moving": True}), (0.7, {"head_moving": True}), (0.7, {}), (0.75, {})]
+    monkeypatch.setattr(Eye, "next", after)  # his head is on its way down: a whole step from when it is there
+    assert around.Turning(body).passing().place == pytest.approx((0.075, 0, 0))
+    assert waited == pytest.approx([around.PASSING_S] * 3 + [around.PASSING_S - 0.5])
+    monkeypatch.undo()
+    monkeypatch.setattr(around, "Eye", Eye)
     frames[:], rows["gyro"] = [(0.7, {})], 1.0  # before his first step he stands, and no picture gets better than that
     monkeypatch.setattr(Eye, "next", lambda self, after, timeout, first=Eye.next: first(self, after, timeout) or pytest.fail())
     assert around.Turning(body).passing().place == pytest.approx((0.07, 0, 0))

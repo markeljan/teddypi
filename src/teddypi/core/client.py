@@ -38,6 +38,8 @@ from teddypi.motion import usual
 from teddypi.teddyd.client import TeddydClient, TeddydError
 
 if TYPE_CHECKING:
+    from threading import Thread
+
     from teddypi.motion.beat import Ears
 
 BodyError = TeddydError
@@ -156,8 +158,11 @@ class BodyClient:
         move = usual.of(move)
         ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s)
         try:
-            if looks and count > BLINDLY and (went := self._along(move, ask, timeout if wait else 0.0)):
-                return went
+            if looks and count > BLINDLY and (went := self._along(move, lambda down: ask(timeout=5, tilt_deg=down)["job"])):
+                job, watcher = went
+                if wait:
+                    watcher.join(timeout)
+                return self.teddyd.call("job", id=job["id"])["job"] if wait else job
             return ask(timeout=timeout + 5 if wait else 5, wait=wait, wait_s=timeout)["job"]
         except BodyError:
             own = next((m for m in self.moves() if m["name"] == move and m["source"] == "self-made"), None)
@@ -168,28 +173,45 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
-    def _along(self, move: str, ask: Callable[..., dict], wait_s: float) -> dict | None:
-        """He begins these steps and looks where he goes. None: they are not of that kind, or his camera is out."""
+    def _along(self, move: str, begin: Callable[[float], dict], left: int = 0) -> tuple[dict, Thread] | None:
+        """He takes these steps and looks where he goes (`going.along`). begin gets how far down his head has to look for that.
+        None: they are not of that kind, or his camera is out."""
         from teddypi.motion import going
 
         if not going.by_sight(move) or Eye("head").latest() is None:
             return None
-        job, watcher = going.along(self, lambda: ask(timeout=5, tilt_deg=going.TILT)["job"], move, self.room_ahead)
-        if not wait_s:
-            return job
-        watcher.join(wait_s)
-        return self.teddyd.call("job", id=job["id"])["job"]
+        return going.along(self, lambda: begin(going.TILT), move, self.room_ahead, left)
+
+    def _looks_now(self, goes: dict, left: int) -> bool:
+        """He walks already, and nobody has watched where he goes. Now he does. False: he can't."""
+        def begin(down: float) -> dict:
+            now = self.teddyd.call("steer", job=goes["job"], tilt_deg=down)
+            if not now["looks"]:
+                raise BodyError("I can't look where I go now")
+            return now | {"id": now["job"]}
+
+        try:
+            return self._along(goes["move"], begin, left) is not None
+        except BodyError:
+            return False
 
     def steer(self, heading: float | None = None, count: int | None = None, job: int | None = None, why: str = "",
-              turn: float = 0.0) -> None:
+              turn: float = 0.0, looks: bool = True) -> dict:
         """In the middle of a walk, ahead or back, he goes on in a curve, without a stop. turn: so many degrees further to
         the left than he was to go (- = right). 20 take him about 2 s, 90 about 6. heading: in this direction, in the degrees
         of `now().heading`. count: he takes so many steps from now on, however many he was to take, 0 = he stops with the
         next one. In the middle of a turn on the spot he turns further or less far, a count is 15 degrees more from where he
         faces by then, and 0 = that is enough. A quick turn he cannot turn round in the middle of. why: he stops with the
         next one because something is in his way, in his own words, and the job has failed for that. job: only while he still
-        does this one. BodyError: he neither walks nor turns, or he is about to stop."""
-        self.teddyd.call("steer", heading=heading, count=count, job=job, why=why, turn=turn)
+        does this one. BodyError: he neither walks nor turns, or he is about to stop.
+        looks: a walk of five steps or fewer he has begun blindly. With more than five before him he looks where he goes from
+        now on, as with `act`, and his head goes down for that while he walks. The answer: "looks", whether he does (not
+        when his head is turned aside, his camera is out or these steps are too quick for it: he goes on all the same),
+        "count", so many steps he has altogether now, and "heading", in which direction he goes."""
+        goes = self.teddyd.call("steer", heading=heading, count=count, job=job, why=why, turn=turn)
+        if looks and not (goes["looks"] or why) and (count or 0) > BLINDLY:
+            goes["looks"] = self._looks_now(goes, count)
+        return goes
 
     def vary(self, move: str, tempo: float = 1.0, size: float = 1.0, swings: int | None = None, other_hand: bool = False,
              usually: bool = False) -> dict:

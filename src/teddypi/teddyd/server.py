@@ -42,6 +42,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import NamedTuple
@@ -127,7 +128,7 @@ class Job:
     trace: str | None = None  # path of the IMU trace when asked for (trace: true)
     everyday: bool = False  # verified library moves with bounded recovery
     aside: bool = field(default=False, repr=False)  # a gesture by the way (Teddyd.aside): nobody is told about it
-    tilt_deg: float | None = field(default=None, repr=False)  # his head goes there before he begins, and up again afterwards
+    tilt_deg: float | None = field(default=None, repr=False)  # so he looks at his way: before he begins, or further on
     in_hands: bool = field(default=False, repr=False)  # somebody was handling him when it was asked for
     in_stance: bool = field(default=False, repr=False)  # his legs carry him in his stance, or are on their way there
     step: Step = field(default=Step(), repr=False)  # how far one count usually takes him
@@ -541,13 +542,30 @@ class Teddyd:
     def _looks_first(self, tilt_deg: float) -> None:
         """His head goes there while the rest of him keeps still: the camera cannot check a turn of it once he walks. From
         whoever stands beside him and has sent him off it turns back as well, or he would not see where he goes."""
-        head, lowered = self.head, self.lowered
-        back = lowered[1] if lowered and lowered[0] == head.wishes else head.goal["tilt"]
-        with contextlib.suppress(HeadBusy):  # a stop came first
-            self.lowered = head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)["wish"], back
+        head = self.head
+        self._lowers(lambda: head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)["wish"])
         end = time.monotonic() + LOOKS_FIRST_S
         while head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
             pass
+
+    def _looks_now(self, job: Job, tilt_deg: float) -> bool:
+        """The same when he walks already and is sent further than he should go blindly. False: somebody watches his way as it
+        is, or he can't look there now. A head that is turned aside stays so, because no camera could check its way back."""
+        head = self.head
+        if job.tilt_deg is not None or head.busy or abs(head.neck.command["pan"]) > neck.EASY_DEG or "tilt" in head.neck.locked:
+            return False
+        job.tilt_deg = tilt_deg
+        return self._lowers(lambda: head.dip(tilt_deg))
+
+    def _lowers(self, wish: Callable[[], int]) -> bool:
+        """His head goes down for a walk, and when that is over as far up as it was."""
+        lowered = self.lowered
+        back = lowered[1] if lowered and lowered[0] == self.head.wishes else self.head.goal["tilt"]
+        try:
+            self.lowered = wish(), back
+        except HeadBusy:  # a stop came first
+            return False
+        return True
 
     def _looks_up(self, now: float) -> None:
         """What his head went down for is over, and he has seen on the carpet where he stands."""
@@ -1083,9 +1101,11 @@ class Teddyd:
 
     def _op_steer(self, msg):
         """In the middle of a walk or a turn: another direction, `turn` degrees further to the left, or so many steps from now
-        on. why: he stops, for this reason. job: only while he still does this one."""
+        on. why: he stops, for this reason. job: only while he still does this one. The answer's `looks`: somebody watches
+        where he goes. tilt_deg: whoever asks will do that from now on, so his head goes there, and `looks` is whether it
+        does."""
         heading, count, why = msg.get("heading"), msg.get("count"), str(msg.get("why") or "")[:200]
-        turn, heading = float(msg.get("turn") or 0), None if heading is None else float(heading)
+        turn, heading, tilt = float(msg.get("turn") or 0), None if heading is None else float(heading), msg.get("tilt_deg")
         if not math.isfinite(turn + (heading or 0)):
             raise ValueError(f"{heading if turn == 0 else turn} is no direction")
         if count is not None and (type(count) is not int or not 0 <= count <= MOST_STEPS):
@@ -1096,7 +1116,8 @@ class Teddyd:
         job.count = max(1, steps)
         if heading is not None or turn:
             job.params |= {"steered": True, "heading": round(goes, 1)}
-        return {"job": job.id, "count": job.count}
+        return {"job": job.id, "move": job.skill, "count": job.count, "heading": round(goes, 1),
+                "looks": job.tilt_deg is not None if tilt is None else self._looks_now(job, float(tilt))}
 
     def _op_aside(self, msg):
         return {"ms": self.aside(str(msg.get("move") or ""))}

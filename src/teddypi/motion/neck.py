@@ -488,6 +488,26 @@ class Neck:
             self.far_until, self.stays = self._clock() + (ASKED_HOLD_S if stays else FAR_HOLD_S), stays
         return out
 
+    def dip(self, tilt: float, cancelled: Callable[[], bool] = lambda: False) -> Look:
+        """Up or down in the middle of a walk. All of him sways then, so no picture could tell what the head does: it goes only
+        where it has always gone, and the next look, when he stands again, shows whether it went."""
+        out, (least, most) = Look(why=self._blocked("tilt") or ""), self.range["tilt"]
+        to, (low, high) = min(most, max(least, float(tilt))), self.clear["tilt"]
+        if not out.why and not low <= to <= high:
+            out.why = RESTLESS
+        if not out.why and abs(step := to - self.command["tilt"]) >= 1:
+            self.moving = True
+            try:
+                self._pulse("tilt", to, ms := math.ceil(MS_PER_DEG * max(abs(step), LEAST_DEG)))
+                self._sleep(ms / 1000 + SETTLE_S)
+            finally:
+                self.moving = False
+            self.holds["tilt"], self.seen, self.last_move = True, False, self._clock()
+            self.angle["tilt"] = GOES * self.command["tilt"]  # where it was held when somebody overruled this
+            out.why = "stopped" if cancelled() else ""
+        out.pan, out.tilt, out.seen, out.ok = self.angle["pan"], self.angle["tilt"], self.seen, not out.why
+        return out
+
     def reach(self, side: int, cancelled: Callable[[], bool] = lambda: False) -> Look:
         """How far does the head go to that side (1 left, -1 right)? On in small steps from where it has always gone, to
         `FURTHEST_DEG` at most, or as far as somebody lets him. Where the camera sees less of a step than it should,

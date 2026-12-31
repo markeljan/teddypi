@@ -211,6 +211,14 @@ class Head:
             self.goal = {k: min(self.neck.range[k][1], max(self.neck.range[k][0], v)) for k, v in asked.items()}
             return {**self.goal, "wish": self.wishes}
 
+    def dip(self, tilt: float) -> int:
+        """Down or up in the middle of a walk, when no camera can check it (`Neck.dip`). Returns the number of this wish."""
+        with self._cond:
+            self._start(lambda cancelled: self.neck.dip(tilt, cancelled))
+            low, high = self.neck.range["tilt"]
+            self.goal = self.goal | {"tilt": min(high, max(low, float(tilt)))}
+            return self.wishes
+
     def explore(self, side: str, done: Callable[[Look], None] | None = None) -> None:
         """Find out how far the neck goes to that side, "left" or "right" (`Neck.reach`): about 15 s, then he looks ahead
         again and `state()["range_deg"]` says it. Only when somebody asks for it. A stop or a newer look ends it, and

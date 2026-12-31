@@ -463,6 +463,27 @@ def test_down_to_the_floor_and_up_again_he_looks_without_a_rest():
         assert got.ok and got.seen and head.tilt == pytest.approx(tilt, abs=1.2) and head.t - began < 3.5
 
 
+def test_in_the_middle_of_a_walk_it_goes_down_unwatched_and_the_next_look_shows_whether_it_did():
+    head = Head()
+    n, eye = make(head), head.eye
+    assert n.aim(17, 5).ok
+    head.eye, sent, began = lambda: pytest.fail("all that he sees sways"), len(head.sent), head.t
+    n._eye = head.eye
+    got = n.dip(-32)
+    assert got.ok and not got.seen and not n.moving and head.t - began < 1
+    assert [(s[1], s[3]) for s in head.sent[sent:]] == [(pytest.approx(-32, abs=0.1), (1,))]
+    assert head.pan == pytest.approx(17, abs=0.1)
+    assert n.dip(-32).ok and len(head.sent) == sent + 1  # it is there already
+    assert n.dip(20).why == neck.RESTLESS and len(head.sent) == sent + 1  # so far up it has never been
+    n._eye = eye
+    got = n.aim(17, 5)
+    assert got.ok and got.seen and head.tilt == pytest.approx(5, abs=1.2)
+    n.dip(-32)
+    head.tilt, n._send = 5.0, lambda ms, pulses: None  # that time it had not moved, and does not now
+    assert not n.aim(17, 5).ok and "stuck" in n.locked["tilt"]
+    assert "stuck" in n.dip(-32).why
+
+
 def test_the_head_rests_after_travelling_one_way():
     head = Head()
     n = make(head)

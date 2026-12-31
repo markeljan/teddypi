@@ -385,11 +385,16 @@ class Turning:
 
     def passing(self) -> View:
         """What he sees in the middle of a walk, at the calmest moment of a whole step: his head turns and tips by up to 60
-        degrees a second, then by 10 to 20, and that blurs his picture by 3 to 5 pixels. BodyError: he sees nothing clearly."""
-        eye, seq, end, calm, best = Eye("head"), 0, time.monotonic() + PASSING_S, SHAKY_DPS, None
+        degrees a second, then by 10 to 20, and that blurs his picture by 3 to 5 pixels. While his neck moves his head he waits
+        for that first. BodyError: he sees nothing clearly."""
+        eye, seq, began, calm, best = Eye("head"), 0, time.monotonic(), SHAKY_DPS, None
+        end = began + PASSING_S
         while (frame := eye.next(seq, max(0.0, end - time.monotonic()))) is not None:
             seq, rows = frame.seq, self.body.feed.window(0.5)
-            if frame.meta.get("head_moving") or not len(rows):
+            if frame.meta.get("head_moving"):
+                end = min(began + PICTURE_S, time.monotonic()) + PASSING_S
+                continue
+            if not len(rows):
                 continue
             at = int(np.abs(rows["mono"] - frame.mono).argmin())
             # over some samples: a single one of its coarse axis says little

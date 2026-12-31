@@ -1,8 +1,10 @@
 """The door every brain uses, against the real daemon on the simulated board."""
 
+import contextlib
 import fcntl
 import json
 import math
+import threading
 import time
 
 import numpy as np
@@ -555,6 +557,50 @@ def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client
     until(lambda: teddy.body._guard and teddy.body._guard.steer)
     client.stop()
     assert not looks and head.goal["tilt"] == 10
+
+
+def test_sent_further_in_the_middle_of_a_few_blind_steps_he_begins_to_look(client, teddy, monkeypatch):
+    client.teddyd.call("tether", on=False)
+    head, looks, eye = teddy.d.head, [], EyeWriter("head", 64, 48)
+
+    def sees(turning, seen, to, passing):
+        looks.append((head.goal["tilt"], passing, client.now().job))
+        return way.Free(8.0, "a black cable", at=client.now().place)
+
+    def walks():
+        eye.write(np.zeros((48, 64, 3), np.uint8))
+        job = client.act("walk_forward", 5)["id"]
+        until(lambda: client.now().job == job and teddy.body._guard and teddy.body._guard.steer)
+        until(lambda: goes_on(3))  # he sways before his first step, and then somebody may send him elsewhere
+        return job
+
+    def goes_on(count):
+        with contextlib.suppress(BodyError):
+            return client.steer(count=count)
+
+    monkeypatch.setattr(client, "room_ahead", sees)
+    client.look(tilt=10)
+    until(lambda: not head.busy)
+    with bus.subscribe("moved") as told:
+        job = walks()
+        assert head.goal["tilt"] == 10 and client.steer(count=5)["looks"] is False and head.goal["tilt"] == 10
+        goes = client.steer(count=20)
+        assert goes["looks"] and goes["job"] == job and goes["count"] >= 20 and head.goal["tilt"] == way.TILT
+        assert client.steer(count=15)["looks"] and [t.name for t in threading.enumerate()].count("floor") == 1
+        end = told.get(20).data
+        assert looks == [(way.TILT, True, job)] and (end["job"], end["guard"]) == (job, "in_the_way")
+        assert end["error"] == "I stopped in front of a black cable."
+        until(lambda: head.goal["tilt"] == 10 and not head.busy)  # and up again
+        for keeps_him, ends in (lambda: head.neck.command.update(pan=30.0), lambda: head.neck.command.update(pan=0.0)), (
+                lambda: monkeypatch.setattr(Eye, "latest", lambda self, max_age=2.0: None), lambda: None):
+            looks.clear()
+            walks()
+            keeps_him()
+            goes = client.steer(count=20)  # he goes on all the same
+            assert goes["count"] >= 20 and not goes["looks"] and head.goal["tilt"] == 10
+            client.stop()
+            ends()
+            assert told.get(5).data["result"] == "cancelled" and not looks
 
 
 def test_sent_to_somebody_in_the_middle_of_a_walk_he_stops_with_the_next_step(client, teddy):
