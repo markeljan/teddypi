@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -113,8 +114,10 @@ def one(r: models.Route, q: dict, images: list[bytes]):
         return models._decision(r, q["about"], q["asks"], images, WAIT_S)
     if not q["prompt"]:
         return models._guess(r, q["about"], q["asks"], images, WAIT_S)
-    run = models._at_once if q["job"] in models.AT_ONCE and r.via == "claude" else models.RUNNERS[r.via]
-    return run(r, q["prompt"], q["system"] or models.PLAIN, q["schema"], images, WAIT_S, "web" if q["set"] == "search" else False)
+    web = "web" if q["set"] == "search" else False
+    quick = q["job"] in models.AT_ONCE and r.via == "claude" and not web  # the same rule as his own, in models.ask
+    run = partial(models._at_once, q["job"]) if quick else models.RUNNERS[r.via]
+    return run(r, q["prompt"], q["system"] or models.PLAIN, q["schema"], images, WAIT_S, web)
 
 
 def ask(folder: Path, routes: list[tuple[models.Route, list[str]]], first: int, again: int, most: float) -> None:
