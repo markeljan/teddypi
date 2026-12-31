@@ -268,6 +268,7 @@ def test_none_of_the_named_ones_needs_a_new_start():
     import teddypi.lab.gate
     import teddypi.lab.practice
     import teddypi.lab.service
+    import teddypi.motion.following
     import teddypi.teddyd.server
     import teddypi.voice.service  # noqa: F401
     from teddypi.companion import CompanionEngine

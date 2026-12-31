@@ -13,7 +13,7 @@ from teddypi.core import bus
 from teddypi.lab import dance, dream
 from teddypi.lab.dream import EFFECTS, Dreamer, Idea, _few, what_for
 from teddypi.lab.joints import JOINTS, mirror
-from teddypi.lab.practice import plan
+from teddypi.lab.practice import dreamed
 from teddypi.lab.sim import World, model_path
 from teddypi.motion.tunes import RATE, Tunes, tune, tune_to
 
@@ -151,13 +151,13 @@ def test_whoever_asks_for_a_dance_gets_another_one(quick, monkeypatch):
 def test_dances_come_late_in_his_practice(dreamer):
     """After everything else that he does with both feet on the floor and without his ankles' help, and each for itself."""
     lib = dreamer.library
-    order = [(kind, lib.get(name)["move"]) for name, kind in plan(lib)]
+    order = [(kind, lib.get(name)["move"]) for name, kind in dreamed(lib)]
     first = [kind for kind, _ in order].index("dance")
     calm = {kind for kind, move in order if not (EFFECTS[kind].lifts or EFFECTS[kind].composed or move.get("balance"))}
     assert len(calm) > 8 and calm <= {kind for kind, _ in order[:first]}
     last = max(n for kind, n in dreamer.mind.elites if kind == "dance")
     danced(dreamer, last)  # which says nothing about the others
-    assert {f"dance_{last - 1}"} <= {name for name, kind in plan(lib) if kind == "dance"} <= {f"dance_{n}" for n in range(1, last)}
+    assert {f"dance_{last - 1}"} <= {name for name, kind in dreamed(lib) if kind == "dance"} <= {f"dance_{n}" for n in range(1, last)}
 
 
 def test_the_other_side_of_what_has_no_sides_is_the_stand():

@@ -72,11 +72,11 @@ class Leader:
     def __init__(self, turning: Turning, look: Callable[[bytes], object], over: Callable[[], bool],
                  again: Callable[[], bool]) -> None:
         self.turning, self.look, self.over, self.again = turning, look, over, again
-        self.seem, self.seemed = NEAR_M, 0.0  # so far away a model guesses they are when they are with him, and when they left
+        self.seem = self.seemed = 0.0  # so far away a model guesses they are when they are with him, and when they left
 
     def nearest(self, jpeg: bytes) -> SimpleNamespace:
         """`look` for whoever is nearest, whether they face him or not, and as far away as they really are."""
-        share = NEAR_M / self.seem
+        share = NEAR_M / self.seem if self.seem else 1.0
         return SimpleNamespace(people=[p | {"facing": False, "distance_m": share * (p.get("distance_m") or 0.0) or None}
                                        for p in self.look(jpeg).people])
 
@@ -87,6 +87,7 @@ class Leader:
         came = asks = True  # he has just come to them; a model has to look whether they are with him
         was = last = None  # his picture of them, and the one before
         side = 1.0  # to the left, 1, or to the right, -1, he has seen somebody walk last
+        self.seem = self.seem or NEAR_M
         self.again()  # that was before he came
         while time.monotonic() < end and not self.over():
             if self.again():
