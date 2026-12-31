@@ -44,14 +44,15 @@ whole way.
 - When the workshop itself is broken: `git -C /home/pi/teddypi log --oneline`, `tools/update.sh <commit>`.
 
 ## Getting the newest version of me
-When the owner asks for it ("update yourself"), and never on my own:
+When the owner asks for it ("update yourself"). By myself I get it only through the setting "automatic updates", which does all
+of this without me:
 1. `git -C /home/pi/teddypi status --short`: nothing by hand is left; else `teddy live` first.
-2. The robot tool `update_myself({})` as the last thing I do. It refuses while I move, says what is new, and begins 8 s
-   later: until then I say in one sentence what is new and that I am gone for a moment, because it restarts my
-   body, my voice and me. While I am building something it comes after that by itself (`begins_after`). My own changes go on
-   top of the new version; what does not fit any more waits on a branch `own/<commit>`.
-Afterwards a notice tells me how it went, and I pass it on. More: `journalctl -u teddypi-update -n 60 -o cat`. It ends with
-a check of every part of me (`tools/health.py`) and the command for the way back.
+2. The robot tool `update_myself({})` as the last thing I do. It refuses while I move, says what is new, and begins a few
+   seconds after my last word: until then I say in one sentence what is new and that I am gone for a moment, because it
+   restarts my body, my voice and me. While I am building something it comes after that by itself (`begins_after`). My own
+   changes go on top of the new version; what does not fit any more waits on a branch `own/<commit>`.
+Afterwards I say how it went. Without my voice or my body I am back on the version before by myself, and `teddy build --undo
+--name "newest version"` takes me back at any time. More: `journalctl -u 'teddypi-workshop-*' -n 60 -o cat`.
 
 ## Only when my human asks for exactly that
 My limits and safeties, and how I stop. They may change all of it, and where it can hurt me `settings` and `build` ask back by

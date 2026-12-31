@@ -1016,6 +1016,96 @@ def test_he_runs_another_branch_and_comes_back(teddy, monkeypatch):
     assert "Not now" in goes("new walk")["why"]
 
 
+NEWEST = OTHER_VERSION.replace('git switch -q "$1" 2> /dev/null || git switch -q --detach "$1"', """touch .git/way-back
+if [ "$1" = main ]; then git switch -q main && git merge -q --ff-only origin/main; else git switch -q --detach "$1"; fi""")
+
+
+@pytest.fixture
+def newest(teddy, monkeypatch):
+    """GitHub's main goes on: `newest(steady="")` is a version with that file. Then he gets it, unasked or not, and this is what
+    becomes of it."""
+    monkeypatch.setattr(parts, "answers", lambda part, wait_s=0: part != "voice" or not teddy.has("deaf"))
+    monkeypatch.setattr(builder, "WELL_S", 0.1)
+    monkeypatch.setattr(builder, "SURE_S", 0.1)
+    monkeypatch.setattr(shop, "bring_back", lambda branch: None)
+    (teddy.his / "tools").mkdir()
+    (teddy.his / "tools/update.sh").write_text(NEWEST)
+    (teddy.his / "tools/update.sh").chmod(0o755)
+    teddy.commit("The way there", **{"tools/health.py": HEALTH})
+    teddy.git("push", "-q", "origin", "main")
+    other = teddy.his.parent / "other"
+    teddy.git("clone", "-q", str(teddy.github), str(other), cwd=teddy.his.parent)
+
+    def goes_on(**files: str) -> str:
+        teddy.commit(f"With {' and '.join(files)}", cwd=other, **files)
+        teddy.git("push", "-q", "origin", "main", cwd=other)
+        return teddy.git("rev-parse", "HEAD", cwd=other)
+
+    def gets(to: str, **how) -> dict:
+        name = shop.branch("main", to=to, new=["Walks well"], **how)["name"]
+        b = until(lambda: (b := shop.load(name))["state"] not in shop.BUSY and b)
+        assert not (teddy.his / ".git/way-back").exists()  # he knows now whether it works
+        return b
+    return goes_on, gets
+
+
+def test_a_new_version_that_nobody_has_asked_for(teddy, newest):
+    goes_on, gets = newest
+    main = lambda: (teddy.git("branch", "--show-current"), teddy.git("rev-parse", "main"))  # noqa: E731
+    with bus.subscribe("felt", "warn") as heard:
+        good = goes_on(walk="well")
+        assert gets(good, unasked=True)["state"] == "live" and main() == ("main", good)
+        ev = heard.get(5)
+        assert ev.topic == "felt" and "newest version by myself. New in it: Walks well." in ev.data["text"]
+        with pytest.raises(ValueError):
+            workshop.undo()  # "take that back" is about something that they have asked for
+        lame = goes_on(lame="")  # his lab does not work with it, and nobody is there who would notice
+        for _ in range(2):
+            b = gets(lame, unasked=True)
+            assert b["state"] == "failed" and "my lab does not come up with it" in b["why"] and main() == ("main", good)
+            time.sleep(1)  # they are called by the second
+        ev = heard.get(5)  # and only now, when he gives it up
+        assert ev.topic == "warn" and "my lab does not come up with it. I stay with the one I have" in ev.data["text"]
+        assert teddy.built.get(0.1) is None and heard.get(0.1) is None
+    assert gets(lame)["state"] == "live" and "something is wrong with my lab" in teddy.built.get(5).data["says"]  # they want it
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_switched_off_in_the_middle_of_a_new_version(teddy, newest, monkeypatch):
+    """At his next start he is what he was before (tests/test_update.py), and then he begins once more. The same on the way back."""
+    was, new, real = teddy.git("rev-parse", "HEAD"), newest[0](walk="well"), builder._version
+
+    def cut_off(begins) -> str:
+        monkeypatch.setattr(builder, "_version", lambda *_: sys.exit())
+        begins()
+        name = shop.builds()[0]["name"]
+        until(lambda: shop.load(name)["state"] == "starting"
+              and not shop.alive(shop.update(name, spawned=time.time() + 60)))  # his clock is behind
+        monkeypatch.setattr(builder, "_version", real)
+        shop.catch_up()
+        return teddy.built.get(20).data["says"]
+    assert cut_off(lambda: shop.branch("main", to=new)) == "I run my newest version now." and teddy.git("rev-parse", "main") == new
+    assert cut_off(workshop.undo) == "I am back to what I was before." and teddy.git("rev-parse", "HEAD") == was
+    shop.catch_up()
+    assert teddy.built.get(0.2) is None
+
+
+def test_what_he_is_building_goes_to_work_before_a_new_version(teddy, newest, monkeypatch):
+    goes_on, _ = newest
+    at_work = ["my whistle"]
+    monkeypatch.setattr(builder.version, "building", lambda: at_work)
+    name = shop.branch("main", to=goes_on(walk="well"))["name"]
+    time.sleep(0.5)
+    assert shop.how_far(shop.load(name)) == "My newest version is next." and not teddy.has("walk")
+    at_work.clear()
+    assert teddy.built.get(20).data["says"] == "I run my newest version now." and teddy.has("walk")
+    at_work.append("my whistle")
+    name = shop.branch("main", to=goes_on(jump="high"))["name"]
+    assert "I have stopped" in workshop.undo()
+    until(lambda: shop.load(name)["state"] == "stopped")
+    assert teddy.built.get(0.1) is None and not teddy.has("jump")
+
+
 def test_a_branch_that_they_want_to_keep_goes_into_main(teddy, monkeypatch, tmp_path):
     monkeypatch.setattr(parts, "answers", lambda part, wait_s=0: True)
     monkeypatch.setattr(parts, "started", lambda who, before: "")

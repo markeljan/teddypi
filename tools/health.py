@@ -13,14 +13,13 @@ import socket
 import subprocess
 import sys
 import time
-from contextlib import suppress
 
 from teddypi.core import bus
 from teddypi.core.client import LabClient
 from teddypi.core.feed import BodyFeed, Eye
 from teddypi.core.paths import run_dir, user_dir
 from teddypi.lab import practice
-from teddypi.teddyd.client import TeddydClient, TeddydError
+from teddypi.teddyd.client import TeddydClient
 
 SOLES_OFF_MM = 5
 DIM = 20  # pictures a second: 30 by day. In dim light the camera keeps its eye open for longer, 10 in the evening, 5 at night
@@ -158,13 +157,6 @@ def files() -> str:
 PARTS = (services, body, camera, lab, tools, abilities, voice, files)
 
 
-def untried() -> str:
-    """What he offers when the new version has brought moves that his body has never done."""
-    with suppress(TeddydError):
-        return practice.offer(TeddydClient().call("moves")["moves"])
-    return ""
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--wait", type=float, default=0, help="seconds until everything has to work")
@@ -184,7 +176,7 @@ def main() -> None:
             wrong.append(part.__name__)
         print(f"{'ok   ' if ok else 'WRONG'} {part.__name__:10} {text}", flush=True)
     if args.tell:
-        text = "and every part of me works." + untried()
+        text = "and every part of me works." + practice.untried()
         if wrong:
             text = f"but something is wrong with my {' and my '.join(wrong)}."
         bus.publish("warn", {"text": f"I have my newest version now, {text}", "kind": "update"}, src="shell")

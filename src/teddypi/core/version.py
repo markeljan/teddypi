@@ -1,22 +1,28 @@
-"""The newest version of him, when his human asks for it ("update yourself"). tools/update.sh does the work, in a unit of
-its own, because it restarts whoever asked: `journalctl -u teddypi-update -o cat` has what it did and the way back.
-
-What he is building just now goes to work before that: a new version in the middle of it made one change that somebody was
-waiting for five minutes longer (December 28, 2026)."""
+"""The newest version of him: when his human asks for it ("update yourself"), and by himself where somebody has switched that on
+(the setting "automatic updates"). His workshop changes him over as to any other branch of his (`change_over` in
+workshop/builder.py, with tools/update.sh): what somebody waits for goes to work first, and a version that leaves him without his
+voice or his body he leaves again by himself."""
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import subprocess
-import sys
 import time
 from pathlib import Path
 
+from teddypi.core import bus
+
+log = logging.getLogger("teddypi.version")
 REPO = Path(__file__).resolve().parents[3]
-IN_S = 8  # so long he has to say that he is gone for a moment
-WAITS_S = 3600  # and the longest that it waits for what he is building
-UNIT = "teddypi-update"
-FIRST = '"$1" -m teddypi.core.version; exec "$2"'  # whatever becomes of the first: the new version has to come
+IN_S = 8  # it begins about so long after the last word: by then he has said what is new
+BY_HIMSELF = False  # he gets his newest version without being asked, as soon as nobody needs him
+LOOKS_S, AGAIN_S = 1800, 300  # so often he looks whether there is one, and so soon again when GitHub did not answer
+ALONE_S = 180  # nobody has talked with him or touched him for so long
+TRIES = 2  # one that does not work he tries once more, and then he waits for the next
+LOW_MV = 11_000  # below that he might go off in the middle of it
+
+_next = time.monotonic() + ALONE_S  # whoever has just switched him on wants something of him
 
 
 def _run(*args: str) -> str:
@@ -34,40 +40,96 @@ def building() -> list[str]:
     """What he is building just now, and somebody waits for."""
     from teddypi.workshop import shop
 
-    return [shop.called(b) for b in shop.running()]
+    return [shop.called(b) for b in shop.running() if not b.get("branch")]
 
 
-def update() -> list[str]:
-    """Begins it if there is a newer version, and says what is new in it, the latest first. What he is `building` goes to work
-    before it does. ValueError: not now."""
+def newer() -> list[str]:
+    """What GitHub has that he does not have, the latest first."""
     _run("git", "fetch", "-q", "origin")
-    new = _run("git", "log", "--no-merges", "--format=%s", "HEAD..origin/main").splitlines()
-    if new:
+    return _run("git", "log", "--no-merges", "--format=%s", "HEAD..origin/main").splitlines()
+
+
+def update(**how) -> list[str]:
+    """Begins it if there is a newer version, and says what is new in it. ValueError: not now."""
+    from teddypi.workshop import shop
+
+    if new := newer():
         if changed := _run("git", "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"somebody is at work on my code: {changed[:200]}")
-        script = [str(REPO / "tools/update.sh")]
-        if first := building():
-            if not subprocess.run(["systemctl", "is-active", "-q", UNIT], stdin=subprocess.DEVNULL).returncode:
-                raise ValueError(f"it is on its way already, and comes as soon as I am through with {first[0]}")
-            script = ["bash", "-c", FIRST, "update", sys.executable, *script]
-        _run("sudo", "systemd-run", "--collect", f"--unit={UNIT}", "--uid=pi", "--setenv=TEDDYPI_TELL=1",
-             f"--on-active={IN_S}", "--timer-property=AccuracySec=1", *script)
+        if at := [b["name"] for b in shop.running() if b.get("branch") == "main"]:
+            if not how:  # he has begun by himself, and now somebody wants to hear how it goes
+                shop.update(at[0], unasked=False)
+            first = building()
+            raise ValueError("it is on its way already" + (f", and comes as soon as I am through with {first[0]}" if first else ""))
+        shop.branch("main", to=_run("git", "rev-parse", "origin/main"), new=new, **how)
     return new
 
 
-def wait(told_s: float = 15) -> None:
-    """In that unit, until he is through with what he is building, has said so and shown it."""
-    from teddypi.workshop import parts
+# ---- by himself -----------------------------------------------------------------------------------------------------
 
-    end = time.monotonic() + WAITS_S
-    while building() and time.monotonic() < end:
-        time.sleep(1)
-    time.sleep(told_s)
+
+def by_himself() -> bool:
+    """The program of his abilities asks every minute. True: his newest version is on its way, because he may get it unasked and
+    nobody needs him. Not when somebody has put him on another branch or an older version: they want him there."""
+    global _next
+    if not BY_HIMSELF or time.monotonic() < _next:
+        return False
+    if why := needed():
+        log.debug("no new version now: %s", why)
+        return False
+    _next = time.monotonic() + LOOKS_S
     try:
-        parts.wait_until_free(["teddyd", "voice"])
-    except parts.NotNow as e:
-        logging.warning("%s", e)
+        return _run("git", "branch", "--show-current") == "main" and bool(newer()) and not in_vain(
+            _run("git", "rev-parse", "origin/main")) and bool(update(unasked=True))
+    except ValueError as e:
+        log.info("no new version now: %s", e)
+        _next = time.monotonic() + AGAIN_S
+        return False
 
 
-if __name__ == "__main__":
-    wait()
+def in_vain(commit: str) -> bool:
+    """Has he tried this one, and it did not work, or somebody did not want it?"""
+    from teddypi.workshop import shop
+
+    went = [b["state"] for b in shop.builds() if b.get("to") == commit]
+    return went.count("failed") >= TRIES or bool({"stopped", "undone"} & {*went})
+
+
+def needed() -> str:
+    """Who would miss him if he started anew now. "": nobody."""
+    from teddypi import abilities
+    from teddypi.core.client import BodyError, LabClient
+    from teddypi.mind import signin
+    from teddypi.teddyd.client import TeddydClient, TeddydError
+    from teddypi.voice.client import VoiceClient
+    from teddypi.workshop import builder, parts, shop
+
+    if first := building():
+        return f"I am building {first[0]}"
+    if any(b["state"] == "live" and not shop.public(b) and time.time() - b.get("live_at", 0) < 1.5 * builder.KEEP_S for b in shop.builds()):
+        return "what I have just built is on its way to GitHub"
+    if any(signin.state(account)["state"] in ("starting", "waiting") for account in signin.FLOWS):
+        return "somebody signs me in"
+    with contextlib.suppress(abilities.AbilityError):
+        if at := abilities.ask("list")["at"]:
+            return f"I am at {at[0]}"
+    with contextlib.suppress(BodyError):
+        if LabClient().call("world", timeout=5).get("practises"):
+            return "I practise"
+    if parts.busy(["teddyd", "voice"], quiet=True):
+        return "I move, or somebody talks with me"
+    ago = [time.time() - ev.t for ev in bus.recent("heard", "said", "moved", n=1)]  # a voice that has just started knows nothing of it
+    with contextlib.suppress(OSError, RuntimeError):
+        voice = VoiceClient(timeout=3).status()
+        ago += [s for who, s in ((voice.get("companion") or {}).get("ago_s") or {}).items() if s is not None and who != "person"]
+        if voice["busy"] or (voice.get("autonomy") or {}).get("session"):
+            return "I am at work on something"
+    if min(ago, default=ALONE_S) < ALONE_S:
+        return "somebody was with me a moment ago"
+    with contextlib.suppress(OSError, TeddydError):
+        body = TeddydClient().state(fresh=True)
+        if body.get("held"):
+            return "somebody holds me"
+        if 0 < (body.get("battery_mv") or 0) < LOW_MV:
+            return "my battery is low"
+    return ""

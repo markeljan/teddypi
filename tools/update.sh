@@ -12,11 +12,49 @@
 # not have this file yet:  ssh pi@teddypi.local bash -s < tools/update.sh
 set -euo pipefail
 
-told= # he will say how it went
+told= begun= # he will say how it went; his files are changing just now
+way=.git/way-back # a script that leads back to the version before, until the new one has shown that it works
 running() { systemctl is-active -q "$1"; }
 # whether commit $1 is GitHub's main and what he has changed himself (also when it is on its way there on a branch teddy/...),
 # and nothing of another branch that he tries out
 his_own() { [[ $(git rev-list "$1" --not origin/main) == $(git rev-list "$1" --not --exclude='origin/teddy/*' --remotes) ]]; }
+
+way_back() { # from commit $2 back to commit $1 on branch $3
+  local boot file new=()
+  boot=$(cat /proc/sys/kernel/random/boot_id)
+  while read -r file; do
+    if [[ -e $file ]] && ! git show "$2:$file" | cmp -s - "$file"; then # nobody has told Git of it
+      mv "$file" "$file.before"
+      echo "The new version brings $file. The one that was there is $file.before now." >&2
+    fi
+    new+=("$file")
+  done < <(git -c core.quotePath=off diff --name-only --no-renames --diff-filter=A "$1" "$2")
+  cat << WAY
+# Written by tools/update.sh, $(date '+%B %-d, %Y, %-I:%M %p'). It leads him back when that breaks off ("now"), and when he was switched
+# off before the new version had shown that it works: teddypi-teddyd.service runs it before anything of him starts.
+[[ \$1 == now || \$(cat /proc/sys/kernel/random/boot_id) != $boot ]] || exit 0
+cd $(printf %q "$PWD") || exit
+[[ \$1 == now ]] || find .git -name '*.lock' -delete # they hold for nobody any more
+since=\$(git log --format=%at HEAD --not --remotes | sort -n | tail -n 1)
+if ((\${since:-0} <= $(date +%s))); then # else he has changed himself after it, and keeps that
+  git rebase --abort 2> /dev/null
+  git reset -q --hard
+  git switch -q ${3:+-C} ${3:---detach} $1 || exit
+  rm -f -- $(if ((${#new[@]})); then printf '%q ' "${new[@]}"; fi)
+  uv sync -q --all-extras --offline
+  sync
+  echo "The new version did not get to its end, and he is back on $1."
+fi
+rm .git/way-back
+WAY
+}
+
+ends() {
+  if [[ $begun ]]; then bash "$way" now || true; fi
+  if [[ $told && ! ${TEDDYPI_LIVE:-} ]]; then rm -f "$way"; fi # his workshop looks for itself whether it works
+  # his human asked him for it, so he says how it went
+  [[ $told || ! ${TEDDYPI_TELL:-} ]] || .venv/bin/python -m teddypi.core.bus warn "My update broke off, and I go on as I was." update
+}
 
 main() {
   local want=${1:-main} branch= goal= before own loose= there leaves mine=() waits=() unit script to voice= parts=() well=0 files=provision/files
@@ -32,14 +70,13 @@ main() {
   cd "$repo"
   # he was switched off while Git was at work: its locks from before that hold for nobody any more
   find .git -name '*.lock' ! -newermt "@$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" -delete
+  if [[ -e $way ]]; then bash "$way" || true; fi
   before=$(git rev-parse --short HEAD)
 
   if grep -qs teddypi-voice /proc/self/cgroup; then # his own brain runs this, and it would end with the voice below
     exec sudo systemd-run --collect --unit=teddypi-update --uid=pi --setenv=TEDDYPI_TELL=1 "$PWD/tools/update.sh" "$want"
   fi
-  if [[ ${TEDDYPI_TELL:-} ]]; then # his human asked him for it, so he says how it went
-    trap '[[ $told ]] || .venv/bin/python -m teddypi.core.bus warn "My update broke off, and I go on as I was." update' EXIT
-  fi
+  trap ends EXIT
   if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
     echo "Somebody changed files here. Commit them on a branch first:"
     git status --short --untracked-files=no
@@ -78,6 +115,11 @@ PY
   elif git merge-base --is-ancestor "$want" origin/main 2> /dev/null && [[ $(git rev-list -n 1 "$want" --not HEAD main) ]]; then
     branch=main goal=$want
   fi
+  if [[ ! -s $way ]]; then # else the version that he runs now has not shown yet that it works, and the older way stays
+    way_back "$before" "${goal:-$want}" "$(git branch --show-current)" > "$way"
+    sync "$way"
+  fi
+  begun=1
   if [[ $branch ]]; then
     git switch -q "$branch"
     if ! git merge -q --ff-only "$goal" 2> /dev/null; then # he has changed his own code (skill self-upgrade)
@@ -117,6 +159,7 @@ PY
     fi
     if [[ $loose ]]; then echo "$loose"; fi
   done
+  sync # he may be switched off at any moment, and then he starts with these files
   uv sync -q --all-extras
   if [[ ! -f src/teddypi/__init__.py ]]; then # a version from before December 28, 2026, when all of him had another name
     local old
@@ -124,6 +167,7 @@ PY
     git show "$before:tools/to_teddy.py" > "$old/to_teddy.py"
     sudo python3 "$old/to_teddy.py" him --back
     cd "$(pwd -P)" # the folder has its old name again
+    rm "$way"
     TONYPI_TELL=${TEDDYPI_TELL:-} TONYPI_LIVE=${TEDDYPI_LIVE:-} exec tools/update.sh "$want"
   fi
   .venv/bin/teddypi-sim install > /dev/null || echo "the simulator's model was not updated (network?)"
@@ -155,7 +199,8 @@ PY
     fi
   done
   sudo systemctl enable -q "${parts[@]}"
-  sync # he may be switched off at any moment, and the new files are only in memory until now
+  sync
+  begun=
   if ! git diff --quiet "$before" HEAD -- provision ":!provision/systemd" ":!$files/codex-live.config.toml" \
       ":!$files/teddypi-bootcheck" ":!$files/teddypi-net-check"; then
     echo "provision/ has more news than this script installs: git diff $before HEAD -- provision"

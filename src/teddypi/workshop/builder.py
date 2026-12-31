@@ -34,7 +34,7 @@ from pathlib import Path
 
 import yaml
 
-from teddypi.core import bus, settings
+from teddypi.core import bus, settings, version
 from teddypi.core.files import keep as write
 from teddypi.core.files import kept
 from teddypi.mind import agents, models, myself
@@ -51,7 +51,7 @@ MOST_TESTS = 8  # files, beside those that use a changed module the most
 BIG = 150  # new lines in what he has taught himself: then the agent looks once more for its own mistakes. His metronome had 46, each
 # of the three rounds on his maps of the rooms more than 300, and every one of these left something that the first to use it would meet
 LISTED = "src/teddypi/config/settings.yaml"
-WELL_S = 30  # every part of him works so soon after all of them have been started anew
+WELL_S, SURE_S = 30, 90  # every part of him works so soon after all of them have been started anew; at the latest
 NEEDS = {"body": "teddyd", "voice": "voice"}  # without one of these he can neither come back nor be told to
 KEEP_S = 600  # so long after it is live it goes to GitHub's main: until then somebody has said "no, not like that"
 AS_HIM = ("-c", "user.name=Teddy", "-c", "user.email=teddy@robot.invalid")
@@ -774,6 +774,8 @@ class Build:
         return ""
 
     def _tell(self, ok: bool, **more) -> None:
+        if self.b.get("unasked"):
+            return self._tell_nobody(ok, more.get("why", ""))
         if self.b.get("by_hand") and not shop.load(self.name).get("left") and "undone" not in more:
             return  # whoever has changed it is waiting for it, and knows
         if ok and (to := self.b.get("default")) and not to["after"]:
@@ -782,6 +784,24 @@ class Build:
                 "says": self.b.get("says") or "What I have changed in myself is at work now.",
                 "show": self.b.get("show"), "asks": False, "waits": False, "why": ""} | more
         bus.publish("built", told | {"says": shop.sentence(told["says"])}, src="workshop")
+
+    def _tell_nobody(self, ok: bool, why: str) -> None:
+        """He has changed over by himself, so nobody waits for a word. He remembers what is new in him, and when he gives a version
+        up he says why."""
+        new = self.b.get("new") or ["nothing that anybody notices"]
+        if ok:
+            bus.publish("felt", {"text": f"I have got my newest version by myself. New in it: {'. '.join(new[:5])}"
+                                         f"{f'. And {len(new) - 5} more' if len(new) > 5 else ''}. {self.b['tries']}".strip(),
+                                 "kind": "update"}, src="workshop")
+        elif version.in_vain(self.b["to"]):
+            bus.publish("warn", {"text": f"There is a new version of me, and it did not work out: {why}. I stay with the one I have until "
+                                         "the next one comes.", "kind": "update"}, src="workshop")
+
+    def _after_the_others(self) -> None:
+        """What he is building just now goes to work before a new version of him: somebody waits for it."""
+        end = time.monotonic() + BUILD_S
+        while version.building() and time.monotonic() < end and not self.over.wait(1):
+            pass
 
     def _failed(self, why: str) -> None:
         log.warning("%s: %s", self.name, why)
@@ -1005,36 +1025,53 @@ def undo(name: str) -> None:
 
 
 def change_over(name: str, want: str, back: bool = False) -> None:
-    """tools/update.sh brings him there. A version that leaves him without his voice or his body he leaves again by himself."""
+    """tools/update.sh brings him there. A version that leaves him without his voice or his body he leaves again by himself, and one
+    that nobody has asked for (core/version.py) when any part of him is worse off with it."""
     it = Build(name)
-    with shop.lock(name):
-        it.update(state="starting", begun=time.time())
+    if back:  # that somebody wants
+        it.update(unasked=False)
+    unasked = it.b.get("unasked", False)
+    with it._watched(), shop.lock(name):
         try:
+            if want == "main" and not back:
+                it._after_the_others()
+            it.update(state="starting", begun=time.time())
             git("fetch", "-q", "origin", check=False)
             if not back and (want := which_branch(want)) != "main":
                 it.update(title=f"the branch {want.rpartition('/')[2]}")
             had, ill = [n for n, part in NEEDS.items() if parts.answers(part)], _ill()
-            parts.wait_until_free([*NEEDS.values()])
+            parts.wait_until_free([*NEEDS.values()], it.over, quiet=unasked)
+            if it.over.is_set():
+                raise Stopped
             with shop.lock("live"):
                 was, before = git("branch", "--show-current"), git("rev-parse", "HEAD")
                 waits = _version(want, was, before)
                 gone = [n for n in had if not parts.answers(NEEDS[n], parts.UP_S)]
-                ill = [] if gone else _ill(WELL_S, but=ill)
-                if gone := gone or [n for n in NEEDS if n in ill]:
+                ill = [] if gone else _ill(SURE_S if unasked else WELL_S, but=ill)
+                if gone := gone or [n for n in ill if unasked or n in NEEDS]:
                     _version(before, was, before)
-                    _onto(was)
-                    raise RuntimeError(f"my {gone[0]} does not come up with it")
-                if back:
+                    if was:  # main is where it was, too
+                        git("switch", "-q", "-C", was)
+                if back and not gone:
                     _onto(it.b.get("was", ""))
+                _way_back().unlink(missing_ok=True)
+                if gone:
+                    raise RuntimeError(f"{_my(gone[0])} does not come up with it")
+        except Stopped:
+            return it.update(state="stopped")
         except (RuntimeError, NotNow, subprocess.SubprocessError) as e:
             return it._failed(str(e))
         says = "I am back to what I was before" if back else f"I run {shop.called(it.b)} now"
         if ill:
-            says += f", but something is wrong with my {' and my '.join(ill)}"
+            says += f", but something is wrong with {' and '.join(map(_my, ill))}"
         if not back and not any((parts.REPO / "src").glob("*/workshop/builder.py")):  # whatever he was called then
             says += ". It is from before I could change myself, so tell me to update myself when I shall come back"
+        # asked of the version that is at work now: this one is still the one before
+        tries = "" if back or ill or want != "main" else run(
+            parts.python(), "-c", "from teddypi.lab import practice; print(practice.untried())", check=False)
         it.update(state="undone" if back else "live", live_at=time.time(), live=[] if back else [[before, git("rev-parse", "HEAD")]],
-                  was=was, published=1, says=f"{says}.", taken=back or None, **({"undone_at": time.time()} if back else {}))
+                  was=was, published=1, says=f"{says}. {tries}".strip(), tries=tries, taken=back or None,
+                  **({"undone_at": time.time()} if back else {}))
         it._tell(True, undone=back)
     if git("branch", "--show-current") == "main":
         for branch in waits:
@@ -1100,7 +1137,14 @@ def _version(want: str, was: str, before: str) -> list[str]:
         git("switch", "-q", *([was] if was else ["--detach", before]))
         git("reset", "-q", "--keep", before)
         parts.restart([part for part, pid in parts.pids().items() if pid != running.get(part)])
+    _way_back().unlink(missing_ok=True)
     raise RuntimeError("".join(said).strip()[-400:] or f"tools/update.sh: exit code {p.returncode}")
+
+
+def _way_back() -> Path:
+    """What tools/update.sh leaves there until the new version has shown that it works: he runs it when he was switched off before
+    that, at his next start."""
+    return parts.REPO / ".git/way-back"
 
 
 def _ill(wait_s: float = 0, but: list[str] = ()) -> list[str]:
@@ -1109,7 +1153,11 @@ def _ill(wait_s: float = 0, but: list[str] = ()) -> list[str]:
     while (ill := [part for part in re.findall(r"^WRONG (\w+)", run(parts.python(), "tools/health.py", "--wait=0", check=False), re.M)
                    if part not in but]) and time.monotonic() < end:
         time.sleep(1)
-    return ill
+    return [part for part in ill if part != "services"] or ill  # that a program does not run says less than which part it is
+
+
+def _my(part: str) -> str:
+    return "one of my programs" if part == "services" else f"my {part}"
 
 
 def _onto(branch: str) -> None:

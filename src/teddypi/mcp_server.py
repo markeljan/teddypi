@@ -207,8 +207,8 @@ def status() -> dict:
 @_tool()
 def update_myself() -> dict:
     """The newest version of you, only when somebody asks for it ("update yourself"), never on your own. It begins a few
-    seconds later and restarts your body, your voice and you: say in one sentence what is new and that you are gone for a
-    moment, and do nothing more. new: what it brings, the latest first; empty when you have the newest already.
+    seconds after your last word and restarts your body, your voice and you: say in one sentence what is new and that you are
+    gone for a moment, and do nothing more. new: what it brings, the latest first; empty when you have the newest already.
     begins_after: what you are building just now. It comes as soon as you are through with that: say so."""
     try:
         state = teddyd.state(fresh=True)

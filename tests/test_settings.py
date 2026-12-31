@@ -52,6 +52,7 @@ def test_every_setting_is_there_and_can_be_told(s):
     ("heat protection", "heat limit"), ("how far can you walk from your cable", "cable steps"),
     ("how close do you come to me", "distance to people"), ("safety limits", "heat limit"),
     ("default stand", "own stand"), ("how you stand when idle", "own stand"), ("your custom stance", "own stand"),
+    ("update yourself automatically", "automatic updates"), ("do you get new versions by yourself", "automatic updates"),
     ("connect to the wifi", "stay on wi-fi"), ("make sure your Wi-Fi is also connected and configured", "stay on wi-fi"),
     ("always turn that fast", "quick turns"), ("how fast do you turn", "quick turns"), ("quick turns", "quick turns")])
 def test_he_finds_what_people_mean(words, name):

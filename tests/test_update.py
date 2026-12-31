@@ -2,15 +2,23 @@
 
 import importlib.util
 import os
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from teddypi import abilities
 from teddypi.core import bus, version
+from teddypi.core.client import LabClient
+from teddypi.lab import practice
+from teddypi.mind import signin
+from teddypi.teddyd.client import TeddydClient
+from teddypi.voice.client import VoiceClient
 from teddypi.workshop import parts, shop
 
 UPDATE = Path(__file__).parents[1] / "tools/update.sh"
@@ -243,51 +251,156 @@ def test_half_done_work_is_never_touched(teddy):
     assert code == 1 and "Commit them on a branch first" in said and teddy.has("walk") == "slow\n"
 
 
-def test_update_yourself_says_what_is_new_and_begins_a_moment_later(teddy, monkeypatch):
-    began = teddy.root / "began"
-    program(teddy.root / "bin/systemd-run", f'echo "$@" >> {began}')
-    monkeypatch.setattr(version, "REPO", teddy.his)
+def next_start(teddy, another_boot: bool = True) -> str:
+    """What systemd runs before his body program starts."""
+    way = teddy.his / ".git/way-back"
+    if another_boot:
+        way.write_text(way.read_text().replace(Path("/proc/sys/kernel/random/boot_id").read_text().strip(), "another"))
+    unit = (UPDATE.parents[1] / "provision/systemd/teddypi-teddyd.service").read_text().replace("/home/pi/teddypi", str(teddy.his))
+    (line,) = (line for line in unit.splitlines() if line.startswith("ExecStartPre=-"))
+    got = subprocess.run(shlex.split(line.partition("-")[2]), env=teddy.env, cwd="/", capture_output=True, text=True, check=True)
+    assert not got.stderr
+    return got.stdout
+
+
+@pytest.mark.parametrize("where", ["Git is at work", "its files are in", "it has started"])
+def test_switched_off_before_a_new_version_has_shown_that_it_works(teddy, where):
+    """His human does that at the switch, without a word. At his next start he is what he was before, and whole, whatever had not got to
+    the card. Otherwise half a file would keep him from starting, and the next update would take it for somebody's work."""
+    his, git = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n"), shutil.which("git")
+    teddy.commit(teddy.source, "faster", walk="fast\n", jump="high\n")
+    if where == "Git is at work":
+        program(teddy.root / "bin/git", f'''[ "$1 $3" = "reset --hard" ] && : > jump && : > walk && kill -9 $PPID; exec {git} "$@"''')
+    elif where == "its files are in":
+        program(teddy.root / "bin/uv", "kill -9 $PPID")
+    teddy.env["TEDDYPI_LIVE"] = "1"
+    assert teddy.update()[0] == (0 if where == "it has started" else -9) and (teddy.his / "jump").exists()
+    (teddy.root / "bin/git").unlink(missing_ok=True)
+    program(teddy.root / "bin/uv", "")
+    (teddy.his / "talk").write_text("")
+    assert not next_start(teddy, another_boot=False) and not teddy.has("talk")  # his body program starts anew in the middle of it
+    assert f"he is back on {his}" in next_start(teddy)
+    assert (teddy.has("walk"), teddy.has("talk"), teddy.on()) == ("slow\n", "good morning\n", "main")
+    assert teddy.git(teddy.his, "rev-parse", "--short", "HEAD") == his and not teddy.git(teddy.his, "status", "--porcelain")
+    del teddy.env["TEDDYPI_LIVE"]
+    assert teddy.update()[0] == 0 and [teddy.has(name) for name in ("walk", "jump", "talk")] == ["fast\n", "high\n", "good morning\n"]
+    assert not (teddy.his / ".git/way-back").exists()
+
+
+def test_a_way_back_that_was_left_there_takes_nothing_from_him(teddy):
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    teddy.env["TEDDYPI_LIVE"] = "1"
+    assert teddy.update()[0] == 0
+    teddy.env["GIT_AUTHOR_DATE"] = f"{time.time() + 60:.0f} +0000"
+    teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")  # after that
+    assert not next_start(teddy) and not (teddy.his / ".git/way-back").exists()
+    assert (teddy.has("walk"), teddy.has("talk"), teddy.on()) == ("fast\n", "good morning\n", "main")
+
+
+def test_an_update_that_breaks_off_leaves_him_as_he_was(teddy):
+    his = teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
+    teddy.commit(teddy.source, "faster", walk="fast\n", jump="high\n")
+    program(teddy.root / "bin/uv", "echo no network; exit 2")
+    for _ in ("on main", "on the same commit, but on no branch"):
+        code, said = teddy.update()
+        assert code == 2 and "no network" in said and teddy.has("walk") == "slow\n" and teddy.on() == "main"
+        assert teddy.git(teddy.his, "rev-parse", "--short", "HEAD") == his and not teddy.git(teddy.his, "status", "--porcelain")
+        teddy.git(teddy.his, "switch", "-q", "--detach", his)
+    program(teddy.root / "bin/uv", "")
+    (teddy.his / "jump").write_text("my own\n")  # somebody is at that, and Git does not know of it
+    code, said = teddy.update()
+    assert code == 0 and "jump.before now" in said and (teddy.has("jump"), teddy.has("jump.before")) == ("high\n", "my own\n")
+
+
+@pytest.fixture
+def alone(teddy, monkeypatch):
+    """Nobody needs him, and his workshop only writes down that it is to change him over."""
+    monkeypatch.setenv("TEDDYPI_RUN_DIR", str(teddy.root / "run"))
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(teddy.root / "user"))
     for name, value in teddy.env.items():
         monkeypatch.setenv(name, value)
-    assert version.update() == [] and not began.exists()
-    teddy.commit(teddy.source, "faster", walk="fast\n")
-    teddy.commit(teddy.source, "Speaks more softly", talk="hello, hello\n")
+    teddy.lab, teddy.body = {"practises": False}, {"held": False, "battery_mv": 12_000}
+    teddy.voice = {"busy": False, "companion": {"ago_s": {"person": 5.0, "addressed": 400.0, "handled": None}}, "autonomy": None}
+    teddy.at, teddy.busy, teddy.begun = [], [], []
+    monkeypatch.setattr(version, "REPO", teddy.his)
+    monkeypatch.setattr(version, "BY_HIMSELF", True)
+    monkeypatch.setattr(version, "_next", 0.0)
+    monkeypatch.setattr(shop, "spawn", lambda what, name: teddy.begun.append(shop.update(name, spawned=0.0)))
+    monkeypatch.setattr(abilities, "ask", lambda what: {"at": teddy.at})
+    monkeypatch.setattr(LabClient, "call", lambda self, op, timeout: teddy.lab)
+    monkeypatch.setattr(VoiceClient, "status", lambda self: teddy.voice)
+    monkeypatch.setattr(TeddydClient, "state", lambda self, fresh: teddy.body)
+    monkeypatch.setattr(parts, "busy", lambda who, quiet: teddy.busy)
+    return teddy
+
+
+def test_update_yourself_says_what_is_new_and_begins_when_he_has_said_it(alone, monkeypatch):
+    assert version.update() == [] and not alone.begun
+    alone.commit(alone.source, "faster", walk="fast\n")
+    to = alone.commit(alone.source, "Speaks more softly", talk="hello, hello\n")
     assert version.update() == ["Speaks more softly", "faster"]
-    *how, what = began.read_text().split()
-    assert {f"--on-active={version.IN_S}", "--unit=teddypi-update"} <= set(how) and what == str(teddy.his / "tools/update.sh")
-    (teddy.his / "talk").write_text("in the middle of a sen")
-    with pytest.raises(ValueError, match="at work on my code"):
-        version.update()
-    assert len(began.read_text().splitlines()) == 1
-
-
-def test_what_he_is_building_goes_to_work_before_a_new_version(teddy, monkeypatch):
-    began, did = teddy.root / "began", teddy.root / "did"
-    program(teddy.root / "bin/systemd-run", f'for last; do echo "$last" >> {began}; done')
-    monkeypatch.setattr(version, "REPO", teddy.his)
-    for name, value in teddy.env.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setattr(shop, "running", lambda: [{"name": "whistle", "title": "my whistle"}])
-    program(teddy.his / "tools/update.sh", f"echo the new version >> {did}")
-    teddy.commit(teddy.his, "his script")
-    teddy.commit(teddy.source, "faster", walk="fast\n")
-    assert version.building() == ["my whistle"] and version.update() == ["faster"]
-    *_, bash, c, what, name, python, script = began.read_text().splitlines()
-    program(teddy.root / "python", f'echo "$@" >> {did}; exit 1')
-    assert (bash, c, python) == ("bash", "-c", sys.executable) and script == str(teddy.his / "tools/update.sh")
-    subprocess.run([bash, c, what, name, str(teddy.root / "python"), script], check=True)
-    assert did.read_text() == "-m teddypi.core.version\nthe new version\n"  # whatever becomes of the first
-    program(teddy.root / "bin/systemctl", "exit 0")
+    (b,) = alone.begun
+    assert b["branch"] == "main" and b["to"].startswith(to) and not b.get("unasked")
+    monkeypatch.setattr(shop, "running", lambda: [b, {"name": "whistle", "title": "my whistle"}])
+    assert version.building() == ["my whistle"]
     with pytest.raises(ValueError, match="as soon as I am through with my whistle"):
         version.update()
+    (alone.his / "talk").write_text("in the middle of a sen")
+    with pytest.raises(ValueError, match="at work on my code"):
+        version.update()
+    assert len(alone.begun) == 1
 
 
-def test_it_waits_until_he_has_built_it_and_nobody_needs_him(monkeypatch):
-    at_work, free = [[{"name": "whistle", "wish": "whistle"}], []], []
-    monkeypatch.setattr(shop, "running", lambda: at_work.pop(0))
-    monkeypatch.setattr(parts, "wait_until_free", free.append)
-    version.wait(told_s=0)
-    assert not at_work and free == [["teddyd", "voice"]]
+def test_by_himself_he_gets_it_when_nobody_needs_him(alone, monkeypatch):
+    def looks() -> bool:
+        monkeypatch.setattr(version, "_next", 0.0)
+        return version.by_himself()
+
+    assert not looks() and not alone.begun  # there is nothing new
+    alone.commit(alone.source, "faster", walk="fast\n")
+    monkeypatch.setattr(version, "BY_HIMSELF", False)
+    assert not looks()
+    monkeypatch.setattr(version, "BY_HIMSELF", True)
+    ago = alone.voice["companion"]["ago_s"]
+    for what, name, value, why in (
+            (alone.lab, "practises", True, "practise"), (alone.voice, "busy", True, "at work"), (ago, "addressed", 20.0, "a moment ago"),
+            (alone.body, "held", True, "holds me"), (alone.body, "battery_mv", 10_800, "battery")):
+        was, what[name] = what[name], value
+        assert not looks() and why in version.needed()
+        what[name] = was
+    for some, one, why in ((alone.at, "metronome", "at metronome"), (alone.busy, "voice", "talks with me")):
+        some.append(one)
+        assert not looks() and why in version.needed()
+        some.clear()
+    monkeypatch.setattr(signin, "state", lambda account: {"state": "waiting" if account == "codex" else ""})
+    assert not looks() and "signs me in" in version.needed()
+    monkeypatch.setattr(signin, "state", lambda account: {"state": ""})
+    bus.publish("moved", {}, src="teddyd")
+    assert not looks() and "a moment ago" in version.needed()
+    monkeypatch.setattr(bus, "recent", lambda *_, n: [])
+    alone.git(alone.his, "switch", "-q", "-c", "teddy/new-walk")  # somebody wants to see that
+    assert not looks()
+    alone.git(alone.his, "switch", "-q", "main")
+    assert looks() and alone.begun[0]["unasked"] and alone.begun[0]["new"] == ["faster"]
+    assert not version.by_himself()  # half an hour until he looks again
+    monkeypatch.setattr(shop, "running", lambda: alone.begun)
+    with pytest.raises(ValueError, match="on its way already$"):
+        version.update()
+    assert not shop.load(alone.begun[0]["name"])["unasked"]  # so he says how it went
+
+
+def test_a_version_that_does_not_work_he_tries_twice(alone, monkeypatch):
+    monkeypatch.setattr(version, "needed", lambda: "")
+    alone.commit(alone.source, "faster", walk="fast\n")
+    for _ in range(3):
+        monkeypatch.setattr(version, "_next", 0.0)
+        if version.by_himself():
+            shop.update(alone.begun[-1]["name"], state="failed")
+            time.sleep(1)  # they are called by the second
+    assert len(alone.begun) == 2
+    alone.commit(alone.source, "faster, and steady", walk="fast, steady\n")
+    monkeypatch.setattr(version, "_next", 0.0)
+    assert version.by_himself()
 
 
 def the_check():
@@ -335,7 +448,7 @@ def test_he_says_how_it_went_when_his_human_asked_him_for_it(teddy, monkeypatch)
     monkeypatch.setattr(bus, "publish", lambda topic, data, src: told.append(data["text"]))
     monkeypatch.setattr(sys, "argv", ["health.py", "--tell"])
     moves = [{"name": name, "ok": True, "source": "basic moves"} for name in ("bow", "wave_right")]
-    monkeypatch.setattr(health, "TeddydClient", lambda: SimpleNamespace(call=lambda op: {"moves": moves}))
+    monkeypatch.setattr(practice, "TeddydClient", lambda: SimpleNamespace(call=lambda op: {"moves": moves}))
     for parts, ends, says in (((body,), 0, "every part of me works. There are 2 moves that my body has never done."),
                               ((body, camera), 1, "something is wrong with my camera.")):
         monkeypatch.setattr(health, "PARTS", parts)

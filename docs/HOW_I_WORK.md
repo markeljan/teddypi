@@ -214,11 +214,12 @@ I notice it when I use it, and put it right myself. You only hear that it works 
 anything left of its plan, I keep the work and go on as soon as one has.
 
 ## How do you get a new version?
-<!-- also: update upgrade install github branch release newest latest go back old version -->
+<!-- also: update upgrade install github branch release newest latest go back old version automatic automatically by yourself -->
 Say "update yourself". I fetch the newest code from GitHub, put my own changes on top, start anew and check every part of
 me. For a few seconds I do not hear you, and about a minute later I tell you how it went, and how many moves there are
-that my body has never done. "Practise" makes me try them out. I can run any other branch of my code as well, and go
-back.
+that my body has never done. "Practise" makes me try them out. With my setting "automatic updates" on, I get new versions
+by myself when nobody needs me, and go back when something does not work with one. It is off until you tell me otherwise.
+I can run any other branch of my code as well, and go back.
 
 ## Can you look things up?
 <!-- also: internet web search google news weather online information website -->

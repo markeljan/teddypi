@@ -106,7 +106,7 @@ def taken(b: dict) -> list[list[str]]:
 
 def alive(b: dict) -> bool:
     """Is somebody at work on it? Its process holds a lock as long as it is."""
-    if time.time() - b.get("spawned", 0) < 15:
+    if 0 <= time.time() - b.get("spawned", 0) < 15:  # his clock may be behind when he has just been switched on
         return True  # it has only just been told to begin
     try:
         with open(_flag(b["name"], "lock")) as f:
@@ -267,11 +267,13 @@ def redo(name: str = "") -> str:
     return "I put it back in."
 
 
-def branch(name: str = "main") -> dict:
-    """Run any branch of his, from GitHub or his own: "main" is the way back. Told and taken back like a build."""
+def branch(name: str = "main", **more) -> dict:
+    """Run any branch of his, from GitHub or his own: "main" is the way back. Told and taken back like a build. `unasked`: he does
+    it by himself (core/version.py), so nobody hears of it when it works, and nobody means it who does not name it."""
     it = f"branch-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[-30:]}-{int(time.time())}"
     write(file(it), {"name": it, "wish": f"Run the branch {name}", "branch": name, "said": "", "state": "waiting", "t": time.time(),
-                     "title": "my newest version" if name == "main" else f"the branch {name.rpartition('/')[2]}", "live": [], "words": []})
+                     "title": "my newest version" if name == "main" else f"the branch {name.rpartition('/')[2]}", "live": [], "words": []}
+          | more)
     spawn("branch", it)
     return {"name": it, "says": "I change over, and I am gone for a moment."}
 
@@ -306,13 +308,15 @@ def bring_back(branch: str) -> dict:
 
 
 def catch_up() -> None:
-    """After he was switched off in the middle of it: what he was building goes on, and what is live finds its way to GitHub."""
+    """After he was switched off in the middle of it: what he was building goes on, what is live finds its way to GitHub, and he
+    begins once more to change to another version of him."""
     for b in builds():
-        if alive(b) or b.get("branch") or b.get("again", 0) >= AGAIN or time.time() - b["t"] > 2 * 86400:
+        if alive(b) or b.get("branch") and b["state"] != "starting" or b.get("again", 0) >= AGAIN or time.time() - b["t"] > 2 * 86400:
             continue
         if b["state"] in BUSY or b["state"] == "live" and not public(b):
             update(b["name"], again=b.get("again", 0) + 1)
-            spawn("finish" if b["state"] == "live" else "keep" if b.get("yes") and b["state"] == "starting" else "run", b["name"])
+            spawn(("undo" if b["live"] else "branch") if b.get("branch") else "finish" if b["state"] == "live" else
+                  "keep" if b.get("yes") and b["state"] == "starting" else "run", b["name"])
 
 
 def nobody() -> str:
@@ -423,7 +427,8 @@ def _which(name: str = "", states: tuple[str, ...] = (), taken: bool = False, bu
     """The one of that name. Without a name what he is at now, or, of those in one of these states, the one that something
     happened with last: that is what "take that back" is about, also while he is at work on something else. taken: only what
     was taken back. built: no other version of him, and no setting unless it is named."""
-    all_ = [b for b in builds() if (b.get("taken") or not taken) and not (built and (b.get("branch") or not name and b.get("default")))]
+    all_ = [b for b in builds() if (b.get("taken") or not taken) and (name or not b.get("unasked"))
+            and not (built and (b.get("branch") or not name and b.get("default")))]
     if name:
         words = set(re.findall(r"[a-z0-9]+", name.lower())) - EMPTY
         found = [b for b in all_ if b["name"] == name] or [

@@ -41,6 +41,7 @@ from teddypi.core.files import kept
 from teddypi.motion import usual
 from teddypi.motion.around import falls
 from teddypi.motion.going import standing_at
+from teddypi.teddyd.client import TeddydClient, TeddydError
 
 from .contest import Contest, looks_down, way_between
 from .dream import EFFECTS, voice_busy, what_for
@@ -95,6 +96,12 @@ def offer(moves: list[dict]) -> str:
     """What he says about it when an update has brought him new moves, and nobody knows of them yet."""
     n = len(never_done(moves))
     return f" There are {n} moves that my body has never done. Say practise, and I try them out." if n > 1 else ""
+
+
+def untried() -> str:
+    with suppress(TeddydError):
+        return offer(TeddydClient().call("moves")["moves"])
+    return ""
 
 
 def dreamed(library: Library) -> list[tuple[str, str]]:

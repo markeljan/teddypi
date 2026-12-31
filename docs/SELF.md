@@ -147,7 +147,8 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
   rounds of four minutes in the simulator first. Later that evening somebody wanted another default for how far it turns, one number.
   That took 18 minutes: 8 until the agent had also found every test and every paper with the old number, and 5 for tests that ran
   once more because an update had come in the middle. Whoever has asked for something wants to see it, and can take it back at once.
-- **An update waits for him** ("update yourself", `core/version.py`): what he is building goes to work first.
+- **A new version** ("update yourself", or by himself with the setting "automatic updates"; `core/version.py`) goes the same way as any
+  branch, below, and what he is building goes to work first. One that he has got unasked is not what "take that back" means.
 - **What one of his minds has changed by hand** in the running code: `teddy live "what it is"` takes it from there. The same way,
   without the agent.
 - **Any branch of his** ("run the branch with the new walk", "back to main"): `tools/update.sh` brings him there, and he says what

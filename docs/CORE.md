@@ -262,11 +262,20 @@ No brain is needed for these and none can switch them off:
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and
   `tools/health.py` name it. `tools/update.sh` ends when everything is on the card.
-- **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, `tools/update.sh` begins 8 s later in
-  a unit of its own, and when it is over he says how it went (`warn`, kind `update`), and offers to try out the moves that
-  his body has never done (`lab/practice.py`, `offer`). It needs no key to him, and works while ChatGPT refuses his sign-in,
-  because the Claude that stands in has the tool too. Only when somebody asks for it. While his workshop builds something
-  (docs/SELF.md), it comes when that is at work.
+- **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, and his workshop changes him over as to
+  any other branch (docs/SELF.md; `tools/update.sh` in a unit of its own) as soon as he has said it, after what he is
+  building just now. Then he says how it went, and offers to try out the moves that his body has never done
+  (`lab/practice.py`, `untried`). Without his voice or his body he goes back by himself. It needs no key to him, and works
+  while ChatGPT refuses his sign-in, because the Claude that stands in has the tool too.
+- **Automatic updates** (setting, off unless his human wants it; `version.by_himself`): the program of his abilities looks for
+  a new version every half an hour, and he gets it once nobody has talked with him or touched him for three minutes, he does
+  nothing and builds nothing. Nobody hears of it: he remembers what is new (`felt`). When any part of him is worse off with it
+  he goes back, tries once more, then waits for the next version and says why (`warn`, kind `update`). Not while he runs
+  another branch or an older version: whoever has put him there wants him there.
+- **Switched off in the middle of an update**, he starts as what he was before, whatever had not got to the card: until a new
+  version has shown that it works, `.git/way-back` is there, a script that leads back, and `teddypi-teddyd.service` runs it
+  before anything of him starts. A minute later his workshop begins once more (`shop.catch_up`). An update that breaks off by
+  itself, without network for example, also leaves his code as it was.
 - **His own changes to his code** (docs/SELF.md) are commits on the `main` of his checkout, and ten minutes after they are at
   work on GitHub's as well. `tools/update.sh` puts those that are not there yet on top of the new version, also when it is told
   a commit of main that is newer than all he has. What does not fit waits on a branch `own/<commit>`, and he sets about to

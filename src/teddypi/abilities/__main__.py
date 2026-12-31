@@ -280,18 +280,22 @@ def main() -> None:
 
 
 def go_on() -> None:
-    """Once after he was switched on: what his workshop was at when he was switched off. And then, every minute: what waits
-    there until one of his coding agents can work again."""
+    """Once after he was switched on: what his workshop was at when he was switched off. And then, every minute: his newest version
+    where he may get it by himself, and what waits in his workshop until one of his coding agents can work again."""
+    from teddypi.core import version
     from teddypi.workshop import shop
 
     done = run_dir() / "workshop" / "went-on"  # gone with the power
     first = not done.exists()
     done.parent.mkdir(parents=True, exist_ok=True)
-    done.touch()
     while True:
         time.sleep(WAITS_S)
         try:
-            shop.catch_up() if first else shop.go_on()
+            if first:
+                done.touch()
+                shop.catch_up()
+            elif not version.by_himself():
+                shop.go_on()
         except Exception:
             log.exception("the workshop could not go on")
         first = False

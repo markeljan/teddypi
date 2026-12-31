@@ -336,7 +336,8 @@ See `docs/ROADMAP.md`. Provisioning: `sudo provision/provision.sh` (idempotent; 
 `teddypi-provision.service`, log in `/var/log/teddypi-provision.log`).
 What he has built himself comes to main by itself, ten minutes after it is live (author Teddy): fetch and rebase before a push.
 A new version on the robot: "Teddy, update yourself" (MCP `update_myself`; it needs neither a key to him nor his ChatGPT
-sign-in, and he says afterwards how it went) or `tools/update.sh [branch or commit]` (refuses while he moves, keeps masked units masked, says
+sign-in, and he says afterwards how it went), by himself with the setting "automatic updates" (off unless his human wants it;
+docs/CORE.md), or `tools/update.sh [branch or commit]` (refuses while he moves, keeps masked units masked, says
 how to go back; from another computer `ssh pi@teddypi.local bash -s < tools/update.sh`). `tools/health.py` checks every
 part of him and only looks.
 

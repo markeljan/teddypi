@@ -171,6 +171,13 @@ stay on wi-fi:
   risk: Then I look after my network by myself, and when its port has stopped I switch it off and on for some seconds.
   also: wifi wireless internet online connected connection reconnect rejoin join lose lost network
 
+automatic updates:
+  says: Whether he gets new versions by himself when nobody needs him. Off, somebody has to ask for one.
+  at: "core.version:BY_HIMSELF"
+  usual: false
+  risk: Then all that is new in my code on GitHub comes into me unasked, and nobody has tried it on me before.
+  also: update upgrade newest latest version install auto automatically yourself himself github
+
 cable steps:
   says: How many steps he may go away from where his cables were laid out.
   unit: steps
