@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 IN_S = 8  # it begins about so long after the last word: by then he has said what is new
 BY_HIMSELF = False  # he gets his newest version without being asked, as soon as nobody needs him
 LOOKS_S, AGAIN_S = 1800, 300  # so often he looks whether there is one, and so soon again when GitHub did not answer
+RIPE_S = 3600  # nobody has added anything to it for so long: most of what is wrong with it is found and put right by then
 ALONE_S = 180  # nobody has talked with him or touched him for so long
 TRIES = 2  # one that does not work he tries once more, and then he waits for the next
 LOW_MV = 11_000  # below that he might go off in the middle of it
@@ -44,9 +45,9 @@ def building() -> list[str]:
 
 
 def newer() -> list[str]:
-    """What GitHub has that he does not have, the latest first."""
+    """What GitHub has that he does not have, the latest first. What he has built himself is there as a copy, and nothing new."""
     _run("git", "fetch", "-q", "origin")
-    return _run("git", "log", "--no-merges", "--format=%s", "HEAD..origin/main").splitlines()
+    return _run("git", "log", "--no-merges", "--cherry-pick", "--right-only", "--format=%s", "HEAD...origin/main").splitlines()
 
 
 def update(**how) -> list[str]:
@@ -79,8 +80,10 @@ def by_himself() -> bool:
         return False
     _next = time.monotonic() + LOOKS_S
     try:
-        return _run("git", "branch", "--show-current") == "main" and bool(newer()) and not in_vain(
-            _run("git", "rev-parse", "origin/main")) and bool(update(unasked=True))
+        if _run("git", "branch", "--show-current") != "main" or not newer():
+            return False
+        commit, when = _run("git", "log", "-1", "--format=%H %ct", "origin/main").split()
+        return time.time() - int(when) > RIPE_S and not in_vain(commit) and bool(update(unasked=True))
     except ValueError as e:
         log.info("no new version now: %s", e)
         _next = time.monotonic() + AGAIN_S

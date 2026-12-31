@@ -325,6 +325,7 @@ def alone(teddy, monkeypatch):
     monkeypatch.setattr(version, "REPO", teddy.his)
     monkeypatch.setattr(version, "BY_HIMSELF", True)
     monkeypatch.setattr(version, "_next", 0.0)
+    monkeypatch.setattr(version, "RIPE_S", -1)
     monkeypatch.setattr(shop, "spawn", lambda what, name: teddy.begun.append(shop.update(name, spawned=0.0)))
     monkeypatch.setattr(abilities, "ask", lambda what: {"at": teddy.at})
     monkeypatch.setattr(LabClient, "call", lambda self, op, timeout: teddy.lab)
@@ -335,6 +336,9 @@ def alone(teddy, monkeypatch):
 
 
 def test_update_yourself_says_what_is_new_and_begins_when_he_has_said_it(alone, monkeypatch):
+    assert version.update() == [] and not alone.begun
+    for where in alone.source, alone.his:  # he has built that himself, and it has come to GitHub as a commit of its own
+        alone.commit(where, f"live: hums, {where.name}", hum="hm\n")
     assert version.update() == [] and not alone.begun
     alone.commit(alone.source, "faster", walk="fast\n")
     to = alone.commit(alone.source, "Speaks more softly", talk="hello, hello\n")
@@ -381,6 +385,9 @@ def test_by_himself_he_gets_it_when_nobody_needs_him(alone, monkeypatch):
     alone.git(alone.his, "switch", "-q", "-c", "teddy/new-walk")  # somebody wants to see that
     assert not looks()
     alone.git(alone.his, "switch", "-q", "main")
+    monkeypatch.setattr(version, "RIPE_S", 3600)  # somebody may still be at work on it
+    assert not looks()
+    monkeypatch.setattr(version, "RIPE_S", -1)
     assert looks() and alone.begun[0]["unasked"] and alone.begun[0]["new"] == ["faster"]
     assert not version.by_himself()  # half an hour until he looks again
     monkeypatch.setattr(shop, "running", lambda: alone.begun)

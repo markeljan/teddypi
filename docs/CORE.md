@@ -272,10 +272,10 @@ No brain is needed for these and none can switch them off:
   (`lab/practice.py`, `untried`). Without his voice or his body he goes back by himself. It needs no key to him, and works
   while ChatGPT refuses his sign-in, because the Claude that stands in has the tool too.
 - **Automatic updates** (setting, off unless his human wants it; `version.by_himself`): the program of his abilities looks for
-  a new version every half an hour, and he gets it once nobody has talked with him or touched him for three minutes, he does
-  nothing and builds nothing. Nobody hears of it: he remembers what is new (`felt`). When any part of him is worse off with it
-  he goes back, tries once more, then waits for the next version and says why (`warn`, kind `update`). Not while he runs
-  another branch or an older version: whoever has put him there wants him there.
+  a new version every half an hour. One that nobody has added to for an hour he gets as soon as nobody has talked with him or
+  touched him for three minutes, he does nothing and builds nothing. Nobody hears of it: he remembers what is new (`felt`).
+  When any part of him is worse off with it he goes back, tries once more, then waits for the next version and says why
+  (`warn`, kind `update`). Not while he runs another branch or an older version: whoever has put him there wants him there.
 - **Switched off in the middle of an update**, he starts as what he was before, whatever had not got to the card: until a new
   version has shown that it works, `.git/way-back` is there, a script that leads back, and `teddypi-teddyd.service` runs it
   before anything of him starts. A minute later his workshop begins once more (`shop.catch_up`). An update that breaks off by
