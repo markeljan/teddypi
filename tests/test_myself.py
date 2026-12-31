@@ -9,7 +9,7 @@ from teddypi.core import settings
 from teddypi.mind import myself
 
 SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that",
-        "a bit to the left", "straight on now", "a bit further"}
+        "a bit to the left", "straight on now", "a bit further", "ten more steps", "map this room"}
 
 
 @pytest.mark.parametrize("asked, of", [
@@ -17,11 +17,14 @@ SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "p
     ("Do you record what I say?", "hear and see go"), ("What if the wifi goes down?", "without the internet"),
     ("Why can't you turn your head further?", "head further"), ("How did you learn to dance?", "dance"),
     ("How do you change your own code?", "build new things"), ("How do you work?", "do you work"),
-    ("What happens when I pull the plug?", "switches you off"), ("Do you have a map of the house?", "standing"),
+    ("What happens when I pull the plug?", "switches you off"), ("Do you have a map of the house?", "map of the rooms"),
     ("How do you know where you are?", "standing"), ("Teddy, where are you?", "standing"),
     ("Which way are you facing?", "standing"), ("Who are you?", "do you work"),
     ("Do you know who I am?", "who somebody is"), ("What do you know about me?", "remember"),
-    ("How do you know when to stop?", "says stop")])
+    ("How do you know when to stop?", "says stop"), ("How do you follow me?", "follow them"), ("Can you come to me?", "come to somebody"),
+    ("What do you do when something stands in your way?", "in your way"), ("How do you get around a chair?", "in your way"),
+    ("Can I drive you with my phone?", "steer you"), ("Why do you interrupt yourself?", "interrupt yourself"),
+    ("Why do you stop talking in the middle of a sentence?", "interrupt yourself"), ("How far can you walk in one go?", "walk")])
 def test_a_plain_answer_comes_first(asked, of):
     first = myself.find(asked)[0]
     assert first.where.startswith(myself.PLAIN) and of in first.where
@@ -29,6 +32,8 @@ def test_a_plain_answer_comes_first(asked, of):
 
 def test_every_question_of_the_paper_finds_its_answer():
     assert len(myself.questions()) > 30 and all(myself.find(q, 1)[0].where.endswith(q) for q in myself.questions())
+    too_long = [p.where for p in myself._read(myself._files(False))[0] if p.where.startswith(myself.PLAIN) and len(p.text) > myself.PIECE]
+    assert not too_long  # he would never hear the end of it
 
 
 def test_he_tells_how_he_is_set_now():

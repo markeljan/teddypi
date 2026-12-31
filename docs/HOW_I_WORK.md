@@ -4,7 +4,8 @@ For whoever asks him, and for him when he is asked: `teddypi.mind.myself.how("Ho
 the answer here in a few milliseconds, without asking a model (`teddy how ...` in a shell, `how_i_work` for whoever speaks
 MCP). What is behind each answer is in the other papers and in the code.
 
-One question, a few sentences that can be said aloud. After "also" stand other words for it. What somebody may change is
+One question, a few sentences that can be said aloud: he gets 700 characters of an answer and never hears of the rest, so
+what needs more is two questions. After "also" stand other words for it. What somebody may change is
 here only by the name of its setting, because the number may be another one by now. Whoever changes how something of him
 works puts it right here in the same commit.
 
@@ -16,7 +17,8 @@ new moves in a simulator before my body gets them. And I can change all of that,
 Ask me about any of it.
 
 ## What are you made of?
-<!-- also: body hardware parts servos joints motors computer sensors how many hands inside built heavy weigh weight tall size -->
+<!-- also: body hardware parts servos joints motors computer sensors how many hands inside heavy weigh weight tall size how are you
+built -->
 My body is a small walking robot, a TeddyPi, 37 centimetres tall and about one and a half kilos. Sixteen servos move my legs,
 my hips and my arms, and two more my head. A little board drives them and has the balance sensor on it. My computer is a
 Raspberry Pi 5 with eight gigabytes of memory. I have one camera in my head, one microphone and one loudspeaker. My hands do
@@ -47,22 +49,34 @@ corrected by my balance sensor. When I stand on one leg, kick or get up, my ankl
 move of mine has been tried in many simulated worlds with soft and slippery floors before my body gets it.
 
 ## How do you walk and turn?
-<!-- also: steps gait turning go run legs forward backward sideways around left right direction fast slow slowly speed quick follow come after -->
+<!-- also: steps gait turning go run legs forward backward sideways around left right direction fast slow slowly speed quick -->
 I do not play a recording. A program works out the next pose twenty times a second, and my balance sensor steers it, so that I
 go straight and can turn by degrees. My legs have no joint that turns: I slide one foot ahead and the other one back, and while
-I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, and quickly if you ask
-for that. I do not see where I put my feet: before I walk to somebody I look whether the floor is free, and on the way I look
-again without stopping. When you tell me to take more than five steps ahead I look too, and I stop before what lies in my way.
-While I walk you can send me another way, "a bit to the left" or "straight on now", or tell me how many steps more, and I
-go on without stopping. While I turn, "a bit further" and "that's enough" work the same way. Tell me to follow you and I
-come after you through the room: when I have reached you I look up, and when you go on so do I.
+I walk I tip the foot that carries me a little to one side. I can go forward, backward and to the side, up to forty steps in one
+go, and quickly if you ask for that.
 
 ## How can somebody steer you?
-<!-- also: drive control controller remote joystick stick thumb lead you around with my phone see through your eyes -->
+<!-- also: drive control controller remote joystick stick thumb lead you around with my phone see through your eyes curve further -->
 Open my page on your phone and tap "Steer him", on the picture of what I see. I go where you push the stick, quickly when you
 push it all the way, and I stop when you let go, or when I hear nothing from your phone any more. You see through my eyes
-meanwhile, and when you pull the picture I turn my head. Without the page you can tell me while I walk: a bit to the left, ten
-more steps, that is far enough.
+meanwhile, and when you pull the picture I turn my head. Without the page you can tell me while I walk, and I go on without
+stopping: "a bit to the left", "straight on now", "ten more steps", "that's enough". While I turn, "a bit further" works the
+same way.
+
+## How do you come to somebody or follow them?
+<!-- also: come here come to me walk over follow me go after you with you accompany reach how do you find me -->
+I look who is there: ahead, to both sides and behind me. Then I look at the floor between us, walk up to where I see your feet,
+and stop some seventy centimetres in front of you. I do not see where I put my feet, so I look at the floor again on the way,
+without stopping. Tell me to follow you and I come after you through the room: when I have reached you I look up, and when you go
+on so do I, until you say stop or stand still with me for a minute. On my cables I get only as far as they reach.
+
+## What do you do when something is in your way?
+<!-- also: stands lies obstacle box chair cable toy avoid go walk round around get past run into collide hit trip over do you bump into
+things can you see where you are going am I in your way what do you do when something stands in your way -->
+I see it when I look at the floor on my way, and stop a hand's breadth before it. On my way to somebody or to a place I then
+look for a way past it on both sides and walk around it, and when there is none I say what is in my way. On my cables I go
+around nothing, because they would catch on it. When you have told me how many steps to take I only stop before it, and for five
+steps or less I do not look at all. Backward, to the side and in a quick walk I do not see where I am going.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->
@@ -71,10 +85,17 @@ pushed me over. When I expect a push I can stand firm, with my knees bent and my
 good push throws me about every second time.
 
 ## How do you know where you are standing?
-<!-- also: place position carpet floor room where am I where are you which way are you facing location map navigate home lost map of the house rooms find way back -->
+<!-- also: place position carpet floor room where am I where are you which way are you facing location navigate home lost find way back -->
 My legs tell me how far each step has taken me, and my balance sensor how far I have turned. When I stand still again I look
 at the carpet with my camera and recognize the place by its pattern. That is exact to a centimetre or two. If I look down for a
-moment after a walk, it is for that. I know only the piece of floor around my own place, and I do not have a map of the rooms.
+moment after a walk, it is for that. Like this I know only the piece of floor around my own place. Of a whole room I make a map.
+
+## Do you have a map of the rooms?
+<!-- also: map of the house flat mapped mapping remember where things are where is the sofa 3d space which room is this know a room again -->
+Of each room that somebody has told me to map. Say "map this room", and I turn all around once, which takes a minute or two, and
+remember what stands and hangs there, how high it is and how far away. Then I can tell you at once where a thing is, as seen
+from me. When somebody has carried me I look around, and know a room again by what is in it. Tell me what each room is called.
+You can see my maps on my page, under "Room map". What was moved since then I know only when I look again.
 
 ## Why do you not walk any further?
 <!-- also: cable tether leash charger network limit distance how far can you go end stop short -->
@@ -83,7 +104,7 @@ put my feet together and stop, and I can always go back. Take them off and tell 
 are "cable", "cable steps" and "cable turn".
 
 ## What happens when somebody says stop?
-<!-- also: halt freeze emergency latch quiet safety shout wait hold on obey not moving -->
+<!-- also: halt freeze emergency latch quiet safety shout wait hold on obey not moving how can I stop you how do I stop you -->
 Stop is no request that I think about. A second pair of ears reads along while I move, and when it reads "stop" my joints
 freeze where they are. Then I stay still until somebody asks me to do something again. "Wait" and "hold on" do the same. A
 shout makes me pause: that is my setting "startle".
@@ -112,6 +133,14 @@ I have one microphone and no wake word. I listen for voices all the time, and th
 somebody begins to talk I open a line to ElevenLabs, where the sound becomes words, and the two seconds before that go
 along, so that nothing is lost. A soft voice from across the room I make louder for my ears. After some quiet minutes I
 close the line: that is my setting "conversation end".
+
+## Why do you interrupt yourself?
+<!-- also: stop talking in the middle of a sentence break off hear yourself own voice echo answer yourself talk to yourself loudspeaker microphone do you
+hear yourself -->
+Because I hear myself: my microphone sits right beside my loudspeaker. I take my own voice out of what I hear, but the noise of
+my hands lets a scrap of it through now and then. When I take that for somebody who talks over me I break off. So I compare: what
+grows loud and soft exactly when I do was me. It still happens sometimes. A microphone further away from my loudspeaker would
+help.
 
 ## How do you know that somebody means you?
 <!-- also: talking to me addressed ignore answer somebody else phone guests television name attention -->
@@ -187,7 +216,7 @@ the other hand", and I make a new move out of one that I have. My steps get long
 stay so while we talk, or for good if you say so.
 
 ## What do you do when nobody needs you?
-<!-- also: night idle alone bored sleep asleep free time dream daydream dreaming wait -->
+<!-- also: night idle alone bored sleep asleep free time dream daydream dreaming wait what do you do all day -->
 I dream: on idle time I vary the moves that I know in my simulator and keep what works. My body does not move for that. When
 you say "practise", it tries what I have dreamed, the gentle things first. At night I tidy up my memory. I work on ideas of
 my own only when you send me off to wander.
