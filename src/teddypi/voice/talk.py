@@ -2815,7 +2815,8 @@ class Talk:
             steps = curve
         steps, more = steps and min(steps, MANY_STEPS), 0
         turn = (deg if (way == "left") is not (back and not TURNS_HIMSELF.search(heard)) else -deg) if way else 0
-        if (got := self._goes_on(job, turn, straight, steps)) is None:
+        last = ends and left <= 1  # his last step: his body is about to stop, and takes no more wishes
+        if (got := (0, True) if last else self._goes_on(job, turn, straight, steps)) is None:
             return None
         total, looks = got
         if doing == "walk_forward" and not looks and (steps or 0) > BLINDLY and Eye("head").latest():

@@ -2973,6 +2973,25 @@ def test_he_ends_his_walk_before_they_have_said_why(house):
     asyncio.run(run())
 
 
+def test_enough_on_his_last_step(house):
+    """There his body is about to stop and takes no more wishes, so his voice was told nothing of it and did `stop`, 1 of 2
+    times. With that the bow was lost (2026-12-31)."""
+    async def run():
+        async with house() as h:
+            h.teddy.c.call("tether", on=False)
+            await ask(h, "Teddy, walk three steps, and then bow.",
+                      lambda e: e.calls("act", move="walk_forward", count=3, then=["bow"]))
+            await soon(lambda: h.hub.live.talk.stroll and h.hub.live.talk.stroll.done > 2.5, 9)
+            h.eleven.patience_s = 0.7  # as in his own ears, the second pair is the quicker one
+            got = (await ask(h, "That's far enough.", lambda e: e.calls("act", move="stand")))["result"]
+            assert got["without_a_stop"] == FEET_TOGETHER
+            note = AS_THEY_SAY.format("`stand`", FEET_TOGETHER + AFTER_THAT.format("bow"))
+            assert note in [m.get("text") for m in h.eleven.got]
+            await soon(lambda: h.hub.body_now().move == "bow", 3)
+            assert not h.hub.body_now().latched
+    asyncio.run(run())
+
+
 def test_sent_another_way_while_he_walks_he_does_not_stop(house):
     """He had broken off his walk, turned on the spot, and forgotten the rest of the way."""
     async def run():
@@ -3174,7 +3193,7 @@ def test_clear_words_about_his_way_his_body_has_before_he_answers(house):
             await soon(lambda: h.hub.body_now().move == "bow", 4)
             h.eleven.answers.clear()
             assert (await ask(h, "You can end that now.", partial(tries, move="stop")))["stopped"]
-            assert h.hub.body_now().latched
+            await soon(lambda: h.hub.body_now().latched)
     asyncio.run(run())
 
 
