@@ -1922,7 +1922,7 @@ class Talk:
             move, *then = self._to_what([self._walk(spelled(s, POINTS) or s) for s in self._gives(
                 steps, bool(args.get("after")))])
             if move == "stop":  # as a move, once: he has none of that name, and what was to come was lost
-                if not then and not (self.goes_somewhere and self._plainly(self.request) == "stand"):
+                if not (then or self._ends_already() or self.goes_somewhere and self._plainly(self.request) == "stand"):
                     return self._do("stop", {})
                 move = "stand"
             if self.unasked == "told" and move_of(move) in LEADS:
@@ -2706,8 +2706,9 @@ class Talk:
         """"A bit to the left", "straight on now", "ten more steps", "that's far enough", while he walks ahead or back: he does
         that without a stop, and what is to come after his walk still comes. None: it is something else, or he has to stop for
         it, as for a turn by more than 90 degrees. `heard`: words that his voice has done nothing about yet."""
-        if not self.goes_somewhere:
-            return None
+        if not self.goes_somewhere:  # a second `stand` would cut off what comes after it
+            ends = move == "stand" and not heard and self._ends_already()
+            return begun(self.row[1] or move, self.row[2], without_a_stop=self.sent_so) if ends else None
         words, does = heard or self.request, self._steered if self.row[1] in WAYS else self._turns_on
         with self.steers:  # the second pair of ears and his voice bring the same words, one a moment after the other
             before, new, known = self.sent, words is not self.sent[0], words is self.request
@@ -2719,6 +2720,10 @@ class Talk:
             if new and not (got and "without_a_stop" in got):
                 self.sent = before
         return got
+
+    def _ends_already(self) -> bool:
+        """He has put his feet together for what they have said last, or is about to."""
+        return self.request is self.sent[0] and self.sent_so.endswith(FEET_TOGETHER)
 
     def _steered(self, move: str, then: list[str], args: dict, heard: str, new: bool, known: bool) -> dict | None:
         (job, doing, row), (name, _, number) = self.row, move.partition(" ")

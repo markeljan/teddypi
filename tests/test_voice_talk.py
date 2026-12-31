@@ -3952,7 +3952,8 @@ def test_enough_of_following_somebody(house, monkeypatch, tmp_path):
             assert got["then"] == ["bow"]
             t = h.hub.live.talk
             await soon(lambda: h.hub.body_now().busy)
-            await ask(h, "That's enough.", lambda e: e.speaks("Stopped."))
+            got = await ask(h, "That's enough.", partial(follows, move="stand"))  # he does, and his voice asks for it, too
+            assert got["then"] == ["bow"] and got["without_a_stop"] == FEET_TOGETHER
             assert told("does `stand` by itself: " + FEET_TOGETHER + AFTER_THAT.format("bow")) and not t.at_work
             await soon(lambda: h.hub.body_now().move == "bow", 5)
             await soon(lambda: not host.calls)
