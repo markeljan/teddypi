@@ -2,7 +2,7 @@
  "gait": "walk_fast",
  "description": "Walk forward twice as fast as usual, about 14 cm per count. Steers against leaning and pushes.",
  "verified": {
-  "digest": "947d0c9e1eeab5a1d12f",
+  "digest": "bf989f3b2308fbd6512e",
   "worlds": 64,
   "passed": 59,
   "tilt_deg": 16.1,

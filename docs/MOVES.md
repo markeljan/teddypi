@@ -987,10 +987,11 @@ somebody beside him, without his camera or with fast steps he goes on without a 
 
 **A turn on the spot goes on for as long as somebody says**, too: `steer(count=3)` in the middle of it is 45 degrees more from
 where he faces by then, `count=0` is enough. Sent on like that seven times a second, `quick_left` gets him 24 degrees a second
-round, and of 128 simulated Teddys 2 fell in 4 seconds, 4 in 8. When he is told that it is enough he turns another 14 to 18
-degrees, because his feet have to come together, and stands 1.6 s later. With 60 or 90 degrees at a time his steps get bigger,
-and more of them fall. `turn_left` makes 9 degrees a second and ends within 3. It can also turn round on the way, a quick turn
-can't: his feet cross over for one side.
+round, and of 128 simulated Teddys 2 fell in 4 seconds, 4 in 8. When he is told that it is enough he ends the twist he is in
+and brings his feet together, which turns him another 12 degrees on average, 41 at most in 384 tries (until 31 December he
+still twisted as far as he had meant to, up to 59), and stands 1.5 s later. With 60 or 90 degrees at a time his steps get
+bigger, and more of them fall. `turn_left` makes 9 degrees a second and ends within 3. It can also turn round on the way, a
+quick turn can't: his feet cross over for one side.
 
 How well he sees the floor in passing depends on his balance: what lies 80 cm before his toes he puts 2 cm off, 5 in one of
 ten pictures, in his longest strides 3 and 9, in the fast walk 3 and 11, and at 50 cm less than half as much. In the fast

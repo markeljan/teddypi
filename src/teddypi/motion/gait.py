@@ -652,9 +652,12 @@ class Pivot(Walk):
         return first[2] + other[2] > 1e-6
 
     def finish(self) -> None:
-        """He ends with the round he is in, or with the next one when he twists already."""
+        """He ends with the round he is in, or with the next one when he twists already, and turns no further in it than his
+        feet are apart by then."""
         n, since = self._round()
         self.rounds, self.ending = min(self.rounds, n + 1 + (since > self.twists.round_s)), True
+        way = math.copysign(1.0, self.heading)
+        self.heading = way * min(abs(self.heading), max(1.0, way * (self.turned or 0.0)))
 
     def step(self, state, dt: float) -> dict[str, float]:
         self._feel(state)

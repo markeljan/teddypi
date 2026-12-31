@@ -292,6 +292,22 @@ def test_a_quick_turn_ends_early():
     assert told.rounds == 1 and told.time < 4 and told.pose() == pytest.approx(gait.stand(), abs=0.5)
 
 
+@pytest.mark.parametrize("share", [0.05, 0.5, 0.95])
+def test_told_that_it_is_enough_he_turns_no_further_than_this_twist(share):
+    """After it he only brings his feet together again. That had taken him up to 18 degrees further."""
+    walk, had = gait.Pivot(180), []
+    t = walk.twists
+
+    def told(turned):
+        n, since = walk._round()
+        if not had and n == 1 and since > t.round_s + share * t.twist_s:
+            had.append(turned)
+            walk.finish()
+
+    further = _twisting(walk, 0.8, told=told) - had[0]
+    assert walk.done and walk.pose() == pytest.approx(gait.stand(), abs=0.5) and further < (1 - share) * 2 * t.most + 5
+
+
 def test_a_quick_turn_goes_on_for_as_long_as_somebody_says():
     """Whoever leads him says a few times a second how much further. No joint of his jumps for that."""
     def jumps(walk, told=lambda turned: None):

@@ -479,6 +479,8 @@ export class Pivot extends Walk {
   finish() {
     const [n, since] = this.round;
     this.rounds = Math.min(this.rounds, n + 1 + (since > this.roundS ? 1 : 0)); this.ending = true;
+    const way = Math.sign(this.heading) || 1;
+    this.heading = way * Math.min(Math.abs(this.heading), Math.max(1, way * (this.turned || 0)));
   }
 
   step(senses, dt) {
