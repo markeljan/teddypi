@@ -85,7 +85,7 @@ LOOK_EVERY_S = 600  # and now and then, because the light changes
 LOOK_SHAKEN_S = 2.0  # and still for so long after something shook him: somebody may have moved him
 SLID_CM = 5  # further than he sways: that was somebody
 NO_EYE_S = 1.0  # as long as there is no picture he tries again this often
-LOOKS_FIRST_S = 2.0  # he waits no longer for his head before he begins to walk
+LOOKS_FIRST_S = 3.0  # he waits no longer for his head before he begins to walk: from 80 degrees aside it takes that long
 HEAD_RESTS_S, DOWN_S = 5.0, 6.0  # his head rests so long before he lowers it for that himself, and so long he looks there
 SELF_RIGHT = os.environ.get("TEDDYPI_SELF_RIGHT", "1") == "1"  # get up after a fall that happened outside a job
 REFLEX = "reflex"  # the label of that job
@@ -127,7 +127,7 @@ class Job:
     trace: str | None = None  # path of the IMU trace when asked for (trace: true)
     everyday: bool = False  # verified library moves with bounded recovery
     aside: bool = field(default=False, repr=False)  # a gesture by the way (Teddyd.aside): nobody is told about it
-    tilt_deg: float | None = field(default=None, repr=False)  # his head goes there before he begins, and back afterwards
+    tilt_deg: float | None = field(default=None, repr=False)  # his head goes there before he begins, and up again afterwards
     in_hands: bool = field(default=False, repr=False)  # somebody was handling him when it was asked for
     in_stance: bool = field(default=False, repr=False)  # his legs carry him in his stance, or are on their way there
     step: Step = field(default=Step(), repr=False)  # how far one count usually takes him
@@ -323,7 +323,7 @@ class Teddyd:
         """Queue a job; it starts within a millisecond and takes over from a running one. ValueError = refused.
         since: the `generation` it was decided at; refused when a stop or another job came in between.
         balance: the legs whose ankles keep his balance (motion/balance.py) from frame `balance_from` on.
-        tilt_deg: his head goes there first, about a second, so that he sees where he walks, and back when he is done."""
+        tilt_deg: his head goes there first, about a second, so that he sees where he walks, and up again when he is done."""
         params, ms = None, 0
         if everyday:
             if frames is not None:
@@ -536,13 +536,15 @@ class Teddyd:
         return out[0].ok
 
     def _looks_first(self, tilt_deg: float) -> None:
-        """His head goes there while the rest of him keeps still: the camera cannot check a turn of it once he walks."""
-        back = self.lowered[1] if self.lowered and self.lowered[0] == self.head.wishes else self.head.goal["tilt"]
+        """His head goes there while the rest of him keeps still: the camera cannot check a turn of it once he walks. From
+        whoever stands beside him and has sent him off it turns back as well, or he would not see where he goes."""
+        head, lowered = self.head, self.lowered
+        back = lowered[1] if lowered and lowered[0] == head.wishes else head.goal["tilt"]
         with contextlib.suppress(HeadBusy):  # a stop came first
-            self.head.aim(tilt=tilt_deg)
-            self.lowered = self.head.wishes, back
+            head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)
+            self.lowered = head.wishes, back
         end = time.monotonic() + LOOKS_FIRST_S
-        while self.head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
+        while head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
             pass
 
     def _looks_up(self, now: float) -> None:

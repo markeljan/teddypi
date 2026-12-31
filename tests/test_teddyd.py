@@ -469,6 +469,16 @@ def test_put_on_his_feet_by_hand_he_may_walk_again(teddy):
     until(lambda: teddy.d.leash.x == 0, 2)
 
 
+def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypatch):
+    asked, up = [], {"tilt": 10.0}
+    monkeypatch.setattr(teddy.d.head, "aim", lambda *to, **back: asked.append(to or back))
+    for pan in 40.0, 5.0:
+        teddy.d.head.goal = {"pan": pan} | up
+        teddy.c.act("ready", tilt_deg=-32)
+        until(lambda: asked[-1] == up)
+    assert asked == [(0.0, -32), up, (None, -32), up]
+
+
 @pytest.mark.first
 def test_stop_latch_refuses_motion_until_unlatched(teddy):
     c = teddy.c

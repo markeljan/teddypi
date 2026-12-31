@@ -253,10 +253,14 @@ class Life:
         self.ask(self.body.turn, self.rng.uniform(-90, 90))
 
     def a_long_walk(self) -> None:
-        """As somebody walks him who watches his way: another direction and more steps every moment, until that is enough."""
+        """As somebody walks him who watches his way: another direction and more steps every moment, until that is enough or
+        something lies there. Half of the time his head goes down for it, and it has to come up again."""
         self.ask(self.body.teddyd.call, "tether", on=self.rng.random() < 0.3, reset=True)
         self.doing.append(self.rng.choice(["walk_forward", "walk_backward", "walk_fast"]))
-        if (job := self.ask(self.body.act, self.doing[-1], count=self.rng.randint(5, 40))) is None:
+        looks, tilt = self.rng.random() < 0.5, lambda: self.state()["head"]["goal_deg"]["tilt"]
+        high = tilt()
+        if (job := self.ask(self.body.teddyd.act, self.doing[-1], count=self.rng.randint(5, 40), wait=False,
+                            **({"tilt_deg": -32} if looks else {}))) is None:
             return
 
         def steer(count: int) -> str:
@@ -266,8 +270,9 @@ class Life:
         for _ in range(self.rng.randint(1, 20)):
             time.sleep(self.rng.uniform(0.05, 1))
             self.ask(steer, self.rng.randint(1, 40))
-        ends = self.rng.choice(["a stop", "a move", "a shove", "enough", "his steps"])
+        ends = self.rng.choice(["a stop", "a move", "a shove", "enough", "his steps", "a box"])
         self.doing.append(ends)
+        self.did[f"... with {ends}{' and open eyes' if looks else ''}"] += 1
         if ends == "a stop":
             self.body.stop()
             if not until(lambda: not self.state()["busy"], 0.2, 0.01):
@@ -280,7 +285,13 @@ class Life:
             self.push(self.rng.uniform(5, 11))
         elif ends == "enough":
             self.ask(steer, 0)
+        elif ends == "a box" and self.ask(lambda: self.body.steer(job=job["id"], why="There is a box.") or "stops"):
+            over = until(lambda: (j := self.body.teddyd.job(job["id"]))["state"] not in ("queued", "running") and j, 40)
+            if not over or over["state"] != "failed" or over["error"] != "There is a box." and not over["params"]["recoveries"]:
+                self.bad("he does not stop before a box", over and {k: over[k] for k in ("state", "error", "count", "params")})
         self.rest()
+        if looks and ends != "a move" and not until(lambda: abs(tilt() - high) < 1, 10):
+            self.bad("his head stays down", tilt(), "and not", high)
 
     def goes_back(self) -> None:
         self.ask(self.body.go_back)

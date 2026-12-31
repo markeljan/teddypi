@@ -57,8 +57,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 
 ## Ops
 `act {move, count, wait, tilt_deg}` (5 times at once, a walk 40 steps, turns 12, push-ups 10; his head goes to `tilt_deg`
-first and back afterwards), `steer {heading, count, why, job}` (in the middle of a walk: another direction, so many steps
-from now on, or he stops for this reason), `moves, stop {latch}, unlatch, state, job {id},
+first, straight ahead, and up again afterwards), `steer {heading, count, why, job}` (in the middle of a walk: another
+direction, so many steps from now on, or he stops for this reason), `moves, stop {latch}, unlatch, state, job {id},
 head {pan_deg, tilt_deg}, snapshot, scan, burst, relax, tether, ping, subscribe, aside {move}` (a gesture of the arms
 while he talks: no job, no event, and only when nothing else is going on), `stay {seconds}` (he waits, ready, for a move
 that somebody still tries in the simulator).

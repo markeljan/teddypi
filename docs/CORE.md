@@ -252,8 +252,10 @@ No brain is needed for these and none can switch them off:
 - **Something in his way** ends a walk with both feet on the floor as well: op `steer {why: "I stopped in front of a black
   cable."}` is for whoever watches his way, and the job has failed with these words (`guard` is `in_the_way`). For that his
   head has to look down, and it can be checked only while he stands. So `act` takes a `tilt_deg`: his head goes there first
-  (about a second, he waits 2 s at most), then he walks, and when he has seen on the carpet where he stands it goes back to
-  where it was, unless somebody has asked it for something else since, and after a `stop` only when the latch is lifted.
+  (about a second, he waits 3 s at most), and straight ahead if it was turned to somebody beside him. Then he walks, and when
+  he has seen on the carpet where he stands it comes up again as far as it was, unless somebody has asked it for something
+  else since, and after a `stop` only when the latch is lifted. In the simulator it makes no difference to a walk or a get-up
+  where his head looks meanwhile (2026-12-31).
   `BodyClient.act` does all that by itself for more than five usual steps ahead (docs/MOVES.md, "Coming, and going back").
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
