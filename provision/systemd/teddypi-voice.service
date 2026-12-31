@@ -1,7 +1,6 @@
 [Unit]
 Description=TeddyPi voice: his ears, his mouth and the mind behind them (docs/MIND.md; socket /run/teddypi/voice.sock)
-After=network-online.target teddypi-teddyd.service teddypi-mcp.service
-Wants=network-online.target
+After=teddypi-teddyd.service teddypi-mcp.service
 # owns the USB mic and speaker, like teddypi-agent: only one of them runs ("switch to local" starts the agent)
 Conflicts=teddypi-agent.service
 
@@ -15,6 +14,9 @@ EnvironmentFile=-/home/pi/teddypi/.env
 EnvironmentFile=-/etc/teddypi/gemini.env
 # for debugging: what stands in this file wins
 EnvironmentFile=-/run/teddypi/voice.env
+# just switched on, he listens as soon as there is a way out of the house, by cable or by Wi-Fi, and 40 seconds after the switch at
+# the latest. network-online.target would wait for both of them, for a weak Wi-Fi up to a minute
+ExecStartPre=-/bin/bash -c 'until cut -f2 /proc/net/route | grep -qx 00000000 || (($$(cut -d. -f1 /proc/uptime) >= 40)); do sleep 0.2; done'
 ExecStart=/home/pi/teddypi/.venv/bin/teddypi-voice
 Restart=always
 RestartSec=5

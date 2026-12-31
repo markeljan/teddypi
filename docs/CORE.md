@@ -262,6 +262,9 @@ No brain is needed for these and none can switch them off:
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and
   `tools/health.py` name it. `tools/update.sh` ends when everything is on the card.
+- **Switched on**, he hears and answers as soon as there is a way out of the house, by cable or by Wi-Fi, and hears 40 s
+  after the switch in any case (`teddypi-voice.service`). `network-online.target` waits for both of them, for a weak Wi-Fi
+  up to a minute.
 - **"Update yourself"** (MCP `update_myself`, `core/version.py`): he says what is new, and his workshop changes him over as to
   any other branch (docs/SELF.md; `tools/update.sh` in a unit of its own) as soon as he has said it, after what he is
   building just now. Then he says how it went, and offers to try out the moves that his body has never done
