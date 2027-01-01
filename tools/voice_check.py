@@ -175,7 +175,7 @@ class Brain:
     def __init__(self) -> None:
         self.hub, self.audio = self, Audio()
         self.audio.speaker = StopWatch()
-        self.engine = SimpleNamespace(handled=lambda: False, others_t=NEVER)
+        self.engine = SimpleNamespace(handled=lambda: False, others_t=NEVER, seems_for_him=lambda *_: True)
         self.last_stop_t = self.counts_until = NEVER
         self.over, self.last_lines = "", []
         self.dream = voice_talk.Dream()

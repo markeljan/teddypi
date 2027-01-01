@@ -47,7 +47,7 @@ from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.grip import TOLD
 from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
-from teddypi.voice import eleven, games, songs, talk
+from teddypi.voice import eleven, games, lesson, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
 from teddypi.voice.changes import changes, enough_so_far, further, how_many, on_his_way, round_to, strides, which_ones
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
@@ -4265,10 +4265,6 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
         assert talk.ARMS_FREE.search(f"I'm ready. {words}"), words
     for words in ("I can move my arms.", "I hold my arms still.", "Shall I raise my arms?", "I stand up and move my arms."):
         assert not talk.ARMS_FREE.search(f"I'm ready. {words}"), words
-    for words in ("No, let me do that again.", "Let me start over.", "Oh. I show you once more.", "Begin again, please."):
-        assert talk.START_OVER.search(words), words
-    for words in ("Up, down, and up again.", "I move your arm over your head.", "From the left to the right.", "Once more up."):
-        assert not talk.START_OVER.search(words), words
     asked = []
 
     def do(name, given, **_):
@@ -4304,7 +4300,7 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
             await ask(h, "See, I move your arm up, and you remember it.", once_more)
             await ask(h, "That one is the royal wave.", lambda e: e.calls("ability", name="learn_move", given="royal wave"))
             await asyncio.sleep(1)
-            assert asked == [("learn_move", ""), ("name_move", "royal wave")]
+            assert asked == [("learn_move", {}), ("name_move", {"name": "royal wave"})]
             assert len([m for m in h.eleven.got if m.get("text") == talk.LET_THEM]) == 1
             over = {"ability": "learn_move", "ok": True, "says": "I have it.", "s": 0.0}
             h.hub.live.talk.did(bus.Event("did", over, mono=time.monotonic()))
@@ -4337,6 +4333,60 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
             await ask(h, "Whatever you say.", lambda e: e.speaks("The propeller it is.", 0.3))
             await asyncio.sleep(1)
             assert len([m for m in h.eleven.got if m.get("text") == talk.KEEPS_NAME]) == 1
+    asyncio.run(run())
+
+
+def test_they_begin_a_lesson_anew(house, monkeypatch):
+    """ "No, wrong. Let me start over." He stopped it for good, 2 of 3 times, or went on with what was wrong, and their name for
+    the move went to another one (2027-01-01)."""
+    asked = []
+
+    def do(name, given, **_):
+        asked.append((name, given))
+        return {"ok": True, "still": name == "learn_move"}
+    monkeypatch.setattr(talk, "abilities", SimpleNamespace(do=do, AbilityError=abilities.AbilityError, known=abilities.known))
+    monkeypatch.setattr(lesson, "ANEW_S", 1.5)
+
+    async def run():
+        async with house() as h:
+            await ask(h, "Teddy, hello.", lambda e: e.speaks("Hello.", 0.3))
+            his = h.hub.live.talk
+            his.taught = {fn.__name__: {"name": fn.__name__, "says": inspect.cleandoc(fn.__doc__)}
+                          for fn in (teaching.learn_move, teaching.name_move)}
+            await ask(h, "I'll show you a move.", lambda e: e.calls("ability", name="learn_move"))
+            await his.say(teaching.BEGIN)
+            await asyncio.sleep(1)
+
+            async def both(e):  # his program is quicker, and it is one lesson
+                await soon(lambda: asked == [("learn_move", {}), ("learn_move", "")])
+                await e.speaks("From the top, then.", 0.4)
+                assert (await e.calls("ability", name="learn_move"))["result"]["now"] == lesson.STILL_IN_IT
+            await ask(h, "No, wrong. Let me start over.", both)
+            assert [m for m in h.eleven.got if m.get("text") == lesson.SHOWN]
+
+            async def misheard(e):
+                e.saying = "That one is the propeller."  # so has the second pair of ears read it
+                await asyncio.sleep(0.4)
+                await e.calls("ability", name="name_move", given="name=propellor move=shown_1")
+            await ask(h, "That one is the propellor.", misheard)
+            await asyncio.sleep(1.5)
+            await ask(h, "Sorry, my hand slipped. Once more from the beginning.", lambda e: e.speaks("Go on.", 0.3))
+            await asyncio.sleep(0.5)
+            assert asked[2:] == [("name_move", {"name": "propeller"}), ("learn_move", {"name": "propeller"})]
+            assert not {"From the top, then.", "Go on."} & {*said()}
+
+            # "My turn.", and it is his program that asks for a name
+            over = {"ability": "learn_move", "ok": True, "s": 0.0, "says": {"learned": "shown_1", "but": teaching.ASKS}}
+            his.did(bus.Event("did", over, mono=time.monotonic()))
+            await soon(lambda: teaching.ASKS in said())
+            await ask(h, "This one is the helicopter.", lambda e: e.calls("ability", name="learn_move", given="helicopter"))
+            assert asked[4:] == [("name_move", {"name": "helicopter"})]
+            await ask(h, "Hm, that was wrong. Let me show you again.", lambda e: e.calls("ability", name="learn_move"))
+            assert asked[5:] == [("learn_move", {"again": True})]
+            his.did(bus.Event("did", over, mono=time.monotonic()))
+            await soon(lambda: str(h.eleven.got).count(f"You just said aloud: {teaching.ASKS}") == 2)
+            await ask(h, "It's the windmill.", lambda e: e.speaks("The windmill. I like it.", 0.3))
+            await soon(lambda: [m for m in h.eleven.got if m.get("text") == lesson.KEEPS_NAME])
     asyncio.run(run())
 
 

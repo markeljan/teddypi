@@ -587,18 +587,27 @@ address is what goes on the page, and Google wants the whole of it again after s
   his program says "Let me look." Whatever he does first at his turn, a look or the sentence, begins the one look for a
   thing that he has not had yet. Whose turn it is the code reads from what they have said (`games.his_riddle`), else "No,
   guess again." would have brought a riddle of his own in the middle of theirs.
-- **"I'll show you a move."** He takes `learn_move` for it (docs/MOVES.md), and when he only says "Go ahead" or "Move my
-  arms as you like", 3 of 15 times, he is reminded of it (`TEACHES`), and what he says of loose arms before they are is
-  not heard (`ARMS_FREE`). When his arms are loose, his program says so. Told to keep quiet until then, he said "Go ahead,
-  my arms are yours" all the same, 6 of 6 times, 2 to 5 s too early, and three times with the sign for a handshake in
-  front of it, so that he would have held out a stiff hand just when they took it. And when his program had spoken he said
-  it once more, 7 of 7 times. So from his call on nobody hears or sees what he makes of it himself until they say
-  something, or the move is learned (`Talk.first_word_t`): 23 of 23 times. An ability that says things itself says so in
-  its docstring, "he says himself". While they move his arms there is no second lesson, or these would become stiff in
-  their hands: he had called for it once more at "I move your arm, and you remember it", 1 of 7 times (`STILL_IN_IT`).
-  Only when they want to start over he does. "A new wave" is what the move is to be, and no name: he asks for one. One
-  that he makes up himself he has to keep (`KEEPS_NAME`), and one that they tell him while he is still at it goes to this
-  move and not to the one before.
+- **"I'll show you a move."** (`voice/lesson.py`) He takes `learn_move` for it (docs/MOVES.md), and when he only says "Go
+  ahead" or "Move my arms as you like", 3 of 15 times, he is reminded of it (`TEACHES`), and what he says of loose arms
+  before they are is not heard (`ARMS_FREE`). When his arms are loose, his program says so. Told to keep quiet until then,
+  he said "Go ahead, my arms are yours" all the same, 6 of 6 times, 2 to 5 s too early, and three times with the sign for
+  a handshake in front of it, so that he would have held out a stiff hand just when they took it. And when his program had
+  spoken he said it once more, 7 of 7 times. So from his call on nobody hears or sees what he makes of it himself until
+  they say something, or the move is learned (`Talk.first_word_t`): 23 of 23 times. An ability that says things itself
+  says so in its docstring, "he says himself". While they move his arms there is no second lesson, or these would become
+  stiff in their hands: he had called for it once more at "I move your arm, and you remember it", 1 of 7 times
+  (`STILL_IN_IT`).
+- **"No, wrong. Let me start over."** In the middle of such a lesson he stopped it for good at these words, 2 of 3 times,
+  and nobody noticed any more where his arms went; the third time he did nothing, and his arms would have done after them
+  what was wrong. Now his program begins the lesson anew by itself, at the first of these words (`lesson.starts_over`,
+  `Talk._from_the_top`). "Up, and up again" is none of them: so people talk while they show it. When they say only after
+  it that it was wrong, the next one takes its place.
+- **"This one is the helicopter."** was one more lesson for him, 1 of 3 times, or the name went to the move of the lesson
+  before. What they call it goes to the move that they are showing him, or have shown him last, and the way the second
+  pair of ears has it: "the royal wave" was the "royal way" to his own, 5 of 5 times (`lesson.as_read`). Has it no name
+  yet, his program asks "What do you call that?" His voice had not asked, 1 of 15 times, or had said "My turn." once more
+  instead, 3 of 12 times. "A new wave" is what the move is to be, and no name. One that he makes up himself he has to keep
+  (`KEEPS_NAME`).
 - **"Let me look."** Asked about the weather he said "A moment. I am looking at tomorrow", and nobody was looking, 2 of 27
   times (2026-12-25). When his answer ends with such a promise, he has used no tool and nothing else is under way, he is
   told so half a second later and does it (`Talk._leaves_it`). It is the same when he only announces a move that they have

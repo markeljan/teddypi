@@ -68,7 +68,7 @@ def learned(name, **more):
 
 def test_he_is_shown_a_move_and_then_told_its_name(he):
     got = teaching.learn_move()
-    assert got["learned"] == "shown_1" and got["but"] == "What do you call that?"
+    assert got["learned"] == "shown_1" and got["but"] == teaching.ASKS in eleven.BY_HAND
     assert he.said == [teaching.BEGIN, teaching.MINE]  # they know when to let go, and when his arms will move ...
     assert {*he.said} <= {*eleven.ALWAYS}  # ... and it comes at once: recorded
     assert teaching.name_move("the royal wave!") == "It is called royal_wave now."
@@ -94,6 +94,19 @@ def test_what_it_is_to_be_is_no_name_yet(he):
         assert teaching.learn_move(words) == learned(f"wave_{n}", but="What do you call that?")
     assert teaching.learn_move("my own move") == learned("shown_1", but="What do you call that?")
     assert "wave" in he.library.get("wave_3")["move"]["tags"]
+
+
+def test_what_was_wrong_makes_room_for_what_they_show_him_then(he):
+    """ "No, wrong. Let me show you again." The wrong one stayed as well, and had the name (2027-01-01)."""
+    teaching.learn_move("helicopter")
+    for again in (False, True, True):
+        assert teaching.learn_move(again=again) == learned("shown_1", but=teaching.ASKS)
+    teaching.name_move("royal wave")
+    assert teaching.learn_move(again=True) == learned("royal_wave")
+    assert teaching.learn_move("queen's wave", again=True) == learned("queen_s_wave")
+    assert names(he) == ["helicopter", "queen_s_wave"] and {*he.said} <= {*eleven.ALWAYS}
+    teaching.forget_move()
+    assert teaching.learn_move(again=True) == learned("shown_1", but=teaching.ASKS)  # nothing to take the place of
 
 
 def test_he_learns_it_by_heart(he):

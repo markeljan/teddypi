@@ -40,9 +40,9 @@ from teddypi.voice import countdown, games
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.changes import PARTS
 from teddypi.voice.hands import SIGNS, about_signs
+from teddypi.voice.lesson import LET_THEM
 from teddypi.voice.line import port_of
-from teddypi.voice.talk import (A_QUESTION, COUNT_FIRST, COUNTING_NOW, LET_THEM, LONG, PROMISE_S, TO_SAY, TOOLS, Talk, part_of,
-                                stems)
+from teddypi.voice.talk import A_QUESTION, COUNT_FIRST, COUNTING_NOW, LONG, PROMISE_S, TO_SAY, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -58,7 +58,8 @@ HUSH_S = 3  # so long after he was interrupted the rest of what he wanted to say
 QUIET_S = 7  # so long the agent waits at most for more after a single word
 HELD_S = 1.5  # ... and mostly after a whole sentence
 CANNOT = "I can't reach my mind right now."
-BY_HAND = "My arms are loose. Move them, and let go when that was all.", "My turn."  # abilities/teaching.py says them
+# abilities/teaching.py has these
+BY_HAND = "My arms are loose. Move them, and let go when that was all.", "My turn.", "What do you call that?"
 ALWAYS = CANNOT, LOOSE, STUCK, *games.ALOUD, *BY_HAND  # recorded, for when nothing can be reached, or not soon enough
 SILENT = "Stay silent. Use it whenever nothing needs saying: the words were not meant for you (a television, people talking " \
          "to each other), or silence is the better answer."

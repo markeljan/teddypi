@@ -33,7 +33,7 @@ import numpy as np
 
 from teddypi import abilities, workshop
 from teddypi.companion import sight
-from teddypi.companion.attention import NAME_FIRST, commands
+from teddypi.companion.attention import NAME_FIRST, STOP_ANY, commands
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
 from teddypi.core.client import BLINDLY, LIKE, LOOKS, WAYS, BodyClient, BodyError
@@ -61,7 +61,7 @@ from teddypi.motion.around import (
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
-from teddypi.voice import countdown, games
+from teddypi.voice import countdown, games, lesson
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
 from teddypi.voice.changes import (
     ANGLE,
@@ -87,6 +87,18 @@ from teddypi.voice.changes import (
     which_ones,
 )
 from teddypi.voice.hands import Hands
+from teddypi.voice.lesson import (
+    ARMS_FREE,
+    KEEPS_NAME,
+    LEARNS,
+    LESSON_S,
+    LET_THEM,
+    MY_ARMS,
+    NAME_IT,
+    NAMES_S,
+    STILL_IN_IT,
+    TEACHES,
+)
 from teddypi.voice.songs import SONGS, named_in, to_dance_to
 
 log = logging.getLogger("teddypi.voice.talk")
@@ -495,40 +507,12 @@ OFFERED = ("<senses>You have asked whether you shall do it, but they have asked 
            "for it, and say so in a few words. If they have asked you for nothing, end your turn without a word.</senses>")
 PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
             "nothing to do, end your turn without a word.</senses>")
-# "I'll show you a move." "Alright. Go ahead.", and his arms were as stiff as before, 1 of 5 times (2027-01-01)
-TEACHES = re.compile(r"\b(?:(?:let me|i|i['’](?:ll|m going to|d like to)|(?:can|may|could|shall) i)"
-                     r"(?: (?!not\b|never\b)\w+){0,3}? (?:(?:show|teach) you(?: \w+){0,3}? (?:move|wave|gesture|greeting"
-                     r"|salute)|teach you (?:another|one more))|i(?:['’]ll| will)? move your arms?\b.*\b(?:remember|learn"
-                     r"|repeat)|learn (?:this|that|it|something|(?:\w+ ){0,3}(?:move|wave|gesture|greeting|salute|one)) from me"
-                     r")\b|^\W*(?:(?:teddy|tony|now|and|so|please|okay|(?:can|could|will|would) you|i want you to)\W+)*"
-                     r"learn (?:this|that)(?: (?:one|move|wave|gesture))?\W*$", re.I)
-# ... or "Learn this." "I'll be still. Move my arms as you like.", 1 of 2 times. But "Take my arm.", because it is slippery, and
-# "My arms are free.", when they ask whether they are stuck
-LEARNS = re.compile(r"\b(?:learn|teach|remember|repeat|show you|i(?:['’]ll| \w+)? (?:move|take|guide|hold) your (?:\w+ )?arms?"
-                    r"|(?:new|another|own|more) (?:move|wave|gesture|greeting|salute))\b", re.I)
-ARMS_FREE = re.compile(r"\bmy arms? (?:are|is) (?:all )?(?:loose|limp|free|ready|yours)\b"
-                       r"|(?:(?:^|[.!?,;:])\s*|\b(?:now|just|ahead and|then|you (?:can|may))\s+)"
-                       r"(?:move|hold|take|guide|lift|raise) my (?:(?:left|right) )?arms?\b", re.I)
-MY_ARMS = re.compile(r"(?:^|[.!?])\W*my (?:(?:left|right) )?arms?\b", re.I)  # "My a...", and then the same from his program
-LET_THEM = ("<senses>You do not notice yet where anybody moves your arms. If they want to show you a move with their hands, "
-            "that is `ability` with `learn_move`, now and without a word. If not, end your turn without a word.</senses>")
-# "What do you call that?" "What would you call it?" "The duck wave. It seems to fit.", and it stayed "shown 1", 2 of 2 times
-NAME_IT = re.compile(r"\b(?:call|names?|no idea|(?:do not|don['’]?t) (?:know|mind|care)|you (?:choose|pick|decide|say)"
-                     r"|up to you|whatever|anything|surprise me)\b", re.I)
-NAMES_S = 90  # so long he may still be thinking of one
-KEEPS_NAME = ("<senses>The move that they have shown you last has no name yet. If you have given it one just now, keep it: "
-              "`ability` with `name_move`, now and without a word. If not, end your turn without a word.</senses>")
 HE_SAYS = re.compile(r"\bhe says himself\b")  # in what he has written about an ability: it tells them what to do
 HE_TELLS_THEM = "End your turn without a word. What they have to know now you tell them by yourself, in a moment."
 # "Go ahead. My arms are yours." he said all the same, 2 to 5 s before they were loose, 6 of 6 times, and with the sign for a
 # handshake in front of it, his motors on. And behind the program's own words he said it once more, 7 of 7 times. So nobody
 # hears or sees what he makes of it until they say something, or it is over (eleven.py, 2027-01-01)
 FIRST_WORD_S = 12
-# "I move your arm, and you remember it.", while they did: he called for it once more, and his arms would have become stiff in
-# their hands, 1 of 7 times (2027-01-01)
-STILL_IN_IT, LESSON_S = "You are at that already, and go on with it. End your turn without a word.", 90
-START_OVER = re.compile(r"\b(?:start|begin)\w* (?:over|again|anew|from)\b|\b(?:let me|try|show you)\b[^.!?]*\b(?:again"
-                        r"|once more|from the (?:beginning|start|top))\b", re.I)
 # "Count to eight, and then look for me": he counted, and that was all, 3 of 14 times (2027-01-01)
 COUNT_FIRST = re.compile(r"\bcount\b(?:(?!\bcount\b).)*?\b(?:and|then)\b(?! (?:then )?(?:back|down|up|out|again)\b)",
                          re.I | re.S)
@@ -1468,6 +1452,8 @@ class Talk:
         self.first_word_t = NEVER  # until then an ability tells them by itself what they have to know, and he keeps quiet
         self.ended_t = NEVER  # when one of them was through
         self.nameless_t = NEVER  # when somebody has shown him a move that has no name yet
+        self.lesson_t = NEVER  # when the last lesson was over
+        self.also_read = ""  # what the second pair of ears has read last
         self.spied: list[str] = []  # I spy: everything that he has had in this talk ...
         self.riddle = ""  # ... what they are guessing at ...
         self.to_spy: str | None = None  # ... the words of theirs for which he looks for the next one ...
@@ -1635,6 +1621,7 @@ class Talk:
                 self.called = self.promised = self.has_seen = False
                 self.used.clear()
                 self._begin_anew()
+                self._from_the_top(text)
             self.unasked = "told" if THEN_TRY[False] in text else self.unasked
             goes_on = text.startswith(GO_ON)
             self.gone_on = self.gone_on + 1 if goes_on else GO_ONS if text.startswith("<senses>") else 0
@@ -1716,6 +1703,8 @@ class Talk:
         which, stopped = (self.row[0] or (s.job if s else 0), at), now - self.hub.engine.stop_t < 1
         if begins and doing == SAYING and not stopped and (to_come := [s for s in self.row[2] if move_of(s) not in ("", SEES)]):
             self.go(self.tell(ABOUT_TO.format(together(to_come)[0].replace("_", " ")), answer=False, about="move"))
+        elif begins and doing == "learn_move" and not stopped:
+            self.go(self.tell(lesson.SHOWN, answer=False, about="move"))
         elif begins and doing and doing != SAYING and which != self.reminded and not stopped:
             self.reminded = which
             feet = ", on your feet" if on_his_feet(s) else ""
@@ -1726,6 +1715,8 @@ class Talk:
         if words and words != self.enough_by and self.goes_somewhere:
             self.go(self._goes_as_they_say(words))
         self.enough_by = "" if paused else words or self.enough_by
+        self.also_read = text
+        self._from_the_top(text)
 
     def doubted(self) -> None:
         """He is just being told that they are probably not for him."""
@@ -1752,6 +1743,7 @@ class Talk:
                 time.monotonic() - self.hub.counts_until < ALONG_S)
             if time.monotonic() - self.sent[1] < HAD_S and part_of(self.sent[0], text):
                 self.sent = text, NEVER
+            self._from_the_top(text)
             self.brain.on_words(text, final=True)
 
     def _begin_anew(self) -> None:
@@ -1969,10 +1961,12 @@ class Talk:
             return ""
         if not self.used - {"recall", "feel", "settings"} and (sets := self._sets_it_further()):
             return f"<senses>{sets}</senses>"
-        if TEACHES.search(self.request) and self._may_learn() or self._frees_arms(text) is not None:
+        again = time.monotonic() - self.lesson_t < NAMES_S and lesson.starts_over(self.request)
+        if (again or TEACHES.search(self.request)) and self._may_learn() or self._frees_arms(text) is not None:
             return LET_THEM
-        if time.monotonic() - self.nameless_t < NAMES_S and not (
-                self.called or text.rstrip().endswith("?")) and NAME_IT.search(self.request):
+        # "The royal wave." "The royal wave. Noted.", and it was called "shown 1" (2027-01-01)
+        if time.monotonic() - self.nameless_t < NAMES_S and not (self.called or text.rstrip().endswith("?")) and (
+                NAME_IT.search(self.request) or stems(text) & stems(self.request)):
             return KEEPS_NAME
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
         if builds or not self.called and (
@@ -2849,17 +2843,60 @@ class Talk:
                 self.given[name] = given[name]
         return steps
 
-    def _does(self, name: str, then: list[str]) -> dict:
-        """What comes of it at once is the answer to his call. Of the rest the event `did` tells (`did`). A walk goes on."""
+    def _from_the_top(self, words: str) -> None:
+        """"No, wrong. Let me start over.": his program begins the lesson anew by the first of these words, or he would do
+        after them what was wrong. His voice stopped it for good, 2 of 3 times, and nobody noticed any more where his arms
+        went."""
+        name = "learn_move"
+        if not self._is_in(name) or STOP_ANY.search(words) or not lesson.starts_over(words) or (
+                not self.hub.engine.seems_for_him(words)):
+            return
+        now = time.monotonic()
+        if now - self.at_work[name] > lesson.ANEW_S:  # else he has begun by the first of these words already
+            log.info("the lesson begins anew: %r", words)
+            self.given[name], self.at_work[name] = [self.led_by.get(name) or ""], now
+            self.later(self._learns_anew(name))
+        self.first_word_t = now + FIRST_WORD_S  # "My arms are loose." comes from his program
+
+    async def _learns_anew(self, name: str) -> None:
+        if not (got := await asyncio.to_thread(self._does, name, [], True))["ok"]:
+            await self.news(f"{name.replace('_', ' ')} did not work: {got['why']}")
+
+    def _in_a_lesson(self, name: str, given: dict | str) -> tuple[str, dict | str]:
+        """Which of the two it is to be, and with what. In the middle of a lesson there is no second one. "This one is the
+        helicopter" was one more lesson, 1 of 3 times, or it went to the move of the lesson before (2027-01-01)."""
+        its = {**given} if isinstance(given, dict) else {"name": given} if given else {}
+        if its.get("name"):
+            its["name"] = lesson.as_read(str(its["name"]), self.request, self.also_read)
+        anew, within = lesson.starts_over(self.request), self._is_in("learn_move")
+        nameless = time.monotonic() - self.nameless_t < NAMES_S
+        if name == "name_move":
+            if (within or nameless) and not stems(str(its.get("move") or "")) <= stems(self.request):
+                its.pop("move")
+        elif within and (not anew or time.monotonic() - self.at_work[name] < lesson.ANEW_S):
+            name = "name_move" if its.get("name") else ""  # they have said meanwhile what it is called
+        elif within:
+            its = its or self.led_by.get(name) or {}
+        elif nameless and its.get("name") and not (anew or TEACHES.search(self.request) or LEARNS.search(self.request)):
+            name = "name_move"
+        elif anew and time.monotonic() - self.lesson_t < NAMES_S and not its.get("name"):
+            its = {"again": True}  # the one that was wrong is not to stay as well
+        return name, its
+
+    def _does(self, name: str, then: list[str], anew: bool = False) -> dict:
+        """What comes of it at once is the answer to his call. Of the rest the event `did` tells (`did`). A walk goes on.
+        anew: his program begins a lesson once more."""
         given = given.pop(0) if (given := self.given.get(name)) else ""
         # "Quiet now, please": he played one second of the sea over the sea, which went on, 3 of 12 times (2026-12-29)
         if isinstance(given, dict) and re.fullmatch(r"[12](?:\.0)?", str(given.get("seconds"))) and self._plays() and not (
                 stems(str(given.get("of"))) & stems(self.request)):
             return self._do("stop", {})
-        if name == "learn_move" and self._is_in(name) and not START_OVER.search(self.request):
-            if not given:
+        if name in ("learn_move", "name_move") and not anew:
+            name, given = self._in_a_lesson(name, given)
+            if not name:
                 return begun("learn move", now=STILL_IN_IT)
-            name = "name_move"  # they have said meanwhile what it is called
+            if name == "name_move" and self._is_in("learn_move"):
+                self.led_by["learn_move"] = {"name": given.get("name") or ""}  # should they begin anew
         beside, began = self.row[1] and not then, time.monotonic()
         himself = bool(HE_SAYS.search(str((self.taught.get(name) or {}).get("says"))))
         self.at_work[name], self.led_by[name], self.first_word_t = began, given, began + FIRST_WORD_S if himself else NEVER
@@ -2905,6 +2942,7 @@ class Talk:
         else:
             self.at_work.pop(name, None)
             self.first_word_t, self.ended_t = NEVER, time.monotonic()
+            self.lesson_t = self.ended_t if name == "learn_move" else self.lesson_t
         if mine and (self._stopped_since(began) or OVERTAKEN in f"{ev.data.get('why')} {says}"):
             ok, mine, result = True, False, "cancelled"  # nothing more comes after it, and he is quiet
         else:
@@ -2914,14 +2952,27 @@ class Talk:
             self.went_wrong(f"{name.replace('_', ' ')} did not work: {why_not(ev.data)}", wrong or name, left)
         elif ok and says:
             only_begun = isinstance(got := ev.data["says"], dict) and got.get("goes_on")
-            if name == "learn_move" and isinstance(got, dict) and got.get("but"):
-                self.nameless_t = time.monotonic()  # "What do you call that?"
             but = only_begun and self.n_said and got.get("but")  # all the rest he has told them himself
             text = GOES_BUT.format(name, but) if but else (GOES_ALONG if only_begun else CAME_OF_IT).format(name, says)
             told = mine and not (says.startswith(HAS_ENDED) or only_begun and self.n_said and not but)
-            self.later(self.news(text) if told else self.tell(f"<senses>{text}</senses>", answer=False))
+            asks = str(got.get("but") or "") if name == "learn_move" and isinstance(got, dict) else ""
+            if asks:
+                self.nameless_t = time.monotonic()
+            self.later(self._asks_its_name(text, asks) if asks and told else self.news(text) if told else
+                       self.tell(f"<senses>{text}</senses>", answer=False))
         elif not (ok or mine or "s" in ev.data):  # it is no call that has failed: he can't watch for it any longer
             self.later(self.news(GAVE_UP.format(name, ev.data.get("why"))))
+
+    async def _asks_its_name(self, news: str, asks: str) -> None:
+        """"What do you call that?" comes from his program. His voice did not ask at all, 1 of 15 times, or said "My turn." once
+        more, 3 of 12 times (2027-01-01)."""
+        words = self.request
+        await self.tell(f"<senses>{news}</senses>", answer=False)
+        while not self.n_said and time.monotonic() < self.heard_t + 2 * ANSWERS_S:
+            await asyncio.sleep(0.02)  # "Bravo!" He answers that first
+        await self.hub.pause()
+        if self.request is words:  # else they may have said it
+            await self.say(asks)
 
     def _sees(self, args: dict, question: str, keep: bool, then: list[str]) -> dict:
         """He looks, from where he is now."""
