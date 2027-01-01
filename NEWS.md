@@ -9,7 +9,7 @@ first, in the same commit. He tells only what has come to him in the last week (
 - I see how far away the things at my feet are, to half a centimeter.
 - I have dreamed up 43 new moves: I stand on one leg for 15 seconds now, and lean far over to either side.
 - Say "a bit to the left" while I am coming to you: I go round that way, and still come.
-- "Show me all your waves", and then "use the second one from now on": I count them as you have seen them.
+- "Show me all your waves", and then tell me which of them you like best: "use the second one from now on".
 - "Undo what you have changed today" takes back all of it, and I tell you what it was.
 - Ask me how far away something is, and I look for it. I no longer need a map of the room for that.
 - Ask me "are your maps right?", and I try out in drawn rooms whether each thing is where I say.
