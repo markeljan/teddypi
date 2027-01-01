@@ -436,8 +436,9 @@ No brain is needed for these and none can switch them off:
   the world he takes for his own. How far he went nobody measures: his lower foot stays where it is. On the simulated
   board that found his way again to within 1 cm in ten of thirteen moves and 2 cm in the others.
 - **Dreamer** (`lab/dream.py`, `teddypi-dream.service`): varies the moves he knows, keeps the best one for every step of
-  32 effects (crouch 1 cm, 2 cm ..., reach, balance on one leg, kick, bob up and down 2 times, 3 times ...), and builds
-  the next ones on those. From all of them together he makes up dances (`lab/dance.py`). Where a foot leaves the floor he
+  40 effects (crouch 1 cm, 2 cm ..., reach, balance on one leg, kick, bob up and down 2 times, 3 times ...), and builds
+  the next ones on those. What he finds to the left he tries to the right at once, and a kind that is new to him he begins
+  with whatever he knows that comes closest to it. From all of them together he makes up dances (`lab/dance.py`). Where a foot leaves the floor he
   also tries out which ankle should keep his balance meanwhile (`motion/balance.py`). In between he looks for better steps
   to walk and to turn (`lab/steps.py`; docs/MOTION_LAB.md, "Better steps"). What passes the gate in 90 % of 64
   likely worlds becomes a move of the library (`crouch_5cm`, `lean_forward_30deg`). It waits while he moves, below 11.1 V,

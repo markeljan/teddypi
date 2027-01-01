@@ -63,6 +63,7 @@ log = logging.getLogger(__name__)
 GIVEN = REPO_DATA_DIR / "dreams.json"  # what he dreamed on a faster computer
 GRID_MS = 60  # all timings are multiples of this: moves that change frames together simulate fastest
 KIDS, KEYFRAMES = 48, 8  # moves tried per round, keyframes a move may grow to
+STRONGEST = 6  # of a kind that he thinks about: on so many he builds
 AT_ONCE = 64  # moves simulated side by side
 TOGETHER_S, SHORT_S = 250.0, 60.0  # and for so long all together: more needs a lot of memory, and while somebody may call
 # him away, more would take too long
@@ -289,6 +290,8 @@ class Mind:
         self.speed = np.array([cal.joint(s).get("speed_dps") or 300.0 for s in SIDS]) * 0.5
         self.elites: dict[tuple[str, int], Elite] = {}
         self.ideas: list[Idea] = [Idea(np.zeros((1, 16)), np.array([600]), np.array([0]), "standing")]
+        self.all: list[Idea] = []  # what he knew when he began to think, and how much of each effect each of it has
+        self.does: list[dict[str, float]] = []
         self.wish: Idea | None = None  # what somebody asked him to think about
         self.other_side: list[Idea] = []  # what he found last to the left, to the right, and the other way round
         self.free: Callable[[str], bool] = lambda name: True  # may something new have this name?
@@ -343,20 +346,35 @@ class Mind:
 
     # ---- having ideas -----------------------------------------------------------------------------------------------
 
-    def _parents(self, n: int, about: str | None) -> list[tuple[Idea, Elite | None]]:
+    def _parents(self, n: int, about: str | None, waits: bool = False) -> list[tuple[Idea, Elite | None]]:
         """What the moves of a round are made from: three of five times one of his best finds (about that), else any move
-        he knows. He knows so many that without this share he hardly ever built on what he had found."""
+        he knows. He knows so many that without this share he hardly ever built on what he had found. waits: somebody does."""
         best = [(e.idea, e) for (name, _), e in self.elites.items() if about in (None, name) and not EFFECTS[name].composed]
         if about:  # the strongest ones lead further
-            best = sorted(best, key=lambda p: -p[1].value)[:6]
+            best = sorted(best, key=lambda p: -p[1].value)[:STRONGEST]
+            if len(best) < STRONGEST:
+                mine = {id(i) for i, _ in best}
+                best += [(i, None) for i in self._does_most(about, waits) if id(i) not in mine][:STRONGEST - len(best)]
         pool = best + [(i, None) for i in self.ideas]
-        w = np.array([e.drive for _, e in best] + [1.0] * len(self.ideas))
+        w = np.array([e.drive if e else 1.0 for _, e in best] + [1.0] * len(self.ideas))
         if best:
             w[:len(best)] *= 1.5 * len(self.ideas) / w[:len(best)].sum()
         chosen = [pool[i] for i in self.rng.choice(len(pool), n, p=w / w.sum())]
         if self.wish is not None:
             chosen[::3] = [(self.wish, None)] * len(chosen[::3])
         return chosen
+
+    def _does_most(self, about: str, waits: bool) -> list[Idea]:
+        """What does most of it on the way, the most first: of a kind that is new to him he has found nothing yet, but a kick
+        that he knows stretches a leg back, too. Once, while nobody waits, he goes through all that he knows for that, some at
+        a time because somebody may call him meanwhile."""
+        self.all = self.all or self.ideas + [e.idea for (name, _), e in self.elites.items() if not EFFECTS[name].composed]
+        while not waits and (some := self.all[len(self.does):][:AT_ONCE]):
+            compiled, rows, got = self.play(some)
+            self.does += [{name: float(v[k]) if self._passes(c, r, EFFECTS[name]) else 0.0 for name, v in got.items()}
+                          for k, (c, r) in enumerate(zip(compiled, rows))]
+        ranked = sorted(range(len(self.does)), key=lambda i: -self.does[i][about])
+        return [self.all[i] for i in ranked if self.does[i][about] > 0]
 
     def vary(self, a: Idea, b: Idea) -> Idea:
         """One change. b: another move to borrow from."""
@@ -470,7 +488,7 @@ class Mind:
             self._ranges()
         if about and EFFECTS[about].composed:
             return self._dance(another)
-        parents = self._parents(kids, about)
+        parents = self._parents(kids, about, waits=another)
         ideas = [self.vary(a, parents[(i + 1) % kids][0]) for i, (a, _) in enumerate(parents)]
         n = len(other := self.other_side[:kids // 2])
         parents[:n], ideas[:n] = [(i, None) for i in other], other

@@ -441,6 +441,33 @@ def test_he_builds_on_what_he_found_however_many_moves_he_knows(world):
     assert of("crouch").count("asked") == 1000
 
 
+def test_something_new_begins_with_what_comes_closest_to_it(world, monkeypatch):
+    """He has never thought about stretching a leg back, but one of his kicks does it on the way."""
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.dream import Mind
+
+    mind = Mind(world, Calibration(), standing(), seed=1)
+    for name in ("squat", "kick_left_hard") * 2:
+        mind.ideas.append(mind.idea_of(read_file(REPO_DATA_DIR / "moves" / f"{name}.json")["move"]))
+
+    def kicks(**how) -> int:
+        return sum(i.origin == "kick_left_hard" for i, _ in mind._parents(3000, "left_foot_back", **how))
+
+    assert kicks(waits=True) < 1500 and mind.tried == 0  # somebody waits: no time to go through all that he knows
+
+    def called_away():
+        if mind.does:
+            raise dream.InterruptedDream("asked")
+
+    monkeypatch.setattr(dream, "AT_ONCE", 3)
+    mind.checkpoint = called_away
+    with pytest.raises(dream.InterruptedDream):
+        kicks()
+    mind.checkpoint = None
+    assert kicks() > 2100 and mind.tried == len(mind.does) == 5  # once, and not from the beginning again
+    assert kicks(waits=True) > 2100 and mind.tried == 5
+
+
 def test_some_of_his_ideas_are_the_same_once_more(world):
     """That is how a crouch becomes a rhythm."""
     from teddypi.lab.calibration import Calibration
