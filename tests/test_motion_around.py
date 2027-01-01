@@ -755,9 +755,15 @@ def test_on_his_cables_he_turns_there_only_as_far_as_his_neck_does_not(views):
 
 
 class Late(Turned):
-    """His turns and looks to one side take him a while. Told on the way that it is enough he ends a turn where he is."""
+    """His turns and looks to one side take him a while. Told on the way that it is enough he ends a turn where he is.
+    been: where his head has got to."""
 
     turns = None  # the job he is in, and what it is
+    look_s = 0.4
+
+    def __init__(self, **how):
+        super().__init__(**how)
+        self.been = []
 
     def now(self):
         return SimpleNamespace(**vars(super().now()) | {"job": self.turns[0] if self.turns else 0})
@@ -782,12 +788,13 @@ class Late(Turned):
             return super().look(pan, tilt)
         self.looks.append((pan, tilt))
         self.wish += 1
-        threading.Timer(0.4, self._looks_there, (self.wish, pan)).start()
+        threading.Timer(self.look_s, self._looks_there, (self.wish, pan)).start()
         return {"wish": self.wish}
 
     def _looks_there(self, wish, pan):
         if self.wish == wish:
             self.pan = pan
+            self.been.append(round(pan))
             bus.publish("looked", {"ok": True, "pan": pan, "tilt": self.high, "why": "", "wish": wish})
 
 
@@ -828,8 +835,144 @@ def test_while_somebody_reads_his_picture_he_looks_on(views, monkeypatch, them, 
     assert [pan for pan, _ in body.looks if pan][:2] == looks and at[:2] == [(0.0, 0), (60.0, -60)]
     if them == "l70":  # he has come back from the other side before he got there
         assert len(at) == 2
-    if them == "r70":  # his feet had begun to turn by that side, and so to them
-        assert body.feet == sorted(body.feet, reverse=True)
+    if them == "r70":  # his feet had set out for what is behind him, and had to stop and begin anew
+        assert len(body.feet) == 1
+
+
+@pytest.mark.parametrize("them, eyes", [("l2", 0), ("l6", 6)])
+def test_when_they_are_found_he_does_not_look_on(views, monkeypatch, them, eyes):
+    """His head had set out for the next side already. It went there, made sure of that and came back, 6 s in all
+    (2027-01-01)."""
+    monkeypatch.setattr(around, "AT_ONCE_S", 0.01)
+    around.remember((0.5, 1.0))  # to his left they stood a moment ago, and now they have come before him
+    body, seen = Late(high=LEVEL_DEG), around.Turning._seen
+    room = Room(body, **{them: {"facing": True}})
+
+    def look(jpeg):
+        time.sleep(0.2)
+        return room(jpeg)
+
+    def rests(turning):
+        while body.looks and round(body.looks[-1][0]) not in body.been:
+            time.sleep(0.02)
+        return seen(turning)
+
+    monkeypatch.setattr(around.Turning, "_seen", rests)
+    assert face(body, look).found and not body.feet
+    time.sleep(0.5)  # longer than any look takes him here
+    assert body.been == [eyes] and len(body.looks) == 2
+
+
+def test_after_a_half_turn_he_waits_for_what_somebody_sees(views, monkeypatch):
+    """They are behind him in one of two cases, and he looked away from them and back again for that second."""
+    monkeypatch.setattr(around, "AT_ONCE_S", 0.01)
+    body, at = Late(high=LEVEL_DEG), []
+    room = Room(body, r178={"facing": True})
+
+    def look(jpeg):
+        time.sleep(0.2)
+        at.append(len(body.looks))
+        return room(jpeg)
+
+    assert face(body, look).found and [pan for pan, _ in body.looks] == [60, -60] and at[-1] == 2
+
+
+@pytest.mark.parametrize("short", [0, 11.9])
+def test_after_a_half_turn_his_head_does_the_rest(views, monkeypatch, short):
+    """Where his feet had left him 12 degrees short of it his neck did not quite reach the next stop, and they turned him twice
+    more, 12 s (2027-01-01)."""
+    body = Turned()
+    does = body._does
+
+    def falls_short(move, count, eyes):
+        job = does(move, count, eyes)
+        if len(body.feet) == 1:
+            body.heading = 100 - 180 + short
+        return job
+
+    monkeypatch.setattr(body, "_does", falls_short)
+    assert not face(body, room := Room(body)).found and room.looks == 6 and abs(body.heading - 100) < NEAR_QUICK
+    assert -165 < min(body.feet[1:]) and body.feet[1:] == sorted(body.feet[1:])  # nothing but the way back
+
+
+class Sure(Late):
+    """His head is at the side at once, but his neck takes longer to be sure of that. finds: what it says in the end."""
+
+    look_s = 0.8
+
+    def __init__(self, monkeypatch, finds="", **how):
+        super().__init__(high=LEVEL_DEG, **how)
+        self.finds, self.told, self.sure, self.pulses, self.rests = finds, 0.0, True, 1, 0.0
+        latest = lambda: Frame(BLANK, 0.0, time.monotonic(), 0, "head", {"head_revision": self.pulses})  # noqa: E731
+        monkeypatch.setattr(around, "Eye", lambda name: SimpleNamespace(latest=latest))
+        monkeypatch.setattr(around, "AT_ONCE_S", 0.01)
+
+    def state(self):
+        told, goal = ({"pan": pan, "tilt": self.high} for pan in (self.told, self.looks[-1][0] if self.looks else 0.0))
+        return super().state() | {"head": super().state()["head"] | {
+            "head_deg": told, "goal_deg": goal, "head_revision": self.pulses, "head_settled_at": self.rests}}
+
+    def look(self, pan=None, tilt=None):
+        if pan is not None:  # it is told where to go a moment before it sets out, and until then it rests where it was
+            self.sure = False
+            threading.Timer(0.03, setattr, (self, "told", pan)).start()
+            threading.Timer(0.07, self._sets_out).start()
+        return super().look(pan, tilt)
+
+    def _sets_out(self):
+        self.pulses, self.rests = self.pulses + 1, time.monotonic() + 0.2
+
+    def _looks_there(self, wish, pan):
+        if self.wish == wish:
+            self.sure = True
+            if self.finds:
+                bus.publish("looked", {"ok": False, "pan": 0.0, "tilt": self.high, "why": self.finds, "wish": wish})
+            else:
+                super()._looks_there(wish, pan)
+
+
+@pytest.mark.parametrize("them, turned", [("l70", 70), ("r70", -70)])
+def test_he_asks_who_is_there_before_his_neck_is_sure(views, monkeypatch, them, turned):
+    """Before bare walls that takes it up to three seconds longer than his head needs to get there."""
+    body, asked = Sure(monkeypatch), []
+    room = Room(body, **{them: {"facing": True}})
+
+    def look(jpeg):
+        asked.append((float(jpeg[2:]), body.sure))
+        assert body.sure or time.monotonic() > body.rests + around.TREMBLES_S > around.TREMBLES_S
+        return room(jpeg)
+
+    got = face(body, look)
+    side = round(60 * neck.GOES)
+    assert got.found and got.why is None and asked == [(0.0, True), (side, False), (-side, False)][:2 + (turned < 0)]
+    assert abs(body.heading - 100 - turned) < NEAR_QUICK and body.feet == sorted(body.feet, reverse=turned < 0)
+
+
+def test_what_he_saw_there_does_not_count_when_his_neck_was_not_there(views, monkeypatch):
+    body, asked = Sure(monkeypatch, "the camera can't confirm that the head moves"), []
+    room = Room(body, l70={"facing": True})
+
+    def look(jpeg):
+        asked.append(float(jpeg[2:]))
+        time.sleep(0.6 * (len(asked) == 2))  # somebody is still reading it when his neck gives up
+        return room(jpeg)
+
+    got = face(body, look)
+    assert got.found and got.why is None and abs(body.heading - 100 - 70) < NEAR_QUICK
+    assert asked == [0.0, round(60 * neck.GOES), 60.0] and body.feet[0] == 60  # there he has turned with all of him
+
+
+@pytest.mark.parametrize("last, them, pans", [(None, "r70", [60, -60]), (70, "l70", [60]), (-70, "r70", [-60]),
+                                              (None, "l150", [60, -60])])
+def test_by_his_head_alone(views, last, them, pans):
+    """Asked to look at somebody his feet do nothing for it. He looks where he has seen them last first, too."""
+    body, turning = Turned(high=LEVEL_DEG), None
+    if last:
+        around.remember((math.cos(math.radians(last)), math.sin(math.radians(last))))
+    turning = around.Turning(body)
+    got = around.find(turning, room := Room(body, **{them: {"facing": True}}), by_head=True)
+    assert got.found == (them != "l150") and not body.did and [pan for pan, _ in body.looks if pan] == pans
+    assert got.found and abs(turning.goal - next(iter(room.people))) < 6 or body.pan == 0
 
 
 @pytest.mark.parametrize("what", ["long ago", "put down elsewhere", "lying", "by his open eyes"])
@@ -852,8 +995,7 @@ def test_what_he_remembers_of_somebody(monkeypatch, what):
     elif what == "put down elsewhere":
         bus.publish("felt.set_down", {})
     else:
-        body.tilt = 88.0
-        around.noticed(body.now(), [{"x": 0.0}])
+        around.noticed(SimpleNamespace(**vars(body.now()) | {"up": (0.0, 0.0, -1.0)}), [{"x": 0.0}])
         assert around.last_seen(body) == 0.0  # lying he does not know which way he looks
         return
     assert around.last_seen(body) is None

@@ -42,7 +42,7 @@ import numpy as np
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import UNKNOWN, BodyState, Eye
+from teddypi.core.feed import UNKNOWN, BodyState, Eye, Frame
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import run_dir, user_dir
 from teddypi.motion import neck, usual
@@ -70,6 +70,7 @@ STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping 
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
 TICK_S = 0.05  # so often he asks himself on the way whether he has come far enough
 AT_ONCE_S = 0.05  # he waits so long for what somebody sees in his picture, where he expects nobody
+TREMBLES_S = 0.1  # so long after his head has got somewhere his picture may still be blurred
 SAID_S = 0.1  # told to stop he stops first, and so long later at the latest everybody has heard of it
 STANDS_S = 3.0  # at the latest after so long he stands, when he is told to stop with the next step or twist
 TOLD, FORTY_S = ("walk", "turn", "quick"), 60.0  # the gaits in which he can be told that; forty steps take him 45 s
@@ -229,6 +230,7 @@ class Turning:
         self._began, self.goal = s.heading, 0.0  # goal: where he last turned to, he may have got there within some degrees
         self._wish: int | None = None  # the number of the last look that he was asked for by this
         self._aimed = math.inf  # and how high
+        self._astray = False  # he need not look there any more, but his head is still on its way
         self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
         self._stands = s.tilt <= UPRIGHT_DEG  # as far as he knows
 
@@ -266,12 +268,14 @@ class Turning:
         behind = ON_CABLES if self.cables else BEHIND if self.neck_turns else BY_BODY
         return tuple(ahead + math.copysign(1, side) * deg for deg in SEARCH + behind)
 
-    def seeks(self) -> tuple[tuple[float, ...], int]:
+    def seeks(self, by_head: bool = False) -> tuple[tuple[float, ...], int]:
         """The same when nobody tells him where: after a look ahead where he has seen somebody last. Are they no longer there he
         looks all around from there, and turns back for it. His cables may not let him get so far round: then he looks as he
-        always does. And which of these looks he expects to show them."""
-        if (off := last_seen(self.body)) is None or abs(off) <= BY_HEAD_DEG:
-            return self.all_round(off or 1), int(abs(off or 0.0) > SIDE_DEG)
+        always does. And which of these looks he expects to show them. by_head: only where his feet need not turn him."""
+        off, (ahead, left, right) = last_seen(self.body), self.glances
+        if by_head or off is None or abs(off) <= BY_HEAD_DEG:
+            aside = (left, right) if (off or 1) > 0 else (right, left)
+            return (ahead, *aside) if by_head else self.all_round(off or 1), int(abs(off or 0.0) > SIDE_DEG)
         there = self.heading + off
         return (0.0, there, *self.all_round(off)[1:]) if self.cables else (0.0, *self.all_round(off, there)), 1
 
@@ -302,7 +306,7 @@ class Turning:
         self._job, ended = job["id"], time.monotonic()
         if eyes and job.get("wish") is not None:  # that was a look of this errand
             high = [deg for deg in (eyes.get("then_deg"), eyes.get("tilt_deg")) if deg is not None]
-            self._wish, self._aimed = job["wish"], (*high, self._aimed)[0]
+            self._wish, self._aimed, self._astray = job["wish"], (*high, self._aimed)[0], False
         if not move.startswith(("turn", "quick", "get_up")):
             self.walked_cm += math.hypot(*job.get("went_cm") or ())
         if job["state"] != "done":
@@ -444,18 +448,21 @@ class Turning:
         turns = self.body.feed.window(STILL_S)["gyro"]  # over some samples: a single one of its coarse axis says little
         return len(turns) > 0 and float(np.linalg.norm(turns.mean(0))) < STILL_DPS
 
-    def glance(self, pan: float | None = None, tilt: float | None = None, unless: Callable[[], bool] = lambda: False) -> View:
+    def glance(self, pan: float | None = None, tilt: float | None = None, unless: Callable[[], bool] = lambda: False,
+               soon: Callable[[View], bool] | None = None) -> View:
         """What he sees with his head turned so far, + = left, or held so high, + = up; the body does nothing for it.
         BodyError when his neck cannot get there, Ended when somebody else wants his head or his body meanwhile, or stops
-        him. unless: see `turn_on`."""
+        him. unless: see `turn_on`. soon: gets what he sees as soon as his head is there, up to 3 s before his neck is sure of
+        that, until it wants no more of it (True). After a BodyError nobody knows where that was."""
         self.still_mine()
         asked = {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
         self._my_eyes()
-        self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
+        if not self._astray:
+            self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
         self._aimed = asked.get("tilt", self._aimed)
         with bus.subscribe("looked") as ends:
-            self._wish = self.body.look(**asked)["wish"]
-            end = self._looked(ends, unless)
+            self._wish, self._astray = self.body.look(**asked)["wish"], False
+            end = self._looked(ends, unless, soon)
         if not all(arrived(end[axis], deg) for axis, deg in asked.items()):
             raise BodyError(end["why"] or "my head did not get there")
         return self._seen()
@@ -469,21 +476,42 @@ class Turning:
         """Nobody else has wanted him to look somewhere since his last look for this."""
         return self._wish is None or self.body.teddyd.state()["head"]["wish"] == self._wish
 
-    def _looked(self, ends, unless: Callable[[], bool] = lambda: False) -> dict:
+    def _looked(self, ends, unless: Callable[[], bool] = lambda: False, soon: Callable[[View], bool] | None = None) -> dict:
         """How his last look for this has ended, as soon as it has."""
-        until = time.monotonic() + LOOK_S
+        since, head = time.monotonic(), None
         while (end := ends.get(TICK_S)) is None or end.data.get("wish") != self._wish:  # or one before this has ended
+            if soon and (frame := Eye("head").latest()):
+                before, head = head, self._sent_there()
+                if (head and before and head["head_revision"] == before["head_revision"]
+                        and (view := self._arrives(frame, head)) and soon(view)):
+                    soon = None
             if unless():
+                self._astray = True
                 raise NoNeed
-            if time.monotonic() > until:
+            if time.monotonic() > since + LOOK_S:
                 raise BodyError("my neck does not answer")
         if "stop" in end.data["why"]:  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
         return end.data
 
-    def looks(self, pan: float = 0.0, tilt: float | None = None, unless: Callable[[], bool] = lambda: False) -> View:
+    def _sent_there(self) -> dict | None:
+        """The state of his head when it has been sent to where his last look for this takes it. For a moment it knows where it is
+        to go and has not set out: then `head_revision` is still that of the pulse before."""
+        head = self.body.teddyd.state()["head"]
+        there = all(abs(deg - head["goal_deg"][axis]) < 1 for axis, deg in head["head_deg"].items())
+        return head if there and head["wish"] == self._wish else None
+
+    def _arrives(self, frame: Frame, head: dict) -> View | None:
+        """What he sees from there, while his neck still makes sure that it is there. None: it was on its way then."""
+        taken = frame.mono - frame.meta.get("capture_uncertainty_s", 0.0)
+        if frame.meta.get("head_revision") != head["head_revision"] or taken < head["head_settled_at"] + TREMBLES_S:
+            return None
+        pan, tilt = (neck.GOES * head["head_deg"][axis] for axis in ("pan", "tilt"))
+        return self._saw(frame.bgr, _now(self.body), pan, tilt)
+
+    def looks(self, pan: float = 0.0, tilt: float | None = None, **how) -> View:
         """`glance` where his head does not point there yet, else `view`. tilt: None = so high that he sees people."""
-        return self.glance(**goes, unless=unless) if (goes := self._goes(pan, tilt)) else self.view()
+        return self.glance(**goes, **how) if (goes := self._goes(pan, tilt)) else self.view()
 
     def straighten(self, tilt: float | None = None, pan: float = 0.0) -> None:
         """Somebody asked him to look aside a moment ago, or he has looked at the floor: who turns with his body looks
@@ -503,9 +531,9 @@ class Turning:
                 self.body.look(tilt=self.level, after=head["wish"] if aside else self._wish)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:
-        """What is left for his neck to do until his head points there."""
+        """What is left for his neck to do until his head points there. Is it on its way elsewhere, that is everything."""
         tilt = self.level if tilt is None else tilt
-        there = abs(self.pan - pan) <= THERE_DEG, arrived(self.tilt, tilt)
+        there = (False, False) if self._astray else (abs(self.pan - pan) <= THERE_DEG, arrived(self.tilt, tilt))
         return {axis: deg for axis, deg, is_there in zip(("pan", "tilt"), (pan, tilt), there) if not is_there}
 
     def _seen(self) -> View:
@@ -519,8 +547,10 @@ class Turning:
             time.sleep(0.03)
         if self._gets_up():
             return self._seen()
-        s, pan = _now(self.body), self.pan
-        return View(frame.bgr, s.heading - self._began + pan, tuple(s.up), s.head[1], pan, tuple(s.place), degrees(s.joints))
+        return self._saw(frame.bgr, s := _now(self.body), self.pan, s.head[1])
+
+    def _saw(self, bgr: np.ndarray, s: BodyState, pan: float, tilt: float) -> View:
+        return View(bgr, s.heading - self._began + pan, tuple(s.up), tilt, pan, tuple(s.place), degrees(s.joints))
 
     def _gets_up(self) -> bool:
         """Has something thrown him over while he looked or thought, he gets up by himself (`teddyd`), and then he goes on with
@@ -654,75 +684,111 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
 
 
 def find(turning: Turning, look: Callable[[bytes], object], x: float | None = None, where: Sequence[float] | None = None,
-         meanwhile: Callable[[], None] = lambda: None) -> Faced:
+         meanwhile: Callable[[], None] = lambda: None, by_head: bool = False) -> Faced:
     """Who `face` turns to: `turning.goal` is where they are. When nobody is there he looks ahead again. Ended when somebody
     ended it. where: he looks there one after the other, degrees to his left; None: all around him, first where he has seen
-    somebody last. A look takes more than a second. Where he expects them he waits for what it says, and does this meanwhile.
-    Everywhere else he goes on to the next one, and comes back when they have been there."""
+    somebody last. by_head: only as far as he sees with a neck that turns, and his feet do nothing for it.
+
+    A look takes more than a second. Where he expects them he waits for what it says, and does this meanwhile, and so after a
+    half turn, which shows him nearly half of all that he has not seen yet, and before his feet go anywhere else. His head
+    goes on to the next side, and comes back when they have been there. Nor does he wait until his neck is sure that it is
+    where it should be: somebody looks at what he sees there already."""
     out = Faced(x is not None)
     if x is not None:
         turning.goal = turning.heading + turning.pan + bearing(x)
         return out
-    last: tuple[View, Future] | None = None  # his last picture, and what somebody sees in it
+    by_head = by_head and turning.neck_turns
+    asked: tuple[View, Future] | None = None  # his last picture, and what somebody sees in it
+    early = False  # that is from this stop already
 
     def there() -> bool:
-        if last and not out.found and (people := last[1].result().people):
-            out.person, off = whom(last[0], people)
-            out.found, out.why, turning.goal = True, None, last[0].heading + off
+        """Somebody was in that picture. He waits for whoever looks at it."""
+        nonlocal asked
+        if asked:
+            (view, says), asked = asked, None
+            if people := says.result().people:
+                out.person, off = whom(view, people)
+                out.found, out.why, turning.goal = True, None, view.heading + off
         return out.found
 
+    def seen() -> bool:
+        """The same, as far as anybody knows by now."""
+        return out.found or asked is not None and asked[1].done() and there()
+
+    def goes_on(n: int) -> bool:
+        """Before anybody knows: with his head, and with his feet only to where he expects them."""
+        return n in (expected, len(stops)) or _by_neck(turning, stops[n])
+
+    def asks(view: View | None) -> bool:
+        """What is there? One picture after the other. None: his neck has not got to where the last one was from."""
+        nonlocal asked, early
+        if view and not asked:
+            asked, early = (view, beside(look, _jpeg(view))), True
+        elif early and not view:
+            asked, early = None, False
+        return early
+
     try:
-        if _now(turning.body).tilt > UPRIGHT_DEG:
+        if _now(turning.body).tilt > UPRIGHT_DEG and not by_head:
             turning.act("get_up")
-        stops, expected = (where, 0) if where else turning.seeks()
+        stops, expected = (where, 0) if where else turning.seeks(by_head)
         for n, stop in enumerate(stops):
-            view = None
+            early, view, waits = False, None, n == expected or abs(stop - turning.heading) > BY_HEAD_DEG
             try:
-                view = _towards(turning, stop, lambda: last is not None and last[1].done() and there())
+                view = _towards(turning, stop, seen, asks, by_head)
             except BodyError as e:  # no room on this side, perhaps on the other
                 out.why = str(e)
             except NoNeed:
-                pass
-            if there():  # in the picture before this one
                 return out
-            last = None
-            if view is None:
-                continue
-            last = view, (says := beside(look, _jpeg(view)))
-            if n == expected:
+            if not early:
+                if there():  # in the picture before this one
+                    return out
+                if view is None:
+                    continue
+                asks(view)
+            if waits:
                 meanwhile()
-            elif not wait([says], AT_ONCE_S).done:
+            elif asked and goes_on(n + 1) and not wait([asked[1]], AT_ONCE_S).done:
                 continue
             if there():
                 return out
         if there():
             return out
-        _somebody().unlink(missing_ok=True)
-        turning.turn_on(0.0)
+        if by_head:
+            turning.straighten()
+        else:
+            _somebody().unlink(missing_ok=True)
+            turning.turn_on(0.0)
     except BodyError as e:
         out.why = str(e)
     return out
 
 
-def _towards(turning: Turning, deg: float, unless: Callable[[], bool]) -> View:
+def _towards(turning: Turning, deg: float, unless: Callable[[], bool], soon: Callable[[View | None], bool], by_head: bool
+             ) -> View:
     """What there is so far to the left of where he began. His head turns there, and where it does not reach his feet go all the
     way: then he faces whoever is there, and his head sees both sides. But on his cables they go only as far as his neck does
-    not. When his neck does not get there, all of him turns. unless: see `Turning.turn_on`."""
+    not. When his neck does not get there, all of him turns. unless, soon: see `Turning.glance`; None: that was elsewhere."""
     if turning.neck_turns:
         _, left, right = turning.glances
         if not _by_neck(turning, deg):
             turning.turn_on(deg - min(left, max(right, deg - turning.heading)) if turning.cables else deg, unless)
         aside = min(turning.goes[1], max(turning.goes[0], deg - turning.heading))
-        with suppress(BodyError):
-            return turning.looks(aside if abs(aside - turning.pan) > NEAR_DEG else turning.pan, unless=unless)
+        try:
+            return turning.looks(aside if abs(aside - turning.pan) > turning.near else turning.pan, unless=unless, soon=soon)
+        except BodyError:
+            soon(None)
+            if by_head:
+                raise
     turning.straighten()
     turning.turn_on(deg, unless)
     return turning.view()
 
 
 def _by_neck(turning: Turning, deg: float) -> bool:
-    """His head alone gets there."""
-    return turning.neck_turns and turning.goes[0] <= deg - turning.heading <= turning.goes[1]
+    """His head alone gets there, or as near to it as his feet would."""
+    (right, left), off = turning.goes, deg - turning.heading
+    return turning.neck_turns and right - turning.near <= off <= left + turning.near
 
 
 def _somebody() -> Path:
@@ -734,13 +800,14 @@ def whom(view: View, people: Sequence[dict]) -> tuple[dict, float]:
     place he remembers."""
     them = min(people, key=lambda p: (not p.get("facing"), p.get("distance_m") or 99.0))
     off = bearing(them["x"], view)
-    remember(spot_from(view.place, (them.get("distance_m") or UNKNOWN_M, view.pan + off)))
+    if -view.up[0] >= math.cos(math.radians(UPRIGHT_DEG)):  # lying he does not know which way he looks
+        remember(spot_from(view.place, (them.get("distance_m") or UNKNOWN_M, view.pan + off)))
     return them, off
 
 
 def noticed(s: BodyState | None, people: Sequence[dict]) -> None:
     """His eyes are always open, and who was in a picture that they took while he stood like that he remembers, too."""
-    if people and s and s.tilt <= UPRIGHT_DEG and not math.isnan(s.head[0]):
+    if people and s and not math.isnan(s.head[0]):
         whom(View(None, 0.0, tuple(s.up), s.head[1], s.head[0], tuple(s.place)), people)
 
 

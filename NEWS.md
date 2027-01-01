@@ -5,7 +5,8 @@ first, in the same commit. He tells only what has come to him in the last week (
 
 ## 1 January 2027
 - I can kick a ball that lies on the floor, or an empty can: say "kick the ball".
-- I remember for a while where I last saw you, and turn there at once when you call me.
+- When you call me, I find you quicker, also behind my back. I remember for a while where I last saw you, and once I see
+  you I keep my eyes on you.
 - When somebody pushes me over on my way, I get up, turn back to where I was going and do what is left.
 
 ## 31 December 2026

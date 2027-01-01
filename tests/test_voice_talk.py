@@ -2419,11 +2419,12 @@ def test_asked_to_look_at_somebody_his_head_finds_them(house, neck, monkeypatch)
                 got = await soon(lambda: [m["text"] for m in h.eleven.got[before:] if "<senses>You" in m.get("text", "")], 8)
                 return got[0].removeprefix("<senses>").removesuffix("</senses>")
             now = "You look at your human now."
-            assert await at_me([(0.9, False), (0.56, True)]) == now  # the one who looks at him
+            assert await at_me([(0.9, False), (0.53, True)]) == now  # the one who looks at him
             assert abs(neck[-1][0]) < 3
             assert await at_me([], [], [(0.35, True)]) == now  # on his right
             assert [round(pan) for pan, _ in neck[-3:-1]] == [16, -16] and -12 < neck[-1][0] < 0
-            assert "further than your neck goes" in await at_me([], [(0.02, True)]) and neck[-1][0] == 20
+            # where he has seen them last he looks first
+            assert "further than your neck goes" in await at_me([], [(0.98, True)]) and neck[-1][0] == -20
             assert await at_me([], [], []) == ("You have looked ahead, left and right for your human, and nobody is there.")
             assert neck[-1][0] == 0
 

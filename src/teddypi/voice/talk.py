@@ -51,11 +51,11 @@ from teddypi.motion.around import (
     SIDE_DEG,
     Ended,
     Turning,
+    find,
     measured,
     pixels,
     sides,
     turns_quickly,
-    whom,
 )
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
@@ -3817,20 +3817,17 @@ class Talk:
         nearly every turn on the spot had ended on the floor (2026-12-23)."""
         eyes = Turning(self.body)
         try:
-            for pan in eyes.glances:
-                with self._keeping_still():
-                    view = eyes.glance(pan, eyes.level)
-                if people := sight.look(_jpeg(view.bgr)).people:
-                    break
-            else:
-                self._head_goes(0, None)
-                return False, "You have looked ahead, left and right for your human, and nobody is there."
+            with self._keeping_still():
+                got = find(eyes, sight.look, by_head=True)
         except models.NoModel:
             return False, "You have looked, but the part of you that makes out who is there is out of reach."
         except Ended:
             return False, ""  # he was stopped, or is to look somewhere else
-        at = view.heading + whom(view, people)[1]
-        low, high = self.body.teddyd.state()["head"]["range_deg"]["pan"]
+        if got.why:
+            raise BodyError(got.why)
+        if not got.found:
+            return False, "You have looked ahead, left and right for your human, and nobody is there."
+        at, (low, high) = eyes.goal, self.body.teddyd.state()["head"]["range_deg"]["pan"]
         there, why = self._head_goes(max(low, min(high, at)), None)
         if not there or why:
             return there, why

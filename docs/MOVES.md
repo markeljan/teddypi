@@ -935,8 +935,12 @@ his feet turn him only once he knows where they are; while his neck may not go s
 when nobody is there. **Behind him he looks, too**, since 31 December: one half turn, by the side that he has looked at
 last, and from there his head to both sides. On his cables, which do not let him go round, he looks back over one shoulder
 and then over the other. **While a model still reads one picture he goes on to the next side**, and breaks that off when
-somebody was there after all (`find`). Only where he expects them he waits for what it says: ahead, or where he has seen
-them last.
+somebody was there after all (`find`). He waits for what it says only where he expects them, that is ahead and where he
+has seen them last, after a half turn, which shows him nearly half of what he has not seen yet, and before his feet set
+out for what is behind him. **Nor does he wait until his neck is sure that it is there**, which before bare walls takes
+it up to three seconds after a wide turn: a tenth of a second after his head has come to rest a model looks at what he
+sees (`soon` of `Turning.glance`). That counts only if his neck then says that it got there. "Look at me" said to his
+voice is the same search with his head alone.
 
 **Where he has seen somebody last he looks for them first**, since 1 January 2027. He remembers the spot on the floor for
 five minutes, whichever part of him saw them: a look for somebody, their feet on his way to them, or his always open eyes
