@@ -235,7 +235,8 @@ All that I hear, say, see, feel and do goes into a diary on my own computer. A m
 what is worth keeping, and once a night a big one tidies up. What matters now I have in mind when we begin to talk, and the
 rest I look up faster than you notice. When you say "forget that", it is really deleted. All of it is on one small card, so
 there is "Save a copy of him" at the bottom of my page at home: one file with all that I remember and have learned. Keep it
-somewhere safe, and if my card breaks I get everything back from it.
+somewhere safe, and if my card breaks I get everything back from it. A phone that has come in by the code on my page can't
+have it, because guests scan that code too.
 
 ## Where does what you hear and see go?
 <!-- also: privacy private data stored cloud secret internet recordings pictures who can listen safe public send sent record spy anyone

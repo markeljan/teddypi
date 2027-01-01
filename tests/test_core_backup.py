@@ -120,12 +120,14 @@ def test_anything_else_changes_nothing(his, tmp_path):
     assert json.loads((user_dir() / "settings.json").read_text()) == {"volume": 40} and not list(tmp_path.glob("old.before*"))
 
 
-def test_his_page_gives_it_to_whoever_has_the_key(his):
+def test_his_page_gives_it_to_whoever_has_his_own_key(his):
+    """The code on the page is there for a guest's phone too, which keeps the key that it has read there."""
     from types import SimpleNamespace
 
+    import segno
     from starlette.testclient import TestClient
 
-    from teddypi.lab.server import WEB, create_app
+    from teddypi.lab.server import WEB, code_key, create_app
 
     page = TestClient(create_app(SimpleNamespace(listeners=[], live=None), None, token="secret"))
     assert page.get("/copy").status_code == 401
@@ -133,3 +135,10 @@ def test_his_page_gives_it_to_whoever_has_the_key(his):
     assert got.headers["content-disposition"] == f'attachment; filename="teddy-{time.strftime("%Y-%m-%d")}.zip"'
     assert "brain/memory.sqlite" in zipfile.ZipFile(io.BytesIO(got.content)).namelist()
     assert 'href="/copy"' in (WEB / "live.html").read_text()
+    guest, code, drawn, html = TestClient(page.app), f"/live?token={code_key('secret')}", io.BytesIO(), {"accept": "text/html"}
+    segno.make(f"http://testserver{code}", error="m").save(drawn, kind="svg", scale=6, border=2)
+    assert page.get("/api/phone.svg").content == drawn.getvalue()
+    assert guest.get(code).status_code == guest.get("/made/", headers=html).status_code == 200
+    refused = guest.get("/copy", headers=html)
+    assert refused.status_code == 403 and "needs his own link" in refused.text and "secret" not in str(guest.cookies)
+    assert page.get(code).status_code == page.get("/copy").status_code == 200  # whoever had his own key keeps it

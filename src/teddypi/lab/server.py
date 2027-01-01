@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import io
 import itertools
 import json
@@ -25,7 +26,7 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
@@ -53,11 +54,13 @@ WEB = Path(__file__).parent / "web"
 CONSOLE_OPS = {"ping", "state", "skills", "catalog", "job", "joints", "tether", "motions", "calibration",
                "servo_calibration"}  # read-only teddyd ops for the console; motion goes through the gate
 DESK_S = 240  # the live page opens the desk camera for this long at a time: its maker allows only so much a day
-NO_KEY = """<!doctype html><meta name=viewport content="width=device-width"><title>Teddy</title>
-<body style="font:18px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1.5em">
-<h1 style="font-size:1.4em">This page needs Teddy's key</h1>
-<p>Open it with the link that carries the key. On a computer that already shows Teddy, press &ldquo;On your phone&rdquo; and
-scan the code.</p><p>On the robot, <code>teddypi-lab link</code> prints the link.</p>"""
+NOT_SO = """<!doctype html><meta name=viewport content="width=device-width"><title>Teddy</title>
+<body style="font:18px/1.5 system-ui;max-width:32em;margin:15vh auto;padding:0 1.5em"><h1 style="font-size:1.4em">{}</h1>
+<p>{}</p><p>On the robot, <code>teddypi-lab link</code> prints the link.</p>"""
+NO_KEY = NOT_SO.format("This page needs Teddy's key", "Open it with the link that carries the key. On a computer that already "
+                       "shows Teddy, press &ldquo;On your phone&rdquo; and scan the code.")
+NO_COPY = NOT_SO.format("A copy of Teddy needs his own link", "It holds all that he has ever heard, and the code that you have "
+                        "scanned is there for guests too. It opens everything else. Open his own link once in this browser.")
 
 
 class Hub:
@@ -86,6 +89,12 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
     lab.listeners.append(hub.publish)
     meshes = {"payload": None}
     learn_state = {"refiner": None}
+    keys = (token, code_key(token)) if token else ()
+
+    def key_of(asked: HTTPConnection) -> str | None:
+        """The better of his two keys that somebody has shown."""
+        shown = asked.query_params.get("token"), asked.cookies.get("lab_token"), asked.headers.get("x-lab-token")
+        return next((k for k in keys for s in shown if s and secrets.compare_digest(s.encode(), k.encode())), None)
 
     async def body(request: Request) -> dict:
         try:
@@ -111,10 +120,10 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         return FileResponse(WEB / "live.html")
 
     async def api_phone(request):
-        """This server's live page as a code to scan, with the key."""
+        """This server's live page as a code to scan, with a key."""
         import segno
 
-        url, out = f"{request.url.scheme}://{request.url.netloc}/live" + (f"?token={token}" if token else ""), io.BytesIO()
+        url, out = f"{request.url.scheme}://{request.url.netloc}/live" + (f"?token={keys[1]}" if token else ""), io.BytesIO()
         segno.make(url, error="m").save(out, kind="svg", scale=6, border=2)
         return Response(out.getvalue(), media_type="image/svg+xml", headers={"cache-control": "no-store"})
 
@@ -417,8 +426,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def admits(websocket: WebSocket) -> bool:
         """The key, which `Auth` below only asks of plain requests."""
-        given = websocket.query_params.get("token") or websocket.cookies.get("lab_token") or ""
-        if token and not secrets.compare_digest(given, token):
+        if token and not key_of(websocket):
             await websocket.close(code=4401)
             return False
         await websocket.accept()
@@ -464,6 +472,8 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def copy(request: Request) -> Response:
         """All that he remembers and has learned, as one file."""
+        if key_of(request) != token:
+            return HTMLResponse(NO_COPY, status_code=403)
         return StreamingResponse(backup.pack(), media_type="application/zip", headers={
             "Content-Disposition": f'attachment; filename="{backup.name()}"', "Cache-Control": "no-store"})
 
@@ -504,18 +514,16 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     class Auth(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
-            if token and request.url.path not in ("/favicon.ico",):
-                given = request.query_params.get("token") or request.cookies.get("lab_token") \
-                    or request.headers.get("x-lab-token")
-                if not given or not secrets.compare_digest(given, token):
-                    return HTMLResponse(NO_KEY, status_code=401)
-                response = await call_next(request)
-                if request.query_params.get("token") or "text/html" in request.headers.get("accept", ""):
-                    # kept, or his human has to ask for the link again; "lax": a link in a message opens the page, but
-                    # nothing that another site sends does anything here
-                    response.set_cookie("lab_token", token, httponly=True, samesite="lax", max_age=400 * 86400)
-                return response
-            return await call_next(request)
+            if request.url.path == "/favicon.ico":
+                return await call_next(request)
+            if not (key := key_of(request)):
+                return HTMLResponse(NO_KEY, status_code=401)
+            response = await call_next(request)
+            if request.query_params.get("token") or "text/html" in request.headers.get("accept", ""):
+                # kept, or his human has to ask for the link again; "lax": a link in a message opens the page, but
+                # nothing that another site sends does anything here
+                response.set_cookie("lab_token", key, httponly=True, samesite="lax", max_age=400 * 86400)
+            return response
 
     routes = [
         Route("/", index), Route("/live", live), Route("/api/phone.svg", api_phone), Route("/api/can", api_can),
@@ -557,6 +565,11 @@ def lab_token(root: Path) -> str:
     if not (p.exists() and re.fullmatch(r"[\w-]{16,}", p.read_text().strip())):  # with an empty one it would let everybody in
         keep(p, secrets.token_urlsafe(18), mode=0o600)
     return p.read_text().strip()
+
+
+def code_key(token: str) -> str:
+    """The key in the code on his page. It opens everything but a copy of him: guests scan it too, and their phones keep it."""
+    return hmac.new(token.encode(), b"to be scanned", "sha256").hexdigest()[:24]
 
 
 # ---- for Teddy's brains ------------------------------------------------------------------------------------------------
