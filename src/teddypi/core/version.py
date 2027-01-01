@@ -51,11 +51,24 @@ def newer() -> list[str]:
     return _run("git", "log", "--no-merges", "--cherry-pick", "--right-only", "--format=%s", "HEAD...origin/main").splitlines()
 
 
+def _news(ref: str) -> list[str]:
+    """What is new in that version of him for whoever lives with him, in his own words."""
+    from teddypi.mind import since
+
+    try:
+        return since.lines(_run("git", "show", f"{ref}:NEWS.md"))
+    except ValueError:  # he had none yet
+        return []
+
+
 def update(**how) -> list[str]:
-    """Begins it if there is a newer version, and says what is new in it. ValueError: not now."""
+    """Begins it if there is a newer version, and says what is new in it: what anybody will notice, and where nothing is, what
+    has been changed. ValueError: not now."""
     from teddypi.workshop import shop
 
     if new := newer():
+        had = _news("HEAD")
+        new = [line for line in _news("origin/main") if line not in had] or new
         if changed := _run("git", "status", "--porcelain", "--untracked-files=no"):
             raise ValueError(f"somebody is at work on my code: {changed[:200]}")
         if at := [b["name"] for b in shop.running() if b.get("branch") == "main"]:

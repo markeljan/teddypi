@@ -35,10 +35,10 @@ UNASKED = ("You have told nobody yet what is new in you. When somebody greets yo
            "things, too, in one short sentence, this once.")
 
 
-def lines() -> list[str]:
-    """What stands in NEWS.md, each point in one piece."""
-    out: list[str] = []
-    for line in NEWS.read_text().splitlines() if NEWS.exists() else ():
+def lines(text: str | None = None) -> list[str]:
+    """What stands in NEWS.md, or in this text of another version of it, each point in one piece."""
+    text, out = NEWS.read_text() if text is None and NEWS.exists() else text or "", []
+    for line in text.splitlines():
         if line.startswith("- "):
             out.append(line[2:].strip())
         elif out and line.startswith("  "):

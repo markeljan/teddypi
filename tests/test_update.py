@@ -356,6 +356,17 @@ def test_update_yourself_says_what_is_new_and_begins_when_he_has_said_it(alone, 
     assert len(alone.begun) == 1
 
 
+@pytest.mark.parametrize("news, says", [
+    ("- I walk faster, and\n  more softly.\n- I hum.\n", "I walk faster, and more softly."),
+    ("- I hum.\n", "The gait has another period"),  # nobody will notice that
+])
+def test_what_is_new_he_says_in_his_own_words(alone, news, says):
+    for where in alone.source, alone.his:
+        alone.commit(where, "news", **{"NEWS.md": "- I hum.\n"})
+    alone.commit(alone.source, "The gait has another period", walk="fast\n", **{"NEWS.md": news})
+    assert version.update() == [says]
+
+
 def test_by_himself_he_gets_it_when_nobody_needs_him(alone, monkeypatch):
     def looks() -> bool:
         monkeypatch.setattr(version, "_next", 0.0)
