@@ -95,6 +95,7 @@ LASTING = {"remember", "forget", "keep_stance", "sleep", "volume", "practise", "
 AFTER_ALL_S = 1.0  # so long after his turn began it is certain that he keeps silent
 NO_ANSWER_S = 5  # ... and so long after a question or a wish that was for him nothing can be on its way any more
 TWICE_S = 12  # so long after he got something in writing the agent may still find out that it has heard it as well
+SCRAP_S = 3  # ... and so long after it a word or two without an end are its end, whatever it has made of them
 EVENTS = ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "agent_response",
           "agent_response_correction", "client_tool_call", "client_error"]
 
@@ -463,8 +464,10 @@ class ElevenTalk(Talk):
 
     def _has_it(self, text: str) -> bool:
         """The agent has heard after all what he had to be told in writing, and nobody has said another word. That is no new
-        wish: he does not do it twice."""
-        return not self.whom.lines and time.monotonic() - self.wrote_t < TWICE_S and part_of(text, self.wrote)
+        wish: he does not do it twice. Of the end of a question it had made "Name is-" (2027-01-01)."""
+        scrap = len(text.split()) < 4 and not (FINISHED.search(text) or STOP_ANY.search(text) or WAIT_WORDS.match(text))
+        since = time.monotonic() - self.wrote_t
+        return not self.whom.lines and since < TWICE_S and (scrap and since < SCRAP_S or part_of(text, self.wrote))
 
     def _all_of_it(self, text: str) -> str:
         """Beside the tune that he danced to his agent heard "What time is", and waited for the rest. They waited for 7 s

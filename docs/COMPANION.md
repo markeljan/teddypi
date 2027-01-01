@@ -269,7 +269,9 @@ someone talks. What comes in while Teddy talks himself is ignored here.
   voice, and he is told in words, waits a second for its other half. He used to get both halves, one by one, and answered
   each of them. When the agent has half of one, and the second pair of ears all of it, he gets the whole in writing at
   once (`ElevenTalk._all_of_it`): beside the tune of his dance it had heard "What time is", waited for more, and he told
-  the time 7 s later (2027-01-01). Nothing with a stop or a wait in it goes this way.
+  the time 7 s later (2027-01-01). Nothing with a stop or a wait in it goes this way. And a word or two without an end,
+  right after he has got a whole sentence in writing, are the end of that one, whatever the agent has made of them
+  (`_has_it`).
 
 ## Touch (no model)
 

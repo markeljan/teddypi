@@ -4248,10 +4248,10 @@ def test_all_your_waves_are_all_of_them(house, monkeypatch):
                     got.append((await e.calls("act", move="wave_big", then=["wave_left"], after=True))["result"])
                 return got
             asked, again = await ask(h, "Show me all your waves, and then take a bow.", shows)
-            five = ["wave", "wave_small", "wave_both", "wave_big", "wave_left", "bow"]  # the first is "wave_right", too
-            assert [asked["doing"], *asked["then"]] == [again["doing"], *again["then"]] == five
+            six = ["wave", "wave_small", "wave_both", "wave_big", "wave_left", "goodbye", "bow"]  # the first: "wave_right"
+            assert [asked["doing"], *asked["then"]] == [again["doing"], *again["then"]] == six and asked["in_all"] == "six"
             talk = h.hub.live.talk
-            await soon(lambda: talk.saw)
+            await soon(lambda: talk.showing[1])
             bus.publish("moving", {"move": "wave_small", "job": 0})
             bus.publish("moving", {"move": "wave_both", "job": 0})
             assert await soon(lambda: talk.saw[2:]) and talk.saw == ["wave_right", "wave_small", "wave_both"]
@@ -4264,6 +4264,23 @@ def test_all_your_waves_are_all_of_them(house, monkeypatch):
             await ask(h, "Now every wave but the small one, please.", lambda e: e.calls(
                 "act", move="wave_left", then=["wave_big", "wave_both"]))
             assert h.hub.live.talk.row[1:] == ("wave_left", ["wave_big", "wave_both"])
+
+            async def one_by_one(e):  # so he did it once: three times the first, and then a call for each
+                await e.speaks("Left first.", 0.2)
+                assert not (await e.calls("act", move="kick_left", then=["kick_sideways"]))["result"]["ok"]
+                got = (await e.calls("act", move="kick_left", count=3, after=True))["result"]
+                return got, (await e.calls("act", move="kick_right", after=True))["result"]
+            await ask(h, "That will do for now.", lambda e: e.calls("act", move="stand"))
+            await soon(lambda: not talk.row[1])
+            waves = talk.saw
+            got, more = await ask(h, "Show me all your kicks!", one_by_one)
+            assert got["in_all"] == "four" and got["then"][-3:] == more["then"][-3:] == [
+                "kick_left_hard", "kick_right", "kick_right_hard"] and "kick_left 3" not in got["then"]
+            assert await soon(lambda: talk.showing[1] == ["kick_left"]) and talk.saw is waves  # of one there is no choice
+            bus.publish("moving", {"move": "kick_left_hard", "job": 0})
+            assert await soon(lambda: talk.saw == ["kick_left", "kick_left_hard"])
+            await ask(h, "Do the first one again, please.", lambda e: e.calls("act", move="kick_left"))
+            assert talk.row[1] == "kick_left"  # that had been a wave
     asyncio.run(run())
 
 
@@ -5194,7 +5211,8 @@ def test_how_many_steps_they_name(heard, n):
     ("The third was better than the first.", [3]), ("Why don't we take the last one?", [0]), ("Number three, please.", [3]),
     ("Do the first one again, and then the fifth wave.", [1, 5]), ("The fourth one. Yes, the fourth one!", [4]),
     ("Wait a second.", []), ("Do it a second time.", []), ("Look at the second door.", []), ("I like the first two.", []),
-    ("The second you see Kim, wave.", []), ("The last but one.", []), ("All but the first one.", [])])
+    ("The second you see Kim, wave.", []), ("The last but one.", []), ("All but the first one.", []),
+    ("Wave at the first one who comes in.", []), ("The first one you did, please.", [1])])
 def test_which_of_those_they_have_seen_they_mean(heard, ones):
     assert which_ones(heard) == ones
 
@@ -6325,6 +6343,7 @@ def test_what_his_agent_never_takes_he_gets_in_writing(house):
             t0 = time.monotonic()
             await soon(lambda: turns)
             assert 1 < time.monotonic() - t0 < 2.2 and turns == [True] and wrote() == ["Turn to your left."]
+            await h.eleven.send("user_transcript", user_transcript="Left is-")  # of its end it makes something else
             await h.eleven.send("user_transcript", user_transcript="Turn to your left.")  # and then it does, after all
             await soon(lambda: said() == ["Hello.", "Turning left."])
             assert [e["text"] for e in memory().events(("heard",))] == ["Teddy, hello.", "Turn to your left."]

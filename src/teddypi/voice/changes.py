@@ -48,12 +48,13 @@ _MORE = (r"\W*(?:(?:and|it|your|head|neck|that|a|just|bit|little|tiny|even|still
          r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$")
 MORE_OF_IT = re.compile(rf"\b(?:further|farther)\b|\b(?:turn|go|look|move|tilt)\b{_MORE}", re.I)
 ONLY_MORE = re.compile(rf"^{_MORE}", re.I)
-# "The second one", but not "the second time", "the last minute" or "the first door on the left"
+# "The second one", but not "the second time", "the last minute", "the first door on the left" or "the first one who comes"
 NTH = {w: n for n, w in enumerate("last first second third fourth fifth sixth seventh eighth ninth tenth".split())} | {
     when.number(n): n for n in range(1, 13)}
 NTH_ONE = re.compile(
-    rf"\b(?:the|your|that)(?: very)? ({'|'.join([*NTH][:11])})(?=\W*$|[,.;:!?]| (?:ones?|of (?:them|those|these|all)|moves?"
-    r"|waves?|kicks?|poses?|dances?|gestures?|bows?|was|is|looks?|looked|better|best|most|please|again|instead|now|from now)\b)"
+    rf"\b(?:the|your|that)(?: very)? ({'|'.join([*NTH][:11])})(?=\W*$|[,.;:!?]"
+    r"| (?:ones?(?! (?:who|to)\b)|of (?:them|those|these|all)|moves?|waves?|kicks?|poses?|dances?|gestures?|bows?|was|is"
+    r"|looks?|looked|better|best|most|please|again|instead|now|from now)\b)"
     rf"|\bnumber (\d\d?|{'|'.join([*NTH][11:])})\b", re.I)
 NOT_THAT_ONE = re.compile(r"(?:(?<!why )\bnot|\b(?:than|except|but|besides|instead of|never(?: \w+)?)"
                           r"|n['\u2019]t(?! (?:you|we)\b)(?: \w+){0,3})\W+$", re.I)

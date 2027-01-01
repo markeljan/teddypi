@@ -449,10 +449,12 @@ address is what goes on the page, and Google wants the whole of it again after s
   sound after 0.6 s (2026-12-28, his voice without his body). With every new wish he says all the older ones again
   ("slower and bigger" for "Bigger!", 6 of 6 times). So of a move that he has just made he changes only what stands in
   their own words. "Even slower, and with the other hand" is slower than what they have just seen, also when he names his
-  plain wave with that hand for it (`_even_more`). And "show me all your waves" are all of them: he had left one out, 1 of
-  3 times, so the code puts it behind his last one (`_all_of_them`), and the same with kicks and poses. "I like the second
-  one" is the second that they have seen, and the code knows it from his body (`_that_one`, `which_ones`): he had counted
-  in his own list, where one wave stood twice, and made the wrong one his usual wave (2027-01-01).
+  plain wave with that hand for it (`_even_more`). And "show me all your waves" are all of them, each once: he had left
+  one out, 1 of 3 times, or done the first three times over and the others call by call, so the code puts the rest behind
+  his first ones (`_all_of_them`), and the same with kicks, poses and dances. "I like the second one" is the second that
+  they have seen since they last asked for more than one of them, and the code knows it from his body (`_that_one`,
+  `which_ones`): he had counted in his own list, where one wave stood twice, and made the wrong one his usual wave
+  (2027-01-01).
 - **"Take bigger steps."** Of a walk only how long his steps are can change (docs/MOVES.md), and new ones he tries in his
   head first, some seconds, so he is told to say that before. How many steps and how big the code reads from their own
   words (`how_many` and `strides` in `voice/changes.py`), for "a step to the left, and then two big ones ahead" from the

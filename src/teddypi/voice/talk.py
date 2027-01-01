@@ -107,6 +107,9 @@ ALL_OF = re.compile(r"\b(?:(?:every|each)(?: (?:single|different|one|kind|of|the
                     r"|all(?: (?:of|the|your|different|kinds|ways|you|can|know|how|to))+ )(\w+)", re.I)
 BUT_ONE = re.compile(r"\b(?:except|but|without|apart|other than|besides|aside|not|no|never|only|left|right|hands?|arms?)\b"
                      r"|n['’]t\b", re.I)
+# ... and not "which of all your waves is the best?", or "I have seen all your waves, now do a small one"
+SHOWS_ALL = re.compile(r"\b(?:show|do|see|give|try|perform|through)(?: (?!(?:of|one|like|know)\b)\w+){0,3} (?:all|every"
+                       r"|each)\b", re.I)
 MARCH = "step_in_place"  # two steps of it are one for his body, and nobody else counts like that
 # ... but of these so many, once down to the floor for all of them (`again` in its file)
 IN_ONE_PIECE = {"push_ups": 10, MARCH: 2 * AT_ONCE}
@@ -1409,8 +1412,9 @@ class Talk:
         self.at_end = ("", 0, "")  # ... to its end: the setting for that, a value that lets it go further, and at which words
         self.to_somebody = False  # what he says or does next answers what somebody said
         self.they_said: deque[str] = deque(maxlen=6)  # and that is what they said last
-        self.all_there: str | None = None  # the wish for "all your waves" that has them all in his row
-        self.saw: list[str] = []  # his gestures in the order in which they have seen them, since he last showed several
+        self.all_there = "", ""  # the wish for "all your waves" that has them all in his row, and how many they are
+        self.showing: tuple[str, list[str]] = "", []  # what they have last asked to see, and his gestures in it, one by one
+        self.saw: list[str] = []  # ... and of the last time that he showed them more than one, they choose "the second one"
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
         self.learns = {*TAKES, *LEARNING}  # what he is still learning, as far as his body has told
         self.owned_up, self.owned_t = set[str](), NEVER  # ... and what he has said so of, turning, walking ..., and when
@@ -2056,8 +2060,10 @@ class Talk:
                 return goes
             if not then and not args.get("after") and (then := self._round_it(move, int(args.get("count") or 0))):
                 args.pop("how", None)  # "while still walking to them": that it does anyway
-            if not (steps := [move, *then] if args.get("how") else self._all_of_them([move, *then])):
+            if not (steps := [move, *then] if args.get("how") else self._all_of_them([move, *then], args)):
                 return begun(*self.row[1:])
+            # he had said "six of them", with one of them twice in it, and five came (2027-01-01)
+            in_all = {"in_all": self.all_there[1]} if steps != [move, *then] else {}
             move, *then = steps
             if move in WAYS and not THIS_WAY.search(self.request):
                 bare, last, size = about_steps(self.request), self.walked[0], strides("", self.request).get("size", 0)
@@ -2127,10 +2133,12 @@ class Talk:
                 any(map(COUNTING.search, self.they_said)) or move == MARCH and how_many(self.request) > 1)
             # his steps come one a second, and what he says to them would be louder than his first numbers
             waits = counts and (bool(new) or move.startswith(STEPS))
-            shows = {usual.stands_for(move_of(s)) for s in (move, *then)} & usual.gestures().keys()
-            self.saw = self.saw if len(shows) < 2 or after and doing else []
+            if self.request is not self.showing[0] and not (after and doing):
+                self.showing = self.request, []
             got = self._act(move, int(args.get("count") or 0), then, after or self.began and not film, film, counts,
-                            (after or waits) and not self.began)
+                            (after or waits) and not self.began) | in_all
+            if not got["ok"]:
+                self.all_there = "", ""  # with a wave in it that he does not have: none of them comes, and he asks once more
             if after and not doing and self.row[1] == SAYING:
                 self.comes_after = self.row[2]
             elif waiting and not after and self.row[1] == SAYING and self.row[2][:len(waiting)] == waiting:
@@ -3262,20 +3270,25 @@ class Talk:
         others = stems(" ".join(moves))
         return ", ".join(part for part in re.split(PARTS, self.request) if not stems(part) & others)
 
-    def _all_of_them(self, steps: list[str]) -> list[str]:
-        """"Show me all your waves": he had left one of the five out, 1 of 3 times, and whoever is to choose one of them never
-        learns of it (2027-01-01). It comes behind his last one, and not once more when he asks for it in a second call. And
-        `wave` is one of the others: of these two the later one goes, so that his second is still the second they see."""
+    def _all_of_them(self, steps: list[str], args: dict) -> list[str]:
+        """"Show me all your waves": he had left one of them out, 1 of 3 times, and whoever is to choose one of them never
+        learns of it (2027-01-01). It comes behind his last one, and not once more when he asks for it in a second call: he had
+        also begun with one alone, three times over, and then gone on call by call. And `wave` is one of the others: of these
+        two the later one goes, so that his second is still the second they see."""
         named, his = stems(m[1]) if (m := ALL_OF.search(self.request)) else set(), [usual.stands_for(move_of(s)) for s in steps]
-        kin = [n for n in usual.gestures() if named and stems(n.partition("_")[0]) == named and not n[-1].isdigit()]
-        if self.all_there is self.request:
+        known = {n: of["tags"] for n, of in usual.gestures().items() if not n[-1].isdigit() and "dreamed" not in of["tags"]}
+        kin = [n for n in known if named & stems(n.partition("_")[0])]
+        kin += [n for n in known if n not in kin and named & stems(" ".join(usual.WORDS.keys() & {*known[n]}))]  # the Macarena
+        if self.all_there[0] is self.request:
             return [s for s, name in zip(steps, his) if name not in kin]
         mine = [s for i, s in enumerate(steps) if all(
             move_of(s) == move_of(before) for before, name in zip(steps[:i], his) if name == his[i])]
         there = [i for i, s in enumerate(mine, 1) if usual.stands_for(move_of(s)) in kin]
-        if BUT_ONE.search(self.request) or 2 * len(there) < len(kin):
+        if not there or BUT_ONE.search(self.request) or 2 * len(there) < len(kin) and not SHOWS_ALL.search(self.request):
             return steps
-        self.all_there, last = self.request if kin else None, max(there, default=len(mine))
+        if there[0] == 1 and not re.search(r"\b(?:twice|times)\b", self.request):
+            args["count"] = 0
+        self.all_there, last = (self.request, when.number(len(kin))), there[-1]
         return [*mine[:last], *(n for n in kin if n not in his), *mine[last:]]
 
     def _that_one(self, steps: list[str]) -> list[str]:
@@ -3559,8 +3572,10 @@ class Talk:
         is done, and he says so if he was asked to count them. With a sentence for it he had counted to five before his first
         squat was over, 3 of 3 times (2026-12-25)."""
         again, job, part = self.repeats, ev.data.get("job"), str(ev.data.get("move"))
-        if ev.topic == "moving" and (name := usual.stands_for(part)) in usual.gestures() and self.saw[-1:] != [name]:
-            self.saw.append(name)
+        if ev.topic == "moving" and (name := usual.stands_for(part)) in usual.gestures() and name not in self.showing[1]:
+            self.showing[1].append(name)
+            if len(self.showing[1]) > 1 and not which_ones(self.showing[0]):  # else it is one of the older ones again
+                self.saw = self.showing[1]
         if ev.topic == "moving" and "gait" in ev.data and isinstance(legs := gait.made(ev.data), gait.Walk):
             how, steps = legs.walking, 1 + (part == MARCH)  # he may have found a quicker way
             first, each, goes = FEELS_S + how.rock * how.period, how.period / steps, steps * ev.data["count"]
