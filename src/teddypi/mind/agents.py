@@ -81,30 +81,33 @@ def work(task: str, cwd: str | os.PathLike, job: str = "code", system: str = "",
          env: dict[str, str] | None = None, body: bool = True) -> Done:
     """Give `task` to the best agent there is and wait until it is done, so call it from a thread. `system` is added to what
     the agent knows, `env` to the environment of its tools, `on_step` hears line by line what it does. Setting `stop` ends
-    it and everything it has started. `resume` goes on with an earlier task: the same agent if it can, else the next one
-    with the story so far. Without `body` it gets none of the tools that move him. Raises NoModel when no agent can."""
+    it and everything it has started. `resume` goes on with an earlier task: the same agent if it can and still knows that
+    conversation (Claude Code deletes them after a month), else whoever comes first with the story so far. Without `body` it
+    gets none of the tools that move him. Raises NoModel when no agent can."""
     done, stop, end = Done(task, os.fspath(cwd)), stop or threading.Event(), time.monotonic() + timeout
     if job in models.EVEN:
         accounts.look("codex", "antigravity")
-    todo, before, why = [r for r in models.order(job) if r.via in AGENTS], resume, []
+    todo, before, why = [(r, "") for r in models.order(job) if r.via in AGENTS], resume, []
     if resume and resume.route:
-        todo = [resume.route, *(r for r in todo if r != resume.route)]
+        todo.insert(0, (resume.route, resume.session))
     with _place(job, stop, end):
-        for r in todo:
+        for r, session in todo:
             if problem := models.missing(r.via) or models.health.resting(r):
                 why.append(f"{r}: {problem}")
                 continue
-            same = resume is not None and r == resume.route and resume.session and not done.handed_on
             log.info("%s works on %s in %s", r, " ".join(task.split())[:80], done.cwd)
             t0 = time.monotonic()
             try:
-                _one(r, done, task if same or not (before or done.handed_on) else _story(task, before, done),
-                     "\n\n".join(filter(None, (system, ALONE))), resume.session if same else "", on_step, stop, end, env or {}, body)
+                _one(r, done, task if session or not (before or done.handed_on) else _story(task, before, done),
+                     "\n\n".join(filter(None, (system, ALONE))), session, on_step, stop, end, env or {}, body)
             except _Over as e:
                 done.route, done.why = r, str(e)
                 return done
             except Exception as e:
                 text = " ".join(str(e).split())[:300] or type(e).__name__
+                if session and not done.steps and not accounts.refused(r.via, text, model=r.model):
+                    log.info("%s does not go on with that conversation: %s", r, text)
+                    continue
                 log.warning("%s gave up after %.0f s: %s", r, time.monotonic() - t0, text)
                 models.health.failed(r, text)
                 why.append(f"{r}: {text}")
@@ -113,7 +116,7 @@ def work(task: str, cwd: str | os.PathLike, job: str = "code", system: str = "",
             models.health.ok(r, time.monotonic() - t0)
             done.route, done.ok = r, True
             return done
-    raise NoModel(f"no agent for {job}: " + "; ".join(why))
+    raise NoModel(f"no agent for {job}: " + "; ".join(dict.fromkeys(why)))
 
 
 @contextlib.contextmanager

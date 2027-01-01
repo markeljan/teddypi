@@ -154,6 +154,19 @@ def test_it_goes_on_with_the_same_agent_which_remembers(agent):
     assert "--resume" not in agent.ran("claude")["args"]
 
 
+def test_a_conversation_that_is_gone_is_told_as_a_story(agent):
+    agent("codex", """
+if "resume" in sys.argv:
+    sys.exit("Error: no rollout found for thread id t-0")
+""" + CODEX + CODEX_ENDS)
+    route = models.order("code")[0]
+    first = agents.Done("Make the wave slower.", agent.cwd, route=route, session="t-0", steps=["changed src/wave.py"])
+    done = agents.work("Now the other hand.", agent.cwd, resume=first)
+    assert done.ok and done.route == route and done.session == "t-1" and not done.handed_on and not models.health.resting(route)
+    story = agent.ran("codex")["stdin"]
+    assert "resume" not in agent.ran("codex")["args"] and story.startswith("Now the other hand.") and "asked: Make the wave" in story
+
+
 def test_stop_ends_everything_it_has_started(agent, tmp_path):
     """A server in a session of its own has left its group."""
     pid = tmp_path / "pid"
