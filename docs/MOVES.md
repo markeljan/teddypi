@@ -1026,10 +1026,10 @@ the right, 17 to 21 for each quarter of the picture.
 (`motion/way.py`), his head at -32 degrees. Over that picture he draws the edges of a strip as wide as he is, with marks
 beside it every 10 cm, and a model says how far the strip is free, what lies there, and where somebody's feet stand.
 He walks up to them, looks at the floor again on the way, and stops 8 cm before whatever is in his way, or walks round it
-when no cables hold him (below). With their feet in
-the picture he knows how far away they are and keeps his head down until he is there; without them he goes 0.8 of the way
-that he guesses and looks up for them again. He stops 70 cm in front of them. When his cable allows fewer steps he makes
-those, and `why` says that it ends there; it also says when he lost them, or "a black cable is right in front of me".
+when no cables hold him (below). With their feet in the picture he knows how far away they are and keeps his head down until
+he is there; without them he goes 0.8 of the way that he guesses and looks up for them again. He stops 70 cm in front of them.
+When his cable allows fewer steps he makes those, and `why` says that it ends there; it also says when he lost them, or "a black
+cable is right in front of me".
 Without cables he comes from the other end of the room, too: he goes on as long as he gets nearer, and gives up after six
 turns and walks in a row that brought him no nearer, because they walk ahead of him, for instance.
 
@@ -1041,8 +1041,18 @@ rooms, which reached 2 mm into the strip.
 
 **Where it goes down**, at the edge of a table that somebody has set him on, or at the top of a stair, the strip ends, too, since
 1 January, and `Free.drop` says so. Of 96 drawn edges (`--edge`) the model saw 87. The others were a table of the same wood
-as the floor below it, and stairs with one even carpet, where only the walls beside them show the steps. An edge nearer to his toes
-than 18 cm is not in his picture at all.
+as the floor below it, and stairs with one even carpet, where only the walls beside them show the steps. He stops 20 cm before an
+edge instead of 8 (`going.EDGE_CM`), because every walk takes him some cm further than his legs feel. And he looks for no way round
+it: each further strip of floor that somebody reads for that is one more chance to miss the edge.
+
+**What lies right before his toes** is not in his usual picture, which begins 18 cm away. So he used to stop before a cable, and
+called once more he took his first 16 cm unseen, as always, and walked over it. Since 1 January he keeps where the strip ended the
+last time (`floor.json` in the run directory). When that is where he is to walk now, he looks as far down as his head goes first
+(`way.ahead(near=True)`, -55 degrees), and there the strip begins at his toes and is 40 cm long. He does so too when somebody has set
+him down since, perhaps on a table, and when he has fallen and got up again. That takes him 3 to 4 s, and only then. An edge that he
+knows is there until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he knows
+an edge that way, and stays when there is no room (`going.mind_the_edge`). The whole simulated Teddy, called at the edge of a table,
+stopped with his toes 19 cm before it, and called again he did not take a step.
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing

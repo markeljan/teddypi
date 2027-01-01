@@ -16,8 +16,8 @@ from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
 from teddypi.motion import around, going, way
 from teddypi.motion.around import LEVEL_DEG, NEAR_QUICK, View, pixels
-from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, BACKS_CM, CLOSE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M, RIGHT,
-                                  SPARE_CM, SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
+from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, BACKS_CM, CLOSE_CM, EDGE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M,
+                                  RIGHT, SPARE_CM, SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
 from teddypi.motion.way import TILT, Free
 
 pytest.importorskip("cv2")
@@ -274,7 +274,7 @@ class Somebody:
 
 def sees(free):
     """`ahead` of `come`: that is what the floor looks like."""
-    def ahead(turning, seen, to=None, passing=False):
+    def ahead(turning, seen, to=None, passing=False, near=False):
         if isinstance(got := free(), Exception):
             raise got
         return got
@@ -410,6 +410,79 @@ def test_he_walks_only_where_he_has_seen_free_floor():
     assert 40 - SPARE_CM - 3 < got.walked_cm <= 40 - SPARE_CM + 1 and got.walked_cm == pytest.approx(100 * body.x)
 
 
+def lies(body, cm, what, drop=False, gone=lambda: False):
+    """So far before where his toes are now something lies, or his table ends. His usual look begins 18 cm before his toes, and
+    the one before that shows him what is nearer. Beyond an edge he sees the floor below, which is free."""
+    def ahead(turning, seen, to=None, passing=False, near=False):
+        left = cm - 100 * body.x
+        ahead.looks.append("near" if near else "passing" if passing else "usual")
+        if gone() or not (0 <= left < 40 if near else way.BLIND_CM <= left < 80):
+            return Free(40.0 if near else 80.0)
+        return Free(left, what, drop=drop)
+
+    ahead.looks = []
+    return ahead
+
+
+@pytest.mark.parametrize("what, drop, left", [("a black cable", False, SPARE_CM), ("the edge of the table", True, EDGE_CM)])
+def test_called_again_he_remembers_what_he_has_stopped_before(monkeypatch, what, drop, left):
+    monkeypatch.setattr(going, "past", lambda *_: pytest.fail("no way leads round an edge, and on his cables he looks for none"))
+    for goes in (lambda: go_to(body, 2.0, 0.0, ahead=ahead), lambda: come(body, Somebody(body, 2.0, 0.0), ahead=ahead)):
+        body, taken = Nods(steps=1.0, cable_m=9.0 if drop else CABLE), []
+        ahead = lies(body, 60.0, what, drop, lambda: bool(taken))  # noqa: B023
+        got = goes()
+        assert got.why == f"{what} is right in front of me" and 60 - left - 5 < got.walked_cm <= 60 - left + 1
+        for _ in range(2):  # he comes no nearer bit by bit, as often as he is asked
+            ahead.looks.clear()
+            again = goes()
+            assert not again.there and again.why == got.why and again.walked_cm == 0 and ahead.looks == ["near", "usual"]
+        taken.append(what)
+        assert goes().there  # he has looked
+
+
+def test_set_down_by_somebody_or_fallen_he_looks_at_his_toes_before_his_first_step():
+    for since, near in ((None, False), ("felt.set_down", True), ("recovered", True)):
+        body = Nods(steps=1.0)
+        ahead = lies(body, 9.0, "the edge of the table", drop=True, gone=lambda: not near)  # noqa: B023
+        assert since or go_to(body, 0.3, 0.0, ahead=ahead).there
+        if since:
+            bus.publish(since, {"text": "here I am"})
+        got = go_to(body, 0.6, 0.0, ahead=ahead)
+        assert ("near" in ahead.looks) == near and got.there != near and body.x < (0.01 if near else 1)
+        going._last().unlink()
+
+
+@pytest.mark.parametrize("cm, move, count, goes", [(50.0, AHEAD, 3, True), (30.0, AHEAD, 3, False), (45.0, "walk_fast", 3, False),
+                                                   (30.0, BACK, 3, True), (30.0, "wave_right", 1, True)])
+def test_told_to_walk_over_an_edge_that_he_has_seen_he_looks_once_more(cm, move, count, goes):
+    body = Nods(steps=1.0)
+    ahead = lies(body, cm, "the edge of the table", drop=True)
+    going._keeps(Free(cm, "the edge of the table", at=(0.0, 0.0, 0.0), drop=True))
+    if goes:
+        return going.mind_the_edge(body, move, count, ahead)
+    with pytest.raises(BodyError, match="the edge of the table is right in front of me"):
+        going.mind_the_edge(body, move, count, ahead)
+    assert ahead.looks[-1] == "usual"
+    going.mind_the_edge(body, move, count, lies(body, cm, "", gone=lambda: True))  # it was none
+
+
+def test_told_how_many_steps_to_take_he_keeps_away_from_an_edge_too():
+    what, _ = told(body := Body(), lambda: Free(60.0 - 100 * body.x, "the edge of the table", drop=True))
+    assert what == "the edge of the table" and 60 - EDGE_CM - 5 < 100 * body.x < 60 - EDGE_CM + 1
+
+
+def test_what_ended_his_way_ends_it_from_another_side_as_well():
+    going._keeps(Free(20.0, "a black cable", at=(0.5, 0.0, 0.0)))  # its near end lies 75.5 cm before his place
+    last = going.kept(going._last())
+    ends = lambda *at, off=0.0: going._ends(last, at, off)  # noqa: E731
+    assert ends(0.6, 0.0, 0.0) == pytest.approx(10) and ends(0.6, 0.0, 180.0) == ends(0.9, 0.0, 0.0) == math.inf
+    assert ends(0.755, -0.2, 90.0) == pytest.approx(14.5) and ends(0.6, 0.3, 0.0) == math.inf == ends(0.6, 0.0, 0.0, off=180)
+    going._keeps(Free(20.0, "the top of a stair", at=(0.5, 0.0, 0.0), drop=True))
+    last = going.kept(going._last())
+    assert ends(0.6, 0.9, 0.0) == pytest.approx(10) and ends(0.6, 0.0, 60.0) == pytest.approx(25.5)  # it goes on to both sides
+    assert ends(0.6, 0.0, 90.0) == math.inf
+
+
 class Things:
     """A room with round things on the floor: how many metres ahead of his place and to its left they stand, how far they reach
     around that, and what they are."""
@@ -440,7 +513,7 @@ class Things:
                     return Free(cm, what, at=at, off=off, **more)
         return Free(80, at=at, off=off, **more)
 
-    def ahead(self, turning, seen, to=None, passing=False):
+    def ahead(self, turning, seen, to=None, passing=False, near=False):
         return self.free(self.at(), going._clip(way.towards(self.at(), to)[1], way.ASIDE_DEG), way.HALF)
 
     def reads(self, strips, what, on):
@@ -993,7 +1066,8 @@ def test_the_way_he_has_come_he_goes_backwards_without_a_stop(ahead, left, turne
 
 def test_from_a_metre_away_he_goes_backwards_where_he_has_just_come_from(monkeypatch):
     heard = []
-    monkeypatch.setattr(going, "bus", SimpleNamespace(recent=lambda topic, n, max_age_s: heard, publish=bus.publish))
+    monkeypatch.setattr(going, "bus", SimpleNamespace(
+        recent=lambda *topics, **how: heard if topics == ("moved",) else [], publish=bus.publish))
 
     def stands(*moves):
         heard[:] = [SimpleNamespace(data={"move": move, "went_cm": went, "turn_deg": turn} | dict(more))

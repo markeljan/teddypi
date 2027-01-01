@@ -76,7 +76,7 @@ class He(playroom.He):
                         out |= {"floor_x": round(fu[0] / 0.64), "floor_y": round(fv[0] / 0.48)}
         return out
 
-    def draws(self, view, half=0.0, off=0.0):
+    def draws(self, view, half=0.0, off=0.0, lines=way.LINES):
         """Whoever asks right after that for what is in this picture means the strip that leads so far to his left."""
         self.strips.off = [*getattr(self.strips, "off", []), off]
         return view.bgr
@@ -85,7 +85,7 @@ class He(playroom.He):
         self.asked["look"] += 1
         offs, self.strips.off = self.strips.off, []
         said = [self._strip(self._view(jpeg)[0], off) for jpeg, off in zip(jpegs, offs, strict=True)]
-        return said[0] if schema is way.FREE else {"strips": said}
+        return {"strips": said} if "strips" in schema["required"] else said[0]
 
     def _strip(self, at, off):
         x, y, heading = at[0], at[1], at[2] + off

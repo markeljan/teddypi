@@ -11,7 +11,8 @@ import pytest
 from teddypi.core.client import BodyError
 from teddypi.motion import neck, way
 from teddypi.motion.around import View
-from teddypi.motion.way import ASIDE_DEG, FREE, LINES, TILT, TOES, Free, ahead, drawn, place, spot, towards
+from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, LINES, NEAR_LINES, NEAR_TILT, TILT, TOES, Free, ahead, drawn, place,
+                                spot, towards)
 from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
@@ -40,6 +41,15 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
     assert -0.01 < x[edge].min() < 0.2 and x[edge].max() == pytest.approx(LINES[-1] / 100, abs=0.02)
     off = np.abs(x[~edge & (y > 0)][:, None] - np.array(LINES) / 100)  # the marks to his left, where no numbers are
     assert off.min(1).max() < 0.012 and set(off.argmin(1)) == set(range(len(LINES))) and (y < -way.HALF - way.MARK).any()
+
+
+@pytest.mark.parametrize("lean", [0.0, 4.0, -3.0])
+def test_right_before_his_toes_the_strip_begins_there(lean):
+    view, at = looks(lean, NEAR_TILT)
+    blue, _, red = np.moveaxis(drawn(view, lines=NEAR_LINES), 2, 0).astype(int)
+    x, y = at[red - blue > 120].T
+    edge = abs(abs(y) - way.HALF) < 0.005
+    assert x[edge].min() == pytest.approx(0, abs=0.005) and x[edge].max() == pytest.approx(NEAR_LINES[-1] / 100, abs=0.01)
 
 
 def test_a_line_that_his_picture_cuts_off_has_its_numbers_in_the_strip(monkeypatch):
@@ -182,6 +192,21 @@ def test_he_looks_down_and_says_how_far_the_floor_is_free():
     assert wide < 3 < narrow
     ahead(him := Him(), ask=ask, seen=lambda: him.did.append("may walk"))  # and his first step bends his knees anyway
     assert him.did == [TILT, "may walk"]
+
+
+def test_he_looks_right_before_his_toes_when_he_has_to():
+    him, asked = Him(), []
+
+    def ask(prompt, jpeg, schema):
+        asked.append((schema, cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)))
+        return SAID | {"free_cm": 5}
+
+    him._seen = lambda: looks(tilt=him.tilt)[0]
+    assert ahead(him, ask=ask, near=True) == Free(5.0, "a black cable", at=(0.0, 0.0, 0.0)) and him.did == ["bends", NEAR_TILT]
+    (schema, picture), = asked
+    assert np.abs(picture.astype(int) - drawn(him._seen(), lines=NEAR_LINES)).mean() < 3
+    assert schema is FREE_NEAR and "40 when all of it is" in str(schema) and "80 when" not in str(schema)
+    assert ahead(him, ask=lambda *_, schema: SAID | {"free_cm": 80, "what": ""}, near=True).cm == NEAR_LINES[-1]
 
 
 def test_the_strip_leads_to_where_he_wants_to_go():

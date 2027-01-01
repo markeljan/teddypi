@@ -5,6 +5,8 @@ first, in the same commit. He tells only what has come to him in the last week (
 
 ## 1 January 2027
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
+- When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes before my
+  first step.
 - I know games: Simon says, hide and seek, red light and green light, I spy, or rock, paper, scissors. For that one I look
   at your hand. Just say which.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.

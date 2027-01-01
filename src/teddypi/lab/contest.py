@@ -22,7 +22,7 @@ from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.motion import gait, usual
 from teddypi.motion.around import NEXT_S, falls
-from teddypi.motion.going import SPARE_CM, further, standing_at
+from teddypi.motion.going import further, spare, standing_at
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 from .check import STEPS
@@ -102,8 +102,8 @@ class Contest:
     def _looks_ahead(self) -> None:
         walks = [usual.of("walk_forward")] if self.about == "walk_back" else self.names[True] + self.names[False]
         travels = [read_file(usual.file(name))["verified"]["travel"]["forward_m"] for name in walks]
-        needs = SPARE_CM + further(self.body, "walk_forward") + 100 * max(travels)
         there = self.body.room_ahead()
+        needs = spare(there) + further(self.body, "walk_forward") + 100 * max(travels)
         if there.cm < needs:
             raise BodyError(f"I need {needs:.0f} cm in front of me for that, and {there.cm:.0f} are free"
                             + (f", then there is {there.what}" if there.what else ""))

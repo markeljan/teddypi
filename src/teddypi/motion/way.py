@@ -8,7 +8,10 @@
 The edges of a strip as wide as he is are drawn over his picture, from the tips of his feet on, with a mark every 10 cm, and
 a model says how far it shows nothing but carpet. It need not guess any distance for that, it reads it off. It also
 points at somebody's feet: how far away a point of the floor is follows from how high he holds his eyes, so that is no guess
-either. What lies less than 15 cm from his toes he does not see. tools/way_eval.py tries both in drawn rooms.
+either. tools/way_eval.py tries both in drawn rooms.
+
+What lies less than 15 cm from his toes he does not see. `ahead(turning, near=True)` is a look right before them, and no
+further than 40 cm: when he has to know that before his first step (motion/going.py, `_first_his_toes`).
 
 Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). He may miss it where it
 looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm.
@@ -29,7 +32,7 @@ For that he looks at three strips of floor to each side of it, and a model reads
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -40,9 +43,11 @@ from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, p
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
+NEAR_TILT = -55.0  # ... and so, as low as it goes, from his toes to half a metre
 TOES, HALF, MARK = 0.055, 0.12, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip (his
 # arms are 19 cm apart, and he sways); a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
+NEAR_LINES = range(0, 50, 10)  # ... in a look right before his toes
 ASIDE_DEG = 20.0  # so far to one side the strip may lead at most
 YELLOW, BLACK, WIDE_PX = (0, 255, 255), (0, 0, 0), 26  # so wide a number is, with some room
 FLAT_DEG = 4.0  # so little below the horizon the floor is 5 m away: that is nobody's feet
@@ -53,6 +58,7 @@ of floor that he needs for that. The marks beside it say how many cm it is from 
 picture. Follow the strip from its lower end up: how far does it show nothing but {place}, flat and free? It ends at the \
 first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, and where it goes \
 down, at the edge of a table or a step of a stair, also when it looks just the same below."""
+READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
 FREE = {
     "type": "object", "additionalProperties": False,
     "required": ["clear", "what", "free_cm", "somebody", "drop", "feet_x", "feet_y"],
@@ -60,8 +66,7 @@ FREE = {
         "clear": {"type": "boolean", "description": "the floor in the strip can be made out"},
         "what": {"type": "string", "description": "what ends it, in two to five words with the article: \"a black cable\", "
                                                   "\"the end of the carpet\". \"\" when all of the strip is free"},
-        "free_cm": {"type": "integer", "description": f"how far it is free, read off the marks: {LINES[-1]} when all of it "
-                                                      "is, 0 when not even its lower end is"},
+        "free_cm": {"type": "integer", "description": READS.format(LINES[-1])},
         "somebody": {"type": "boolean", "description": "what ends it is a person or an animal, or a part of one"},
         "drop": {"type": "boolean", "description": "it goes down where it ends: at the edge of a table, at a step of a stair"},
         "feet_x": {"type": "integer", "description": "where the nearest person stands, no matter whether in the strip: the "
@@ -70,6 +75,8 @@ FREE = {
                                                      "feet are in the picture"},
         "feet_y": {"type": "integer", "description": "the same from the upper edge, in thousandths of the picture's height"}}}
 
+NEAR = {"free_cm": {"type": "integer", "description": READS.format(NEAR_LINES[-1])}}
+FREE_NEAR = FREE | {"properties": FREE["properties"] | NEAR}
 WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he looks down at the floor around him. This is in his \
 way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
@@ -101,16 +108,17 @@ class Free:
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
-          ask: Callable[[str, bytes], dict] | None = None, seen: Callable[[], None] | None = None,
-          on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False) -> Free:
+          ask: Callable[..., dict] | None = None, seen: Callable[[], None] | None = None,
+          on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False, near: bool = False) -> Free:
     """The floor in front of him, `half` metres to each side, as he sees it when he looks down. BodyError when he cannot:
     his neck is locked, his camera is gone, it is too dark, no model answers. Ended when somebody wants something else of
     him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. None: he
     waits for that with his knees bent, to walk at once. on: what he has to stay on; None: the "walking place" of his
     settings. to: the spot he walks to, metres as `now().place` counts: the strip leads there. passing: he walks, with his
-    head down already, and does not stop for it."""
+    head down already, and does not stop for it. near: the strip begins right before his toes, and ends after 40 cm."""
     from teddypi.home import settings
 
+    tilt, lines = (NEAR_TILT, NEAR_LINES) if near else (TILT, LINES)
     if passing:
         view = turning.passing(TILT)
         if _light(view) < BRIGHT:
@@ -118,18 +126,19 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     else:
         if seen is None:
             turning.bend(HOLD_S)
-        view = turning.view() if arrived(turning.tilt, TILT) else turning.glance(tilt=TILT)
+        view = turning.view() if arrived(turning.tilt, tilt) else turning.glance(tilt=tilt)
         if not _shows(view.pan, _leads(view, to)):  # his head is still turned to the side
-            view = turning.looks(0.0, TILT)
+            view = turning.looks(0.0, tilt)
         view = replace(view, bgr=_lit(turning, view))
     if not _shows(view.pan, off := _leads(view, to)):
         raise BodyError("I can't see the floor in front of me, my head is turned to the side")
     if seen:
         seen()
-    said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()), _jpeg(replace(view, bgr=drawn(view, half, off))))
+    said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()),
+                         _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **({"schema": FREE_NEAR} if near else {}))
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
-    return Free(float(min(LINES[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
+    return Free(float(min(lines[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
                 place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off,
                 bool(said["what"]) and said.get("drop", False))
 
@@ -241,7 +250,7 @@ def place(view: View, x: float, y: float, high: float = 0.0) -> tuple[float, flo
     return math.hypot(ahead, left), math.degrees(math.atan2(left, ahead))
 
 
-def drawn(view: View, half: float = HALF, off: float = 0.0) -> np.ndarray:
+def drawn(view: View, half: float = HALF, off: float = 0.0, lines: Sequence[int] = LINES) -> np.ndarray:
     """His picture with the strip on it, which leads so many degrees to his left. The marks stand beside it, their numbers to
     his right. A line that his picture cuts off has marks and numbers in the strip instead: a model takes the lowest mark that
     it sees for the first one."""
@@ -256,16 +265,16 @@ def drawn(view: View, half: float = HALF, off: float = 0.0) -> np.ndarray:
     def marks(side: int, out: int = 1) -> list[tuple[int, np.ndarray, tuple[int, int]]]:
         """Those that he sees whole, each with the place of its number."""
         found = []
-        for cm in LINES:
+        for cm in lines:
             p = seen(np.full(2, cm / 100 + TOES), side * np.array([half, half + out * MARK]))
             if len(p) == 2 and 0 < (x := int(p[1][0]) + (-WIDE_PX if side * out > 0 else 5)) < picture.shape[1] - WIDE_PX + 5:
                 found.append((cm, p, (x, int(p[1][1]) + 5)))
         return found
 
-    along = np.linspace(0, LINES[-1] / 100, 80) + TOES
+    along = np.linspace(0, lines[-1] / 100, 80) + TOES
     shown, numbers, whole = [seen(along, np.full_like(along, side * half)) for side in (-1, 1)], [], 0
     for side in -1, 1:  # the line to his right, the one to his left
-        if cut := len(there := marks(side)) < len(LINES):
+        if cut := len(there := marks(side)) < len(lines):
             there = marks(side, -1)
         shown += [p for _, p, _ in there]
         numbers += there if cut or not whole else []

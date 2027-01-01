@@ -43,16 +43,19 @@ from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, wait
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from functools import partial
+from pathlib import Path
 from threading import Event, Thread
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
-from teddypi.core.files import kept
+from teddypi.core.files import jot, kept
+from teddypi.core.paths import run_dir
 from teddypi.motion import usual
 from teddypi.motion.around import (THERE_DEG, TICK_S, UNKNOWN_M, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
                                    measured, remember, spot_from, towards)
-from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, past
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, HALF, TILT, TOES, Free, past
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
@@ -72,6 +75,8 @@ BESIDE_CM = 30  # so far beside the line ahead of his place he bends into it on 
 BENDS_CM = 20  # and over some such way he does that, or over half of what is left
 CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little to spare. Beyond that he goes backwards
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
+EDGE_CM = 20  # ... and before the edge of a table or a stair: each walk takes him some cm further than his legs feel
+EDGE_MEETS = 0.3  # the cosine of the angle at which he may walk along an edge: 73 degrees off the way straight to it
 ROUND_CM, CLOSER_CM = 38, 22  # so far before what he walks round: he has to see past it. Is he nearer than that he steps back
 THICK_CM, PAST_CM = 20, 30  # so much further than where it begins lies what he goes round it for; so far on he is past it
 PASSES, LEG_CM = 3, 100  # so many times in a row he walks along it, so far at most each time, then he gives up
@@ -200,7 +205,7 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
                 out.person = min(people, key=lambda p: abs(bearing(p["x"], view)))  # still the same one
                 them = _guess(out.person, out), bearing(out.person["x"], view)
             far, off = them
-            ends = free is not None and bool(free.what) and free.cm < SPARE_CM + LEAST_CM  # at what lies at their feet, say
+            ends = free is not None and bool(free.what) and free.cm < spare(free) + LEAST_CM  # at what lies at their feet, say
             if (far <= NEAR_M + ABOUT_M or ends and far <= NEAR_M + THICK_CM / 100
                     or free and free.somebody and free.cm <= 100 * NEAR_M):
                 if not came:  # else his steps have turned him to them
@@ -460,11 +465,19 @@ class Floor:
         off = towards(self.stands, to)[1]
         known = free is not None and (_at_his_toes(free) or abs(off - free.off) <= OFF_DEG)
         if not known or not free.what and free.cm < AGAIN_CM:
+            toes = Look(partial(ahead, near=True), turning, to) if not known and _first_his_toes(self.stands, off) else None
             self.look = Look(ahead, turning, to)
             self.stands = self.look.at
             begins = 0 if rounds and turning.past else UNREAD_CM  # beside what he walks round he does not walk before he sees
             free = Free(max(begins + SPARE_CM, free.cm if known else 0.0), off=_clip(off, ASIDE_DEG))
+            with suppress(BodyError):  # he can't make it out: then he begins as ever
+                free = toes.free() if toes else free
+            warned = toes is not None and not free.what and kept(_last(), {}).get("drop", False)
+        else:
+            warned = False
         self.free, self.began = replace(free, at=self.stands), self.stands[:2]
+        if warned:  # he has seen an edge there. One look may miss it, so two have to say that there is none
+            self._take()
 
     def walk(self, walks: dict[str, str]) -> float:
         """As far as he may. Says how many cm that was, as his legs tell."""
@@ -566,8 +579,9 @@ class Floor:
         if free.cm == math.inf:  # nobody sees how far it is
             free = replace(free, cm=MOST * self.turning.per_count[self.move] + SPARE_CM)
         if self.free.what and (cm := self.free.cm - self._gone(free.at)[0]) < BLIND_CM:  # there still, too near for his eyes
-            free = replace(free, cm=cm, what=self.free.what, somebody=self.free.somebody)
+            free = replace(free, cm=cm, what=self.free.what, somebody=self.free.somebody, drop=self.free.drop)
         self.free, self.missed = free, 0
+        _keeps(free)
         if self.near_m and free.feet:
             self.to, self.lost = spot_from(free.at, free.feet), 0
             if not self.sees:
@@ -592,11 +606,11 @@ class Floor:
     def _floor(self, place: tuple) -> float:
         """So many cm the floor is free, with some to spare."""
         near = 100 * (self.near_m - ABOUT_M) if self.near_m and self.free.somebody and not self.free.feet else 0.0
-        return self.free.cm - max(SPARE_CM, near, ROUND_CM * self._blocks(place)) - self._gone(place)[0]
+        return self.free.cm - max(spare(self.free), near, ROUND_CM * self._blocks(place)) - self._gone(place)[0]
 
     def _blocks(self, place: tuple) -> bool:
-        """Something that he may walk round is between him and where he wants to be."""
-        return (self.rounds and bool(self.free.what) and not (self.near_m and self.free.somebody)
+        """Something that he may walk round is between him and where he wants to be. No way leads round an edge."""
+        return (self.rounds and bool(self.free.what) and not self.free.drop and not (self.near_m and self.free.somebody)
                 and self._way(place) > self.free.cm - self._gone(place)[0] + THICK_CM)
 
     def _left(self, place: tuple) -> float:
@@ -752,6 +766,63 @@ def _afar(now: BodyState, heading: float) -> tuple[float, float]:
     return spot_from(now.place, (AFAR_M, _wrap(heading - now.heading)))
 
 
+def _last() -> Path:
+    """{"mono": when somebody has last read his picture of the floor; "what" ended the strip on it, "" = nothing; "drop"; "ends":
+    [x, y, deg] where that was, as `now().place` counts, and which way the strip led}."""
+    return run_dir() / "floor.json"
+
+
+def _keeps(free: Free) -> None:
+    if free.at:
+        ends = (*spot_from(free.at, (free.cm / 100 + TOES, free.off)), free.at[2] + free.off)
+        jot(_last(), {"mono": time.monotonic(), "what": free.what, "drop": free.drop, "ends": [round(x, 3) for x in ends]})
+
+
+def _first_his_toes(at: tuple, off: float) -> bool:
+    """Before he walks that way, so many degrees to his left, he has to look where his usual look does not reach: what he
+    stopped before the last time lies there, or somebody has set him down since, perhaps on a table, or he has fallen and got
+    up again, perhaps over something that is still there."""
+    last = kept(_last(), {})
+    return (bool(bus.recent("felt.set_down", "recovered", n=1, max_age_s=time.monotonic() - last.get("mono", 0.0)))
+            or _ends(last, at, off) < (UNREAD_CM + EDGE_CM if last.get("drop") else BLIND_CM + STOPS_CM))
+
+
+def _ends(last: dict, at: tuple, off: float = 0.0) -> float:
+    """So many cm before his toes lies what he saw last, when he walks so many degrees to his left. inf: nothing does."""
+    if not last.get("what"):
+        return math.inf
+    *spot, led = last["ends"]
+    far, side = towards(at, spot)
+    if last["drop"]:  # the edge goes on to both sides
+        if (meets := math.cos(math.radians(at[2] + off - led))) < EDGE_MEETS:
+            return math.inf
+        return 100 * (far * math.cos(math.radians(at[2] + side - led)) / meets - TOES)
+    aside = math.radians(side - off)
+    return 100 * (far * math.cos(aside) - TOES) if math.cos(aside) > 0 and far * abs(math.sin(aside)) < 2 * HALF else math.inf
+
+
+def mind_the_edge(body: BodyClient, move: str, count: int, ahead: Callable[..., Free]) -> None:
+    """Somebody has told him to take so many steps ahead, and there he has seen the edge of a table or a stair. He looks once
+    more. BodyError: it is there, and too near."""
+    path, place = usual.file(move), _now(body).place
+    if path is None or kept(path, {}).get("gait") not in (AHEAD, *FAST.values()):
+        return
+    goes = count * 100 * measured(move) + further(body, AHEAD)
+    if (last := kept(_last(), {})).get("drop") and _ends(last, place) < goes + EDGE_CM:
+        floor = Floor(Turning(body), ahead, spot_from(place, (AFAR_M, 0.0)))
+        if floor.look:
+            floor._take()
+        if floor.wrong:
+            raise floor.wrong
+        if floor.free.drop and floor._floor(floor.stands) < goes:
+            raise BodyError(f"{floor.free.what} is right in front of me")
+
+
+def spare(free: Free) -> int:
+    """So many cm he keeps away from what ends the floor there."""
+    return EDGE_CM if free.drop else SPARE_CM
+
+
 def _at_his_toes(free: Free | None) -> bool:
     """Something lies so near before him that he does not see it any more."""
     return free is not None and bool(free.what) and free.cm < BLIND_CM
@@ -767,7 +838,7 @@ def _walk(turning: Turning, move: str, cm: float, free: Free | None = None, walk
     usual, more = move, further(turning.body, move)
     for move in (walks.get(usual, usual), usual):  # his usual steps, where there is no room for one of the others
         each = turning.per_count.setdefault(move, 100 * measured(move))
-        room = free.cm - (FAST_SPARE_CM if move in FAST.values() else SPARE_CM) if free else math.inf
+        room = free.cm - max(spare(free), FAST_SPARE_CM * (move in FAST.values())) if free else math.inf
         if more + each <= min(cm, room):
             break
     count = max(1, min(MOST, round((cm - more) / each)))

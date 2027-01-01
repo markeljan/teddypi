@@ -23,6 +23,7 @@ from teddypi.lab.steps import FALL, KINDS, MOVES, Search, Steps, compared
 from teddypi.lab.vary import Changes
 from teddypi.motion import gait, going, usual
 from teddypi.motion.around import measured
+from teddypi.motion.way import Free
 from teddypi.voice.changes import changes
 
 HIS = lambda name: user_dir() / "moves" / f"{name}.json"  # noqa: E731
@@ -399,7 +400,7 @@ class Body:
 
     def room_ahead(self):
         self.looked += 1
-        return SimpleNamespace(cm=self.free, what="a black cable")
+        return Free(self.free, "a black cable")
 
     def go_back(self):
         self._told("back", [0.0, 0.0, 0.0])

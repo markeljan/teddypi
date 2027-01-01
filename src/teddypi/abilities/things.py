@@ -436,9 +436,9 @@ class Walk(going.Floor):
         and `somebody` says that it is the thing itself that ends the floor."""
         asked = []
 
-        def both(prompt: str, jpeg: bytes) -> dict:
+        def both(prompt: str, jpeg: bytes, **schema) -> dict:
             asked.append(beside(spot, self.what, self.eyes.last))
-            return way._ask(prompt, jpeg)
+            return way._ask(prompt, jpeg, **schema)
 
         free = way.ahead(eyes, f"walk up to {self.what}", ask=both, **how)
         if (now := asked[0].result()) and now.far:

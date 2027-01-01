@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 
 from teddypi.core import bus
 from teddypi.core.feed import BodyFeed, BodyState, Eye
+from teddypi.core.files import kept
 from teddypi.core.paths import run_dir
 from teddypi.motion import usual
 from teddypi.teddyd.client import TeddydClient, TeddydError
@@ -170,6 +171,10 @@ class BodyClient:
         move = usual.of(move)
         ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s, eyes=eyes)
         try:
+            if looks and kept(run_dir() / "floor.json", {}).get("drop"):
+                from teddypi.motion import going
+
+                going.mind_the_edge(self, move, count, self.room_ahead)
             if looks and count > BLINDLY and (went := self._along(move, lambda down: ask(timeout=5, tilt_deg=down)["job"])):
                 job, watcher = went
                 if wait:
@@ -402,18 +407,21 @@ class BodyClient:
 
         return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
 
-    def room_ahead(self, turning=None, seen=None, to: tuple[float, float] | None = None, passing: bool = False):
+    def room_ahead(self, turning=None, seen=None, to: tuple[float, float] | None = None, passing: bool = False,
+                   near: bool = False):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
         Without cables he may leave his place, and where he cannot see the floor he walks all the same, some steps at a
-        time. seen, to, passing: see `way.ahead`; what he does not see in passing he has to stop for (BodyError)."""
+        time. seen, to, passing, near: see `way.ahead`; what he does not see in passing, or right before his toes, nobody else
+        tells him (BodyError)."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
         on_cables = self.teddyd.state()["tether"]["on"]
         try:
-            return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen, to=to, passing=passing)
+            return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen, to=to, passing=passing,
+                             near=near)
         except BodyError as e:
-            if passing:
+            if passing or near:
                 raise
             if not on_cables:
                 return way.Free()
