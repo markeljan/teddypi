@@ -98,11 +98,25 @@ def test_it_goes_on_after_he_was_switched_off_and_ends_when_it_should(room, monk
     room.shows()
     assert watching.stop_watching() == {"no_longer_watching_for": ["the cat jumps down"]}
     watching.watch_for("the cat jumps down", minutes=5)
-    monkeypatch.setattr(watching, "time", SimpleNamespace(time=lambda: time.time() + 301, monotonic=time.monotonic))
+    monkeypatch.setattr(watching, "time", SimpleNamespace(time=lambda: time.time() + 301, monotonic=lambda: time.monotonic() + 301))
     room.shows()
     (topic, data), = room.told
     assert topic == "did" and data["ok"] and data["says"].endswith("did not happen: the cat jumps down") and not room.said
     assert watching.stop_watching() == {"note": "I was not watching for anything"}
+
+
+@pytest.mark.parametrize("behind", [False, True])
+def test_what_was_over_while_he_was_switched_off_is_nobodys_business(room, monkeypatch, behind):
+    """He had not watched all the time they gave him. behind: his clock stands still until he has the time from the network."""
+    watching.watch_for("the cat jumps down")
+    monkeypatch.setattr(watching, "_on", None)
+    if behind:
+        room.shows()
+        watching.watch_for("somebody comes in")  # before that
+    monkeypatch.setattr(watching, "time", SimpleNamespace(time=lambda: time.time() + 40000, monotonic=time.monotonic))
+    room.shows()
+    assert [w.what for w in watching._all()] == ["somebody comes in"] * behind and not room.told and not room.said
+    assert not behind or "for 60 more minutes" in watching.what_i_watch_for()["watching_for"][0]
 
 
 def test_he_owns_up_when_nobody_can_tell_him_what_he_sees(room, monkeypatch):

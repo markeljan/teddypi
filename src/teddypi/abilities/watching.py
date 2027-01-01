@@ -64,6 +64,8 @@ class Watch:
     calm: float = 0.0  # and at the latest then
     yes: int = 0
     failed: int = 0
+    ends: float = 0.0  # `until`, monotonic: his clock jumps by days when the network puts it right after a start
+    again: bool = False  # he was at it already when his program started
 
 
 _on: list[Watch] | None = None  # None: not read yet, since this process has begun
@@ -75,7 +77,8 @@ _asked = threading.Lock()  # "when somebody comes in, and when the cat jumps on 
 def _all() -> list[Watch]:
     global _on
     if _on is None:
-        _on = [Watch(**w) for w in kept(folder() / "watching.json", [])]
+        off, those = time.monotonic() - time.time(), kept(folder() / "watching.json", [])
+        _on = [Watch(**w, ends=w["until"] + off, again=True) for w in those if w["until"] > time.time()]
     return _on
 
 
@@ -101,7 +104,7 @@ def watch_for(what: str, then_say: str = "", where: str = "", minutes: int = 60)
         new = Watch(what, then_say.strip(), 0.0, 0.0, where.strip())
         if new.where:
             _face(new, _besides(new))
-        new.began, new.until = (now := time.time()), now + 60 * minutes
+        new.began, new.until, new.ends = (now := time.time()), now + 60 * minutes, time.monotonic() + 60 * minutes
         _now([*(others := _besides(new)), new])
         view = _view(BodyClient().now())
     out = {"watching_for": what, "for_the_next_minutes": minutes, "goes_on": True}
@@ -132,7 +135,7 @@ def what_i_watch_for() -> dict:
     if not (those := _all()):
         return {"note": "I am not watching for anything"}
     him = BodyClient().now()
-    return {"watching_for": [f"{w.what}, for {max(1, round((w.until - time.time()) / 60))} more minutes{_but(w, him)}" for w in those]}
+    return {"watching_for": [f"{w.what}, for {max(1, round((w.ends - time.monotonic()) / 60))} more minutes{_but(w, him)}" for w in those]}
 
 
 def _but(watch: Watch, him: BodyState | None, when: str = "as soon as I can") -> str:
@@ -243,7 +246,9 @@ def look() -> None:
         if not (watch.at or watch.where):
             watch.at = _ahead(view)
         sees = _sees(watch, view)
-        if time.time() > watch.until:
+        if watch.again and time.time() > watch.until and time.monotonic() < watch.ends - 60:
+            _now([w for w in _all() if w is not watch])  # it was over while he was switched off: whoever did that knows
+        elif time.monotonic() > watch.ends:
             _over(watch, sees, f"I have watched for it all the time you gave me, and it did not happen: {watch.what}" if sees else
                   f"the time you gave me is over, and in the end I did not see {watch.where or 'it'} any more: {watch.what}")
         elif sees and happened(watch, frame, view):
