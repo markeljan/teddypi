@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -105,7 +104,6 @@ def needed() -> str:
     from teddypi import abilities
     from teddypi.core.client import BodyError, LabClient
     from teddypi.mind import signin
-    from teddypi.mind.memory import memory
     from teddypi.teddyd.client import TeddydClient, TeddydError
     from teddypi.voice.client import VoiceClient
     from teddypi.workshop import builder, parts, shop
@@ -116,9 +114,8 @@ def needed() -> str:
         return "what I have just built is on its way to GitHub"
     if any(signin.state(account)["state"] in ("starting", "waiting") for account in signin.FLOWS):
         return "somebody signs me in"
-    with contextlib.suppress(sqlite3.Error, OSError):
-        if any(0 < (n["due"] or 0) - time.time() < SOON_S for n in memory().notes(("promise",))):
-            return "I have promised something for the next minutes"
+    if parts.promised(SOON_S):
+        return "I have promised something for the next minutes"
     with contextlib.suppress(abilities.AbilityError):
         if at := abilities.ask("list")["at"]:
             return f"I am at {at[0]}"

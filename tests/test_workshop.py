@@ -15,6 +15,9 @@ import pytest
 from teddypi import workshop
 from teddypi.core import bus, settings
 from teddypi.mind import agents, models
+from teddypi.mind.memory import memory
+from teddypi.teddyd.client import TeddydClient
+from teddypi.voice.client import VoiceClient
 from teddypi.workshop import builder, parts, shop, slips
 
 HERE = Path(__file__).parents[1]
@@ -330,6 +333,18 @@ def test_what_nobody_waits_for_comes_when_it_is_at_work(teddy, monkeypatch):
     assert teddy.built.get(20).data["ok"] and "2 seconds" in (teddy.his / paper).read_text() and "2.0" in (teddy.his / where).read_text()
     until(lambda: "2 seconds" in teddy.public(paper), 60)
     assert len(teddy.told) == len(teddy.behind) == 1 and teddy.git("log", "-1", "--format=%s") == "He waits less"
+
+
+def test_what_he_has_promised_for_the_next_minute_comes_first(monkeypatch):
+    """A new start would make an alarm late, and take the countdown from them."""
+    monkeypatch.setattr(VoiceClient, "status", lambda self: {"engaged": False, "session": "off"})
+    monkeypatch.setattr(TeddydClient, "state", lambda self, **_: {"busy": False, "torque_on": []})
+    for due_in, waits in ((3600, []), (30, ["teddyd", "voice"]), (-5, ["teddyd", "voice"]), (-60, [])):
+        tea = memory().note("the tea is ready", "promise", due=time.time() + due_in)
+        assert parts.busy(["teddyd", "lab", "voice"]) == waits
+        memory().end([tea])
+    memory().note("drink something", "promise", due=time.time() + 30, every="2 minutes")  # he would never get to it
+    assert not parts.busy(["teddyd", "lab", "voice"])
 
 
 def test_in_something_big_he_looks_for_his_own_mistakes(teddy, monkeypatch):

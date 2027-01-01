@@ -13,6 +13,7 @@ import fnmatch
 import logging
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -33,6 +34,7 @@ ONCE = {  # files that are read when a program starts
     "provision/files/codex-live.config.toml": ("voice",)}
 FREE_S = 6 * 3600  # so long he waits for a moment in which nobody needs that part
 QUIET_S = 6.0  # nobody has said anything for so long
+SOON_S, RINGS_S = 60, 15  # what he has promised for so soon comes first, and so long he may be at it
 UP_S, STEADY_S = 45.0, 6.0  # a part answers so soon after a new start, and is still the same process so long after that
 
 
@@ -130,8 +132,22 @@ def _services(units: list[Path]) -> None:
         systemctl("enable", "--now", *new)
 
 
+def promised(within_s: float = SOON_S) -> bool:
+    """Is he to ring, to count down or to do something so soon? Starting anew just then he would be late, and a countdown is lost.
+    What comes again every few minutes may be late: it would never let him."""
+    from teddypi.mind import when
+    from teddypi.mind.memory import memory
+
+    with contextlib.suppress(sqlite3.Error, OSError):
+        return any(-RINGS_S < (n["due"] or 0) - time.time() < within_s for n in memory().notes(("promise",))
+                   if not 0 < when.step(n["every"]) < 3 * within_s)
+    return False
+
+
 def _free(part: str, quiet: bool = False) -> bool:
     """Would nobody miss it for a few seconds? quiet: nobody knows that something happens, so his voice waits until the talk is over."""
+    if part in ("teddyd", "voice") and promised():
+        return False
     with contextlib.suppress(Exception):  # it does not even answer: then nobody has anything of it now
         if part == "teddyd":
             from teddypi.teddyd.client import TeddydClient

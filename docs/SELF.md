@@ -116,9 +116,10 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
    protects him: do the tests with the mark `first` pass (he stops and stays stopped, lets go when he is hot or falls, his neck is
    locked when it does not follow)? 40 tests, some ten seconds, all other tests come later.
 3. **Into his running code.** Only the programs that use the changed files start anew (each program tells which modules it has
-   read), his body when he stands still with the motors off, his voice when nobody is talking; long tasks of his deep mind go on
-   after that. While one waits for such a moment the others go ahead. One that does not come up, or not for long: he is as he
-   was within seconds, and the agent gets the end of the log. When it has not found it twice, the best agent there is (the job
+   read), his body when he stands still with the motors off, his voice when nobody is talking, and neither of them in the minute
+   before an alarm or anything else that he has promised (a countdown would be lost); long tasks of his deep mind go on after
+   that. While one waits for such a moment the others go ahead. One that does not come up, or not for long: he is as he was
+   within seconds, and the agent gets the end of the log. When it has not found it twice, the best agent there is (the job
    "hard") looks at it with fresh eyes, once. A new service of his is installed and started, too.
 4. **He says that it is there**, and it can be tried.
 5. **What nobody waits for** comes then (`Build._behind`), without a word: the tests that are about it, four at a time and before all
