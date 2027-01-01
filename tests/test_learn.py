@@ -25,6 +25,7 @@ class FakeTeddyd:
         self.falls, self.yaws, self.get_up_works, self.cancel = [], {}, True, False
         self.ran, self.jid, self.pos, self.blocked = [], 0, {i: 500 for i in range(1, 17)}, {}
         self.library, self.everyday = [], []  # moves of the library, and what was played from there
+        self.refuses = None  # why he does nothing of what he is asked for
 
     def call(self, op, timeout=10, **kw):
         if op == "skills":
@@ -55,10 +56,12 @@ class FakeTeddyd:
             self.lying = self.lying or fell
             if self.cancel:
                 state = "cancelled"
+            if self.refuses:
+                state = "failed"
         yaw = self.yaws.get(skill, [0.0])
         y = yaw.pop(0) if len(yaw) > 1 else yaw[0]
-        return {"id": self.jid, "skill": skill, "count": count, "state": state, "seconds": 2.0, "said": [],
-                "max_tilt_deg": 55.0 if fell else 12.0, "yaw_deg": y * count, "label": kw.get("label"),
+        return {"id": self.jid, "skill": skill, "count": count, "state": state, "error": self.refuses, "said": [],
+                "seconds": 2.0, "max_tilt_deg": 55.0 if fell else 12.0, "yaw_deg": y * count, "label": kw.get("label"),
                 "end_tilt_deg": 88.0 if self.lying else 3.0, "lying_after": self.lying,
                 "params": {"calibration_digest": "calibration-v1", "start_lying": start_lying,
                            **({"hash": gait.digest(frames)} if frames is not None else {})}}
@@ -288,6 +291,16 @@ def test_preflight_refuses_and_gets_up_first(lab):
     assert "busy" in lab.batch("wave")["stopped"]
     t.busy, t.lying = False, True
     assert lab.batch("wave")["stopped"] is None and t.ran[0][0] == "get_up"
+
+
+def test_what_he_refuses_to_do_is_no_trial(lab):
+    """It counted as a failed one, so that whatever was tried beside it looked better, and nobody was told why."""
+    lab.teddyd.library, lab.teddyd.refuses = ["wave"], "servo 6 has settings of its own"
+    got = lab.batch("wave", trials=3)
+    assert got["trials"] == [] and got["stopped"] == "wave was refused: servo 6 has settings of its own"
+    assert lab.library() == {} and lab.ledger() == [] and [skill for skill, *_ in lab.teddyd.ran] == ["settle", "wave"]
+    got = lab.batch({"frames": TURN["frames"]}, trials=2)
+    assert got["trials"] == [] and got["stopped"] == "_play was refused: servo 6 has settings of its own"
 
 
 def test_cancelled_move_ends_the_batch(lab):

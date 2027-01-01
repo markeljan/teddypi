@@ -79,7 +79,8 @@ MCP calls return within ~200 s (rerun for more); the shell takes `--budget-s` fo
 5. Score (below); one ledger line: exp id, label, skill/candidate hash, params, metrics, score, job id, episode id.
 Before every move the runner checks the autonomy preempt mark (`teddypi.brain.preempt_file()`, written when the voice
 service ends a session): a batch started before it stops. A cancelled move (stop, or another brain moved) or a preempt
-ends the batch without the closing settle / get_up, so it never overrides the move that took the body.
+ends the batch without the closing settle / get_up, so it never overrides the move that took the body. So does a move that
+teddyd refuses (a joint is too hot, a servo has settings of its own): `stopped` says why, and it counts as no trial.
 
 ## Objectives (`learn/metrics.py`; compare scores only within one objective and basis)
 | Objective | Score (higher is better) | Needs |

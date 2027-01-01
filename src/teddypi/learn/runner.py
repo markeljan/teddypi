@@ -243,8 +243,21 @@ class Lab:
         name = "stand" if skill == "settle" else skill
         if known.get(name, {}).get("ok") or (skill == "get_up" and known.get("get_up_back", {}).get("ok")):
             kw = {k: v for k, v in kw.items() if k in ("label", "trace")}
-            return self.teddyd.act("ready" if name == "stand" else name, count, timeout=timeout, **kw)
-        return self.teddyd.run(skill, count, timeout=timeout, **kw)
+            return self._done(self.teddyd.act("ready" if name == "stand" else name, count, timeout=timeout, **kw))
+        return self._done(self.teddyd.run(skill, count, timeout=timeout, **kw))
+
+    def _play(self, frames: list[dict], **kw) -> dict:
+        return self._done(self.teddyd.play(frames, **kw))
+
+    @staticmethod
+    def _done(job: dict) -> dict:
+        """Raises LabError for a job that teddyd has refused (a servo is too hot, one has settings of its own ...): that is no
+        measurement, and says nothing for or against the move."""
+        how = job.get("params") or {}
+        if job["state"] == "failed" and job.get("error") and not how.get("guard") and not how.get("recoveries") \
+                and not metrics.fell(job, None):
+            raise LabError(f"{job['skill']} was refused: {job['error']}")
+        return job
 
     def _get_up(self) -> dict:
         """get_up at most GET_UP_TRIES times; raises LabError when Teddy is still on the floor after that."""
@@ -410,7 +423,7 @@ class Lab:
             if p["skill"]:
                 job = self._do(p["skill"], p["count"], timeout=120, hold_s=p["hold_s"], **kw)
             else:
-                job = self.teddyd.play(p["frames"], hold_s=p["hold_s"], timeout=120, **kw)
+                job = self._play(p["frames"], hold_s=p["hold_s"], timeout=120, **kw)
             trace_summary = _trace_summary(job.get("trace"))
         finally:
             self.sleep(TAIL_S)
@@ -493,7 +506,7 @@ class Lab:
         """End in a stable stand (going limp mid-step can tip Teddy over); not while latched, lying or preempted."""
         if self._preempted():
             return
-        with contextlib.suppress(TeddydError):
+        with contextlib.suppress(LabError, TeddydError):
             st = self.teddyd.state()
             if not st.get("lying") and not st.get("stop_latched"):
                 self._do("settle", timeout=30)
@@ -709,11 +722,10 @@ class Lab:
         for sign, tag in ((1, "plus"), (-1, "minus")):
             self._check()
             target = max(0, min(1000, b + sign * SWEEP_COUNTS))
-            job = self.teddyd.play([{"ms": SWEEP_MS, "pos": {str(j): target}}], hold_s=1, guard_tilt_deg=guard,
-                                  label=f"sweep-{j}-{tag}", timeout=30)
+            job = self._play([{"ms": SWEEP_MS, "pos": {str(j): target}}], hold_s=1, guard_tilt_deg=guard,
+                             label=f"sweep-{j}-{tag}", timeout=30)
             reached = self.teddyd.joints()["pos"].get(str(j))
-            back = self.teddyd.play([{"ms": RETURN_MS, "pos": {str(j): b}}], hold_s=1, label=f"sweep-{j}-back",
-                                   timeout=30)
+            back = self._play([{"ms": RETURN_MS, "pos": {str(j): b}}], hold_s=1, label=f"sweep-{j}-back", timeout=30)
             if "cancelled" in (job["state"], back["state"]):
                 raise Interrupted("sweep cancelled (stop, or another brain moved)")
             res[tag] = {"target": target, "reached": reached, "moved": None if reached is None else reached - b,

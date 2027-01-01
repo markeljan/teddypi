@@ -456,7 +456,7 @@ def _images(shots: list[dict], label) -> list:
 @_tool()
 def scan(pans: list[float] | None = None, tilt_deg: float | None = None) -> list:
     """Look around without moving the body: one photo per head pan angle (default 30, 0, -30; + = left, max 7
-    angles, -35..35), each labelled with its angle, then the head returns. Use it to find things outside the
+    angles, -80..80), each labelled with its angle, then the head returns. Use it to find things outside the
     current view before turning or walking."""
     with _robot():
         r = teddyd.call("scan", timeout=60, pans=pans or [30, 0, -30], tilt_deg=tilt_deg)
