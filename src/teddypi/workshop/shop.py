@@ -44,6 +44,8 @@ YES_S = 0.3  # nobody has heard his question and said yes to it within this time
 JUST_S = 600  # "take that back", said twice within this time, is about the same thing
 WAITS_DAYS = 8  # so long a wish waits for a coding agent: a week's limit is over by then
 MENDS = 2  # so often a day he puts one and the same thing right without being asked
+ROOM = 100 << 20  # bytes on his memory card, for a copy of his code and what an agent leaves beside it
+LITTLE = 10 << 20  # with less Git may get through with half of what it puts into his running code
 EMPTY = frozenset("""a an and any are as at be been by can could do does every feature for from give have he her him his how i if in is it
     its let like make me my new of on one or our please she so some teach than that the their them then there they thing this to up us
     want was we what when where which while who will with would you your yourself add build able learn always
@@ -153,6 +155,7 @@ def start(what: str, said: str = "", by_hand: bool = False, short: str = "", **m
     tried, put to work and published. short: what its name is made of. The event `built` tells how it went."""
     if not (what := " ".join(what.split())):
         raise ValueError("build what?")
+    _room()
     others = running()
     name = _name(short or what)
     write(file(name), {"name": name, "wish": what, "said": said.strip()[-6000:], "state": "waiting", "t": time.time(),
@@ -163,6 +166,18 @@ def start(what: str, said: str = "", by_hand: bool = False, short: str = "", **m
     spawn("run", name)
     return {"name": name, "says": "I am on it, and I tell you when it works." if len(others) < 2 else
             f"I begin with that as soon as I am through with {called(others[-1])}."}
+
+
+def full(least: int = ROOM) -> str:
+    """Has his memory card no such room left? What he says about it then."""
+    folder().mkdir(parents=True, exist_ok=True)
+    return "" if shutil.disk_usage(folder()).free >= least else (
+        "there is no room left on my memory card for that. I can make some when somebody tells me to")
+
+
+def _room(least: int = ROOM) -> None:
+    if why := full(least):
+        raise ValueError(why)
 
 
 def default(setting: str, value, was, unit: str = "", after: list[str] = (), show: str = "") -> dict:
@@ -192,6 +207,8 @@ def more(what: str, name: str = "") -> str:
     b = _which(name, (*BUSY, "asks", "needs", "live", "kept", "failed", "stopped", "undone"), built=True)
     if to := b.get("default"):
         raise ValueError(f"{to['setting']} is a setting: give it another value, and it has that at once")
+    if not (b["state"] in BUSY and alive(b)):
+        _room()
     with lock("files"):
         b = load(b["name"])
         if b.get("by_hand") and (was := b["live"] or taken(b)):
@@ -256,6 +273,7 @@ def undo(name: str = "") -> str:
     if b["state"] not in ("live", "kept"):
         update(b["name"], state="stopped", lacks=None)
         return "Then I leave it, and I am as I was."
+    _room(LITTLE)
     update(b["name"], leaves=True)  # also when he is switched off before he gets to it
     spawn("undo", b["name"])
     return "I take it back."
@@ -272,6 +290,7 @@ def redo(name: str = "") -> str:
         settings.change(to["setting"], to["value"], sure=True, default=True)
         update(b["name"], taken=None)  # it has become a new one
         return "I put it back in."
+    _room()
     update(b["name"], redo=True, by_hand=False)
     spawn("run", b["name"])
     return "I put it back in."
@@ -376,7 +395,7 @@ def go_on() -> None:
 
 def mends(ability: str) -> bool:
     """Does he put a mistake in it right once more, without being asked? Not the third time in a day."""
-    return len(_mended(ability)) < MENDS
+    return len(_mended(ability)) < MENDS and not full()
 
 
 def _mended(ability: str) -> list[float]:

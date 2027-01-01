@@ -149,6 +149,9 @@ there about something that he has built would stay on GitHub when he takes it ba
   Git does not have the commits, as on a new SD card. That takes it some minutes, and he says when it is out, or why it is not.
 - **When no coding agent can** (its plan is used up, a sign-in is over) the wish stays. He says what he needs, and goes on by
   himself within a minute of when one can again (`shop.go_on`), for up to eight days.
+- **When his memory card is full** (less than 100 MB left) he builds nothing, changes to no other version of himself and says why. When
+  it gets full in the middle of something he says that it did not work out, and is as he was: below 10 MB nothing goes into his
+  running code any more, because Git would leave half of it there (tried on January 1, 2027).
 - **Asked first** is only what is about his joints, their protection or how he stops (`teddyd/`, `hal/`, the engine of his ears): it
   goes to work when somebody has said yes. As with settings the code sees to it that somebody has.
 - **Why nothing else comes before**: on the evening of December 28, 2026 he changed how his neck turns, by hand and without the

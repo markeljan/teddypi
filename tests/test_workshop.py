@@ -1,5 +1,6 @@
 """He builds something into himself: a stand-in for the coding agent, everything else as it is, with a GitHub in a folder."""
 
+import errno
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -509,6 +511,46 @@ def test_undo_at_once_and_when_everybody_has_it(teddy, monkeypatch):
     workshop.undo()
     assert teddy.built.get(20).data["undone"] and not teddy.has("src/teddypi/abilities/whistle.py")
     until(lambda: teddy.public("src/teddypi/abilities/whistle.py") is None)
+
+
+@pytest.mark.parametrize("writes", [True, False])
+def test_on_a_full_card_he_says_that_he_could_not(teddy, monkeypatch, writes):
+    """Until January 1, 2027 he said that he was on it, and nobody ever heard of it again."""
+    left, write = [shop.ROOM], shop.write
+
+    def no_room(path, data):
+        if not left[0] and not writes and (shop.folder() / "trees/whistle").exists():
+            raise OSError(errno.ENOSPC, "No space left on device", str(path))
+        write(path, data)
+
+    def fills_it(folder, how):
+        (folder / "src/teddypi/abilities/whistle.py").write_text(WHISTLE)
+        left[0] = 0
+    monkeypatch.setattr(shop.shutil, "disk_usage", lambda _: SimpleNamespace(free=left[0]))
+    monkeypatch.setattr(shop, "write", no_room)
+    teddy.agent((fills_it, SAYS), ({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    ev = teddy.built.get(20).data
+    assert not ev["ok"] and ev["why"].startswith("there is no room left on my memory card")
+    assert shop.load("whistle")["state"] == "failed" and not teddy.has("src/teddypi/abilities/whistle.py")
+    for word in (workshop.start, workshop.more):
+        with pytest.raises(ValueError, match="no room left"):
+            word("whistle louder")
+    got = settings.change("wander time", 20, default=True)
+    assert got["is"] == 20 and got["default"].startswith("It is set, but it does not get into my code: there is no room")
+    workshop.branch("main")
+    assert "no room left" in teddy.built.get(20).data["why"] and not shop.mends("whistle")
+
+    left[0] = shop.ROOM
+    workshop.more("whistle louder")
+    assert teddy.built.get(20).data["ok"] and teddy.has("src/teddypi/abilities/whistle.py")
+    assert ("Build this into him: whistle" in teddy.told[1][0]) != writes  # without the copy whoever begins anew hears all of it
+    left[0] = shop.LITTLE
+    monkeypatch.setattr(builder.Build, "_alone", lambda it, real=builder.Build._alone: left.__setitem__(0, 0) or real(it))
+    assert workshop.undo() == "I take it back."
+    ev = teddy.built.get(20).data
+    assert ev["says"] == "I could not take my whistle back." and "no room left" in ev["why"]
+    assert teddy.has("src/teddypi/abilities/whistle.py")
 
 
 def test_what_keeps_him_from_taking_it_back_he_says(teddy, monkeypatch):

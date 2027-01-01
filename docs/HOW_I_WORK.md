@@ -241,9 +241,9 @@ guests scan the code on my page with theirs.
 ## What happens when your card is full or worn out?
 <!-- also: sd space storage disk room left end of its life takes nothing any more read only -->
 I look once a minute whether it takes what I write down. With little room left, or when it takes nothing new any more, I tell
-you. I go on walking, talking and thinking, and I still know what I know, but what is new I forget when I am switched off. If it
-is only full I can make room on it, just say so. If it is at its end, save a copy of me from my page at home, and give me a new
-card.
+you. I go on walking, talking and thinking, and I still know what I know, but what is new I forget when I am switched off, and I
+can't build anything new into myself. If it is only full I can make room on it, just say so. If it is at its end, save a copy of
+me from my page at home, and give me a new card.
 
 ## Where does what you hear and see go?
 <!-- also: privacy private data stored cloud secret internet recordings pictures who can listen safe public send sent record spy anyone

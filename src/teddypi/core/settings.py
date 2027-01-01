@@ -388,7 +388,10 @@ def _as_made(s: Setting, new, made, after: list[str]) -> dict:
         return {"default": "That one is not in my code: it stays like that until somebody changes it."}
     from teddypi.workshop import shop
 
-    got = shop.default(s.name, new, made, s.unit, after, s.show)
+    try:
+        got = shop.default(s.name, new, made, s.unit, after, s.show)
+    except ValueError as e:
+        return {"default": f"It is set, but it does not get into my code: {e}."}
     with overlay.editing() as data:  # whoever takes the change back takes that back too
         next(e for e in reversed(data["log"]) if e["name"] == s.name)["build"] = got["name"]
     return {"default": got["says"]}

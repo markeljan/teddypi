@@ -263,6 +263,17 @@ class Build:
     def update(self, **more) -> None:
         self.b = shop.update(self.name, **more)
 
+    def _ends(self, **more) -> None:
+        """How it has ended, of which they hear in any case. On a card that is full the copy of his code makes room for writing it down,
+        and when he goes on with it the agent begins anew."""
+        try:
+            self.update(**more)
+        except OSError as e:
+            log.warning("%s: %s", self.name, e)
+            self._remove()
+            with contextlib.suppress(OSError):
+                self.update(**more, agent=None)
+
     def _at(self, state: str, **more) -> None:
         """How far it is, for whoever asks."""
         if not self.quiet:
@@ -364,7 +375,7 @@ class Build:
             self._failed(str(e))
         except Exception as e:
             log.exception("%s", self.name)
-            self._failed(f"something in my workshop broke: {type(e).__name__}: {str(e)[:200]}")
+            self._failed(shop.full() or f"something in my workshop broke: {type(e).__name__}: {str(e)[:200]}")
         return False
 
     def _stays(self, nothing: str) -> str:
@@ -377,7 +388,7 @@ class Build:
         if self.quiet:
             return
         n = (self.b.get("lacks") or {"n": 0})["n"] + 1
-        self.update(state=self._stays("needs"), lacks={"n": n, "t": time.time()})
+        self._ends(state=self._stays("needs"), lacks={"n": n, "t": time.time()})
         if n == 1:
             self._tell(False, waits=True, says=f"{shop.sentence(shop.called(self.b))} has to wait.",
                        why=shop.nobody() or "I go on with it in a minute.")
@@ -755,6 +766,8 @@ class Build:
         return self._wrong(self._files()) or slips.find(self.tree, self._files())
 
     def _put_in(self, files: list[str], who: list[str], head: str) -> str:
+        if why := shop.full(shop.LITTLE):
+            raise Failed(why)
         by_hand = self._first_by_hand()
         with parts.alone(who):
             before = parts.pids()
@@ -820,7 +833,7 @@ class Build:
         log.warning("%s: %s", self.name, why)
         if self.quiet:
             return
-        self.update(state=self._stays("failed"), why=_short(why))
+        self._ends(state=self._stays("failed"), why=_short(why))
         it, to = shop.sentence(shop.called(self.b)), self.b.get("default")
         self._tell(False, why=why.partition("\n")[0][:300].rstrip(" :"),
                    says=f"I could not change that. {it} is as it was." if self.b["live"] else
@@ -985,7 +998,8 @@ def keep(name: str) -> None:
                     return it._failed(wrong)
                 it.update(state="live", why="", live_at=time.time())
                 it._tell(True)
-            except (Stopped, NotNow) as e:
+            except Exception as e:  # he has said that he uses it from now on
+                log.exception("%s", name)
                 return it._failed(str(e) or "somebody has said stop")
         it.finish()
 
@@ -1010,7 +1024,7 @@ def undo(name: str) -> None:
             back = _take_out(it, out)
         except Exception as e:  # he has said that he does it
             log.exception("%s", name)
-            it.update(leaves=None)
+            it._ends(leaves=None)
             it._tell(False, undone=False, says=f"I could not take {shop.called(it.b)} back.", show=None,
                      why=str(e).partition("\n")[0][:300].rstrip(" :"))
     if back:
@@ -1029,6 +1043,8 @@ def _take_out(it: Build, out: list[list[str]]) -> list[str]:
         word = f", and the last word on it was \"{it.b['words'][-1]}\"" if it.b["words"] else ""
         return by_an_agent(f"he had built it for the wish \"{it.b['wish']}\"{word}. He says of it: \"{it.b.get('says', '')}\" It is "
                            "among his commits (`git log --author=Teddy --stat`)")
+    if why := shop.full(shop.LITTLE):
+        raise Failed(why)
     settles = (it.b.get("default") or {}).get("simply")
     need = {*parts.who(new_in(out[1:] if settles else out)), *(it.b["default"]["after"] if settles else ())}
     parts.wait_until_free(who := [p for p in parts.PARTS if p in need and p in parts.pids()])
@@ -1070,6 +1086,8 @@ def change_over(name: str, want: str, back: bool = False) -> None:
     unasked = it.b.get("unasked", False)
     with it._watched(), shop.lock(name):
         try:
+            if why := shop.full():
+                raise RuntimeError(why)
             if want == "main" and not back:
                 it._after_the_others()
             it.update(state="starting", begun=time.time(), leaves=None)
@@ -1134,6 +1152,8 @@ def take_in(name: str) -> None:
         runs, at = git("branch", "--show-current"), git("rev-parse", "HEAD")
         it.update(state="building", begun=time.time(), keeps=[runs] if runs else ["--detach", at], merging=None)
         try:
+            if why := shop.full():
+                raise Failed(why)
             main = it._beside_main(at)
             if wrong := it._wrong(it._files()):
                 raise Failed(f"it does not work together with my main version: {wrong}")
@@ -1154,7 +1174,7 @@ def take_in(name: str) -> None:
         except Stopped:
             return it.update(state="live", keeps=None, merging=None)
         except (Failed, NotNow, RuntimeError, models.NoModel) as e:
-            it.update(state="live", keeps=None, merging=None)
+            it._ends(state="live", keeps=None, merging=None)
             log.warning("%s: %s", name, e)
             return it._tell(False, says=f"I run {shop.called(it.b)}, and it is not in my main version yet.",
                             why=str(e).partition("\n")[0][:300])
