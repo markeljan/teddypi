@@ -36,14 +36,16 @@ UNASKED = ("You have told nobody yet what is new in you. When somebody greets yo
 
 
 def lines(text: str | None = None) -> list[str]:
-    """What stands in NEWS.md, or in this text of another version of it, each point in one piece."""
+    """What stands in NEWS.md, or in this text of another version of it, each point in one piece. First those with words in
+    quotation marks, which somebody can say to him at once: he tells the first ones first. He had been off for three days, 33
+    lines were new, and games came after the edge of a table and his memory card (2027-01-01)."""
     text, out = NEWS.read_text() if text is None and NEWS.exists() else text or "", []
     for line in text.splitlines():
         if line.startswith("- "):
             out.append(line[2:].strip())
         elif out and line.startswith("  "):
             out[-1] += f" {line.strip()}"
-    return out
+    return sorted(out, key=lambda line: '"' not in line)
 
 
 def look(mem: Memory, now: float | None = None) -> None:

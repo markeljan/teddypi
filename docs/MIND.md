@@ -436,14 +436,16 @@ address is what goes on the page, and Google wants the whole of it again after s
   "What's new?" he took for the news of the world, he could not say how long he had been off, and last night he had "stood
   still" (2027-01-01). Now `NEWS.md` says what is new, in his own words: a line for whatever somebody who lives with him
   notices, added in the same commit. At his start `mind/since.py` notes the lines that had not been there before. For a
-  week they stand in his prompt, and one event remembers when they came. What he has built himself stands there, too, each
-  with its time, from the records of his workshop (docs/SELF.md). When somebody had switched him off, for how long and
-  until when he has from the last row that his body had written (`pulse.csv`), and the code puts it into words: of 10:56
-  he had made "quarter to eleven", 3 of 3 times. Distances he gets in words as well (`when.metres`): "about 80 cm" had
-  been half a metre. Since then he told real news 7 of 7 times and how long he had been off 7 of 7. On the first day he
-  tells one new thing by himself, once, to whoever greets him or asks how he is. That hint has to stand at the very end of
-  his prompt: in the middle of it he told it to nobody who only said hello, 0 of 5, at the end 6 of 6. Asked to show
-  something new he mostly begins to follow them, because a kick needs a ball.
+  week they stand in his prompt, and one event remembers when they came. First the lines with words in quotation marks,
+  which somebody can say to him at once: after those three days 33 were new, 15 of them find room, and games had come
+  after the edge of a table and his memory card. What he has built himself stands there, too, each with its time, from the
+  records of his workshop (docs/SELF.md). When somebody had switched him off, for how long and until when he has from the
+  last row that his body had written (`pulse.csv`), and the code puts it into words: of 10:56 he had made "quarter to
+  eleven", 3 of 3 times. Distances he gets in words as well (`when.metres`): "about 80 cm" had been half a metre. Since
+  then he told real news 7 of 7 times and how long he had been off 7 of 7. On the first day he tells one new thing by
+  himself, once, to whoever greets him or asks how he is. That hint has to stand at the very end of his prompt: in the
+  middle of it he told it to nobody who only said hello, 0 of 5, at the end 6 of 6. Asked to show something new he mostly
+  begins to follow them, because a kick needs a ball.
 - **"A bit slower, and with the other hand."** `act` takes `how`, in their words. `voice/changes.py` makes numbers of them
   without a model, `BodyClient.vary` makes the move in a second or two (docs/MOVES.md), and he does it while he says so.
   He is told the name of the new move, so "always like that" is one call of `settings` ("usual wave", or any other

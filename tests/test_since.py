@@ -21,8 +21,8 @@ def mem(tmp_path, monkeypatch):
     monkeypatch.setattr(since, "NEWS", tmp_path / "NEWS.md")
     monkeypatch.setattr(since, "UPTIME", tmp_path / "uptime")
     (tmp_path / "NEWS.md").write_text(
-        '# What is new in me\n\nFor whoever asks.\n\n## 1 January\n- I can juggle two balls: say\n  "juggle".\n'
-        "- I sing in tune.\n\n## 31 December\n- I whistle louder.\n")
+        "# What is new in me\n\nFor whoever asks.\n\n## 1 January\n- I sing in tune.\n- I can juggle two balls: say\n"
+        '  "juggle".\n\n## 31 December\n- I whistle louder.\n')
     return Memory(tmp_path / "memory.sqlite")
 
 
@@ -30,7 +30,7 @@ def test_what_came_with_a_version_is_new_for_a_week(mem):
     mem.event("heard", "Goodnight, Teddy.", t=OFF)
     assert since.news(mem, NOW) == ""
     since.look(mem, NOW - 600)
-    told = since.news(mem, NOW)
+    told = since.news(mem, NOW)  # what somebody can say to him at once comes first
     assert told.startswith("# What is new in you\n\n") and told.endswith(
         'Updated today at five past twelve in the afternoon, and new since then:\n- I can juggle two balls: say "juggle".\n'
         "- I sing in tune.\n- I whistle louder.")
