@@ -6,16 +6,19 @@ after the other: fourteen rows around the best that he knows, each in eight of t
 (worlds.Belief), and three of these have thrown him before. The better half of the rows says where he looks next (a
 separable CMA-ES, Ros and Hansen 2008).
 
-What has come of that meets his usual steps in worlds that neither has seen. When it gets him on more quickly, or more
-surely, and throws him no more often, it goes through the check of every everyday move (check.py) and is a move of his
-own, `new_walk_forward`. So far it is only dreamed: when he is asked to practise he walks with both on his carpet, by
-turns (practice.py, contest.py). If it is the better one there too, it is `my_walk_forward` and how he walks from then
-on (motion/usual.py). When somebody improves his walk or the simulator, it goes through that check again. Where it does
-not pass any more he goes half the way back to how he was made, and only then gives it up.
+What has come of that meets his usual steps in worlds that neither has seen, and in every fourth of these cables and
+folds lie on the floor (uneven.py). When it gets him on more quickly, or more surely, and throws him no more often, it
+goes through the check of every everyday move (check.py) and is a move of his own, `new_walk_forward`. So far it is only
+dreamed: when he is asked to practise he walks with both on his carpet, by turns (practice.py, contest.py). If it is the
+better one there too, it is `my_walk_forward` and how he walks from then on (motion/usual.py). When somebody improves
+his walk or the simulator, it goes through that check again. Where it does not pass any more he goes half the way back
+to how he was made, and only then gives it up.
 """
 
 from __future__ import annotations
 
+import copy
+import functools
 import logging
 import math
 import subprocess
@@ -23,7 +26,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Generator, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +43,7 @@ from .gate import FALL_DEG
 from .moves import MoveError, file_digest, read_file
 from .physics import SIDS, Trace
 from .sim import World
+from .uneven import Uneven
 from .vary import Changes
 
 log = logging.getLogger(__name__)
@@ -59,6 +63,9 @@ OPEN = 0.5  # the share of the worlds that he would guess knowing nothing: the c
 SHORT, LONGER = 0.5, 0.07  # the shortest steps that somebody may ask for, and what nobody would call longer
 LIKELY = (1.4, 1 / 1.4, 1.25, 0.8, 2.0, 0.5)  # "bigger steps", "slower", "a bit bigger" ... (voice/changes.py)
 ORDER = [i for pair in zip(range(WORLDS // 2), range(WORLDS // 2, WORLDS)) for i in pair]  # of these two kinds by turns
+# Those of eight worlds in which the floor is not flat, one of each kind, when he judges. Looking for better steps there
+# too, he found slower ones that fell over cables as often (60 and 68 of 192, his usual ones 34; 2026-12-31)
+UNEVEN = 1, 5
 
 # What the numbers may be. A walk is calm, a step a second as he counts them aloud, and the quick one is quick.
 WALKS = {"period": (0.9, 1.4), "height": (168, 204), "out": (46, 60), "ahead": (-2, 20), "lean": (-4, 6),
@@ -271,6 +278,13 @@ class Steps:
         """He is through with it for now, whatever has come of it."""
         return self._work is None
 
+    @functools.cached_property
+    def _floors(self) -> World:
+        """The simulator, in which not every floor is flat."""
+        world = copy.copy(self.world)
+        world.physics = Uneven(world.path, world.physics.threads)
+        return world
+
     def _due(self) -> str:
         """The one that he has begun, or else the one he has not thought about for longest. What an update has made
         doubtful comes first, and where somebody has said how he is to walk he looks for nothing better by himself."""
@@ -369,17 +383,18 @@ class Steps:
         keep(self.path, kept(self.path, {}) | {about: row})
 
     def _costs(self, move: str, numbers: dict[str, float] | None, some: list, seed: int,
-               count: int = STEPS) -> tuple[np.ndarray, np.ndarray]:
+               count: int = STEPS, uneven: bool = False) -> tuple[np.ndarray, np.ndarray]:
         """What this move costs with these numbers in some worlds, [seed, which one], and its pace. None: as he does it
-        best so far."""
+        best so far. uneven: the floor is not flat in some of them."""
         row = read_file(best(move))
         if numbers is not None:
             row = {"gait": row["gait"], "numbers": numbers}
         count *= 2 if row["gait"].startswith("quick") else 1
         walk = gait.made(row, count)
         drawn = {k: self.belief.worlds(WORLDS, k, OPEN) for k in {k for k, _ in some}}
+        worlds = [replace(drawn[k][i], uneven=uneven and i in UNEVEN) for k, i in some]
         self.tried += len(some)
-        return judge(*walked(self.world, row, self.cal, [drawn[k][i] for k, i in some], seed, count),
+        return judge(*walked(self._floors if uneven else self.world, row, self.cal, worlds, seed, count),
                      read_file(MOVES / f"{move}.json")["verified"], walk)
 
     def _meet(self, kind: Kind, numbers: dict[str, float], seed: int) -> Generator[None, None, dict]:
@@ -391,9 +406,9 @@ class Steps:
                 seed += 1
                 some = [[seed, i] for i in range(WORLDS)]
                 for move in kind.moves:
-                    was.append(self._costs(move, None, some, seed, count))
+                    was.append(self._costs(move, None, some, seed, count, uneven=True))
                     yield None
-                    now.append(self._costs(move, numbers, some, seed, count))
+                    now.append(self._costs(move, numbers, some, seed, count, uneven=True))
                     yield None
             how = compared(*(np.concatenate(x, 1) for x in (was, now)))
             if (k >= once // 4 and how["worse"] or k in (once // 4, once) and how["gain"] < BETTER

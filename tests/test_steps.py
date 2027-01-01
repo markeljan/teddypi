@@ -110,7 +110,8 @@ def checked(rows):
 @pytest.fixture
 def dreams(tmp_path, monkeypatch):
     """He walks in his head without a simulator there: the longer his steps, the better, until `right` times as long."""
-    def costs(self, move, numbers, some, seed, count=3):
+    def costs(self, move, numbers, some, seed, count=3, uneven=False):
+        assert uneven == (seed >= steps.MEET_SEED)  # where the two meet, not every floor is flat
         self.tried += len(some)
         longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0) / made(move)
         return ways(abs(longer - self.right) - 1.5, pace=longer, n=len(some))
@@ -150,7 +151,7 @@ def test_what_throws_him_more_often_he_does_only_half(dreams, monkeypatch):
     """Longer steps are quicker and throw him. How often, he sees only where the two meet."""
     met = []
 
-    def costs(self, move, numbers, some, seed, count=3):
+    def costs(self, move, numbers, some, seed, count=3, uneven=False):
         longer = (numbers or read_file(steps.best(move)).get("numbers", {})).get("stride", 1.0)
         if meeting := seed >= steps.MEET_SEED:
             met.append((seed, numbers and longer))
@@ -517,6 +518,8 @@ def test_in_his_head_his_everyday_steps_are_the_measure(tmp_path):
         cost, pace = it._costs(move, None, [[7, i] for i in range(8)], 7)
         stands = cost < FALL
         assert stands.sum() >= 6 and 0.7 < pace[stands].mean() < 1.3 and -1.4 < cost[stands].mean() < -0.3
+    uneven, _ = it._costs(move, None, [[7, i] for i in range(8)], 7, uneven=True)
+    assert np.flatnonzero(uneven != cost).tolist() == list(steps.UNEVEN)
 
 
 @needs_model
