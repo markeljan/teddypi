@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import wave
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
@@ -476,8 +476,14 @@ def house(teddy, monkeypatch):
     monkeypatch.setattr(service, "switched_on", lambda: False)
     monkeypatch.setattr(service.Audio, "_open_mic", lambda self: asyncio.sleep(0))
     monkeypatch.setattr(service.Audio, "_read_mic", lambda self: asyncio.sleep(0))
-    monkeypatch.setattr("teddypi.voice.audio.Speaker.open", staticmethod(
-        lambda: subprocess.Popen([sys.executable, "-c", SOUND_CARD], stdin=subprocess.PIPE)))
+    cards: list[subprocess.Popen] = []
+    monkeypatch.setattr(Speaker, "open", staticmethod(lambda: cards.append(
+        subprocess.Popen([sys.executable, "-c", SOUND_CARD], stdin=subprocess.PIPE)) or cards[-1]))
+
+    def plays(speaker: Speaker, run=Speaker.run) -> None:
+        with suppress(SystemExit):
+            run(speaker)
+    monkeypatch.setattr(Speaker, "run", plays)
     monkeypatch.setattr("teddypi.voice.echo.Filter.KNOWS", 0)  # he has heard himself before
     monkeypatch.setattr("teddypi.voice.echo.Step.__call__", lambda self, seconds: 0.1)  # pretend voices are always as loud
     monkeypatch.setattr("teddypi.voice.talk.minute_s", lambda: 60)  # the clock does not change in the middle of a test
@@ -511,6 +517,13 @@ def house(teddy, monkeypatch):
             if self.hub.live.talk:
                 await self.hub.live.talk.close()
             await self.eleven.__aexit__()
+            # and his loudspeaker. 180 of them, playing on beside all the tests to come, made those late
+            (speaker := self.hub.audio.speaker).next = sys.exit
+            if speaker.is_alive():
+                speaker.join(1)
+            while cards:
+                cards[-1].kill()
+                cards.pop().wait()
 
         async def microphone(self):
             while True:
