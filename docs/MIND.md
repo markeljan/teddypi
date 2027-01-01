@@ -562,33 +562,41 @@ address is what goes on the page, and Google wants the whole of it again after s
   or said "Ready or not, here I come" and stayed where he was, 1 of 4 times; told so, he took five steps ahead and looked
   all around. So his body sets out by itself (`Talk._is_to_come`), also when after the count he only holds his hands
   before his eyes, and not before he has counted as far as they said (`_has_counted`): once he had called for his legs at
-  three, and the rest of the ten was taken for a second count. He came 21 of 22 times. And "Simon says wave" had brought
-  "Waving." and nothing else, all three orders in 1 of 7 talks: whoever only says what he does, or only names the move, is
-  reminded to do it (`SAYS_DOING`, `_is_a_move`). "Thank you." and "Listen." are names of moves, too, and no orders.
+  three, and the rest of the ten was taken for a second count. He came 22 of 23 times. And "Simon says wave" had brought
+  "Waving." and nothing else, all three orders in 1 of 7 talks: when he only says what he does he is reminded to do it
+  (`SAYS_DOING`). When "Wave." is all that they have said and he only agrees, his body begins without asking his mind
+  again, and while he is still talking (`Talk._agrees`). "Sit down." "The floor is cold." he has to think over, and before
+  a kick whether somebody stands there. "Thank you." and "Listen." are names of moves, too, and no orders. "Let's see
+  which of us can stand on one leg longer" is one (`CONTEST`): "That seems fair. You will probably win.", and he stood on
+  both.
 - **"Rock, paper, scissors!"** (`voice/games.py`) His model had rock first, 6 of 6 times, and when it had seen the other
   hand it changed its own, or said nothing of having lost. With a sign that was drawn for it beforehand, it said that one
   in 5 of 13 rounds, another in 2, and in 6 "Ready." or "You first." So his program plays the round: it says the sign from
   a recording as soon as he has their words, looks at their hand, reckons who has won, and until he is told that nobody
-  hears what he makes of it himself (`ElevenTalk._begins_a_round`): his sign came at once in 35 of 36 rounds, and the
-  winner was right 34 of 34 times. Is no hand there, he asks for it and looks again. It keeps the score, too: at "best of
+  hears what he makes of it himself (`ElevenTalk._begins_a_round`): his sign came at once in 40 of 41 rounds, and the
+  winner was right 39 of 39 times. Is no hand there, he asks for it and looks again. It keeps the score, too: at "best of
   three" he had counted a draw as a point for whoever was behind, 2 of 2 times, and since then 12 of 12 right. He gets it
   the way it is said aloud, "two to one for them": from "none for you and two for them" he had made "Two to one." when
   they asked him later.
 - **"I spy."** He gave the thing away as soon as he had looked, or in the end it was "the lamp", where there was none, 0
   of 6 right. What he spies the model with eyes takes from his picture now, and he gets the sentence with its first
-  letter: 22 of 22 right. When it was his turn he began with "I spy, with my little eye" all the same before he had
+  letter: 25 of 25 right. When it was his turn he began with "I spy, with my little eye" all the same before he had
   looked, 4 of 4 times. So nothing of that is heard until he has (`ElevenTalk._not_yet`), and when nothing else is left,
   his program says "Let me look." Whatever he does first at his turn, a look or the sentence, begins the one look for a
   thing that he has not had yet. Whose turn it is the code reads from what they have said (`games.his_riddle`), else "No,
   guess again." would have brought a riddle of his own in the middle of theirs.
 - **"I'll show you a move."** He takes `learn_move` for it (docs/MOVES.md), and when he only says "Go ahead" or "Move my
-  arms as you like", 3 of 15 times, he is reminded of it (`TEACHES`, `ARMS_FREE`). When his arms are loose, his program
-  says so. Told to keep quiet until then, he said "Go ahead, my arms are yours" all the same, 6 of 6 times, 2 to 5 s too
-  early, and three times with the sign for a handshake in front of it, so that he would have held out a stiff hand just
-  when they took it. And when his program had spoken he said it once more, 7 of 7 times. So from his call on nobody hears
-  or sees what he makes of it himself until they say something, or the move is learned (`Talk.first_word_t`): 16 of 16
-  times. An ability that says things itself says so in its docstring, "he says himself". "A new wave" is what the move is
-  to be, and no name: he asks for one.
+  arms as you like", 3 of 15 times, he is reminded of it (`TEACHES`), and what he says of loose arms before they are is
+  not heard (`ARMS_FREE`). When his arms are loose, his program says so. Told to keep quiet until then, he said "Go ahead,
+  my arms are yours" all the same, 6 of 6 times, 2 to 5 s too early, and three times with the sign for a handshake in
+  front of it, so that he would have held out a stiff hand just when they took it. And when his program had spoken he said
+  it once more, 7 of 7 times. So from his call on nobody hears or sees what he makes of it himself until they say
+  something, or the move is learned (`Talk.first_word_t`): 23 of 23 times. An ability that says things itself says so in
+  its docstring, "he says himself". While they move his arms there is no second lesson, or these would become stiff in
+  their hands: he had called for it once more at "I move your arm, and you remember it", 1 of 7 times (`STILL_IN_IT`).
+  Only when they want to start over he does. "A new wave" is what the move is to be, and no name: he asks for one. One
+  that he makes up himself he has to keep (`KEEPS_NAME`), and one that they tell him while he is still at it goes to this
+  move and not to the one before.
 - **"Let me look."** Asked about the weather he said "A moment. I am looking at tomorrow", and nobody was looking, 2 of 27
   times (2026-12-25). When his answer ends with such a promise, he has used no tool and nothing else is under way, he is
   told so half a second later and does it (`Talk._leaves_it`). It is the same when he only announces a move that they have

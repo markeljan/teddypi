@@ -37,7 +37,7 @@ SHOWS = re.compile(r"^(?=\s*(?:\S+\s+){0,8}\S*\s*$)(?!.*\b(?:who|when|where|why|
 LET_ME_LOOK = "Let me look."
 ALOUD = *(f"{sign.capitalize()}." for sign in BEATS), LET_ME_LOOK  # he has recorded them, so that his comes with theirs
 
-I_SPY, SPIES = re.compile(r"\bi spy\b", re.I), re.compile(r"\bi spy\W+(?:with|some)", re.I)
+I_SPY, SPIES = re.compile(r"\bi spy\b", re.I), re.compile(r"\bi spy\W+(?:with|some|an?\b|the\b)", re.I)
 # "One of us says, I spy, with my little eye ..."
 TELLS_HOW = re.compile(r"\b(?:say|says|goes|is|like|this|with|call\w*)\W*$", re.I)
 HIS_TURN = re.compile(r"\b(?:again|another|more|next|now you|you (?:start|begin|go)|your turn|go (?:on|ahead|first))\b", re.I)

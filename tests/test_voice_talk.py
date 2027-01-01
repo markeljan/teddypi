@@ -497,6 +497,7 @@ def house(teddy, monkeypatch):
             self.teddy, self.now = teddy, teddy.d.feed
             self.level = 200  # what the microphone hears
             self.played: list[bytes] = []  # what went to the loudspeaker
+            self.wrong: list[AssertionError] = []  # with what he was given for an answer
 
         async def __aenter__(self):
             self.eleven = await FakeEleven().__aenter__()
@@ -513,7 +514,8 @@ def house(teddy, monkeypatch):
             await asyncio.sleep(0.3)
             return self
 
-        async def __aexit__(self, *_):
+        async def __aexit__(self, failed, *_):
+            wrong = [*self.wrong]
             for t in self.tasks:
                 t.cancel()
             await asyncio.gather(*self.tasks, return_exceptions=True)
@@ -527,6 +529,8 @@ def house(teddy, monkeypatch):
             while cards:
                 cards[-1].kill()
                 cards.pop().wait()
+            if wrong and not failed:  # nobody else waits for that
+                raise wrong[0]
 
         async def microphone(self):
             while True:
@@ -537,8 +541,12 @@ def house(teddy, monkeypatch):
             """Loud for a while; then ElevenLabs hears `text` and does `then`."""
             async def answer(e):
                 await e.hears(text)
-                if then:
-                    await then(e)
+                try:
+                    if then:
+                        await then(e)
+                except AssertionError as why:
+                    self.wrong.append(why)
+                    raise
             self.eleven.answers.append(answer)
             self.eleven.saying, self.level = text, 6000
             await asyncio.sleep(seconds)
@@ -592,8 +600,8 @@ def test_several_moves_come_one_after_the_other_and_a_stop_ends_them_all(house):
             await asyncio.sleep(0.5)
             assert not h.hub.body_now().busy and not felt("bow") and not felt("turn left:")  # one of many turns
 
-            async def bow(e):  # after nothing: at once
-                assert (await e.calls("act", move="bow", after=True))["result"]["doing"] == "bow"
+            async def bow(e):  # after nothing: behind his words, if any come
+                assert (await e.calls("act", move="bow", after=True))["result"]["doing"] == SAYING
             await h.somebody_says("Teddy, bow.", bow)
             await soon(lambda: h.hub.body_now().move == "bow")
     asyncio.run(run())
@@ -1061,7 +1069,7 @@ def test_he_turns_to_whoever_asks_and_by_degrees(house, monkeypatch):
                 h.hub.live.talk.owned_t -= talk.OWNS_UP_S  # of turning to them. Of another kind he says it once more later
                 await e.hears("Two steps to the left, and then kick.")
                 left = (await e.calls("act", move="turn_left", count=2, then=["kick_left"]))["result"]
-                assert left["ok"] and left["now"] == STILL_LEARNING.format("kick left")
+                assert left["ok"] and left["now"] == STILL_LEARNING.format("turn left and kick left")
                 h.hub.live.talk.row = (*h.hub.live.talk.row[:2], [])
             await h.somebody_says("Turn left.", turn)
             await soon(lambda: told("You have turned 30 degrees to the left.", "contextual_update"))
@@ -2250,7 +2258,7 @@ def test_he_looks_aside_and_turns_back(house, monkeypatch):
             async def right(e):
                 assert (await e.calls("see", eye="right", question="What is there?"))["result"] == {
                     "ok": True, "doing": "looking to your right", "finished": False, "then": ["turn_back"],
-                    "now": SEEN_LATER}
+                    "now": IF_SILENT[SEEN_LATER]}
                 assert not told("to your right")
             await h.somebody_says("What is on your right?", right)
             await soon(lambda: told("You have looked to your right. Somebody waves."), 8)
@@ -3247,6 +3255,9 @@ def test_he_counts_aloud_as_his_body_goes(house):
             h.hub.live.talk.they_said.clear()
             got = await ask(h, "Shrug twice and tell me a story.", lambda e: e.calls("act", move="shrug", count=2, aloud=True))
             assert got["result"]["times"] == 2 and "you_count" not in got["result"]
+            await soon(lambda: not h.hub.body_now().busy, 9)
+            got = await ask(h, "Let's see who can shrug more.", lambda e: e.calls("act", move="shrug", count=2, aloud=True))
+            assert got["result"]["you_count"] == COUNTS  # "Counting them.", and no number came (2027-01-01)
     asyncio.run(run())
 
 
@@ -3995,7 +4006,8 @@ def test_what_he_has_announced_he_does(house, neck, monkeypatch):
             await ask(h, "Nod, and then shrug.", does_both)
             await soon(lambda: not h.hub.live.talk.row[1], 12)
             for words, says in (("Tell me about the sun.", "Then the day turns dark."),
-                                ("Do you dance?", "Now the light is on.")):
+                                ("Do you dance?", "Now the light is on."),
+                                ("Let's talk about the sun.", "Shining on us as ever.")):
                 await ask(h, words, lambda e, says=says: e.speaks(says, 0.3))  # nothing that they have asked his body for
                 await soon(lambda says=says: says in said())
             await asyncio.sleep(1.2)
@@ -4009,6 +4021,21 @@ def test_what_he_has_announced_he_does(house, neck, monkeypatch):
             await ask(h, "Listen.", lambda e: e.speaks("Go on, then.", 0.3))
             await ask(h, "Teddy, bow.", lambda e: e.speaks("The low one.", 0.3))
             assert len(await soon(lambda: [m for m in h.eleven.got if can in m.get("text", "")])) == 1
+            moved = []
+            moving = bus.subscribe("moving", on_event=lambda ev: moved.append(ev.data["move"]))
+            # He agrees: his mind is not asked again, and he need not have said all of it before he begins
+            await ask(h, "Wave.", lambda e: e.speaks("There. The usual one, and as slow as ever.", 3))
+            await soon(lambda: [move for move in moved if move.startswith("wave")])
+            assert not [s for s in said() if s.startswith("There. The usual one")]
+            await soon(lambda: [s for s in said() if s.startswith("There. The usual one")])
+            await ask(h, "Kick.", lambda e: e.speaks("Very well.", 0.3))  # but somebody may stand there
+            await soon(lambda: [m for m in h.eleven.got if can in m.get("text", "")][1:])
+            assert not [move for move in moved if move.startswith("kick")]
+            moving.close()
+
+            # "That seems fair. You will probably win.", and he stood on both legs (2027-01-01). He still waves here
+            await ask(h, "Let's see which of us can stand on one leg longer.", lambda e: e.speaks("That seems fair.", 0.3))
+            await soon(lambda: [m for m in h.eleven.got if can in m.get("text", "")][2:])
 
             # "Waving.", and his arm hung down. Or he was sure to fall (2027-01-01)
             await ask(h, "Simon says, take a bow.", lambda e: e.speaks("Simon did not say it. Standing still.", 0.3))
@@ -4016,7 +4043,7 @@ def test_what_he_has_announced_he_does(house, neck, monkeypatch):
             await ask(h, "No, Simon says, clap.", lambda e: e.speaks("Clapping. Listen.", 0.3))
             assert 'You have said "Clapping"' in (await soon(lambda: told()[1:]))[0]
             await ask(h, "Simon says, stand on one leg.", lambda e: e.speaks("I'm still learning that one. I would fall.", 0.3))
-            await soon(lambda: [m for m in h.eleven.got if can in m.get("text", "")][1:])
+            await soon(lambda: [m for m in h.eleven.got if can in m.get("text", "")][3:])
             assert not told()[2:]
     asyncio.run(run())
 
@@ -4220,13 +4247,27 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
     """ "I'll show you a move." "Alright. Go ahead.", and his arms were as stiff as before, 1 of 5 times. Else he said that they
     are loose 3 to 5 s before they were (2027-01-01)."""
     for words in ("Teddy, I'll show you a move.", "Let me teach you a wave.", "I want to teach you a new greeting.",
-                  "Can I show you a move?", "I move your arm, and you remember it.", "I'd like to teach you my own wave."):
+                  "Can I show you a move?", "I move your arm, and you remember it.", "I'd like to teach you my own wave.",
+                  "Can you learn a new wave from me?", "Teddy, learn this!", "I want you to learn this move."):
         assert talk.TEACHES.search(words), words
     for words in ("Show me a move.", "I won't show you a move.", "I will never teach you a wave.", "I'll show you my cat.",
-                  "I showed you a move yesterday.", "If I move your arms, does it hurt?", "Can you show me a wave?"):
+                  "I showed you a move yesterday.", "If I move your arms, does it hurt?", "Can you show me a wave?",
+                  "Where did you learn that?", "Learn this poem by heart.", "I have to learn this.", "Learn to juggle."):
         assert not talk.TEACHES.search(words), words
-    monkeypatch.setattr(talk, "abilities", SimpleNamespace(
-        do=lambda name, given, **_: {"ok": True, "still": True}, AbilityError=abilities.AbilityError, known=abilities.known))
+    for words in ("Move my arms as you like.", "My arms are loose.", "Hold my arms still.", "You may take my left arm."):
+        assert talk.ARMS_FREE.search(f"I'm ready. {words}"), words
+    for words in ("I can move my arms.", "I hold my arms still.", "Shall I raise my arms?", "I stand up and move my arms."):
+        assert not talk.ARMS_FREE.search(f"I'm ready. {words}"), words
+    for words in ("No, let me do that again.", "Let me start over.", "Oh. I show you once more.", "Begin again, please."):
+        assert talk.START_OVER.search(words), words
+    for words in ("Up, down, and up again.", "I move your arm over your head.", "From the left to the right.", "Once more up."):
+        assert not talk.START_OVER.search(words), words
+    asked = []
+
+    def do(name, given, **_):
+        asked.append((name, given))
+        return {"ok": True, "still": name == "learn_move"}
+    monkeypatch.setattr(talk, "abilities", SimpleNamespace(do=do, AbilityError=abilities.AbilityError, known=abilities.known))
 
     async def run():
         async with house() as h:
@@ -4248,6 +4289,16 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
             await soon(lambda: "Go on, I am holding still." in said())
             assert not [s for s in said() if "My arms are yours" in s or "as you like" in s]
             assert "wave" not in str(h.hub.live.talk.gestures)
+
+            # In the middle of it there is no second one: his arms would become stiff in their hands (2027-01-01)
+            async def once_more(e):
+                await e.speaks("My arms are loose, as I said. Show me.", 0.4)
+                assert (await e.calls("ability", name="learn_move"))["result"]["now"] == talk.STILL_IN_IT
+            await ask(h, "See, I move your arm up, and you remember it.", once_more)
+            await ask(h, "That one is the royal wave.", lambda e: e.calls("ability", name="learn_move", given="royal wave"))
+            await asyncio.sleep(1)
+            assert asked == [("learn_move", ""), ("name_move", "royal wave")]
+            assert len([m for m in h.eleven.got if m.get("text") == talk.LET_THEM]) == 1
             over = {"ability": "learn_move", "ok": True, "says": "I have it.", "s": 0.0}
             h.hub.live.talk.did(bus.Event("did", over, mono=time.monotonic()))
             await soon(lambda: [m for m in h.eleven.got if "I have it." in m.get("text", "")])
@@ -4255,10 +4306,30 @@ def test_he_lets_them_show_him_a_move(house, monkeypatch):
             await soon(lambda: "That was it. What do you call it?" in said())
             await asyncio.sleep(1)
             assert len([m for m in h.eleven.got if m.get("text") == talk.LET_THEM]) == 1  # the lesson is over
+
+            # They may not hear "Move my arms" before he can, and when he begins with it by himself, he is not told to
             await ask(h, "Now learn this.", lambda e: e.speaks("I'll be still. Move my arms as you like.", 0.4))
             await soon(lambda: [m for m in h.eleven.got if m.get("text") == talk.LET_THEM][1:])
+
+            async def says_it_and_does(e):
+                await e.speaks("Here they are. Hold my arms where you want them.", 0.4)
+                await e.calls("ability", name="learn_move")
+            await ask(h, "Remember one more wave.", says_it_and_does)
+            await asyncio.sleep(1)
+            assert not [s for s in said() if "Move my arms" in s or "Hold my arms" in s]
+            assert len([m for m in h.eleven.got if m.get("text") == talk.LET_THEM]) == 2
+
+            # "What do you call that?" "What would you call it?" "The duck wave.", and it stayed "shown 1" (2027-01-01)
+            over["says"] = {"learned": "shown_1", "but": "What do you call that?"}
+            h.hub.live.talk.did(bus.Event("did", over, mono=time.monotonic()))
+            await ask(h, "That was fun.", lambda e: e.speaks("It was. My elbow agrees.", 0.3))
+            await ask(h, "No idea. What would you call it?", lambda e: e.speaks("The duck wave, then.", 0.3))
+            await soon(lambda: [m for m in h.eleven.got if m.get("text") == talk.KEEPS_NAME])
             got = await ask(h, "Call it the propeller.", lambda e: e.calls("ability", name="name_move", given="name=propeller"))
             assert got["result"]["now"] == talk.SAID  # any other he may speak of
+            await ask(h, "Whatever you say.", lambda e: e.speaks("The propeller it is.", 0.3))
+            await asyncio.sleep(1)
+            assert len([m for m in h.eleven.got if m.get("text") == talk.KEEPS_NAME]) == 1
     asyncio.run(run())
 
 

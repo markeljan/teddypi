@@ -1,6 +1,8 @@
 """Learning a move from somebody's hands, as he is asked for it (abilities/teaching.py). How he feels and does it is in
 test_motion_taught.py."""
 
+import time
+
 import numpy as np
 import pytest
 
@@ -51,7 +53,7 @@ def he(monkeypatch, tmp_path):
     monkeypatch.setattr(teaching, "Turning", lambda b: type("Him", (), {"body": b, "takes_over": lambda self: None})())
     monkeypatch.setattr(teaching, "felt", felt)
     monkeypatch.setattr(teaching, "does", lambda him, move: body.did.append(move["name"]) or move)
-    monkeypatch.setattr(teaching, "_says", body.said.append)
+    monkeypatch.setattr(teaching, "_says", lambda text, wait_s=0.0: body.said.append(text))
     monkeypatch.setattr(teaching, "folder", lambda: tmp_path)
     return body
 
@@ -105,6 +107,29 @@ def test_told_its_name_at_once_he_asks_no_more(he):
     assert he.library.get("helicopter")["move"]["description"] == "somebody has shown it to you by moving your left arm"
     assert teaching.learn_move("helicopter") == learned("helicopter")  # not like that, once more
     assert names(he) == ["helicopter"] and len(kept(user_dir() / "lab" / "moves" / "helicopter.json")["history"]) == 2
+
+
+def test_a_name_that_they_say_while_he_does_it_is_its_name(he, monkeypatch):
+    """ "There! That's the royal wave.": it would have gone to the one that he had been shown before (2027-01-01)."""
+    teaching.learn_move("helicopter")
+    does = teaching.does
+    monkeypatch.setattr(teaching, "does", lambda him, move: [
+        teaching.name_move(words) for words in ("The royal wave", "A wave")] and does(him, move))
+    assert teaching.learn_move("a new wave") == learned("royal_wave")
+    assert names(he) == ["helicopter", "royal_wave"] and he.did == ["helicopter", "wave_2"]
+    he.fails = teaching.BodyError("nobody has moved my arms")
+    with pytest.raises(teaching.AbilityError):
+        teaching.learn_move()
+    assert teaching.name_move("duck wave") == "It is called duck_wave now."  # that lesson is over: it is about the last one
+
+
+def test_his_arms_wait_until_he_has_said_that_it_is_his_turn(monkeypatch):
+    said = []
+    monkeypatch.setattr(teaching, "say", lambda text: time.sleep(0.2) or said.append(text))
+    teaching._says(teaching.BEGIN)
+    assert not said  # but they begin as soon as they hear that
+    teaching._says(teaching.MINE, 5)
+    assert teaching.MINE in said
 
 
 def test_a_name_that_another_move_has_gets_a_number(he):

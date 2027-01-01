@@ -41,7 +41,8 @@ from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
 from teddypi.voice.changes import PARTS
 from teddypi.voice.hands import SIGNS, about_signs
 from teddypi.voice.line import port_of
-from teddypi.voice.talk import A_QUESTION, COUNT_FIRST, COUNTING_NOW, LONG, TO_SAY, TOOLS, Talk, part_of, stems
+from teddypi.voice.talk import (A_QUESTION, COUNT_FIRST, COUNTING_NOW, LET_THEM, LONG, PROMISE_S, TO_SAY, TOOLS, Talk, part_of,
+                                stems)
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -600,7 +601,9 @@ class ElevenTalk(Talk):
         if (n := self._not_yet(words := EMOJI.sub(" ", text).split())) is not None:
             self.enough = n
             self._no_further()
-            if not self.counts_later:
+            if self._frees_arms(" ".join(words)) == n and not self.counts_later:
+                self.go(self._lets_them(self.request))
+            elif not self.counts_later:
                 self._begins_to_spy()
                 if not (n or self.n_said):
                     self.n_said, self.unsaid = 1, self.newest
@@ -630,11 +633,22 @@ class ElevenTalk(Talk):
 
     def _not_yet(self, words: list[str]) -> int | None:
         """From which of these words on it is too early. He counts by the clock later. Or "I spy, with my little eye, something
-        beginning with... let me have a proper look first.", 4 of 4 times (2027-01-01)."""
+        beginning with... let me have a proper look first.", 4 of 4 times. Or "I'm ready. Move my arms as you like.", and his
+        motors were on for 5 s more (2027-01-01)."""
         if self.counts_later:
             return countdown.begins(words)
-        n = games.spies(" ".join(words)) if self.has_spied is not self.request else None
-        return n if n is not None and self._is_to_spy(begins=True) else None
+        said = " ".join(words)
+        n = games.spies(said) if self.has_spied is not self.request else None
+        if n is not None and self._is_to_spy(begins=True):
+            return n
+        return None if self.promised else self._frees_arms(said)
+
+    async def _lets_them(self, asked: str) -> None:
+        """He learns it with an ability, and his call of it may still be on its way."""
+        await asyncio.sleep(PROMISE_S)
+        if self.request is asked and self._may_learn() and not self.promised:
+            self.promised = LET_THEM
+            await self.tell(LET_THEM)
 
     def _repeats(self, said: str, rest: str, n: int) -> bool:
         """ "Five to the right.", an empty line, and "Five to the right. I am moving now.": 4 of 51 answers (2026-12-29). The

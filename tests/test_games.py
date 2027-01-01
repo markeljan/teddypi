@@ -76,6 +76,7 @@ def test_what_he_spies_is_what_he_is_told_to_say():
     assert "What you spy is the bookshelf: brown, to your left." in said and "something beginning with B." in said
     assert "nothing" in games.says_so("", "", "") and games.spied("a lamp").startswith("What you spy is the lamp. ")
     for words, before in {"I spy, with my little eye, something beginning with S.": 0, "Fine. I spy with my": 1,
+                          "I spy a shoe, and it is red.": 0, "I will. I spy an apple.": 2,
                           "Yes, I know I spy. You start.": None, "I spy is a fine game.": None,
                           "One of us says, I spy, with my little eye, something beginning with B.": None,
                           "It goes like this: I spy, with my little eye.": None,

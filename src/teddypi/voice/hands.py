@@ -120,6 +120,7 @@ class Hands:
         self._lately: deque[str] = deque(maxlen=2)  # gestures
         self._said: Sequence = ()  # each word of what he is saying, and when it is heard
         self._until = 0.0  # when the gesture that runs is over
+        self.showed = "", float("-inf")  # the last move that a sign of his stood for, and when it began
         self._task: asyncio.Task | None = None
         self._chosen: asyncio.Task | None = None
 
@@ -134,6 +135,11 @@ class Hands:
         lucky = random.random() < CHANCE[min(self._quiet, len(CHANCE) - 1)]
         self._quiet += 1
         self._task = asyncio.create_task(self._talk(FIRST_S if lucky else LATER_S))
+
+    @property
+    def has_a_sign(self) -> bool:
+        """He shows one just now, or it is still to come."""
+        return bool(self._chosen) and not self._chosen.done()
 
     def show(self, sign: str, in_s: float = 0.0) -> None:
         """What a sign in his words stands for, when he gets there. The small gestures wait until it is over."""
@@ -189,7 +195,7 @@ class Hands:
         move = await self._meant(sign)
         for _ in range(4 if move else 0):  # a small one may still be going on
             if took := await self._gesture(move):
-                self._quiet = 0
+                self._quiet, self.showed = 0, (move, time.monotonic())
                 await asyncio.sleep(took + PAUSE_S[0])
                 return
             await asyncio.sleep(AGAIN_S)

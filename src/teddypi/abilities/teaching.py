@@ -20,6 +20,8 @@ ARTICLES = re.compile(r"^(?:(?:the|a|an|my|your|his|her|our|this|that)_)+")
 ANY_ONE = re.compile(r"(?:(?:new|other|another|different|nice|little|own|one|move|moves|wave|gesture|greeting|dance)(?:_|$))+")
 LAST = "last.json"  # the move that he has been shown last
 SEEN = "you have just done it after them, and they have seen it"
+TURN_S = 4.0  # so long at most his arms wait until he has said that it is his turn
+_told: list[str] | None = None  # what they call it, when they say so while he is still at it
 
 
 @ability
@@ -37,16 +39,24 @@ def learn_move(name: str = "") -> dict:
         called = _free(spelled, last) if spelled else _free("shown_1")
     says = f"they call it \"{name}\"; " if name.strip() and not spelled else ""
     says += "somebody has shown it to you by moving your "
+    global _told
+    told = _told = []
     try:
         him.takes_over()
         way = felt(him, stopped, lambda: _says(BEGIN))
-        _says(MINE)
+        _says(MINE, TURN_S)
         sides = {joint.split("_")[0] for joint in way.joints}
         move = does(him, shown(way, called, says + ("arms" if len(sides) > 1 else f"{min(sides)} arm")))
         him.body.lab.save(move, f"shown by hand, {way.t[-1]:.1f} s")
+        keep(folder() / LAST, {"name": called, "t": int(time.time())})
     except (BodyError, Ended) as e:
         raise AbilityError(str(e)) from e
-    keep(folder() / LAST, {"name": called, "t": int(time.time())})
+    finally:
+        if _told is told:  # else the next lesson has taken its place
+            _told = None
+    if told:
+        name_move(told[-1])
+        called, nameless = kept(folder() / LAST)["name"], False
     return {"learned": called, "seen": SEEN} | ({"but": "What do you call that?"} if nameless else {})
 
 
@@ -58,6 +68,11 @@ def name_move(name: str, move: str = "") -> str:
     body, last = BodyClient(), kept(folder() / LAST, {}).get("name")
     if not (new := _spelled(name)):
         raise AbilityError("I can't spell that name")
+    if _told is not None and not move:  # "That's the royal wave", and he is just doing it: not the one before it
+        if ANY_ONE.fullmatch(new):
+            return ""  # "It's a wave."
+        _told.append(name)
+        return f"It will be called {new}."
     if not (old := _spelled(move) or last):
         raise AbilityError("nobody has shown me a move yet")
     new = _free(new, old)
@@ -92,13 +107,15 @@ def forget_move(move: str = "") -> str:
     return f"{name} is gone."
 
 
-def _says(text: str) -> None:
-    """Beside what he does: they begin as soon as they hear it. Without a voice he learns it all the same."""
+def _says(text: str, wait_s: float = 0.0) -> None:
+    """Beside what he does: they begin as soon as they hear it. Without a voice he learns it all the same. wait_s: so long at
+    most until he has said it. He may be in the middle of a sentence, and then his arms were quicker."""
     def speak() -> None:
         with suppress(OSError, RuntimeError):
             say(text)
 
-    Thread(target=speak, daemon=True).start()
+    (saying := Thread(target=speak, daemon=True)).start()
+    saying.join(wait_s)
 
 
 def _spelled(name: str) -> str:
