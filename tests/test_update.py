@@ -99,6 +99,14 @@ def test_he_gets_the_new_version_and_the_way_back(teddy):
     assert teddy.update()[0] == 0 and teddy.has("walk") == "fast\n" and teddy.on() == "main"
 
 
+def test_without_room_on_his_card_nothing_is_begun(teddy):
+    program(teddy.root / "bin" / "df", "echo Avail; echo 199")
+    teddy.commit(teddy.source, "faster", walk="fast\n")
+    code, said = teddy.update()
+    assert code == 1 and "less than 200 MB are free" in said and teddy.has("walk") == "slow\n"
+    assert not (teddy.his / ".git/way-back").exists()
+
+
 def test_what_he_changed_himself_stays_on_top_of_the_new_version(teddy):
     teddy.commit(teddy.his, "live: says good morning", talk="good morning\n")
     teddy.commit(teddy.source, "faster", walk="fast\n")

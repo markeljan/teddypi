@@ -13,6 +13,8 @@
 set -euo pipefail
 
 told= begun= # he will say how it went; his files are changing just now
+broke="My update broke off, and I go on as I was."
+ROOM_MB=200 # what an update may need at most, with new packages
 way=.git/way-back # a script that leads back to the version before, until the new one has shown that it works
 running() { systemctl is-active -q "$1"; }
 # whether commit $1 is GitHub's main and what he has changed himself (also when it is on its way there on a branch teddy/...),
@@ -53,7 +55,7 @@ ends() {
   if [[ $begun ]]; then bash "$way" now || true; fi
   if [[ $told && ! ${TEDDYPI_LIVE:-} ]]; then rm -f "$way"; fi # his workshop looks for itself whether it works
   # his human asked him for it, so he says how it went
-  [[ $told || ! ${TEDDYPI_TELL:-} ]] || .venv/bin/python -m teddypi.core.bus warn "My update broke off, and I go on as I was." update
+  [[ $told || ! ${TEDDYPI_TELL:-} ]] || .venv/bin/python -m teddypi.core.bus warn "$broke" update
 }
 
 main() {
@@ -77,6 +79,11 @@ main() {
     exec sudo systemd-run --collect --unit=teddypi-update --uid=pi --setenv=TEDDYPI_TELL=1 "$PWD/tools/update.sh" "$want"
   fi
   trap ends EXIT
+  if (($(df -m --output=avail . | tail -n 1) < ROOM_MB)); then # Git would stop halfway and find no room for the way back either
+    broke="There is no room on my memory card for a new version, so I go on as I was."
+    echo "Not now: less than $ROOM_MB MB are free on his card. What takes the most: du -xh ~ | sort -h | tail"
+    exit 1
+  fi
   if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
     echo "Somebody changed files here. Commit them on a branch first:"
     git status --short --untracked-files=no
