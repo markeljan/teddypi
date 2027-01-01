@@ -86,9 +86,11 @@ first.
 
 His head goes 80 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
 docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the
-camera checks, for a minute and never beyond that limit (40 where it is less), and says how far it goes. When his neck has locked itself
-(docs/CAMERA_HEAD.md), a look up or down is refused with the reason and what he needs to hear, and `free_neck` takes the
-lock off once somebody has answered that: "look up" alone is no such word, nor is an idea of his own.
+camera checks, for a minute and never beyond that limit (40 where it is less), and says how far it goes. When his neck has
+locked itself (docs/CAMERA_HEAD.md), a look up or down is refused with the reason and what he needs to hear, and
+`free_neck` takes the lock off once somebody has answered that: "look up" alone is no such word, nor is an idea of his
+own. While it may not turn to the side at all, all of him turns for such a look. That shows nobody a limit: told "set it
+to fifty" he turned until his cable ended, so now he says that he can't show it (2027-01-01).
 
 `look` answers with how far it goes and refuses when it goes no further: told only "ok", he went on saying that he turned
 it while it was at its limit (2026-12-23). It goes to the degree that somebody names, or all the way, and the number comes
@@ -137,11 +139,12 @@ often it fell (`went`, docs/CORE.md). Turns, walks, kicks and whatever stands on
 it has to have done three times, a move he dreamed up once, and none may throw him over more than once in ten times. So a
 move that was made anew he learns anew, and what he has practised he offers. The others stand apart in the list of his
 moves. Asked for one he does it, and the answer to the call has him say that he is still learning it, once in a
-conversation: from the list alone he said it of waving, 4 of 9 times, and of walking never. The answer says as well that
-he is doing it all the same: without that he added "so I have not taken the steps" while he took them, 2 of 4 times, and
-since then 0 of 60. When such a move is over he hears that he has not fallen, or he makes a fall up, 1 of 6 kicks
-(2026-12-25). He is not to offer it. Told only that, he danced one of them for a friend, 1 of 3 times. Since the other
-list is called what he can do, show and offer, it was 1 of 24 (2026-12-24).
+conversation: from the list alone he said it of waving, 4 of 9 times, and of walking never. Nor does he say it twice
+within three minutes: to somebody whom he showed this and that he had said it 3 times in 25 s (2027-01-01). The answer
+says as well that he is doing it all the same: without that he added "so I have not taken the steps" while he took them, 2
+of 4 times, and since then 0 of 60. When such a move is over he hears that he has not fallen, or he makes a fall up, 1 of
+6 kicks (2026-12-25). He is not to offer it. Told only that, he danced one of them for a friend, 1 of 3 times. Since the
+other list is called what he can do, show and offer, it was 1 of 24 (2026-12-24).
 
 **Better steps** (docs/MOTION_LAB.md). "Find a quicker way to walk" is a `daydream`, and "try it" is `practise`: he walks
 the new way and his usual one by turns, and his carpet decides. What he had found before anybody asked he tells at once
@@ -428,19 +431,22 @@ address is what goes on the page, and Google wants the whole of it again after s
   still" (2027-01-01). Now `NEWS.md` says what is new, in his own words: a line for whatever somebody who lives with him
   notices, added in the same commit. At his start `mind/since.py` notes the lines that had not been there before. For a
   week they stand in his prompt, and one event remembers when they came. What he has built himself stands there, too, each
-  with its time, from the records of his workshop (docs/SELF.md). When somebody had switched him off, for how long
-  and until when he has from the last row that his body had written (`pulse.csv`), and the code puts it into words: of
-  10:56 he had made "quarter to eleven", 3 of 3 times. Since then he told real news 7 of 7 times and how long he had been
-  off 7 of 7. On the first day he tells one new thing by himself, once, to whoever greets him or asks how he is. That hint
-  has to stand at the very end of his prompt: in the middle of it he told it to nobody who only said hello, 0 of 5, at the
-  end 6 of 6. Asked to show something new he mostly begins to follow them, because a kick needs a ball.
+  with its time, from the records of his workshop (docs/SELF.md). When somebody had switched him off, for how long and
+  until when he has from the last row that his body had written (`pulse.csv`), and the code puts it into words: of 10:56
+  he had made "quarter to eleven", 3 of 3 times. Distances he gets in words as well (`when.metres`): "about 80 cm" had
+  been half a metre. Since then he told real news 7 of 7 times and how long he had been off 7 of 7. On the first day he
+  tells one new thing by himself, once, to whoever greets him or asks how he is. That hint has to stand at the very end of
+  his prompt: in the middle of it he told it to nobody who only said hello, 0 of 5, at the end 6 of 6. Asked to show
+  something new he mostly begins to follow them, because a kick needs a ball.
 - **"A bit slower, and with the other hand."** `act` takes `how`, in their words. `voice/changes.py` makes numbers of them
   without a model, `BodyClient.vary` makes the move in a second or two (docs/MOVES.md), and he does it while he says so.
   He is told the name of the new move, so "always like that" is one call of `settings` ("usual wave", or any other
   gesture): 6 of 6 times. Of 24 such wishes he did 23 at once and began to build one ("like a queen"), with the first
   sound after 0.6 s (2026-12-28, his voice without his body). With every new wish he says all the older ones again
   ("slower and bigger" for "Bigger!", 6 of 6 times). So of a move that he has just made he changes only what stands in
-  their own words.
+  their own words. "Even slower, and with the other hand" is slower than what they have just seen, also when he names his
+  plain wave with that hand for it (`_even_more`). And "show me all your waves" are all of them: he had left one out, 1 of
+  3 times, so the code puts it behind his last one (`_all_of_them`), and the same with kicks and poses (2027-01-01).
 - **"Take bigger steps."** Of a walk only how long his steps are can change (docs/MOVES.md), and new ones he tries in his
   head first, some seconds, so he is told to say that before. How many steps and how big the code reads from their own
   words (`how_many` and `strides` in `voice/changes.py`), for "a step to the left, and then two big ones ahead" from the
@@ -492,6 +498,11 @@ address is what goes on the page, and Google wants the whole of it again after s
   while he follows somebody or copies their poses, or whatever else of what he has taught himself moves him, and so is
   "stay here", when his model does `stand` for it: the ability is told that it is over (`abilities.end`). Else he had
   stood up straight and then gone on following them. Tried like the walk (2026-12-31).
+- **"A bit to the left", while he comes to somebody**, goes back to his place, looks for a thing or follows. There his own
+  eyes lead him, and they have seen something that he has not. His model asks for a turn, and that was the end of his way:
+  he turned and stayed there, without a word about it, 2 of 2 times (2027-01-01). Now he turns that bit, takes four steps,
+  looks for them anew from there and goes on to them, and what was to come after it still comes (`Talk._round_it`). "Turn
+  around" and "ninety degrees to the left" still end it.
 - **"Dance to this."** What the voice gets is words, so it does not know whether music plays. The code does: his
   microphone feeds `motion.beat.Ears` all the time (docs/MOVES.md, "To the music that is playing"), and as long as a
   conversation is open he looks every two seconds whether a beat has come or gone, and is told so
@@ -511,9 +522,10 @@ address is what goes on the page, and Google wants the whole of it again after s
   answer to such a call tells him that they have not heard a word from him yet (`IF_SILENT`), the longest was 1.9 s, in 76
   answers. Now and then his words were on their way by then, and he said them twice, in a second paragraph ("Five to the
   right.", an empty line, "Five to the right. I am moving now.", 4 of 51 answers, 2026-12-29). One that says nothing new
-  is not heard (`ElevenTalk._repeats`), nor is one after the call that only repeats what he said before it. That nobody
-  was there he kept to himself, 2 of 9 times: when he says nothing about what he has seen for 4 s, he is told once that
-  they are waiting for it (`Talk._keeps_it_to_himself`).
+  is not heard (`ElevenTalk._repeats`), nor is one after the call that only repeats what he said before it. And none that
+  tells of the end of a move while he is still at it: "Bowing. Deeper.", an empty line, "I am back up." (`OVER_BY_THEN`, 9
+  times in 277 trials, 2027-01-01). That nobody was there he kept to himself, 2 of 9 times: when he says nothing about
+  what he has seen for 4 s, he is told once that they are waiting for it (`Talk._keeps_it_to_himself`).
 - **Quiet until he has seen it.** Told that he had begun, he asked for the same look once more, in 1 of 8 conversations
   three times a second and up to 150 times, and meanwhile he said that he could not sit down. And until he saw something
   he filled the time: "Still looking. One moment.", 25 of 85 times (2026-12-25). So a call that he repeats, and a look for

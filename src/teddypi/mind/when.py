@@ -258,6 +258,17 @@ def digits(text: str) -> str:
     return _HUNDREDS.sub(lambda m: str(100 * int(m[1] if (m[1] or "a").isdigit() else 1) + int(m[2] or 0)), text)
 
 
+def metres(text: str) -> str:
+    """The distances in it as he says them: "about eighty centimetres", "one metre sixty". Of "about 80 cm" his model made half
+    a metre, and of 1.6 m a step and a half (2027-01-01)."""
+    def says(m: re.Match) -> str:
+        whole, rest = divmod(round(float(m[1]) * (1 if m[2][0] == "c" else 100)), 100)
+        both = (f"{_WORDS[whole]} metre{'s' * (whole > 1)}" if 0 < whole < 100 else "",
+                f"{_WORDS[rest]}{'' if whole else ' centimetre' + 's' * (rest > 1)}" if rest else "")
+        return " ".join(filter(None, both)) if whole < 100 and (whole or rest) else m[0]
+    return re.sub(r"(?<![\d.,])(\d+(?:\.\d+)?) ?(c?m|(?:centi)?metres?)\b", says, text)
+
+
 def length(text: str) -> float | None:
     """A length of time, in seconds: "10 minutes", "1h30m", "two hours", "an hour and a half", "five more minutes"."""
     text = re.sub(r"\banother (?=sec|min|hour|day|week)", "a ", text.lower())

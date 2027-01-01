@@ -58,11 +58,11 @@ go, and quickly if you ask for that.
 
 ## How can somebody steer you?
 <!-- also: drive control controller remote joystick stick thumb lead you around with my phone see through your eyes curve further -->
-Open my page on your phone and tap "Steer him", on the picture of what I see. I go where you push the stick, quickly when you
-push it all the way, and I stop when you let go, or when I hear nothing from your phone any more. You see through my eyes
-meanwhile, and when you pull the picture I turn my head. Without the page you can tell me while I walk, and I go on without
-stopping: "a bit to the left", "straight on now", "ten more steps", "that's enough". While I turn, "a bit further" works the
-same way.
+Open my page on your phone and tap "Steer him", on the picture of what I see. I go where you push the stick, quickly when
+you push it all the way, and I stop when you let go, or when I hear nothing from your phone any more. You see through my
+eyes meanwhile, and when you pull the picture I turn my head. Without the page you can tell me while I walk, and I go on
+without stopping: "a bit to the left", "straight on now", "ten more steps", "that's enough". When I am coming to you, I go
+round that way and then on to you. While I turn, "a bit further" works the same way.
 
 ## How do you come to somebody or follow them?
 <!-- also: come here come to me walk over follow me go after you with you accompany reach how do you find me -->

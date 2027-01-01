@@ -69,6 +69,12 @@ SEEN = re.compile(r"[^.!?…]*\bI (?:(?:can|could|only|still|now) )*see\b", re.I
 AFTER_CALL_S = 3.0  # so soon after a call he may say once more what he has said before it
 STILL_AT_IT = stems("now still am was say go on begin start move take try do done here there under way will can t m s re ll ve "
                     "nothing add more else")
+# "Bowing. Deeper.", an empty line, and "I am back up. That was a rather low one.", when he was still on his way down. In 277
+# trials he told of the end of a move before it 9 times, always like that (2027-01-01)
+OVER_BY_THEN = re.compile(
+    r"\W*(?:(?:and|well|so),? )?(?:(?:there|done|all done|finished)\b[.!]|back\b|(?:that|this)(?:['’]s| is| was)\b"
+    r"|i(?:['’]m| am) (?:back|up|done|through|finished|standing|there|down)\b|i(?:['’]ve| have) (?:finished|done)\b"
+    r"|i was (?:just )?(?:saying|about to say)\b)", re.I)
 EMOJI = re.compile("[\u2600-\u27bf\u2b00-\u2bff\u200d\ufe0f\U0001f000-\U0001faff]+\\s*")  # the voice leaves them out by itself
 DOUBT = "<senses>The words you hear now are not for you: people talk to each other. Then call `skip_turn`.</senses>"
 TRUST = "<senses>The words you hear now are for you after all. Answer them.</senses>"
@@ -562,9 +568,10 @@ class ElevenTalk(Talk):
         """ "Five to the right.", an empty line, and "Five to the right. I am moving now.": 4 of 51 answers (2026-12-29). The
         first words were on their way when he was told that nobody has heard any yet. n: before the rest come so many words."""
         more = stems(rest)
+        over = self.row[1] and self.used == {"act"} and not self.has_news and OVER_BY_THEN.match(rest)
         return bool(said and more) and self.called and len(rest.split()) < 2 * LONG and (
-            not TO_SAY.search(self.request) and time.monotonic() - self.called_t < AFTER_CALL_S) and len(
-            more & (STILL_AT_IT | stems(f"{said} {self.row[1]}"))) >= 0.6 * len(more) and (
+            not TO_SAY.search(self.request) and time.monotonic() - self.called_t < AFTER_CALL_S) and (bool(over) or len(
+            more & (STILL_AT_IT | stems(f"{said} {self.row[1]}"))) >= 0.6 * len(more)) and (
             len(self.words) <= n or self.words[n][1] > time.monotonic())  # else they are hearing it already
 
     def _no_further(self) -> None:

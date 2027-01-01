@@ -163,6 +163,14 @@ def test_how_long_that_was(s, says):
     assert when.hours(s) == says
 
 
+def test_distances_in_words():
+    for text, says in (("about 80 cm", "about eighty centimetres"), ("about 1.6 m", "about one metre sixty"),
+                       ("2.0 m by 3.05 m", "two metres by three metres five"), ("1 m and 1 cm", "one metre and one centimetre"),
+                       ("I have followed you for 1.2 metres.", "I have followed you for one metre twenty."),
+                       ("{'walked_cm': 42, 'of': '12 mm'}", ""), ("0 cm, 250 m, in 10 min", "")):
+        assert when.metres(text) == (says or text)
+
+
 def test_how_long_is_left():
     for s, said in ((2, "5 seconds"), (41, "40 seconds"), (59, "1 minute"), (90, "1 minute and 30 seconds"),
                     (152, "2 minutes and 30 seconds"), (350, "5 minutes and 50 seconds"), (596, "10 minutes"),

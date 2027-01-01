@@ -929,7 +929,8 @@ def test_he_turns_to_whoever_asks_and_by_degrees(house, monkeypatch):
                 assert (await e.calls("look", to="left"))["result"]["doing"] == "turning left"  # his neck cannot
                 await e.hears("No, right.")
                 right = (await e.calls("act", move="turn_right"))["result"]
-                assert right["doing"] == "turning right" and right["now"] == STILL_LEARNING.format("turn right")
+                assert right["doing"] == "turning right" and "still learning" not in right["now"]  # he has just said that
+                h.hub.live.talk.owned_t -= talk.OWNS_UP_S  # of turning to them. Of another kind he says it once more later
                 await e.hears("Two steps to the left, and then kick.")
                 left = (await e.calls("act", move="turn_left", count=2, then=["kick_left"]))["result"]
                 assert left["ok"] and left["now"] == STILL_LEARNING.format("kick left")
@@ -1809,6 +1810,16 @@ def test_he_comes_when_he_is_called_and_goes_back(house, monkeypatch):
             assert (await asked("Come here.", "walk_to_human", walks(False, 15.4, far, 0.5)))["ok"]
             await soon(lambda: told(f"You have walked 15 cm to your human and are not there yet: {far}."))
 
+            await asked("Come here, and then bow.", "walk_to_human", walks(False, 5.0, "I was given something else to do"),
+                        then=["bow"])
+            monkeypatch.setattr(talk, "turned", lambda *_: (True, ""))
+            got = (await ask(h, "No, more to the left.", lambda e: e.calls("act", move="turn_left")))["result"]
+            assert got["then"] == ["walk_forward 4", "walk_to_human", "bow"]  # and not only the turn (2027-01-01)
+            monkeypatch.setattr(BodyClient, "come", walks(True, 30.0))
+            await soon(lambda: len(told("You stand in front of your human now.")) + len(
+                told("You stand in front of your human now.", "contextual_update")) > 1, 12)
+            await soon(lambda: not (h.hub.body_now().busy or h.hub.live.talk.row[1]), 8)
+
             assert (await asked("Go home.", "go_back", walks(True, 30.0)))["doing"] == "walking back to your place"
             await soon(lambda: told("You are back at your place."), 5)
             await asked("Go home.", "go_back", walks(True, 0.0, seconds=0.5))
@@ -2239,6 +2250,29 @@ def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
                 got = await look("Set it to f-", tool=name, **args)
                 assert not got["ok"] and "`skip_turn`" in got["now"]
             assert RANGE["pan"] == (-40, 40)
+    asyncio.run(run())
+
+
+def test_a_neck_that_does_not_turn_shows_no_limit(house, monkeypatch):
+    """Its turn to the side was switched off when somebody set how far it goes. To show that he turned all of himself, and only
+    the end of his cable stopped him (2027-01-01)."""
+    monkeypatch.setattr(talk, "settings", SimpleNamespace(
+        change=lambda name, to, why, by, default: {
+            "ok": True, "name": name, "was": 80, "is": int(to), "unit": "degrees", "show": "look_left"},
+        spoken=settings.spoken, AS_MADE=settings.AS_MADE, find=lambda words: [
+            {"name": "neck sideways", "value": 80, "unit": "degrees", "says": "How far his head turns."}]))
+    turns = []
+    monkeypatch.setattr(talk, "turned", lambda body, move, deg, *_: turns.append((move, deg)) or (True, ""))
+
+    async def run():
+        async with house() as h:
+            got = (await ask(h, "Set the limit of your neck to fifty.", lambda e: e.calls(
+                "settings", about="neck sideways", to="50")))["result"]
+            assert got["neck sideways"] == "50 degrees" and "you_show_it" not in got and not turns
+            assert got["you_cannot_show_it"] == "your neck does not turn there just now: switched off"
+            await ask(h, "Look left, as far as you can.", lambda e: e.calls("look", to="left", degrees=90))
+            await soon(lambda: turns)
+            assert turns == [("turn_left", 90)]
     asyncio.run(run())
 
 
@@ -3462,13 +3496,15 @@ def test_he_does_not_say_twice_what_he_is_doing(house, words_first):
     """The first words were on their way when he was told that nobody had heard any."""
     async def run():
         async with house() as h:
-            for rest, heard in (("Shrugging now. I am moving my shoulders.", "Shrugging, then."),
-                                ("Brown, like a bear.", "Shrugging, then. Brown, like a bear.")):
+            for asks, rest, heard in (
+                    ("Teddy, shrug", "Shrugging now. I am moving my shoulders.", "Shrugging, then."),
+                    ("Once more, please", "That was the shrug. Rather a low one.", "Shrugging, then."),  # he is still at it
+                    ("Shrug, and what colour do you like?", "Brown, like a bear.", "Shrugging, then. Brown, like a bear.")):
                 async def says(e, rest=rest):
                     await e.calls("act", move="shrug")
                     e.words_first = words_first
                     await e.speaks(f"Shrugging, then.\n\n{rest}", 2.0)
-                await h.somebody_says("Teddy, shrug" + ", and what colour do you like best?" * ("Brown" in rest), says)
+                await h.somebody_says(asks, says)
                 await soon(lambda heard=heard: said() and said()[-1] == heard, 5)
                 await soon(lambda: not h.hub.body_now().busy and not h.hub.live.talk.row[1], 8)
     asyncio.run(run())
@@ -4078,6 +4114,16 @@ def test_enough_of_following_somebody(house, monkeypatch, tmp_path):
             await ask(h, "Stay here now.", lambda e: e.calls("act", move="stand"))
             await soon(lambda: not host.calls)
             assert not t.at_work and not abilities.end("follow_human")
+
+            # "A bit to the left": a few steps that way, and then he follows them on
+            monkeypatch.setattr(talk, "turned", lambda *_: (True, ""))  # this body has no compass
+            await soon(lambda: not (h.hub.body_now().busy or t.row[1]), 12)
+            await ask(h, "Follow me.", partial(follows, tool="ability", name="follow_human", given="7"))
+            await soon(lambda: h.hub.body_now().move == "walk_forward", 5)
+            got = await ask(h, "A bit to the left.", partial(follows, move="turn_left", count=15))
+            assert got["doing"] == "turning left" and got["then"] == ["walk_forward 4", "follow_human"]
+            await soon(lambda: t.at_work and h.hub.body_now().move == "walk_forward", 15)
+            assert t.led_by["follow_human"] == "7" and len(host.calls) == 1
             host.end()
     asyncio.run(run())
 
@@ -4114,6 +4160,26 @@ def test_what_is_built_while_nobody_talks_he_tells_whoever_is_there(house, monke
             told = len(h.hub.news)
             await h.hub.live.talk.close()  # and it ends before he could tell it
             await soon(lambda: "I can purr now." in "".join(h.hub.news[told:]))
+    asyncio.run(run())
+
+
+def test_all_your_waves_are_all_of_them(house, monkeypatch):
+    """He left one out, 1 of 3 times, and then they could not choose it (2027-01-01)."""
+    async def run():
+        async with house() as h:
+            monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
+
+            async def shows(e, move="wave_right", then=("wave_small", "wave_both", "bow"), **more):
+                got = [(await e.calls("act", move=move, then=[*then], **more))["result"]]
+                if "then" in got[0] and not more:  # and what he had left out he asks for now
+                    got.append((await e.calls("act", move="wave_big", then=["wave_left"], after=True))["result"])
+                return got
+            asked, again = await ask(h, "Show me all your waves, and then take a bow.", shows)
+            five = ["wave_right", "wave_small", "wave_both", "wave_big", "wave_left", "bow"]
+            assert [asked["doing"], *asked["then"]] == [again["doing"], *again["then"]] == five
+            await ask(h, "Now every wave but the small one, please.", lambda e: e.calls(
+                "act", move="wave_left", then=["wave_big", "wave_both"]))
+            assert h.hub.live.talk.row[1:] == ("wave_left", ["wave_big", "wave_both"])
     asyncio.run(run())
 
 
@@ -4180,8 +4246,11 @@ def test_a_bit_slower_and_with_the_other_hand(house, monkeypatch):
             await ask(h, "The other hand, please.", lambda e: slower(e, "slower, with the left hand"))
             assert await soon(lambda: asked[2:]) == [("wave_left", {"other_hand": True})]
             await soon(lambda: not h.hub.live.talk.row[1], 12)
+            await ask(h, "Even slower, and with both arms.", lambda e: e.calls("act", move="wave_both", how="even slower"))
+            assert await soon(lambda: asked[3:]) == [("wave_both", {"tempo": 0.57})]  # than that one, and not than usual
+            await soon(lambda: not h.hub.live.talk.row[1], 12)
             await ask(h, "Clap three times.", lambda e: e.calls("act", move="clap", count=3))  # and not all of it three times
-            assert await soon(lambda: asked[3:]) == [("clap", {"swings": 3})]
+            assert await soon(lambda: asked[4:]) == [("clap", {"swings": 3})]
             await soon(lambda: not h.hub.live.talk.row[1], 12)
 
             async def no_way(e):
