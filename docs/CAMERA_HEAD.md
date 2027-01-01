@@ -50,8 +50,17 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   speed") and 0.4 s at least, from one far side to the other too. He made that himself on 2026-12-28, because small steps stutter.
   Pan rests before a turn if needed. Where he tries how far his head goes, or whether a freed axis follows, he still goes in
   small steps. The camera compares a still view before the turn with fresh pictures after it settles. That his view holds
-  still the pictures of the last quarter of a second tell him, which the camera keeps for that (`Camera.since`), so a head
-  that rests begins to turn 40 ms after the wish instead of 180 (whole simulated Teddy, 2026-12-31).
+  still the pictures of the last second tell him, which the camera keeps for that, small and grey (`Camera.since`), so a
+  head that rests begins to turn 40 ms after the wish instead of 180 (whole simulated Teddy, 2026-12-31).
+- While he walks, waves or dances all of him sways: 5 degrees to each side and as much forward and back, once and twice a
+  second. He knows how from his sense of balance, but not to a hundredth of a second how old a picture is. So he compares
+  pictures from moments when he leaned the same way (`neck._swing`): before the turn with one from the last second, after it
+  he waits up to a second for one. Near things pass by meanwhile, so the camera only says that the head went there, and how
+  far the servo knows better. While he sways nothing locks his neck; what is wrong with it the next look will find when he
+  stands. When somebody pulls the picture on their phone while he walks, 10 looks in 100 end without a yes from his camera,
+  and most of them are there all the same. Until 31 December it was 73, and his head mostly stayed where it was. It begins to
+  turn after 0.3 s instead of 1 (300 looks on the simulated walk, pictures 70 ms late, body leaning a fifth further than he
+  feels).
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
   on against that. How far the head went does not tell it: it goes 0.9 degrees for each one that the servo is told, and where
   it turns back the gears swallow 1 to 2 (measured on 2026-12-28). But a head that hangs free follows a small step back at

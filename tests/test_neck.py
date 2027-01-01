@@ -28,8 +28,8 @@ ROOM = room()
 RAYS = LENS.rays(np.stack(np.meshgrid(np.arange(W), np.arange(H)), -1).reshape(-1, 2))
 
 
-def view(pan, tilt, world=ROOM):
-    d = RAYS @ neck.axes(pan, tilt).T
+def view(pan, tilt, world=ROOM, body=np.eye(3)):
+    d = RAYS @ (body @ neck.axes(pan, tilt)).T
     u = (1800 - np.degrees(np.arctan2(d[:, 1], d[:, 0])) * 10) % 3600
     v = 900 - np.degrees(np.arcsin(np.clip(d[:, 2], -1, 1))) * 10
     return cv2.remap(world, u.reshape(H, W).astype(np.float32), v.reshape(H, W).astype(np.float32), cv2.INTER_LINEAR,
@@ -69,6 +69,24 @@ class Head:
 
     def sleep(self, s):
         self.t += s
+
+
+class Walking(Head):
+    """On a body that sways from side to side and never keeps quite to its way, and his pictures come 50 ms late."""
+    walks = True
+
+    def torso(self, t):
+        lean, turn = math.radians(5 * math.sin(6 * t)) if self.walks else 0.0, 4 * math.sin(2 * t) if self.walks else 0.0
+        return neck.attitude((-math.cos(lean), math.sin(lean), 0), turn)
+
+    def sees_at(self, t):
+        return view(self.pan, self.tilt, self.world, self.torso(t - 0.05))
+
+    def eye(self):
+        return SimpleNamespace(bgr=self.sees_at(self.t), mono=self.t)
+
+    def past(self, t):
+        return [SimpleNamespace(gray=self.sees_at(at), mono=at) for at in np.arange(self.t - 1.1, self.t, 0.1) if at >= t]
 
 
 def make(head, tmp_path=None, pan=True, **kw):
@@ -493,7 +511,7 @@ def test_being_carried_somewhere_else_is_not_a_runaway(tmp_path):
 def test_a_head_that_rests_turns_at_once(tmp_path):
     """That his view holds still the last pictures say. Those from before the last turn was over say nothing about it."""
     def remembers(head):
-        """What the camera of this head has seen in the last quarter of a second."""
+        """What the camera of this head has seen in the last second."""
         seen, look, sleep = [], head.eye, head.sleep
 
         def step(s):
@@ -503,7 +521,7 @@ def test_a_head_that_rests_turns_at_once(tmp_path):
                 seen.append(look())
         head.sleep = step
         step(0.3)
-        return lambda t: next((p for p in seen if p.mono >= max(t, head.t - 0.25)), None)
+        return lambda t: [SimpleNamespace(gray=neck._gray(p.bgr), mono=p.mono) for p in seen if p.mono >= max(t, head.t - 1.1)]
 
     def turns(head, **kw):
         """When each turn of a look began, and how long the one before it had been over."""
@@ -814,6 +832,43 @@ def test_a_turning_body_is_not_the_neck():
     assert got.pan == pytest.approx(head.pan, abs=0.6)
     n._sleep = lambda s: (sleep(s), setattr(head, "body", head.body + 60 * s))  # carried around: no verdict, no lock
     assert not n.aim(12, 0).ok and not n.locked
+
+
+def test_in_a_walk_he_looks_where_he_is_told_to(tmp_path):
+    """He compares pictures from moments when he leaned the same way, and has one for that from the last second."""
+    head = Walking(gain=0.9)
+    n = make(head, tmp_path, body=head.torso, past=head.past)
+    n.clear["pan"] = -40.0, 40.0  # so far his head has gone before
+    head.t = 2.0
+    waits, began, send = {}, 0.0, n._send
+    n._send = lambda ms, pulses: (waits.setdefault(began, head.t - began), send(ms, pulses))
+    for pan, tilt in ((30, 0), (-15, 0), (-15, -20), (0, 0)):
+        began = head.t = head.t + 1.2
+        got = n.aim(pan, tilt)
+        assert got.ok and got.seen and not n.locked and head.told == pytest.approx({"pan": pan, "tilt": tilt}, abs=0.1)
+        assert (got.pan, got.tilt) == pytest.approx((head.pan, 0.9 * head.tilt), abs=0.6)
+    assert len(waits) == 4 and max(waits.values()) < 0.3, waits
+
+
+@pytest.mark.parametrize("fault, says", [("stuck", "stuck"), ("runaway", "ran away")])
+def test_in_a_walk_nothing_locks_his_neck_but_the_next_look_does(tmp_path, fault, says):
+    head = Walking(fault, gain=0.9)
+    n = make(head, tmp_path, body=head.torso, past=head.past)
+    head.t = 2.0
+    for pan in (30, -20):
+        got = n.aim(pan, 0)
+        assert not got.ok and got.why in (neck.UNSURE, neck.RESTLESS) and not n.locked
+        assert abs(head.told["pan"]) < 10  # and does not push on against what holds it
+    head.walks, head.t = False, head.t + 5  # he stands
+    assert not n.aim(30, 0).ok and says in n.locked["pan"]
+
+
+def test_his_camera_may_come_back_while_he_looks_up(tmp_path):
+    """Without a picture from before that he can't tell how far his head went, but he has asked for no more than ever."""
+    head = Head()
+    n = make(head, tmp_path, body=lambda t: np.eye(3))
+    n._eye = lambda: head.eye() if head.sent else None
+    assert n.aim(0, -10).ok and head.tilt == pytest.approx(-10, abs=1.2) and not n.locked
 
 
 def test_attitude_follows_the_imu_axes():

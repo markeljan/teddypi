@@ -218,10 +218,12 @@ def test_freshness_filter_never_waits_or_returns_old_frame(tmp_path):
 def test_the_camera_keeps_its_last_pictures_for_the_neck():
     cam = FakeCamera(Emulator(Puppet()))
     cam.start()
-    until(lambda: cam.frames > 15)
-    now = cam.newest().mono
-    assert cam.since(now - 60).mono == pytest.approx(now - 0.25, abs=0.06)  # no older ones: they are big
-    assert now - 0.1 <= cam.since(now - 0.1).mono < now - 0.03 and cam.since(time.monotonic() + 1) is None
+    until(lambda: cam.frames > 50)
+    now, past = cam.newest(), cam.since(0)
+    assert past[0].mono == pytest.approx(now.mono - 1.1, abs=0.15) and 0 <= now.mono - past[-1].mono < 0.15  # they are big
+    assert 8 <= len(past) <= 12 and all(0.08 < b.mono - a.mono < 0.2 for a, b in zip(past, past[1:]))
+    assert past[0].gray.shape == now.bgr.shape[:2]
+    assert [p.mono for p in cam.since(past[3].mono)] == [p.mono for p in past[3:]] and not cam.since(time.monotonic() + 1)
     cam.stop()
 
 

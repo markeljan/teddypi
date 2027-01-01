@@ -23,6 +23,7 @@ import numpy as np
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.motion.around import UPRIGHT_DEG, View
+from teddypi.motion.neck import UNSURE
 from teddypi.motion.way import HALF, TOES, spot
 
 TICK_S = 0.1
@@ -114,7 +115,8 @@ class Lead:
                 wish = self._look(now["tilt"], **{axis: now[axis] + deg for axis, deg in by.items()}, stays=True)
                 while (ev := told.get(LOOK_S)) and ev.data.get("wish") != wish:
                     pass
-            if ev and not ev.data["ok"] and wish == self.wish:  # else they have pulled on meanwhile
+            under_way = self.job and ev and ev.data["why"] == UNSURE  # he sways, but they see where he looks
+            if ev and not ev.data["ok"] and wish == self.wish and not under_way:  # else they have pulled on meanwhile
                 self.trouble = said(ev.data["why"])
         except BodyError as e:
             self.trouble = said(e)

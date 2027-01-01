@@ -46,7 +46,7 @@ class HeadBusy(ValueError):
 
 class Head:
     def __init__(self, board, eye: Callable = lambda: None, attitude: Callable = lambda t: None,
-                 state_file: Path | None = None, pan: bool | None = None, past: Callable = lambda t: None) -> None:
+                 state_file: Path | None = None, pan: bool | None = None, past: Callable = lambda t: ()) -> None:
         self.board = board
         self.pan_ok = PAN if pan is None else pan
         self.epoch = self._running = 0

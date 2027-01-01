@@ -11,6 +11,7 @@ from conftest import needs_model, until
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.lab.lead import AHEAD_DEG, SILENT_S, TICK_S, Lead, meant, strip
+from teddypi.motion.neck import UNSURE
 
 
 @pytest.mark.parametrize("ahead, left, move, curve", [
@@ -173,6 +174,18 @@ def test_pulled_along_in_his_picture_he_looks_there_and_says_what_keeps_him(him,
         led.lead.glance(float("nan"), 0.0)
     led.lead.close()
     assert him.looked[-1] == (None, 8, 7)  # as high as before the first one
+
+
+def test_in_a_walk_they_see_for_themselves_where_he_looks(him, led):
+    """All of him sways then, and his camera can't always tell that his head has gone there."""
+    him.sees_why = UNSURE
+    led(0.5, 0)
+    led.lead.glance(10.0, 0.0)
+    assert led(0.5, 0) == []
+    him.over("done")
+    led(0, 0)
+    led.lead.glance(10.0, 0.0)
+    assert led(0, 0) == ["The camera can't confirm that the head moves."]
 
 
 def test_the_floor_he_will_walk_on_is_drawn_into_his_picture(him, led):

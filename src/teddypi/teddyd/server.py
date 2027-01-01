@@ -164,7 +164,7 @@ class Teddyd:
         self.body, self.camera = body, camera
         self.run_dir = run_dir()
         self.head = Head(body.board, camera.newest if camera else lambda: None, self._attitude,
-                         body.studio.user_dir / "neck.json", past=getattr(camera, "since", lambda t: None))
+                         body.studio.user_dir / "neck.json", past=getattr(camera, "since", lambda t: ()))
         self.head.on_stuck = lambda why: self.emit("warn", text=f"Something is wrong with my neck ({why}). I'll keep it "
                                                    "still until you have looked at it and tell me that it is free.",
                                                    kind="neck")

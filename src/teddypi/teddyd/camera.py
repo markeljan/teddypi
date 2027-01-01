@@ -19,7 +19,7 @@ from teddypi.core.feed import EyeWriter
 log = logging.getLogger(__name__)
 SET_CONTROL, POWER_LINE = 0xC008561C, 0x00980918  # VIDIOC_S_CTRL, V4L2_CID_POWER_LINE_FREQUENCY
 HEARD_S = 60  # after the start his voice listens too: a camera that is missing from the beginning is told only then
-PAST_S = 0.25  # so far back the pictures stay here, for the neck
+PAST_S, KEPT_S = 1.1, 0.09  # so far back pictures stay here for the neck, one in so many seconds
 
 
 def find_device() -> str | None:
@@ -101,7 +101,7 @@ class Camera:
 
     def _loop(self) -> None:
         try:
-            import cv2  # noqa: F401
+            import cv2
         except ImportError:
             log.error("opencv not installed (uv sync --extra vision): camera disabled")
             return
@@ -150,9 +150,13 @@ class Camera:
                         "head_revision": after.get("head_revision"),
                         "timestamp_basis": "UVC dequeue UTC; exposure precedes dequeue",
                         "capture_uncertainty_s": round(captured - started + 2 / self.fps, 4)}
+            keep = not self._past or captured - self._past[-1].mono >= KEPT_S
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if keep else None
             with self._lock:
                 self._frame, self._t, self._metadata = frame, captured, metadata
-                self._past = [*(p for p in self._past if p.mono > captured - PAST_S), SimpleNamespace(bgr=frame, mono=captured)]
+                if gray is not None:
+                    past = [p for p in self._past if p.mono > captured - PAST_S]
+                    self._past = [*past, SimpleNamespace(gray=gray, mono=captured)]
             self.frames += 1
             if self.eye is not None:
                 self.eye.write(frame, epoch, metadata)
@@ -166,10 +170,11 @@ class Camera:
                 return None
             return SimpleNamespace(bgr=self._frame, mono=self._t, meta=self._metadata)
 
-    def since(self, t: float) -> SimpleNamespace | None:
-        """The first picture from after `t` (time.monotonic()) that is still here."""
+    def since(self, t: float) -> list[SimpleNamespace]:
+        """What it has seen in the last second, but nothing from before `t` (time.monotonic()): ten pictures a second (.gray,
+        .mono), the oldest first."""
         with self._lock:
-            return next((p for p in self._past if p.mono >= t), None)
+            return [p for p in self._past if p.mono >= t]
 
     def jpeg(self, quality: int = 85, max_age: float = 2.0,
              newer_than: float | None = None) -> tuple[bytes, dict] | None:
