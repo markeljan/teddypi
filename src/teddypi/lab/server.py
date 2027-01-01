@@ -193,7 +193,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
     async def api_move(request):
         name = request.path_params["name"]
         if request.method == "DELETE":
-            return await call(lab.library.delete, name)
+            return await call(lab.forget_move, name)
         return await call(lab.library.get, name)
 
     async def api_mirror(request):
@@ -596,7 +596,7 @@ def brain_app(lab) -> Starlette:
         "tries_dance": lambda b: lab.tries_dance(b["period_s"], b["beats"], b.get("first") is True),
         "dance": lambda b: lab.run_report(b["report_id"], Beat(b["period_s"], b["at"])),
         "save": lambda b: lab.save_move(b["move"], note=str(b.get("note", ""))),
-        "rename": lambda b: lab.rename_move(b["name"], b["new"]),
+        "rename": lambda b: lab.rename_move(b["name"], b["new"]), "forget": lambda b: lab.forget_move(b["name"]),
         "vary": lambda b: lab.vary(b["name"], Changes(**{k: b[k] for k in CHANGES if b.get(k) is not None}),
                                    b.get("usually") is True),
         "dream": lambda b: lab.dream(b.get("about"), b.get("seconds", 60), b.get("idea")),

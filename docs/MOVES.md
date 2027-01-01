@@ -593,7 +593,8 @@ Nobody has stood in front of the real one for it yet.
 
 "Teddy, I'll show you a move" (`abilities/teaching.py`, `motion/taught.py`; 1 January, in the simulator only). He stands there
 with loose joints while somebody moves his arms. When they let go he does the same by himself and keeps it, under the name that
-they give it ("call it the royal wave": `name_move`).
+they give it ("call it the royal wave": `name_move`), until somebody says "forget that one again" (`forget_move`; its file
+stays in the lab's folder `deleted`).
 
 - **What he feels.** While somebody moves a joint he reads all of them without a pause, some 25 times a second, and else five
   times (`senses.LED`). It begins when a joint has gone 4 degrees and is over when nothing has moved for 2.5 s, when somebody

@@ -34,6 +34,12 @@ def he(monkeypatch, tmp_path):
                 raise teaching.BodyError(str(e)) from e
             usual.renamed(name, new)
 
+        def forget(self, name):
+            try:
+                self.library.delete(name)
+            except MoveError as e:
+                raise teaching.BodyError(str(e)) from e
+
     def felt(him, over, ready):
         if him.body.fails:
             raise him.body.fails
@@ -144,6 +150,24 @@ def test_a_new_name_stays_his_usual_one(he):
     usual.change("wave", "hello")
     teaching.name_move("best wave")
     assert usual.of("wave") == "best_wave"
+
+
+def test_he_forgets_it_again(he):
+    """ "Forget that wave again." There was nothing that could do it (2027-01-01)."""
+    with pytest.raises(AbilityError, match="nobody has shown me"):
+        teaching.forget_move()
+    for name in ("royal wave", "helicopter", "a new wave"):
+        teaching.learn_move(name)
+    usual.change("wave", "royal_wave")
+    with pytest.raises(AbilityError, match="is called wave_2"):
+        teaching.forget_move("that dance")
+    assert teaching.forget_move("that wave") == "wave_2 is gone."
+    with pytest.raises(AbilityError, match="nobody has shown me"):  # which one they mean now he cannot know
+        teaching.forget_move("the move")
+    with pytest.raises(AbilityError, match="no self-made move"):
+        teaching.forget_move("bow")  # that one came with him
+    assert teaching.forget_move("the royal wave") == "royal_wave is gone." and names(he) == ["helicopter"]
+    assert usual.of("wave") == "wave"  # and he waves as he used to
 
 
 def test_what_was_made_out_of_it_knows_the_new_name(he):

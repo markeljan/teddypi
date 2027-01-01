@@ -115,6 +115,10 @@ class LabClient:
         """One of these gets another name."""
         return self.call("rename", timeout=10, name=name, new=new)
 
+    def forget(self, name: str) -> dict:
+        """One of these is gone."""
+        return self.call("forget", timeout=10, name=name)
+
     def vary(self, name: str, usually: bool = False, **how) -> dict:
         """See `BodyClient.vary`."""
         return self.call("vary", timeout=90, name=name, usually=usually, **how)
@@ -300,7 +304,7 @@ class BodyClient:
         without it he has never tried. A name whose place another move has taken says all that about the other one, and
         "usual" which one it is."""
         now, (asked, rows) = time.monotonic(), self._moves
-        if now - asked > MOVES_S or bus.recent("skill_saved", "moved", "usual", n=1, max_age_s=now - asked):
+        if now - asked > MOVES_S or bus.recent("skill_saved", "skill_forgotten", "moved", "usual", n=1, max_age_s=now - asked):
             rows = self.teddyd.call("moves")["moves"]
             self._asides = [m["name"] for m in rows if m.get("aside") and m["ok"]]
             rows = [m for m in rows if not m.get("aside")]

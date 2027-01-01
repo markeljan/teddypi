@@ -71,6 +71,27 @@ def name_move(name: str, move: str = "") -> str:
     return f"It is called {new} now."
 
 
+@ability
+def forget_move(move: str = "") -> str:
+    """Forget a move that somebody has shown him or that he has made up himself: "forget that wave again", "delete the royal
+    wave". move: which one, as it is called, when it is not the one that somebody has just shown him with `learn_move`. Those
+    that came with him he keeps.
+    """
+    last, spelled = kept(folder() / LAST, {}).get("name"), _spelled(move)
+    if any_one := not spelled or bool(ANY_ONE.fullmatch(spelled)):
+        if not last:
+            raise AbilityError("nobody has shown me a move yet")
+        if not {*usual.kinds(spelled)} <= {*usual.kinds(last)}:  # "that dance", and the last one was a wave
+            raise AbilityError(f"the last move that I have been shown is called {last}")
+    try:
+        BodyClient().lab.forget(name := last if any_one else spelled)
+    except BodyError as e:
+        raise AbilityError(str(e)) from e
+    if name == last:
+        (folder() / LAST).unlink(missing_ok=True)
+    return f"{name} is gone."
+
+
 def _says(text: str) -> None:
     """Beside what he does: they begin as soon as they hear it. Without a voice he learns it all the same."""
     def speak() -> None:

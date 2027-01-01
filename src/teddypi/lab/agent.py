@@ -235,7 +235,7 @@ class LabAgent:
         if name == "mirror_move":
             return _text(lab.mirror(args["name"], args["new_name"]))
         if name == "delete_move":
-            return _text(lab.library.delete(args["name"]))
+            return _text(lab.forget_move(args["name"]))
         if name == "refine_move":
             from .learn import Refiner
 

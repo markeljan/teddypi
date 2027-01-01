@@ -613,6 +613,13 @@ class Lab:
         self._tell(m)
         return {"renamed": new, "was": name}
 
+    def forget_move(self, name: str) -> dict:
+        """One of his own moves is gone. Its file waits in the folder `deleted`, for whoever wants it back."""
+        out = self.library.delete(name)
+        self.emit("library", deleted=name)
+        bus.publish("skill_forgotten", {"name": name})
+        return out
+
     @staticmethod
     def _tell(m: dict) -> None:
         """There is a new move, or a move has become one that he knows by heart."""
