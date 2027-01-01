@@ -2,7 +2,11 @@
 models here see everything right, and nothing is drawn."""
 
 import math
+import os
 import re
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -106,6 +110,15 @@ def test_what_they_mean(what, are):
         ("the white door", "door", "the wall"), ("the wall with the white door", "wall", ""), ("the red picture", "thing", "the wall"),
         ("the shelf", "furniture", ""), ("the blue book", "thing", "the shelf"), ("the green book", "thing", ""))]
     assert [t["name"] for t in room_map._meant(what, things)] == are
+
+
+def test_he_maps_a_drawn_room_with_his_own_eyes_and_everything_is_where_he_says(tmp_path):
+    """From the first word to where each thing is, through his lens and his neck; only the models are none."""
+    trial = [sys.executable, Path(__file__).parents[1] / "tools/model_eval/rooms_trial.py", "3", "--perfect"]
+    got = subprocess.run(trial, env=os.environ | {"ROOMS_TRIAL_OUT": str(tmp_path / "out")}, text=True, timeout=150,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert not got.returncode, got.stdout[-3000:]
+    assert "10 of 10 things are where he says. Everything is right." in got.stdout
 
 
 def test_a_wall_that_goes_on_above_his_picture_does_not_end_there():

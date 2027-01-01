@@ -54,7 +54,8 @@ def look(): ...
   break rather than catch everything, and use `AbilityError` for what can happen any day.
 - Try it here: `python -c "from teddypi.abilities import NAME; print(NAME.FUNCTION())"`, or all of it with
   `python -m teddypi.abilities &` and `teddy do FUNCTION arg=value`. For his eyes and feet there is a drawn room, in a run dir of
-  its own: `python tools/model_eval/playroom.py 3 &` says what stands where in it.
+  its own: `python tools/model_eval/playroom.py 3 &` says what stands where in it. Whether his maps of the rooms are right says
+  `python tools/model_eval/rooms_trial.py`, which carries him through some of them.
 
 ## What there is to build with
 ```python

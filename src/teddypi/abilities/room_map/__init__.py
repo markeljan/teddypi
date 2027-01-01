@@ -7,6 +7,8 @@ from how high he holds his eyes, or from the wall it hangs on; only where neithe
 Everything is kept in metres from where his cables were laid out, which is how he always knows where he stands himself. When
 somebody sets him down elsewhere that begins anew: then he looks around, knows by what is there which of his rooms it is
 (rooms.py), and turns its map to where he stands now. A room that he does not know gets a map of its own.
+
+Are they right? tools/model_eval/rooms_trial.py carries him through drawn rooms and holds what he says against what stands there.
 """
 
 from __future__ import annotations

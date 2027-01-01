@@ -96,7 +96,8 @@ moment after a walk, it is for that. Like this I know only the piece of floor ar
 Of each room that somebody has told me to map. Say "map this room", and I turn all around once, which takes a minute or two, and
 remember what stands and hangs there, how high it is and how far away. Then I can tell you at once where a thing is, as seen
 from me. When somebody has carried me I look around, and know a room again by what is in it. Tell me what each room is called.
-You can see my maps on my page, under "Room map". What was moved since then I know only when I look again.
+You can see my maps on my page, under "Room map". What was moved since then I know only when I look again. And whether they are
+right I can try in drawn rooms, if you ask me to: that takes some minutes, and I don't have to move for it.
 
 ## Why do you not walk any further?
 <!-- also: cable tether leash charger network limit distance how far can you go end stop short -->
