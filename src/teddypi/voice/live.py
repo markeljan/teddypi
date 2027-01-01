@@ -39,7 +39,7 @@ import httpx2
 from teddypi.brain import live_dir
 from teddypi.companion.attention import STOP_WORDS
 from teddypi.core import bus
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.mind import accounts, models, soul
 from teddypi.mind.loop import describe
 from teddypi.mind.memory import memory, remember_event, working_memory
@@ -328,6 +328,7 @@ class LiveBrain(Codex):
         self._mouth = asyncio.Lock()  # one exact sentence at a time
         self.last_lines: collections.deque[str] = collections.deque(maxlen=3)  # what he said last
         self.renewed_t, self.asked_to_sign_in = NEVER, False  # his sign-in with ChatGPT (`watch_login`)
+        self.state: dict = {}  # as it was last written, or would have been on a card that takes it
         self._new_life()
 
     def _new_life(self) -> None:
@@ -719,10 +720,11 @@ class LiveBrain(Codex):
     # ---- thread L ------------------------------------------------------------------------------------------
 
     def _load_state(self) -> dict:
-        return kept(self.state_path, {})
+        return self.state or kept(self.state_path, {})
 
     def _save_state(self, **kw) -> None:
-        keep(self.state_path, {**self._load_state(), **kw})
+        self.state = {**self._load_state(), **kw}
+        jot(self.state_path, self.state)
 
     def _next_task_id(self) -> str:
         """Unique across restarts (the counter lives in state.json): e.g. 1030-t7."""

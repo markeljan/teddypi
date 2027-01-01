@@ -75,7 +75,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from teddypi.core import overlay
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.core.paths import user_dir
 
 CHANNEL = {"tilt": 1, "pan": 2}  # PWM outputs of the controller board
@@ -652,7 +652,7 @@ class Neck:
 
     def _save(self) -> None:
         if self.state_file:
-            keep(self.state_file, {"locked": self.locked, "range": self.found, "found_t": self.found_t, "clear": self.clear,
+            jot(self.state_file, {"locked": self.locked, "range": self.found, "found_t": self.found_t, "clear": self.clear,
                                    "centre_us": CENTRE_US, "late": round(self.late, 3),
                                    "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
 

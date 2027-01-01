@@ -1,12 +1,15 @@
 """One row a minute that survives a power cut, and a word when the charger does not charge."""
 
 import csv
+import errno
+import os
 
 import numpy as np
 import pytest
 
 from teddypi.teddyd import pulse as pulse_module
-from teddypi.teddyd.pulse import HEAD, KEEP_BYTES, LOOSE, SAMPLES, STUCK, Now, Pulse, computer, cut_off, ports, trend
+from teddypi.teddyd.pulse import (
+    AT_ITS_END, FULL, HEAD, KEEP_BYTES, LOOSE, SAMPLES, STUCK, Now, Pulse, computer, cut_off, on_card, ports, trend)
 
 
 # 2026-12-29, from 2:05 pm on: volts at rest every minute, after somebody had pulled out his charger to play with him
@@ -21,6 +24,10 @@ def minutes(pulse, volts, *, rests=True, plugged_in=True, start=0.0):
     return start + 60.0 * len(volts)
 
 
+def minute(pulse, at):
+    return minutes(pulse, [12.6], start=at)
+
+
 @pytest.fixture
 def pulse(tmp_path):
     said = []
@@ -31,6 +38,37 @@ def pulse(tmp_path):
 
 def falling(v, per_hour, n):
     return [v - per_hour * i / 60 for i in range(n)]
+
+
+def test_he_says_once_a_day_that_his_memory_card_is_full_or_at_its_end(pulse, monkeypatch):
+    at = minute(pulse, 0.0)
+    assert not pulse.card and not pulse.said
+    with monkeypatch.context() as full:
+        full.setattr(pulse_module, "ROOM", 1 << 60)
+        at = minute(pulse, minute(pulse, at))
+        assert pulse.card == FULL and pulse.said == [FULL]
+    at = minute(pulse, at)
+    assert not pulse.card  # somebody has made room
+
+    def broken(*row):
+        raise OSError(errno.EROFS, "Read-only file system")
+    monkeypatch.setattr(pulse, "_write", broken)
+    at = minute(pulse, at)
+    assert pulse.card == AT_ITS_END and pulse.said == [FULL]  # his state says it at once
+    minute(pulse, at + 86400)
+    assert pulse.said == [FULL, AT_ITS_END]
+
+
+def test_a_card_that_says_yes_and_keeps_nothing(pulse, monkeypatch):
+    monkeypatch.setattr(os, "O_DIRECT", 0, raising=False)  # also where no file can be read past the computer's memory
+    for n in (10, 4090, 8192, 9000):
+        pulse.path.write_text("x" * n + "\n" + "the row\n")
+        assert on_card(pulse.path, b"the row\n") and not on_card(pulse.path, b"a later row\n")
+    monkeypatch.setattr(pulse_module, "on_card", lambda *a: False)
+    at = minute(pulse, minute(pulse, 0.0))
+    assert not pulse.said  # twice may be chance
+    minute(pulse, at)
+    assert pulse.said == [AT_ITS_END]
 
 
 def test_he_says_that_his_charger_does_not_charge(pulse):

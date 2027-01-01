@@ -15,7 +15,6 @@ from __future__ import annotations
 import io
 import json
 import logging
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -24,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from teddypi.core import bus
+from teddypi.core.files import keep
 
 from .gate import FALL_DEG
 
@@ -99,10 +99,8 @@ class Recorder:
         fell = any(e["topic"] == "fell" for e in now["told"])
         about = {k: now[k] for k in ("job", "move", "told")} | {"fell": fell}
         name = f"{time.strftime('%Y%m%dT%H%M%S', time.localtime(now['told'][0]['t']))}-{now['move']}{'-fell' * fell}.npz"
-        self.folder.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(data := io.BytesIO(), rows=np.concatenate(now["rows"]), about=json.dumps(about))
-        (part := self.folder / f".{name}.{os.getpid()}").write_bytes(data.getvalue())
-        part.replace(self.folder / name)
+        keep(self.folder / name, data.getvalue(), wait=False)
         self.saved()
         kept = sorted(self.folder.glob("*.npz"))
         falls = [p for p in kept if p.stem.endswith("-fell")]

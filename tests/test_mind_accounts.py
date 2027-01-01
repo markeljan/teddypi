@@ -63,6 +63,12 @@ def test_every_provider_says_in_its_own_words_when_it_comes_back(text, at, monke
         time.tzset()
 
 
+def test_he_thinks_also_when_nothing_of_it_can_be_written_down(full_card, caplog):
+    claude_says(0.4, 24)
+    accounts.spend("gemini", "gemini-3.6-flash", 1000, 10)
+    assert accounts.known() == {} and len(caplog.messages) == 1
+
+
 def test_a_bad_moment_is_not_a_limit():
     for text in ("connection reset", "Codex ran out of room in the model's context window",
                  "Rate limit reached for gpt-6 on tokens per min. Please try again in 1.2s"):

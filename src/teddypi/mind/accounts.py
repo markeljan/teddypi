@@ -23,13 +23,13 @@ import threading
 import time
 from calendar import monthrange
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from teddypi.brain import root
 from teddypi.core import bus
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, keep, kept
 
 log = logging.getLogger(__name__)
 
@@ -88,16 +88,18 @@ def known() -> dict[str, dict]:
 
 @contextmanager
 def _change(account: str) -> Iterator[dict]:
-    """Several programs write here, and the card of a robot should not be written to for nothing."""
+    """Several programs write here, and the card of a robot should not be written to for nothing. Without room on it, or when it
+    takes nothing any more, he goes on thinking all the same."""
     file = root() / "accounts.json"
     file.parent.mkdir(parents=True, exist_ok=True)
-    with _lock, open(file.with_suffix(".lock"), "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with _lock, ExitStack() as later:
+        with suppress(OSError):
+            fcntl.flock(later.enter_context(open(file.with_suffix(".lock"), "a")), fcntl.LOCK_EX)  # noqa: SIM115
         data = kept(file, {})
         before = json.dumps(data)
         yield data.setdefault(account, {})
         if json.dumps(data) != before:
-            keep(file, data, 0o600)
+            jot(file, data, 0o600)
 
 
 # ---- how much is left -----------------------------------------------------------------------------------------------

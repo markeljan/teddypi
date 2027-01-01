@@ -6,8 +6,10 @@ memory, speaks a reminder when its time comes, and calls the observer when nobod
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -85,6 +87,7 @@ class Mind(threading.Thread):
         self.work: threading.Thread | None = None
         self.read_t = self.saved_t = time.time()
         self.not_before = 0.0  # no model call until then
+        self.told: dict[str, float] = {}  # the promises he has kept, and when they were due
 
     def run(self) -> None:
         for first in (Memory.mend, import_old, since.look):
@@ -130,12 +133,14 @@ class Mind(threading.Thread):
         for p in self.mem.due(now + countdown.MOST + countdown.READY_S):
             if p["due"] - countdown.ahead(p) > now:
                 continue
-            if not self.say(p):
+            if self.told.get(p["id"]) != p["due"] and not self.say(p):
                 if now - p["due"] < 3600:
                     continue  # nobody there: again in a moment
                 if not 0 < when.step(p["every"]) < 86400:
                     store.inbox_add(f"Reminder from {time.strftime('%H:%M', time.localtime(p['due']))}: {p['text']}")
-            self.mem.kept(p, max(now, p["due"]))
+            self.told[p["id"]] = p["due"]
+            with contextlib.suppress(sqlite3.OperationalError):  # on a full card: then he tries again, and says it only once
+                self.mem.kept(p, max(now, p["due"]))
 
     def curious(self, now: float) -> bool:
         n, chars, talk = self.mem.backlog()

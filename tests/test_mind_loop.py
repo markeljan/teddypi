@@ -178,6 +178,20 @@ def test_reminders_wait_for_someone_to_hear_them():
     assert store.inbox_list()[0].endswith("Call the dentist.") and not memory().due(now + 9999)
 
 
+def test_on_a_full_card_he_reminds_them_once(monkeypatch):
+    said, now = [], time.time()
+    mind = Mind(lambda p: said.append(p["text"]) or True)
+    memory().note("Take the bread out of the oven.", "promise", due=now - 2)
+    memory().note("Call the dentist.", "promise", due=now - 1)
+    with monkeypatch.context() as full:
+        full.setattr(mind.mem, "writing", lambda: (_ for _ in ()).throw(sqlite3.OperationalError("database or disk is full")))
+        mind.remind(now)
+        mind.remind(now + 2)
+    assert said == ["Take the bread out of the oven.", "Call the dentist."] and len(memory().due(now)) == 2
+    mind.remind(now + 4)  # there is room again
+    assert len(said) == 2 and not memory().due(now)
+
+
 def test_a_reminder_that_comes_again():
     said = []
     mind = Mind(lambda p: said.append(p["text"]) or True)

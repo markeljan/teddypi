@@ -331,6 +331,12 @@ No brain is needed for these and none can switch them off:
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and
   `tools/health.py` name it. `tools/update.sh` ends when everything is on the card. How his memory mends itself: docs/MIND.md.
+- **When the card is full or at its end** (`teddyd/pulse.py`): with each row of his pulse he looks whether it got there. With less
+  than 500 MB left, or when the card takes nothing any more, he says so, once after a start and then once a day (`warn`, kind
+  `card`; `card` in teddyd's state, and `tools/health.py`). Some cards at their end say yes to everything and keep nothing, so he
+  reads the row back past the computer's own memory, and believes it after three minutes. He goes on moving, talking and thinking:
+  what nobody has asked him to write down he puts down with `files.jot`, which doesn't mind, and what he knows he can still read
+  (`Memory._read_only`). Whoever asks him to remember or change something hears that it can't be written.
 - **When the card itself breaks**: "Save a copy of him" on his page (`/copy`, `core/backup.py`) is a ZIP file with all that
   lies in his folder: memory, goals, moves, dreams, settings, calibration, maps, pictures, and the branches of his code that are
   not on GitHub. It is made while it is sent and needs no room on his card, so it also comes from one that is full or takes

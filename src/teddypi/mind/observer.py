@@ -92,6 +92,7 @@ def _alone(mem: Memory):
     mem.path.parent.mkdir(parents=True, exist_ok=True)
     with open(mem.path.with_suffix(".lock"), "a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
+        mem.put("read", time.strftime("%Y-%m-%dT%H:%M:%S"))  # on a full card it ends here, and no model works for nothing
         yield
 
 

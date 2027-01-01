@@ -179,7 +179,7 @@ class Library:
             path.write_bytes(base64.b64decode(img))
             paths.append(path.name)
         report["images"] = paths
-        (self.reports_dir / f"{rid}.json").write_text(json.dumps(report, indent=1))  # his body does not wait for the disk
+        keep(self.reports_dir / f"{rid}.json", report, wait=False)  # his body does not wait for the disk
         self._prune()
         return report
 

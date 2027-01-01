@@ -1,5 +1,6 @@
 """Any sound there is: a lion, thunder, a steam train, rain. ElevenLabs makes it, and what he has made once he keeps."""
 
+import contextlib
 import io
 import os
 import re
@@ -37,7 +38,8 @@ def made(of: str, seconds: float = 0) -> np.ndarray:
         part.replace(file)
         for old in sorted(folder().glob("*.mp3"), key=lambda f: f.stat().st_mtime)[:-KEPT]:
             old.unlink()
-    os.utime(file)
+    with contextlib.suppress(OSError):
+        os.utime(file)
     sound = _samples(file.read_bytes())
     bits = np.array_split(sound, max(1, len(sound) // (RATE // 4)))
     loud = np.array([np.sqrt((bit ** 2).mean()) for bit in bits]) + 1e-5

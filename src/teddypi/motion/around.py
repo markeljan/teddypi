@@ -43,7 +43,7 @@ import numpy as np
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import UNKNOWN, BodyState, Eye, Frame
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.core.paths import run_dir, user_dir
 from teddypi.motion import neck, usual
 
@@ -144,7 +144,7 @@ def _learn(wrong: int) -> None:
     """A quick turn has gone wrong so many times on the floor where he stands, or 0: it went well."""
     before = (kept(_file()) or {}).get("wrong", 0)
     if wrong or before:
-        keep(_file(), {"wrong": wrong and before + wrong, "t": int(time.time())})
+        jot(_file(), {"wrong": wrong and before + wrong, "t": int(time.time())})
     if before < FAILS <= before + wrong:
         text = "Turning quickly does not work on this floor. I turn step by step now."
         bus.publish("warn", {"kind": "turns", "text": text})
@@ -827,7 +827,7 @@ def noticed(s: BodyState | None, people: Sequence[dict]) -> None:
 
 def remember(spot: tuple[float, float]) -> None:
     """Somebody is there."""
-    keep(_somebody(), {"at": [round(metres, 2) for metres in spot], "mono": time.monotonic()})
+    jot(_somebody(), {"at": [round(metres, 2) for metres in spot], "mono": time.monotonic()})
 
 
 def last_seen(body: BodyClient) -> float | None:

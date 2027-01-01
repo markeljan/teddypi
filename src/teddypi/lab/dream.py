@@ -25,6 +25,7 @@ data/dreams.json, and every Teddy takes that over once. Events:
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import logging
@@ -42,7 +43,7 @@ import numpy as np
 from teddypi.brain import store
 from teddypi.core import bus
 from teddypi.core.feed import BodyFeed
-from teddypi.core.files import keep
+from teddypi.core.files import jot
 from teddypi.motion.library import REPO_DATA_DIR
 from teddypi.voice.autonomy import IDLE_S
 from teddypi.voice.client import VoiceClient
@@ -579,7 +580,8 @@ class Dreamer:
             pass  # nothing dreamed yet
         self.simulator = simulator(world.physics)
         self._doubt()
-        self._take(json.loads(GIVEN.read_text()))
+        with contextlib.suppress(OSError):  # his card is full: at the next start, then
+            self._take(json.loads(GIVEN.read_text()))
         for move in moves_he_knows(self.library, root.parent / "moves"):
             try:
                 self.mind.ideas.append(self.mind.idea_of(move))
@@ -644,7 +646,7 @@ class Dreamer:
         self._write()
 
     def _write(self) -> None:
-        keep(self.path, json.dumps(self.mind.to_json() | {"taken": self.taken, "counts_on": self.counts_on}))
+        jot(self.path, json.dumps(self.mind.to_json() | {"taken": self.taken, "counts_on": self.counts_on}))
 
     def _ask(self, ev) -> None:
         if ev.topic == "dream.control":
@@ -752,6 +754,10 @@ class Dreamer:
             except InterruptedDream as why:
                 self._say(str(why))
                 pause = 2.0
+            except OSError as why:  # without room on his card he can keep nothing of it
+                log.warning("dreams: %s", why)
+                self._say("his memory card takes nothing more")
+                pause = 600.0
             finally:
                 self.mind.checkpoint = None
             self._sleep(pause if asked else max(pause, cooling(time.monotonic() - began)))

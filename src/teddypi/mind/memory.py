@@ -44,6 +44,7 @@ MANY_MOVES = 6  # in the time asked about: then they are told as one memory
 SIGHTS = 5  # so many of the last ones are in front of a conversation
 _FALLS = "kind = 'fell' OR kind = 'felt' AND text LIKE 'Got up again%'"
 _DAMAGE = sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CONSTRAINT
+_NO_ROOM = sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR_SHMSIZE  # beside the file: his card takes nothing any more, or is full
 VERSION = 3
 
 _SCHEMA = """
@@ -211,12 +212,25 @@ class Memory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             con = sqlite3.connect(self.path, timeout=5, isolation_level=None)
             con.row_factory = sqlite3.Row
-            _use_wal(con)
+            try:
+                _use_wal(con)
+            except sqlite3.OperationalError as e:
+                if e.sqlite_errorcode not in _NO_ROOM:
+                    raise
+                return self._read_only()
             for p in ("synchronous = NORMAL", "secure_delete = ON", "cache_size = -8000", "temp_store = MEMORY"):
                 con.execute(f"PRAGMA {p}")
             self._local.con = con
             if con.execute("PRAGMA user_version").fetchone()[0] < VERSION:
                 self._create(con)
+        return con
+
+    def _read_only(self) -> sqlite3.Connection:
+        """What he knows he still knows when his card is full or takes nothing any more. Opened anew each time, because there
+        may be room again."""
+        con = sqlite3.connect(f"{self.path.absolute().as_uri()}?immutable=1", uri=True, isolation_level=None)
+        con.row_factory = sqlite3.Row
+        con.execute("SELECT count(*) FROM meta")  # or it says here what is the matter with it
         return con
 
     def _create(self, con: sqlite3.Connection) -> None:

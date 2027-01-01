@@ -74,7 +74,8 @@ class Host:
                 if self.stamps.get(name) != stamp:
                     self.stamps[name] = stamp
                     for file, *_ in stamp:  # Python would take a second change within the same second for the first one
-                        Path(importlib.util.cache_from_source(file)).unlink(missing_ok=True)
+                        with contextlib.suppress(OSError):  # there is none, or his card takes nothing any more
+                            Path(importlib.util.cache_from_source(file)).unlink()
                     self._read(name)
             return dict(self.wrong)
 

@@ -7,6 +7,7 @@ from datetime import datetime
 
 import pytest
 
+from teddypi.mind import memory as memory_module
 from teddypi.mind import when
 from teddypi.mind.memory import Memory, _forms, _stem, alike, clean, memory, related, remember_event, tell
 
@@ -420,6 +421,22 @@ def test_others_who_have_his_memory_open_go_on_with_the_mended_one(m):
     other.event("seen", "a dog", t=NOW + 1)
     assert m.events(("seen",))[-1]["text"] == "a dog" and other.recall("word77", now=NOW)
     other.close()
+
+
+def test_on_a_card_that_takes_nothing_any_more_he_still_knows_what_he_knows(m, monkeypatch):
+    m.note("They like walnut cake.")
+    m.close()
+
+    def no_room(con):
+        e = sqlite3.OperationalError("unable to open database file")
+        e.sqlite_errorcode = sqlite3.SQLITE_CANTOPEN
+        raise e
+    monkeypatch.setattr(memory_module, "_use_wal", no_room)
+    assert m.recall("walnut cake")[0]["text"] == "They like walnut cake." and "walnut" in m.working()
+    with pytest.raises(sqlite3.OperationalError):
+        m.note("They like plum cake.")
+    monkeypatch.undo()  # somebody has made room on it
+    assert m.note("They like plum cake.") and len(m.notes()) == 2
 
 
 def test_what_he_was_to_forget_is_in_no_copy_of_a_damaged_memory_either(m):

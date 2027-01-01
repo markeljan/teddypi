@@ -19,16 +19,14 @@ together and stops.
 
 from __future__ import annotations
 
-import logging
 import math
 import statistics
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 
-log = logging.getLogger("teddypi.teddyd")
 DEFAULT = {"on": True, "max_steps": 10}
 STEP_M = 0.05  # a step forward: `max_steps` of them are the reach
 DOUBT_M = 0.01  # how much less he knows where he is after 5 cm of steps, or one count of a turn
@@ -159,7 +157,7 @@ class Leash:
     def change(self, on: bool | None = None, max_steps: int | None = None) -> None:
         self.set |= {k: v for k, v in (("on", None if on is None else bool(on)), (
             "max_steps", None if max_steps is None else max(1, min(100, int(max_steps))))) if v is not None}
-        keep(self.settings, self.set)
+        jot(self.settings, self.set)
         self.reset()
 
     def reset(self) -> None:
@@ -199,7 +197,7 @@ class Leash:
         off = [round(way.x - felt.x, 3), round(way.y - felt.y, 3)]
         if math.hypot(*off) < WRONG_M:
             self.walks[step.kind] = [*self.walks.get(step.kind, []), [*off, step.move, step.version]][-WALKS:]
-            keep(self.settings.with_name("walks.json"), self.walks)
+            jot(self.settings.with_name("walks.json"), self.walks)
 
     def since(self, heading: float) -> float:
         """How far he has turned since that was last counted."""
@@ -283,10 +281,7 @@ class Leash:
         return self.at.since(start)
 
     def _keep(self) -> None:
-        try:
-            keep(self.reckoning, {"x": self.x, "y": self.y, "turned": self.turned, "walked": self.walked})
-        except OSError as e:
-            log.warning("leash: %s", e)
+        jot(self.reckoning, {"x": self.x, "y": self.y, "turned": self.turned, "walked": self.walked})
 
     def public(self) -> dict:
         return {**self.set, "walked": round(self.walked), "away_cm": round(100 * math.hypot(self.x, self.y)),

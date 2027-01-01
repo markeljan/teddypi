@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.hal.proto import ACC_Z0, GYRO_STEP, BusCmd
 
 log = logging.getLogger(__name__)
@@ -179,10 +179,7 @@ class Senses:
             return
         self._kept = flat
         log.info("accelerometer: lying still z reads %s; its zero point is %.3f g", flat, self.acc_z0)
-        try:
-            keep(self.file, flat)
-        except OSError as e:
-            log.warning("cannot save it: %s", e)
+        jot(self.file, flat)
 
     def _at_rest(self, dt: float, acc: tuple) -> bool:
         """Has nothing turned or shaken him for a moment? The gyro alone cannot tell, its zero points drift."""

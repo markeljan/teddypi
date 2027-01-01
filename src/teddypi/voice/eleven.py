@@ -32,7 +32,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from teddypi.brain import live_dir
 from teddypi.companion.attention import FINISHED, NAME_FIRST, NOT_A_MOVE, STOP_ANY, WAIT_WORDS, commands
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK, ports
@@ -219,7 +219,7 @@ class Account:
                 else:
                     log.info("the agent %r is up to date", NAME)
                 made = {"agent": agent, "tools": tools, "voice": voice, "want": want}
-                keep(self.file, made)
+                jot(self.file, made)
             return made["agent"]
 
     async def _make(self, voice: str, agent: str, tools: dict[str, str]) -> tuple[str, dict[str, str]]:

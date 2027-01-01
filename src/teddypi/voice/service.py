@@ -57,7 +57,7 @@ from teddypi.companion.sight import look
 from teddypi.core import bus, overlay
 from teddypi.core.client import BodyClient, BodyError, LabClient
 from teddypi.core.feed import BodyFeed, BodyState, Eye
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 from teddypi.core.paths import user_dir
 from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
@@ -945,7 +945,7 @@ class Hub:
         if now != was:
             log.info("he talks at %d percent now, before at %d", now, was)
             self.audio.speaker.percent = now
-            keep(live_dir() / "volume.json", {"percent": now})
+            jot(live_dir() / "volume.json", {"percent": now})
         return {"percent": now, "was": was}
 
     def fall_asleep(self) -> bool:
@@ -955,7 +955,7 @@ class Hub:
         if models.missing("eleven"):
             return False
         self.asleep = time.time()
-        keep(live_dir() / "asleep.json", {"since": self.asleep})
+        jot(live_dir() / "asleep.json", {"since": self.asleep})
         store.set_autonomy(run_now=False, wander_until=0, stop_at=self.asleep)
         bus.publish("errand", {"by": "sleep"}, src="voice")  # nor does he walk on after whoever he was following
         log.info("he sleeps until he is called")
@@ -964,7 +964,7 @@ class Hub:
     def wake_up(self, why: str) -> None:
         log.info("awake: %s", why)
         self.asleep = 0.0
-        keep(live_dir() / "asleep.json", {})
+        jot(live_dir() / "asleep.json", {})
 
     async def _listen_for_name(self) -> None:
         """He sleeps, and somebody talks. "Tony is asleep" does not wake him, so a name alone counts only before a pause."""

@@ -2,8 +2,10 @@
 
 import json
 import os
+import resource
 import stat
 
+import pytest
 from conftest import until
 
 from teddypi.core import files
@@ -34,6 +36,22 @@ def test_a_damaged_file_counts_as_none_and_the_log_says_so_once(tmp_path, caplog
     for damaged in (b"", b'{"a": [1, 2', bytes(30), b"\xff\xfe"):
         path.write_bytes(damaged)
         assert files.kept(path) is None and files.kept(path, {}) == {}
+    assert len(caplog.messages) == 1 and str(path) in caplog.messages[0]
+
+
+def test_without_room_on_his_card_he_goes_on_and_the_log_says_so_once(tmp_path, caplog):
+    path = tmp_path / "one.json"
+    files.keep(path, {"a": 1})
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (4, hard))  # the file breaks off there, as on a full card
+    try:
+        files.jot(path, {"a": 2})
+        files.jot(path, {"a": 3})
+        with pytest.raises(OSError):
+            files.keep(path, {"a": 4})  # whoever asked for it hears why not
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+    assert files.kept(path) == {"a": 1} and [p.name for p in tmp_path.iterdir()] == ["one.json"]
     assert len(caplog.messages) == 1 and str(path) in caplog.messages[0]
 
 

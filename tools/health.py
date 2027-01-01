@@ -143,6 +143,9 @@ def services() -> str:
 
 def files() -> str:
     """What he keeps. If the power went while he wrote, a file can be damaged, and he goes on without it."""
+    with contextlib.suppress(OSError, RuntimeError):  # without his body `body` says so
+        if card := TeddydClient().state().get("card"):
+            raise Wrong(card)
     damaged, n = [], 0
     for folder, folders, names in user_dir().walk():
         folders[:] = [name for name in folders if name not in NOT_HIS]

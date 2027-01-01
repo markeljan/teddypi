@@ -1,6 +1,8 @@
+import errno
 import importlib.util
 import json
 import math
+import os
 import shutil
 import tempfile
 import threading
@@ -40,6 +42,16 @@ def _private_places(tmp_path, monkeypatch):
     monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")  # it would hold a real `claude` open for every conversation
     yield
     shutil.rmtree(run, ignore_errors=True)
+
+
+@pytest.fixture
+def full_card(monkeypatch):
+    """From now on his memory card has no room for another file. His run dir is not on it."""
+    def no_room(name, flags, *mode, was=os.open, **kw):
+        if flags & os.O_CREAT and not str(name).startswith(os.environ["TEDDYPI_RUN_DIR"]):
+            raise OSError(errno.ENOSPC, "No space left on device", str(name))
+        return was(name, flags, *mode, **kw)
+    monkeypatch.setattr(os, "open", no_room)
 
 
 class FakeSenses:

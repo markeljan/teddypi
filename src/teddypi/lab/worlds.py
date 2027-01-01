@@ -4,13 +4,14 @@ joints are off. So a move is tried in many worlds, and `Belief` learns from his 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 from pathlib import Path
 
 import numpy as np
 
-from teddypi.core.files import keep
+from teddypi.core.files import jot
 
 from .physics import SIDS, Variant
 
@@ -143,9 +144,10 @@ class Belief:
 
     def save(self) -> None:
         if self.path is not None:
-            keep(self.path, json.dumps({"guess": _guess(), "centre": self.centre, "seen": self.seen, "told": self.told,
-                                        "rows": self.rows.round(4).tolist(), "weights": self.weights.round(7).tolist()}))
-            self._read = self.path.stat().st_mtime_ns
+            jot(self.path, json.dumps({"guess": _guess(), "centre": self.centre, "seen": self.seen, "told": self.told,
+                                       "rows": self.rows.round(4).tolist(), "weights": self.weights.round(7).tolist()}))
+            with contextlib.suppress(OSError):
+                self._read = self.path.stat().st_mtime_ns
 
     def news(self) -> list[dict]:
         """What he has found out about himself and his floor since he last said so: it is as far from what he thought then

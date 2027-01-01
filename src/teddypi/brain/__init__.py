@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from teddypi.core.files import keep
+from teddypi.core.files import jot
 from teddypi.core.paths import user_dir
 
 
@@ -38,4 +38,4 @@ def preempt_file() -> Path:
 def mark_preempt(t: float | None = None) -> None:
     import time
 
-    keep(preempt_file(), f"{time.time() if t is None else t:.3f}\n")
+    jot(preempt_file(), f"{time.time() if t is None else t:.3f}\n")

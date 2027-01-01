@@ -14,7 +14,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from teddypi.core.files import keep, kept
+from teddypi.core.files import jot, kept
 
 
 BY_THE_WAY = " by the way"
@@ -34,7 +34,7 @@ class Record:
         which = "fell" if fell else "done"
         self._rows = self._rows | {name: row | {which: row[which] + 1, "last": round(time.time())}}
         if fell or not aside:  # while he talks there is one every few seconds: those are written with the next of the others
-            keep(self.path, self._rows)
+            jot(self.path, self._rows)
 
     def of(self, name: str, digest: str | None, aside: bool = False) -> dict | None:
         """{"done", "fell"}, or None: this version he has never done."""

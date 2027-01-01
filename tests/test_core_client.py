@@ -228,6 +228,13 @@ def test_the_head_can_be_asked_for_by_both_names_of_the_request(client, teddy, m
     assert (job["state"], job["error"]) == ("failed", "something holds it")  # as for every other move
 
 
+def test_on_a_full_card_he_moves_and_says_how_it_went(client, full_card):
+    """What he could not count kept the end of each move from everybody who waited for it (2027-01-01)."""
+    with bus.subscribe("moved") as told:
+        assert client.act("arm_up", wait=True)["state"] == "done"
+        assert told.get(2).data["result"] == "done"
+
+
 def test_a_gesture_by_the_way_is_in_nobodys_way(client, teddy, monkeypatch):
     """While he talks: it is no event and no job, everything else comes first, and after a stop there is none."""
     assert "talk_open_left" in client.asides() and not any(m["name"].startswith("talk") for m in client.moves())
