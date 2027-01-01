@@ -48,6 +48,15 @@ _MORE = (r"\W*(?:(?:and|it|your|head|neck|that|a|just|bit|little|tiny|even|still
          r"(?: (?:than that|(?:to the )?(?:left|right|up|down)))?\W*$")
 MORE_OF_IT = re.compile(rf"\b(?:further|farther)\b|\b(?:turn|go|look|move|tilt)\b{_MORE}", re.I)
 ONLY_MORE = re.compile(rf"^{_MORE}", re.I)
+# "The second one", but not "the second time", "the last minute" or "the first door on the left"
+NTH = {w: n for n, w in enumerate("last first second third fourth fifth sixth seventh eighth ninth tenth".split())} | {
+    when.number(n): n for n in range(1, 13)}
+NTH_ONE = re.compile(
+    rf"\b(?:the|your|that)(?: very)? ({'|'.join([*NTH][:11])})(?=\W*$|[,.;:!?]| (?:ones?|of (?:them|those|these|all)|moves?"
+    r"|waves?|kicks?|poses?|dances?|gestures?|bows?|was|is|looks?|looked|better|best|most|please|again|instead|now|from now)\b)"
+    rf"|\bnumber (\d\d?|{'|'.join([*NTH][11:])})\b", re.I)
+NOT_THAT_ONE = re.compile(r"(?:(?<!why )\bnot|\b(?:than|except|but|besides|instead of|never(?: \w+)?)"
+                          r"|n['\u2019]t(?! (?:you|we)\b)(?: \w+){0,3})\W+$", re.I)
 # Said while he walks. "Right, ten more steps", "go right ahead" and "keep right on" name no side
 SIDEWAYS = re.compile(r"(?:^\W*(?=left\b|right,? (?:a|just|slightly|some)\b)|\b(?:to (?:the|your)|bit|little|tad|touch"
                       r"|slightly|more|further|farther|degrees?|turn|go|going|walk|keep|stay|bear|head|veer|steer|curve"
@@ -152,6 +161,13 @@ def how_many(heard: str) -> int:
     said = {int(n) for n in re.findall(rf"\b(\d\d?) (?:[a-z-]+ ){{0,3}}{_STEP}s?\b", when.digits(heard))} or {
         int(n) for n in re.findall(r"\b(\d\d?) more(?=\W*$|[,.;!?]| (?:like|of|please|then|and)\b)", when.digits(heard))}
     return said.pop() if len(said) == 1 else int(not said and bool(ONE_STEP.search(heard)))
+
+
+def which_ones(heard: str) -> list[int]:
+    """Of what he has shown them one after the other they mean these: "the second one" and "number two" are 2, "the last of
+    them" is 0. "Not the first one" is none."""
+    said = [(m[1] or m[2]).lower() for m in NTH_ONE.finditer(heard) if not NOT_THAT_ONE.search(heard[:m.start()])]
+    return list(dict.fromkeys(NTH[word] if word in NTH else int(word) for word in said))
 
 
 def on_his_way(heard: str) -> dict | None:

@@ -10,7 +10,7 @@ from teddypi.mind import myself
 
 SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that",
         "a bit to the left", "straight on now", "a bit further", "ten more steps", "map this room",
-        "tell me when somebody comes in", "show me all your waves", "use that one from now on", "kick the ball"}
+        "tell me when somebody comes in", "show me all your waves", "use the second one from now on", "kick the ball"}
 
 
 @pytest.mark.parametrize("asked, of", [

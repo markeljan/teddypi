@@ -77,9 +77,11 @@ OVER_BY_THEN = re.compile(
     r"|i(?:['’]m| am) (?:back|up|done|through|finished|standing|there|down)\b|i(?:['’]ve| have) (?:finished|done)\b"
     r"|i was (?:just )?(?:saying|about to say)\b)", re.I)
 EMOJI = re.compile("[\u2600-\u27bf\u2b00-\u2bff\u200d\ufe0f\U0001f000-\U0001faff]+\\s*")  # the voice leaves them out by itself
+WORD = re.compile(r"[\w'’]+")
 DOUBT = "<senses>The words you hear now are not for you: people talk to each other. Then call `skip_turn`.</senses>"
 TRUST = "<senses>The words you hear now are for you after all. Answer them.</senses>"
 ONCE_MORE = "<senses>That was said to you, and you have not answered. You get the words once more.</senses>"
+NOT_ALL = "<senses>You have heard only the beginning of that. Now you get all of it.</senses>"
 SAY_NOTHING = re.compile(r"\b(?:nothing|quiet|silent)\b", re.I)
 NOT_FOR_HIM = {"ok": False, "why": "nobody told you to: that was said to somebody else"}
 UNHEARD = "<senses>That was said to somebody else, so nobody has heard your answer.</senses>"
@@ -444,8 +446,11 @@ class ElevenTalk(Talk):
         elif kind == "ping":
             await self._send(type="pong", event_id=ev["event_id"])
         elif kind == "user_transcript":
-            if not self._has_it(ev["user_transcript"]):
-                self.heard(ev["user_transcript"])
+            if not self._has_it(text := ev["user_transcript"]):
+                self.heard(whole := self._all_of_it(text))
+                if whole != text:
+                    log.info("of %r he has heard only %r", whole, text)
+                    self.go(self._gets_it_again(whole, NOT_ALL))
         elif kind == "agent_response_correction":
             if self.saying:  # else he has noted himself how far he got
                 self.cut_off(EMOJI.sub("", ev["corrected_agent_response"]))
@@ -460,6 +465,16 @@ class ElevenTalk(Talk):
         """The agent has heard after all what he had to be told in writing, and nobody has said another word. That is no new
         wish: he does not do it twice."""
         return not self.whom.lines and time.monotonic() - self.wrote_t < TWICE_S and part_of(text, self.wrote)
+
+    def _all_of_it(self, text: str) -> str:
+        """Beside the tune that he danced to his agent heard "What time is", and waited for the rest. They waited for 7 s
+        (2027-01-01). The second pair of ears may have all of it."""
+        read = " ".join(line.text for line in self.whom.lines)
+        if FINISHED.search(text) or not FINISHED.search(read) or STOP_ANY.search(read) or WAIT_WORDS.match(read):
+            return text
+        has, words = WORD.findall(text.lower()), [*WORD.finditer(read.lower())]
+        at = [i for i in range(len(words) - len(has)) if has and [m[0] for m in words[i:i + len(has)]] == has]
+        return read[words[at[-1]].start():] if at else text
 
     def _makes(self, kind: str, ev: dict) -> None:
         """What he says and does. Nobody hears it when he was not meant, and as long as that is not known it waits. "Stop" is
@@ -559,7 +574,9 @@ class ElevenTalk(Talk):
         ahead = self.searching and self.n_said and not (self.tells or self.has_news) and (
             LOOKS.search(text) or stems(text) & stems(" ".join(self.searching)))
         # "Smaller ones, then.", the call, and "There. Smaller.": 6 of 9 times that he spoke before it (2026-12-29)
-        again = not rest and not self.has_news and self._repeats(self.has_said, first, 0)
+        again = not rest and (self._repeats(self.has_said, first, 0) if not self.has_news else not self.unheard and (
+            # "My whistle works again.", the whistle, and "My whistle works again." (2027-01-01)
+            self.called and time.monotonic() - self.called_t < AFTER_CALL_S and part_of(first, self.has_said)))
         if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text) or ahead or again:
             first = ""
         elif yet and (seen := SEEN.search(first)):  # "Waving. I can only see somebody in a grey coat.", and nobody was there
@@ -722,8 +739,8 @@ class ElevenTalk(Talk):
             log.info("not a word from him on %r: he gets it once more", text)
             await self._gets_it_again(text)
 
-    async def _gets_it_again(self, text: str) -> None:
-        await self.tell(ONCE_MORE, answer=False)
+    async def _gets_it_again(self, text: str, why: str = ONCE_MORE) -> None:
+        await self.tell(why, answer=False)
         await self.tell(text)
 
 

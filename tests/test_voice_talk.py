@@ -48,7 +48,7 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
-from teddypi.voice.changes import changes, enough_so_far, further, how_many, on_his_way, round_to, strides
+from teddypi.voice.changes import changes, enough_so_far, further, how_many, on_his_way, round_to, strides, which_ones
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
@@ -926,7 +926,8 @@ def test_he_turns_to_whoever_asks_and_by_degrees(house, monkeypatch):
             async def turn(e):
                 refused = (await e.calls("act", move="turn_left", count=120))["result"]
                 assert refused == {"ok": False, "why": "You have not turned: my cable is too short"}
-                assert (await e.calls("look", to="left"))["result"]["doing"] == "turning left"  # his neck cannot
+                got = (await e.calls("look", to="left"))["result"]  # his neck cannot, and he said that he does not look there
+                assert got["doing"] == "turning left" and got["how"] == talk.ALL_OF_YOU
                 await e.hears("No, right.")
                 right = (await e.calls("act", move="turn_right"))["result"]
                 assert right["doing"] == "turning right" and "still learning" not in right["now"]  # he has just said that
@@ -3570,6 +3571,16 @@ def test_nor_what_he_has_said_before_he_did_it(house):
                 await soon(lambda: not h.hub.body_now().busy, 8)
                 await asyncio.sleep(1.8)
             assert said() == ["Up they go, then.", "My shoulders it is.", "And I like brown best."]
+
+            async def tells(e):  # and news: "My whistle works again.", the whistle, and "My whistle works again." (2027-01-01)
+                e.words_first = True
+                await e.speaks("My shrug works again.", 0.6)
+                await e.calls("act", move="shrug")
+                await e.speaks("My shrug works again.", 0.6)
+                await e.speaks("Rather a low one.", 0.6)
+            await h.hub.live.talk.news("You have mended your shrug.")
+            await tells(h.eleven)
+            await soon(lambda: said()[3:] == ["My shrug works again.", "Rather a low one."], 5)
     asyncio.run(run())
 
 
@@ -4237,8 +4248,19 @@ def test_all_your_waves_are_all_of_them(house, monkeypatch):
                     got.append((await e.calls("act", move="wave_big", then=["wave_left"], after=True))["result"])
                 return got
             asked, again = await ask(h, "Show me all your waves, and then take a bow.", shows)
-            five = ["wave_small", "wave_both", "wave_right", "wave_big", "wave_left", "bow"]  # and "wave" is the third
+            five = ["wave", "wave_small", "wave_both", "wave_big", "wave_left", "bow"]  # the first is "wave_right", too
             assert [asked["doing"], *asked["then"]] == [again["doing"], *again["then"]] == five
+            talk = h.hub.live.talk
+            await soon(lambda: talk.saw)
+            bus.publish("moving", {"move": "wave_small", "job": 0})
+            bus.publish("moving", {"move": "wave_both", "job": 0})
+            assert await soon(lambda: talk.saw[2:]) and talk.saw == ["wave_right", "wave_small", "wave_both"]
+            # he had counted in a list of his own, and made the big one his usual wave (2027-01-01)
+            await ask(h, "I like the second one. Use that one from now on.", lambda e: e.calls(
+                "settings", about="usual wave", to="wave_both"))
+            assert usual.of("wave") == "wave_small"
+            await ask(h, "Now the third one again, please.", lambda e: e.calls("act", move="wave_right"))
+            assert talk.row[1] == "wave_both"
             await ask(h, "Now every wave but the small one, please.", lambda e: e.calls(
                 "act", move="wave_left", then=["wave_big", "wave_both"]))
             assert h.hub.live.talk.row[1:] == ("wave_left", ["wave_big", "wave_both"])
@@ -5165,6 +5187,16 @@ def test_which_steps_they_want(heard, wants):
     ("Three more like that.", 3), ("Three more push-ups, and then walk.", 0)])
 def test_how_many_steps_they_name(heard, n):
     assert how_many(heard) == n
+
+
+@pytest.mark.parametrize("heard, ones", [
+    ("I like the second one. Use that one from now on.", [2]), ("I don't like the second one. Use the third.", [3]),
+    ("The third was better than the first.", [3]), ("Why don't we take the last one?", [0]), ("Number three, please.", [3]),
+    ("Do the first one again, and then the fifth wave.", [1, 5]), ("The fourth one. Yes, the fourth one!", [4]),
+    ("Wait a second.", []), ("Do it a second time.", []), ("Look at the second door.", []), ("I like the first two.", []),
+    ("The second you see Kim, wave.", []), ("The last but one.", []), ("All but the first one.", [])])
+def test_which_of_those_they_have_seen_they_mean(heard, ones):
+    assert which_ones(heard) == ones
 
 
 def test_he_knows_how_long_his_steps_get():
@@ -6098,6 +6130,33 @@ def test_a_question_that_he_says_not_a_word_to_he_gets_once_more(house, monkeypa
             await h.somebody_says("That is a sad story.")  # to that he need not say anything
             await asyncio.sleep(1)
             assert len(again()) == 2
+    asyncio.run(run())
+
+
+def test_of_half_a_sentence_he_gets_the_whole(house):
+    """Beside the tune of his dance his agent heard "What time is", and waited 5 s for more (2027-01-01)."""
+    async def run():
+        async with house() as h:
+            def told():
+                return [m["text"] for m in h.eleven.got if m.get("text") == eleven.NOT_ALL or m["type"] == "user_message"]
+
+            async def hears(text, read):
+                h.eleven.saying = ""
+                h.hub.reads(read, paused=True)
+                h.eleven.told = None
+                await h.eleven.hears(text)
+                await soon(lambda: h.hub.live.talk.they_said[-1].startswith(text))
+            await h.somebody_says("Hello, Teddy.", lambda e: e.speaks("Hello.", 0.3))
+            await soon(lambda: said() == ["Hello."])
+            await asyncio.sleep(1.8)
+            await hears("What time is", "What time is it?")
+            assert await soon(lambda: told()[1:]) and told() == [eleven.NOT_ALL, "What time is it?"]
+            assert h.hub.live.talk.request == "What time is it?"
+            for text, read in (("Walk over to the", "Walk over to the"), ("Look left.", "Look left. And then up."),
+                               ("Don't", "Don't stop."), ("Turn", "He is at the table.")):
+                await hears(text, read)
+            await asyncio.sleep(0.3)
+            assert len(told()) == 2
     asyncio.run(run())
 
 

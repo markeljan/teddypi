@@ -267,7 +267,9 @@ someone talks. What comes in while Teddy talks himself is ignored here.
   did anything for a minute (2026-12-31). A question or a wish that was surely for him he gets again after 5 s, once.
 - **Half a sentence** has no full stop: the ears at ElevenLabs write one only when it is over. What was said over his own
   voice, and he is told in words, waits a second for its other half. He used to get both halves, one by one, and answered
-  each of them.
+  each of them. When the agent has half of one, and the second pair of ears all of it, he gets the whole in writing at
+  once (`ElevenTalk._all_of_it`): beside the tune of his dance it had heard "What time is", waited for more, and he told
+  the time 7 s later (2027-01-01). Nothing with a stop or a wait in it goes this way.
 
 ## Touch (no model)
 

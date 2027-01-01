@@ -89,8 +89,9 @@ docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he 
 camera checks, for a minute and never beyond that limit (40 where it is less), and says how far it goes. When his neck has
 locked itself (docs/CAMERA_HEAD.md), a look up or down is refused with the reason and what he needs to hear, and
 `free_neck` takes the lock off once somebody has answered that: "look up" alone is no such word, nor is an idea of his
-own. While it may not turn to the side at all, all of him turns for such a look. That shows nobody a limit: told "set it
-to fifty" he turned until his cable ended, so now he says that he can't show it (2027-01-01).
+own. While it may not turn to the side at all, all of him turns for such a look, and he is told that he does look there
+(`ALL_OF_YOU`): turning left he had said that he was not looking there. That shows nobody a limit: told "set it to fifty"
+he turned until his cable ended, so now he says that he can't show it (2027-01-01).
 
 `look` answers with how far it goes and refuses when it goes no further: told only "ok", he went on saying that he turned
 it while it was at its limit (2026-12-23). It goes to the degree that somebody names, or all the way, and the number comes
@@ -449,7 +450,9 @@ address is what goes on the page, and Google wants the whole of it again after s
   ("slower and bigger" for "Bigger!", 6 of 6 times). So of a move that he has just made he changes only what stands in
   their own words. "Even slower, and with the other hand" is slower than what they have just seen, also when he names his
   plain wave with that hand for it (`_even_more`). And "show me all your waves" are all of them: he had left one out, 1 of
-  3 times, so the code puts it behind his last one (`_all_of_them`), and the same with kicks and poses (2027-01-01).
+  3 times, so the code puts it behind his last one (`_all_of_them`), and the same with kicks and poses. "I like the second
+  one" is the second that they have seen, and the code knows it from his body (`_that_one`, `which_ones`): he had counted
+  in his own list, where one wave stood twice, and made the wrong one his usual wave (2027-01-01).
 - **"Take bigger steps."** Of a walk only how long his steps are can change (docs/MOVES.md), and new ones he tries in his
   head first, some seconds, so he is told to say that before. How many steps and how big the code reads from their own
   words (`how_many` and `strides` in `voice/changes.py`), for "a step to the left, and then two big ones ahead" from the

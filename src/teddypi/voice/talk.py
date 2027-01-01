@@ -83,6 +83,7 @@ from teddypi.voice.changes import (
     quicker,
     round_to,
     strides,
+    which_ones,
 )
 from teddypi.voice.hands import Hands
 from teddypi.voice.songs import SONGS, named_in, to_dance_to
@@ -159,6 +160,8 @@ TUNE = "play_tune"  # beside whatever else he does: any of his tunes, or one of 
 SONG = {f"play_{name}": name for name in SONGS}
 LOCKED = ("your neck has locked itself and goes neither up nor down ({}). Only your human can take that off: they have to "
           "look at your neck, and then tell you that it is free. Ask them for that")
+# "I am looking left. Though my head is still switched off from turning sideways, so I am not actually looking there."
+ALL_OF_YOU = "all of you turns, because your neck may not. That is how you look there"
 # Names that the body's own list does not have
 ANOTHER = "another_way"  # one of his moves, but slower, bigger ...: he has yet to make it
 THEIR_WAY = "that move, the way they want it"
@@ -1407,6 +1410,7 @@ class Talk:
         self.to_somebody = False  # what he says or does next answers what somebody said
         self.they_said: deque[str] = deque(maxlen=6)  # and that is what they said last
         self.all_there: str | None = None  # the wish for "all your waves" that has them all in his row
+        self.saw: list[str] = []  # his gestures in the order in which they have seen them, since he last showed several
         self.kept = False  # he has kept how he stands, and nobody has moved his joints since
         self.learns = {*TAKES, *LEARNING}  # what he is still learning, as far as his body has told
         self.owned_up, self.owned_t = set[str](), NEVER  # ... and what he has said so of, turning, walking ..., and when
@@ -2028,6 +2032,7 @@ class Talk:
                 s != "say something" or TO_SAY.search(self.request))] or [""]
             move, *then = self._to_what([self._walk(spelled(s, POINTS) or s) for s in self._gives(
                 steps, bool(args.get("after")))])
+            move, *then = self._that_one([move, *then])
             if move == "stop":  # as a move, once: he has none of that name, and what was to come was lost
                 if not (then or self._ends_already() or self.goes_somewhere and self._plainly(self.request) == "stand"):
                     return self._do("stop", {})
@@ -2122,6 +2127,8 @@ class Talk:
                 any(map(COUNTING.search, self.they_said)) or move == MARCH and how_many(self.request) > 1)
             # his steps come one a second, and what he says to them would be louder than his first numbers
             waits = counts and (bool(new) or move.startswith(STEPS))
+            shows = {usual.stands_for(move_of(s)) for s in (move, *then)} & usual.gestures().keys()
+            self.saw = self.saw if len(shows) < 2 or after and doing else []
             got = self._act(move, int(args.get("count") or 0), then, after or self.began and not film, film, counts,
                             (after or waits) and not self.began)
             if after and not doing and self.row[1] == SAYING:
@@ -2361,7 +2368,8 @@ class Talk:
                             "settings": rows or "nothing has been changed, you are as you were made",
                             "now": sets or (IN_HIS_WORDS if works else STAYS if KEEP_IT.search(self.request) else
                                             IS_SET if A_QUESTION.search(self.request) else SET_OR_BUILD)}
-                word = about.lower().partition("usual ")[2]
+                if word := about.lower().partition("usual ")[2]:
+                    to = self._that_one([str(to)])[0]
                 if not (name := next((s["name"] for s in found if s["name"].lower() == about.lower()), word and about)):
                     return {"ok": False, "why": "none of your settings has exactly this name", "settings": rows, "now": WHICH}
                 known = {*usual.WORDS, *usual.gestures(), *usual.walks()}
@@ -3257,17 +3265,27 @@ class Talk:
     def _all_of_them(self, steps: list[str]) -> list[str]:
         """"Show me all your waves": he had left one of the five out, 1 of 3 times, and whoever is to choose one of them never
         learns of it (2027-01-01). It comes behind his last one, and not once more when he asks for it in a second call. And
-        `wave` is one of the others."""
+        `wave` is one of the others: of these two the later one goes, so that his second is still the second they see."""
         named, his = stems(m[1]) if (m := ALL_OF.search(self.request)) else set(), [usual.stands_for(move_of(s)) for s in steps]
         kin = [n for n in usual.gestures() if named and stems(n.partition("_")[0]) == named and not n[-1].isdigit()]
         if self.all_there is self.request:
             return [s for s, name in zip(steps, his) if name not in kin]
-        mine = [s for s, name in zip(steps, his) if move_of(s) == name or name not in map(move_of, steps)]
+        mine = [s for i, s in enumerate(steps) if all(
+            move_of(s) == move_of(before) for before, name in zip(steps[:i], his) if name == his[i])]
         there = [i for i, s in enumerate(mine, 1) if usual.stands_for(move_of(s)) in kin]
         if BUT_ONE.search(self.request) or 2 * len(there) < len(kin):
             return steps
         self.all_there, last = self.request if kin else None, max(there, default=len(mine))
         return [*mine[:last], *(n for n in kin if n not in his), *mine[last:]]
+
+    def _that_one(self, steps: list[str]) -> list[str]:
+        """"I like the second one. Use that one from now on." He took the second of the list that he had asked for, and they
+        had seen another one (2027-01-01). Which one it was is known here."""
+        ones, at = which_ones(self.request), [i for i, s in enumerate(steps) if usual.stands_for(move_of(s)) in self.saw]
+        if len(ones) == len(at) and all(n <= len(self.saw) for n in ones):
+            for i, n in zip(at, ones):
+                steps[i] = self.saw[n - 1] + steps[i].removeprefix(move_of(steps[i]))
+        return steps
 
     def _as_many(self, move: str, count: int, then: list[str]) -> tuple[int, list[str]]:
         """As many steps as they have named: "two big steps" were ten to him, "three" six and "one" two, 3 of 22 times
@@ -3541,6 +3559,8 @@ class Talk:
         is done, and he says so if he was asked to count them. With a sentence for it he had counted to five before his first
         squat was over, 3 of 3 times (2026-12-25)."""
         again, job, part = self.repeats, ev.data.get("job"), str(ev.data.get("move"))
+        if ev.topic == "moving" and (name := usual.stands_for(part)) in usual.gestures() and self.saw[-1:] != [name]:
+            self.saw.append(name)
         if ev.topic == "moving" and "gait" in ev.data and isinstance(legs := gait.made(ev.data), gait.Walk):
             how, steps = legs.walking, 1 + (part == MARCH)  # he may have found a quicker way
             first, each, goes = FEELS_S + how.rock * how.period, how.period / steps, steps * ev.data["count"]
@@ -3830,7 +3850,8 @@ class Talk:
             if abs(off) < NEAR_DEG:
                 return {"ok": True, "looking": way}
             move = "turn_left" if off > 0 else "turn_right"
-            return self._turns(TURNS[move if way != "ahead" else BACK], then, partial(turned, self.body, move, abs(off)))
+            return self._turns(TURNS[move if way != "ahead" else BACK], then, partial(turned, self.body, move, abs(off)),
+                               how=ALL_OF_YOU if pan else "")
         if way != "ahead":
             self.looked, axis, sign = way, "pan" if pan else "tilt", 1 if (pan or tilt) > 0 else -1
             now = sign * head["head_deg"][axis]  # to that side, as all that follows
