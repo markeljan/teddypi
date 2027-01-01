@@ -3768,14 +3768,12 @@ class Talk:
     def _head_goes(self, pan: float | None, tilt: float | None) -> tuple[bool, str]:
         """One turn that the camera checks, a second or two."""
         with self._keeping_still(), bus.subscribe("looked") as ends:
-            goal = self.body.look(pan, tilt, stays=True)
-            asked = {axis: round(goal[axis], 1) for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
-            while (end := ends.get(LOOK_S)) and "stop" in end.data["why"]:  # this look, or the one before it?
-                time.sleep(0.1)
-                head = self.body.teddyd.state()["head"]
-                if not head["moving"] or asked.items() - head["goal_deg"].items():
-                    return False, ""  # he was stopped, or is to look somewhere else
+            wish, until = self.body.look(pan, tilt, stays=True)["wish"], time.monotonic() + LOOK_S
+            while (end := ends.get(max(0.0, until - time.monotonic()))) and end.data.get("wish") != wish:
+                pass  # the look before this one is over, or the turn to somebody in which his eyes stayed on them
         why = end.data["why"] if end else "your neck does not answer"
+        if "stop" in why:
+            return False, ""  # he was stopped, or is to look somewhere else
         if "confirm" in why:
             return True, "You have moved your head, but it is too dark for you to see how far."
         return not why, f"Your head did not get there: {why}" if why else ""

@@ -375,7 +375,7 @@ class CompanionEngine:
                 s.gesture_t = now
             target = next((q for q in p.people if q.get("facing")), p.people[0])
             if "x" in target:
-                self._orient(bearing(float(self._body().get("head_pan") or p.head_pan or 0.0), float(target["x"])))
+                self._orient(bearing(p.head_pan, float(target["x"])))  # where his head was when the picture was taken
         self._event("look", people=len(p.people), facing=p.facing, gesture=p.gesture, summary=p.summary[:80])
         if arrived:
             self._wake("someone arrived")

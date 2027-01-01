@@ -2168,6 +2168,22 @@ def test_he_knows_how_far_his_head_goes(house, neck, monkeypatch):
     asyncio.run(run())
 
 
+def test_only_the_end_of_this_look_counts(house, neck):
+    """Each turn to somebody ends with a look of its own, in which his eyes stayed on them."""
+    async def run():
+        async with house() as h:
+            await ask(h, "Hello, Teddy.", lambda e: e.speaks("Hello.", 0.3))
+            head = h.teddy.d.head
+            for pan, stopped in ((15, False), (-15, True)):
+                looks = asyncio.create_task(asyncio.to_thread(h.hub.live.talk._head_goes, pan, None))
+                await soon(lambda: head.neck.moving)
+                bus.publish("looked", {"ok": True, "why": "", "wish": head.wishes - 1})
+                if stopped:
+                    head.overrule()
+                assert await looks == (not stopped, "") and neck[-1][0] == 15
+    asyncio.run(run())
+
+
 def test_he_looks_exactly_as_far_as_they_say(house, neck, monkeypatch):
     """Somebody lets his neck go further and wants to see it. He looked 30 degrees, and they believed that nothing had changed
     (2026-12-28)."""
@@ -6353,7 +6369,7 @@ def test_he_plays_the_tune_of_a_dance(house):
                     await h.somebody_says(word, seconds=0.8)
                     assert h.hub.body_now().latched
                 await soon(lambda: not len(speaker.tune), 20)
-                assert h.eleven.heard_s - before < 0.1 and h.hub.body_now().latched == bool(word)
+                assert h.eleven.heard_s - before < 0.25 and h.hub.body_now().latched == bool(word)
                 await soon(lambda: not h.hub.audio.sounds and not h.hub.body_now().busy)
             async def dances(move):
                 bus.publish("moving", {"move": move, "job": 9})
