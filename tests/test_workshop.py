@@ -208,6 +208,7 @@ def test_from_a_wish_to_a_new_ability_that_is_live_and_public(teddy):
     assert not teddy.behind  # it is small, and nothing else speaks of it
     assert teddy.public("src/teddypi/abilities/whistle.py") and teddy.git("log", "-1", "--format=%an %s", "main", cwd=teddy.github) == "Teddy Whistles"
     assert "I can whistle now." in workshop.status()
+    assert [says for _, says in workshop.news(time.time() - 60)] == ["My whistle: I can whistle now."] and not workshop.news(time.time())
     assert teddy.git("rev-parse", "HEAD") == teddy.git("rev-parse", "main", cwd=teddy.github)  # the same commit: nothing to bring together
 
 
@@ -459,7 +460,7 @@ def test_a_new_default_needs_no_agent(teddy, monkeypatch):
     until(lambda: shop.load(name)["state"] == "kept", 60)
     task = teddy.behind[0][0]
     assert not teddy.told and "he has written that into his code by himself" in task and f"assert 35.0 == {far}" in task
-    assert "docs/NECK.md:1: The neck goes" in task and "35" in teddy.public("docs/NECK.md")
+    assert "docs/NECK.md:1: The neck goes" in task and "35" in teddy.public("docs/NECK.md") and not workshop.news(0)
     assert not teddy.started and teddy.built.get(0.1) is None and heard == [{"motion.neck:RANGE.pan.1": 35, "motion.neck:RANGE.pan.0": -35}]
     with pytest.raises(ValueError, match="neck sideways is a setting"):
         workshop.more("a bit further", name)
@@ -499,6 +500,7 @@ def test_undo_at_once_and_when_everybody_has_it(teddy, monkeypatch):
     assert workshop.undo() == "I take it back."
     ev = teddy.built.get(20).data
     assert ev["undone"] and ev["ok"] and teddy.git("rev-parse", "HEAD") == before and "taken my whistle back" in workshop.status()
+    assert not workshop.news(0)
     workshop.start("whistle again")
     teddy.built.get(20)
     workshop.keep()  # and not a little later
@@ -939,6 +941,7 @@ def test_which_tests_are_about_a_file():
     got = builder.tests_about(HERE, ["src/teddypi/motion/neck.py", "tests/test_proto.py", "src/teddypi/abilities/whistle.py", "soul.md"])
     assert got[0] == "tests/test_proto.py" and "tests/test_neck.py" in got and len(got) <= 3
     assert builder.tests_about(HERE, ["src/teddypi/abilities/room_map/walls.py"]) == ["tests/test_room_map.py"]
+    assert builder._spoken_of("src/teddypi/motion/neck.py") and not builder._spoken_of("NEWS.md")  # which needs no second turn
     assert {"tests/test_teddyd.py", "tests/test_emulator.py"} <= set(builder.tests_about(HERE, ["src/teddypi/teddyd/leash.py"]))
 
 
@@ -1218,6 +1221,7 @@ def test_a_branch_that_they_want_to_keep_goes_into_main(teddy, monkeypatch, tmp_
     assert "BOWS = 1\nWALKS = 1" in teddy.public("src/teddypi/mind/soul.py")
     assert teddy.git("log", "--format=%s", "-2", "main", cwd=teddy.github).splitlines() == ["A better walk", "A better bow"]
     until(lambda: shop.load(ev["name"])["state"] == "kept")
+    assert not workshop.news(0)  # what is new in it stands in NEWS.md
     workshop.undo()  # and from there it is like anything that he has built himself
     assert teddy.built.get(20).data["undone"] and not teddy.has("walk") and teddy.has("bow")
     until(lambda: teddy.public("walk") is None)

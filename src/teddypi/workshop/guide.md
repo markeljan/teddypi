@@ -60,6 +60,8 @@ small one has none.)
 - Search the web for whatever may have changed since you learned it.
 - docs/HOW_I_WORK.md says in plain words how he works, and he answers people from it. When a sentence there has become wrong, put it
   right in your second turn, and add a question for a new part of him.
+- `NEWS.md` is not for you, whatever `AGENTS.md` or `CLAUDE.md` ask for. Asked what is new he tells for a week what you have built, and he
+  has that from your `title` and `says`: both have to make sense to somebody who was not there.
 - Style: compact, clear names, type hints, lines of up to 120 characters, a docstring that says what for.
 - **The repository is public.** Nothing about the person he lives with goes into it: no names, nothing they said, no address, no
   pictures of their home. What he learns about them and their rooms belongs in `folder()` or his memory. No keys: read them from

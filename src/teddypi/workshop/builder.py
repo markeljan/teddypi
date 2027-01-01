@@ -863,7 +863,7 @@ def _taught(changes: list[list[str]]) -> int:
 
 def _spoken_of(file: str) -> bool:
     """Do papers and other tests speak of it? What he has taught himself speaks for itself, and a move does."""
-    return not parts.is_ability(file) and not file.startswith(("tests/", "docs/", "data/", "tools/"))
+    return not parts.is_ability(file) and not file.startswith(("tests/", "docs/", "data/", "tools/", "NEWS.md"))
 
 
 @contextlib.contextmanager

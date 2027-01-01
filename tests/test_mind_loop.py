@@ -48,6 +48,11 @@ def test_body_events_become_sentences():
     assert describe("recovered", {"tries": 2}) == "Got up again after 2 tries"
     assert describe("felt.lifted", {"text": "Somebody picked me up."}) == "Somebody picked me up."
     assert describe("home.motion", {"device": "x"}) == ""
+    whistle = {"ok": True, "name": "whistle", "what": "my whistle", "says": "I can whistle now.", "asks": False, "waits": False, "why": ""}
+    assert describe("built", whistle) == "Built into myself: my whistle. I can whistle now."
+    assert describe("built", whistle | {"undone": True, "says": "I have taken my whistle back."}) == "I have taken my whistle back."
+    assert describe("built", whistle | {"name": "branch-ears-7", "says": "I run the branch ears now."}) == "I run the branch ears now."
+    assert describe("built", whistle | {"asks": True, "says": "Shall I?"}) == ""
     assert describe("dreaming", {"state": "thinking", "about": "crouch"}) == ""
     assert "left foot up. Nothing came of it" in describe("dreaming", {"state": "over", "about": "left_foot_up", "found": []})
 
@@ -59,9 +64,12 @@ def test_what_the_bus_reports_is_remembered():
     bus.publish("felt.lifted", {"text": "Somebody picked me up."}, src="teddyd")
     bus.publish("moved", {"move": "wave", "result": "failed", "error": "too hot", "job": 7}, src="teddyd")
     bus.publish("home.nothing", {"device": "lamp"}, src="home")
-    wait(lambda: len(memory().events()) == 2)
+    bus.publish("built", {"ok": True, "name": "purr", "what": "my purr", "says": "I can purr now."}, src="workshop")
+    wait(lambda: len(memory().events()) == 3)
     mind.close()
-    lifted, wave = memory().events()
+    lifted, wave, purr = memory().events()
+    assert memory().recall("when did you learn to purr?")[0]["text"] == purr["text"] == "Built into myself: my purr. I can purr now."
+    assert purr["text"] not in [e["text"] for e in memory().unnoted()]  # the talk about it is enough for the observer
     assert lifted["kind"] == "felt" and lifted["src"] == "felt.lifted" and lifted["weight"] == 1
     assert wave["weight"] == 2 and wave["data"] == {"job": 7}
 

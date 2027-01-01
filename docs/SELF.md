@@ -101,7 +101,10 @@ workshop.branch("claude/other-ears")   # runs any branch of his; "main" is the w
 ```
 
 `teddy build "..."` in a shell, `build` for whoever speaks MCP. When something is there, has a question or has failed, the event
-`built` says so: {`ok`, `name`, `what`, `says`, `show`, `asks`, `waits`, `why`}.
+`built` says so: {`ok`, `name`, `what`, `says`, `show`, `asks`, `waits`, `why`}. His memory keeps it ("when did you learn to
+whistle?"), and for a week what he has built stands in his voice's prompt (`workshop.news`, docs/MIND.md): asked what is new he
+tells it, and on the first day he tells it by himself to whoever has not heard it. `NEWS.md` is for what others change in him. A line
+there about something that he has built would stay on GitHub when he takes it back, and say there what was meant for one person.
 
 1. **A copy of his code** on a branch `teddy/<name>` (a Git worktree in `workshop/trees` of his user dir), and in it a coding agent:
    Codex, Claude Code or whoever has something left of its plan (`mind/agents.py`). While he makes the copy, a model that answers in

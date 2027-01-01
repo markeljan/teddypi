@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 # What is remembered from the event bus: topic -> (kind, weight). Weight 2 is worth a look by the observer on its own.
 KEEP = {"felt": ("felt", 1), "moved": ("moved", 1), "fell": ("fell", 3), "recovered": ("felt", 2), "warn": ("felt", 2),
         "seen": ("seen", 1), "home": ("home", 1), "eval": ("learn", 2), "dreamed": ("learn", 3), "dreaming": ("learn", 1),
-        "practised": ("learn", 2), "practising": ("learn", 2), "learned": ("learn", 3)}
+        "practised": ("learn", 2), "practising": ("learn", 2), "learned": ("learn", 3), "built": ("learn", 3)}
 TICK_S = 2
 QUIET_S = 45  # after the last word: the conversation is over, read it
 FULL = 6000  # unread characters: read them even in the middle of a conversation
@@ -68,6 +68,9 @@ def describe(topic: str, d: dict) -> str:
             f"It is over because: {d['why']}" if d["state"] == "over" else
             f"{d['why']}. In about ten minutes I go on with what I dream up until then") + (
             f". {d['left']} more are left to try" if d.get("left") else "")
+    if topic == "built" and not d.get("asks") and not d.get("waits"):  # what has come of it
+        new = d["ok"] and not d.get("undone") and not d["name"].startswith("branch-")
+        return f"{f'Built into myself: {d["what"]}. ' if new else ''}{d['says']} {d.get('why') or ''}".strip()
     return ""
 
 
@@ -106,7 +109,7 @@ class Mind(threading.Thread):
             if ev.topic == "moved" and ev.data.get("result") == "failed":
                 weight = 2
             self.mem.event(kind, text, {k: v for k, v in ev.data.items() if k in ("job", "device", "score")}, weight,
-                           ev.t or None, ev.topic if "." in ev.topic else ev.src)
+                           ev.t or None, ev.topic if "." in ev.topic else ev.src, noted=ev.topic == "built")
 
     def step(self, now: float | None = None) -> None:
         now = time.time() if now is None else now

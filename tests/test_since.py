@@ -7,6 +7,7 @@ from datetime import datetime
 import pytest
 from test_voice_talk import house, soon  # noqa: F401
 
+from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
 from teddypi.mind import since
 from teddypi.mind.memory import Memory, memory
@@ -66,6 +67,36 @@ def test_on_the_second_day_nobody_hears_it_unasked(mem):
     mem.event("heard", "Goodnight, Teddy.", t=OFF)
     since.look(mem, NOW)
     assert since.unasked(mem, NOW + 90_000) == "" != since.news(mem, NOW + 90_000)
+
+
+def built(name: str, at: float, **more) -> None:
+    keep(user_dir() / "workshop" / f"{name}.json", {
+        "name": name, "wish": f"learn to {name}", "title": f"my {name}", "says": f"I can {name} now.", "state": "kept", "t": at,
+        "live": [["a", "b"]], "live_at": at} | more)
+
+
+def test_what_he_has_built_himself_is_new_too(mem):
+    built("hum", NOW - 600)
+    told = since.news(mem, NOW)
+    assert told.startswith("# What is new in you\n\nAsked what is new") and told.endswith(  # without a word about an update
+        "Make nothing up.\n\nBuilt into yourself today at five past twelve in the afternoon:\n- My hum: I can hum now.")
+    mem.event("heard", "Goodnight, Teddy.", t=OFF)
+    since.look(mem, NOW - 300)
+    built("purr", NOW - 60)
+    for name, more in {"bark": {"live": []}, "other-ears": {"branch": "other-ears"}, "neck": {"default": {"setting": "neck"}}}.items():
+        built(name, NOW - 30, **more)  # taken back, another version of him, and a setting
+    told = since.news(mem, NOW)
+    assert "You have had an update." in told and told.count("Built into yourself") == 2
+    assert told.index("I can purr now.") < told.index("I can juggle two balls") < told.index("I can hum now.")
+    assert "purr" not in since.news(mem, NOW + 8 * 86400)
+
+
+def test_that_he_has_built_something_he_tells_once_too(mem):
+    built("purr", NOW)
+    mem.event("said", "Hello. It is noon.", t=NOW + 70)
+    assert since.unasked(mem, NOW + 600) == since.UNASKED
+    mem.event("said", "Listen, I can purr.", t=NOW + 700)
+    assert since.unasked(mem, NOW + 800) == ""
 
 
 @pytest.mark.parametrize(("on_for_s", "minutes_before", "knows"), [

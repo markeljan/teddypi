@@ -427,7 +427,8 @@ address is what goes on the page, and Google wants the whole of it again after s
   "What's new?" he took for the news of the world, he could not say how long he had been off, and last night he had "stood
   still" (2027-01-01). Now `NEWS.md` says what is new, in his own words: a line for whatever somebody who lives with him
   notices, added in the same commit. At his start `mind/since.py` notes the lines that had not been there before. For a
-  week they stand in his prompt, and one event remembers when they came. When somebody had switched him off, for how long
+  week they stand in his prompt, and one event remembers when they came. What he has built himself stands there, too, each
+  with its time, from the records of his workshop (docs/SELF.md). When somebody had switched him off, for how long
   and until when he has from the last row that his body had written (`pulse.csv`), and the code puts it into words: of
   10:56 he had made "quarter to eleven", 3 of 3 times. Since then he told real news 7 of 7 times and how long he had been
   off 7 of 7. On the first day he tells one new thing by himself, once, to whoever greets him or asks how he is. That hint

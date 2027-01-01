@@ -2,7 +2,8 @@
 
 Switched on again after three days, with his newest version, he is asked what is new and what he did yesterday. The small
 model that talks looks nothing up, it makes something up, so both stand in front of it. NEWS.md, beside soul.md, has what is
-new: a line in his own words for whatever somebody who lives with him notices, the newest first."""
+new: a line in his own words for whatever somebody who lives with him notices, the newest first. What he has built himself
+he has from his workshop: a line about it would stay with everybody when he takes it back."""
 
 from __future__ import annotations
 
@@ -11,22 +12,25 @@ import json
 import time
 from contextlib import suppress
 from datetime import datetime
+from operator import itemgetter
 from pathlib import Path
 
+from teddypi import workshop
 from teddypi.core.paths import user_dir
 from teddypi.mind import when
 from teddypi.mind.memory import Memory, terms
 
 NEWS = Path(__file__).resolve().parents[3] / "NEWS.md"
-NEW_S, MOST = 7 * 86400, 15  # so long something is new, and so much of it he is told
+NEW_S, MOST, MOST_BUILT = 7 * 86400, 15, 5  # so long something is new, and so much of it he is told
 UNASKED_S = 86400  # so long he tells it to whoever greets him, until he has told something of it
 OFF_S, MATTERS_S = 600, 2 * 86400  # a shorter pause does not matter, and none that has been over for so long
 UPTIME = Path("/proc/uptime")
 
-IS_NEW = ("# What is new in you\n\nYou have had an update. What came with it you have so far only tried in your simulator, "
-          "unless you remember that you have done it. Asked what is new, what you have learned or what you can do now that you "
-          "could not do before: one or two of these in your own words, the first ones first. Asked to show something new: one "
-          "of these. Make nothing up.")
+CAME, BUILT = "Updated {}, and new since then:", "Built into yourself {}:"
+UNTRIED = ("You have had an update. What came with it you have so far only tried in your simulator, unless you remember that you "
+           "have done it. ")
+IS_NEW = ("Asked what is new, what you have learned or what you can do now that you could not do before: one or two of these in "
+          "your own words, the first ones first. Asked to show something new: one of these. Make nothing up.")
 UNASKED = ("You have told nobody yet what is new in you. When somebody greets you or asks how you are, tell them one of those "
            "things, too, in one short sentence, this once.")
 
@@ -53,28 +57,33 @@ def look(mem: Memory, now: float | None = None) -> None:
             mem.event("learn", f"Got a newer version of myself. New in it: {' '.join(came)}", t=t, noted=True)
 
 
-def _came(mem: Memory, now: float) -> list[tuple[float, str]]:
-    """When it came and what, the newest first, and those of one version in the order in which they stand there."""
-    rows = [(t, line) for line, t in json.loads(mem.get("news", "{}")).items() if now - t < NEW_S]
-    return sorted(rows, key=lambda row: -row[0])[:MOST]
+def _new(mem: Memory, now: float) -> list[tuple[float, str, str]]:
+    """When it came, how, and what, the newest first, and those of one version in the order in which they stand there."""
+    newest = {"key": itemgetter(0), "reverse": True}
+    came = [(t, CAME, line) for line, t in json.loads(mem.get("news", "{}")).items() if now - t < NEW_S]
+    built = [(t, BUILT, line) for t, line in workshop.news(now - NEW_S)]
+    return sorted(sorted(came, **newest)[:MOST] + built[:MOST_BUILT], **newest)
 
 
 def news(mem: Memory, now: float | None = None) -> str:
     """What is new in him, for the beginning of a conversation."""
     now = time.time() if now is None else now
-    return "\n\n".join([IS_NEW, *(
-        "\n".join([f"Updated {when.aloud(t, now)}, and new since then:", *(f"- {line}" for _, line in rows)])
-        for t, rows in itertools.groupby(came, lambda row: row[0]))]) if (came := _came(mem, now)) else ""
+    rows = _new(mem, now)
+    untried = UNTRIED if any(how == CAME for _, how, _ in rows) else ""
+    return "\n\n".join([f"# What is new in you\n\n{untried}{IS_NEW}", *(
+        "\n".join([how.format(when.aloud(t, now)), *(f"- {line}" for *_, line in new)])
+        for (t, how), new in itertools.groupby(rows, itemgetter(0, 1)))]) if rows else ""
 
 
 def unasked(mem: Memory, now: float | None = None) -> str:
     """Whether he is to tell it by himself: on the first day, until he has told somebody one of these. Two words of it that
-    say something are enough."""
+    say something are enough, and one where there is no more ("I can whistle now")."""
     now = time.time() if now is None else now
-    if not (came := _came(mem, now)) or now - came[0][0] > UNASKED_S:
+    if not (rows := _new(mem, now)) or now - rows[0][0] > UNASKED_S:
         return ""
-    said = [{*terms(e["text"])} for e in mem.events(("said",), since=came[0][0])]
-    return "" if any(len(words.intersection(terms(line))) > 1 for words in said for _, line in came) else UNASKED
+    said = [{*terms(e["text"])} for e in mem.events(("said",), since=rows[0][0])]
+    told = any(len(words & about) >= min(2, len(about)) for about in ({*terms(line)} for *_, line in rows) for words in said)
+    return "" if told else UNASKED
 
 
 def off(now: float | None = None) -> tuple[float, float] | None:

@@ -81,6 +81,13 @@ def running() -> list[dict]:
     return [b for b in builds() if b["state"] in BUSY and alive(b)]
 
 
+def news(since: float) -> list[tuple[float, str]]:
+    """What he has built into himself since then and still has, the newest first: when it went to work, and what it is, in his
+    words. Another version of him is none of that, and neither is a new default."""
+    return sorted(((b["live_at"], f"{sentence(called(b))}{f': {b["says"]}' if b.get('says') else '.'}") for b in builds()
+                   if b["live"] and b.get("live_at", 0) > since and "branch" not in b and not b.get("default")), reverse=True)
+
+
 def public(b: dict) -> bool:
     """Does GitHub's main have all of it? So many of its changes ("live") are there."""
     return len(b["live"]) <= b.get("published", 0)
