@@ -72,6 +72,8 @@ from teddypi.motion.around import look_around, sight   # look_around(him).views:
                                                # look_around(him, (0, 60, 110, -60, -110)): he turns as a whole and sees nearly all of the room
 bearing, above = sight(x, y, view)             # of a point in one (0 to 1 from the left, the top): degrees to the left of .heading, and
                                                # above the horizon. His eye is 0.35 m up: what stands on the floor is 0.35 / tan(-above) away
+from teddypi.motion.around import last_seen, spot_from   # spot_from(him.now().place, (0.8, 20)): what is 0.8 m away, 20 degrees to his
+                                               # left, as go_to wants it. last_seen(him): where he saw somebody last, in the same degrees
 from teddypi.core.feed import Eye               # Eye("head").latest().bgr (640x480), .jpeg(), .meta["head_deg"]; also Eye("desk")
 from teddypi.mind.models import ask, decide, search   # ask("Where is the door?", [jpeg], schema={...}, job="look"); search("weather in Rome?")
 decide("What Teddy sees.", {"open": "Is the door open?"}, [jpeg])   # {"open": 0.97}: how likely. Half a second and nearly free, so also
