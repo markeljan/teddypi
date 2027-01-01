@@ -330,7 +330,13 @@ No brain is needed for these and none can switch them off:
 - **Switched off at any moment**: nobody has to shut him down first. A file he keeps is written beside the old one and then
   takes its place, a new one is on the card before it gets its name (`keep` in `core/files.py`; use it for whatever has to
   last). One that is damaged all the same counts as missing (`kept`): he starts without it, and the log and
-  `tools/health.py` name it. `tools/update.sh` ends when everything is on the card.
+  `tools/health.py` name it. `tools/update.sh` ends when everything is on the card. How his memory mends itself: docs/MIND.md.
+- **When the card itself breaks**: "Save a copy of him" on his page (`/copy`, `core/backup.py`) is a ZIP file with all that
+  lies in his folder: memory, goals, moves, dreams, settings, calibration, maps, pictures, and the branches of his code that are
+  not on GitHub. It is made while it is sent and needs no room on his card, so it also comes from one that is full or takes
+  nothing any more. Not in it: keys and sign-ins (whatever only he may read, mode 0600), the films and measurements of his last
+  moves, the simulator's model. He sends it nowhere by himself, because it says all that he has heard. `tools/put_back.sh FILE`
+  gives it back to him, those branches as `refs/copy/NAME`, and keeps what it takes the place of.
 - **Switched on**, he hears and answers as soon as there is a way out of the house, by cable or by Wi-Fi, and hears 40 s
   after the switch in any case (`teddypi-voice.service`). `network-online.target` waits for both of them, for a weak Wi-Fi
   up to a minute. As soon as he could answer he says so, once ("I'm awake.", docs/BRAIN.md).

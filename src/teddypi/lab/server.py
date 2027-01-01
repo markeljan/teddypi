@@ -26,12 +26,12 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from teddypi.core import bus
+from teddypi.core import backup, bus
 from teddypi.core.client import BodyClient
 from teddypi.core.feed import Eye
 from teddypi.core.files import keep
@@ -462,6 +462,11 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
             await asyncio.to_thread(him.close)
             him.body.close()
 
+    async def copy(request: Request) -> Response:
+        """All that he remembers and has learned, as one file."""
+        return StreamingResponse(backup.pack(), media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="{backup.name()}"', "Cache-Control": "no-store"})
+
     async def ws(websocket: WebSocket):
         if not await admits(websocket):
             return
@@ -541,7 +546,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         Route("/api/calibration", api_calibration),
         Route("/api/calibration/{action}", api_cal_action, methods=["POST"]),
         WebSocketRoute("/ws", ws), WebSocketRoute("/lead", lead),
-        Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()),
+        Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()), Route("/copy", copy),
         Mount("/static", StaticFiles(directory=WEB), name="static"),
     ]
     return Starlette(routes=routes, middleware=[Middleware(Auth)] if token else [])

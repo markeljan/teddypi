@@ -54,6 +54,8 @@ ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accou
 
 A newer version later: tell him "update yourself", or run `tools/update.sh` on the robot. It checks every part of him at the end and says how to go back.
 
+All that he remembers and has learned lies on his SD card alone. "Save a copy of him" at the bottom of his page gives it to you as one file, without passwords and sign-ins. After the steps above on a new card, `tools/put_back.sh FILE` gives it back to him.
+
 ### RoboHarness Streamable HTTP MCP
 
 Teddy's own brain connects to `teddypi-mcp.service` (`http://127.0.0.1:8765/mcp`), which offers the everyday tools only. External harnesses such as **RoboHarness** also need joint control and the simulator (`play_frames`, `simulate_motion`). Those are on a second server that never starts by itself:
