@@ -365,8 +365,10 @@ def test_thrown_over_on_the_way_he_looks_for_it_again(he, monkeypatch):
     assert fell and far < 0.42 and abs(off) < 25 and any(m == "turn_right" for m, _ in him.did)
 
 
-def test_he_goes_around_what_stands_in_between(he):
-    him = he(("the red ball", 1.3, 0.0, 0.045), ("the box", 0.6, 0.02, 0.08))
+@pytest.mark.parametrize("box_m", [0.6, 0.95, 1.1])
+def test_he_goes_around_what_stands_in_between(he, box_m):
+    """Also when it is right before the ball, where he wants to stand himself."""
+    him = he(("the red ball", 1.3, 0.0, 0.045), ("the box", box_m, 0.02, 0.08))
     got = things.go_to_thing("the red ball")
     far, _ = him.room.far(him.room.things[0], him.at)
     assert got["right_in_front_of_me_now"] and far < 0.42 and not him.bumps and any(m.startswith("turn_") for m, _ in him.did)

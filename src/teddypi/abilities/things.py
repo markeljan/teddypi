@@ -411,6 +411,13 @@ class Walk(going.Floor):
             free = replace(free, cm=max(free.cm, toes + going.SPARE_CM))
         return replace(free, somebody=itself, feet=feet)
 
+    def _blocks(self, place: tuple) -> bool:
+        """Also what stands right before the thing, when he has come up to it and it keeps him from where he wants to stand: then
+        he comes from another side."""
+        free = self.free.cm - self._gone(place)[0] - going.SPARE_CM
+        return super()._blocks(place) or (self.rounds and bool(self.free.what) and not self.free.somebody
+                                          and free < going.LEAST_CM <= self._way(place))
+
     def _held(self, at: tuple[float, float, float], far: float) -> bool:
         """He has taken some steps, and it is hardly any nearer: he pushes against something that his eyes don't see."""
         was, first = self.first
