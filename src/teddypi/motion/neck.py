@@ -684,8 +684,8 @@ class Neck:
         back. So it begins when he does, and when his turn is broken off he still looks at them. them: in which direction
         they are, in the degrees of his heading (`attitude`); None: nobody is there, and he looks ahead meanwhile. tilt: so
         high he looks at them, None: as he does now. then: in the end he looks straight ahead and so high, down at his way,
-        as soon as they are nearly there and his camera has seen that his head has come along; None: still at them, by the
-        last degrees that his feet leave. turns: does he still turn? False: he has got round. None: that was broken off."""
+        as soon as they are nearly there and his camera has seen that his head has come along; None: still at them, as far as
+        his feet leave them aside. turns: does he still turn? False: he has got round. None: that was broken off."""
         before, out = self._glance(self._clock() - 0.2), Look(why=self._blocked("pan") or "")
         if not out.why and (before is None or before.body is None or plain(before.image)):
             out.why = TOO_LITTLE
@@ -758,8 +758,10 @@ class Neck:
                         self.angle["pan"] = GOES * self.command["pan"]
             self._sleep(TELLS_S)
         if on is not None and not cancelled() and (left := aside(0.0)) is not None:
-            far, then = FAR_DEG - 0.5, then if abs(left) <= 2 * AHEAD_DEG else None
-            self._looks({"pan": min(max(far, start), max(min(-far, start), left / GOES)) if then is None else 0.0})
+            to, then = left / GOES, then if abs(left) <= 2 * AHEAD_DEG else None
+            # from further aside he would not look down in a walk, and a little beside them is near enough
+            most = max(EASY_DEG - 0.5, min(abs(start), abs(to) - BESIDE_DEG))
+            self._looks({"pan": min(most, max(-most, to)) if then is None else 0.0})
         return on is not None, again, then
 
     def _looks(self, to: dict[str, float | None]) -> None:

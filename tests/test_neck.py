@@ -1059,6 +1059,12 @@ def test_while_his_feet_turn_him_to_somebody_his_eyes_stay_on_them(then):
     assert head.t < head.began + 4.7  # his camera has looked while he came to stand, and this is the last of it
 
 
+def test_only_so_far_aside_stays_his_head_that_he_can_see_his_way_in_a_walk():
+    """His feet have come round as near to them as they can. Sent on from there he looks down while he walks."""
+    n = aside(head := Turns(by=42))
+    assert head.turns_to(n, 54)[0].ok and neck.EASY_DEG - 1 < n.command["pan"] < neck.EASY_DEG
+
+
 def test_where_nobody_is_he_looks_ahead_meanwhile():
     n = aside(head := Turns(by=-100), pan=-60)
     got = n.along(None, tilt=0, turns=lambda: head.t < 4)

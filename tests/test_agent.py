@@ -86,7 +86,7 @@ def _body(lying, asleep=False):
     from teddypi.teddyd.studio import Studio
     b = Body.__new__(Body)
     b.senses, b.board, b.cancelled, b.abort_reason = FakeSenses(), _FakeBoard(), threading.Event(), None
-    b._tripping, b._guard, b._everyday, b.asleep = threading.Lock(), None, False, asleep
+    b._tripping, b._guard, b._everyday, b.overtaken, b.asleep = threading.Lock(), None, False, False, asleep
     b.motor = _FakeMotor(b.senses)
     b.notify, b.job = lambda topic, **data: None, 0
     if lying:
