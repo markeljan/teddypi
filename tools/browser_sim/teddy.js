@@ -470,9 +470,9 @@ export class Pivot extends Walk {
 
   rock() {
     const t = this.gait, off = Math.abs(this.heading) + this.g.FURTHER_DEG;
-    this.rounds = Math.max(1, Math.ceil(off / (2 * t.most) - 1e-6));
+    this.rounds = Math.max(1, Math.ceil((off - t.first + t.most) / (2 * t.most) - 1e-6));
     this.mostRounds = this.rounds + this.g.MORE_ROUNDS; this.grip = t.grip;
-    this.apart = [this.setApart(off / (2 * this.rounds), this.g.STAND.out)];
+    this.apart = [this.setApart(Math.min(t.first, off / (2 * this.rounds)), this.g.STAND.out)];
     this.ways = [];  // for every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back
     this.clock = this.waited = 0;  // seconds without the ones he waited, and how long he waits now
   }
@@ -522,7 +522,7 @@ export class Pivot extends Walk {
   plan() {
     const t = this.gait, n = this.apart.length, { TRUST_DEG, ONE_MORE, STAND } = this.g, steps = this.ways.length;
     if (steps < Math.min(n, this.rounds) && this.clock >= this.begins(steps)) {
-      this.ways.push(Math.abs(this.tips) > t.choose ? (this.tips > 0 ? 1 : -1) : steps ? -this.ways[steps - 1] : 1);
+      this.ways.push(Math.abs(this.tips) > t.choose ? (this.tips > 0 ? 1 : -1) : steps ? -this.ways[steps - 1] : -1);
     }
     if (n > this.rounds || this.clock < this.begins(n - 1) + t.shift_s - this.g.FRAME_S) return;
     const got = (this.heading < 0 ? -1 : 1) * (this.turned || 0);
@@ -559,7 +559,9 @@ export class Pivot extends Walk {
   pose() {
     const t = this.gait, { STAND, STAND_ARMS } = this.g, [first, other, over, k, way] = this.feet();
     const begins = this.heading > 0 ? 1 : -1, between = (x) => (1 - k) * STAND[x] + k * t[x];
-    const fix = k * clip(t.pitch_p * (this.pitch - t.upright) + t.pitch_d * this.dpitch, 12);
+    const rises = this.clock - this.begins(this.rounds) + t.twist_s - t.rise_at;  // he balances until he stands
+    const holds = rises < 0 ? k : smooth((t.rise_s - rises) / this.g.HOLDS_S);
+    const fix = holds * clip(t.pitch_p * (this.pitch - t.upright) + t.pitch_d * this.dpitch, 12);
     const sway = -this.offSide - clip(t.roll_p * this.roll + t.roll_d * this.droll, 15);
     const body = k * sway - begins * over * t.sway * t.out;  // + = to the left
     const edge = t.edge * Math.sin(Math.PI * way), pose = { ...STAND_ARMS };

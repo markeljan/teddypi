@@ -123,6 +123,7 @@ class Twists:
     ahead: float = 7.1
     lean: float = -0.11
     most: float = 17.7  # so far does half a twist turn him at most
+    first: float = 9.0  # ... and the first one, out of the stand: he sinks into his knees in it, and that tips him back
     grip: float = 0.89  # the share of what his feet do that he is expected to turn; then he goes by what he feels
     first_s: float = 0.31  # the first twist
     twist_s: float = 0.36  # ... one in the middle
@@ -130,10 +131,10 @@ class Twists:
     rise_at: float = 0.21  # so long after that one began he comes up into the stand
     rise_s: float = 0.84  # ... in this time
     calm: float = 8.3  # leaning further ahead or back than this, or about to, he waits before he lifts a foot
-    choose: float = 2.56  # leaning this far he steps to that side, ahead or back; else to the other than last time
+    choose: float = 7.0  # tipping this far he steps to that side, ahead or back; else to the other than last time
     shift_s: float = 0.12  # from the end of a twist until the foot comes up
     swing_s: float = 0.39  # it is in the air
-    back_s: float = 0.23  # and then until the next twist
+    back_s: float = 0.16  # and then until the next twist
     over_at: float = 0.02  # his weight begins to go over to the foot that stands, after the twist
     over_s: float = 0.18  # ... and takes so long
     home_at: float = -0.24  # then back to the middle, after the step
@@ -154,7 +155,7 @@ class Twists:
     ankle_share: float = 2.66
     upright: float = 0.5
     level: float = 0.7
-    level_share: float = 1.0
+    level_share: float = 0.55  # no more of what he feels in the stand is true, and all of it at once tipped him back
     level_rate: float = 0.47
     level_at: float = 0.31
     side_level: float = 2.44
@@ -242,6 +243,7 @@ TURN_AGAIN, TURN_TRIES = 7.0, 3  # so many degrees off at the end are worth 3 s 
 # many degrees further: in the last twist he comes up into the stand already, and it turns him less.
 TRUST_DEG, ONE_MORE, MORE_ROUNDS, FURTHER_DEG = 10.0, 1.35, 3, 5.0
 WAIT_S, TIPS_S = 0.6, 0.14  # he waits so long at most until he does not rock; in this time what he tips shows as a lean
+HOLDS_S = 0.2  # at the end of a quick turn he stops balancing only so long before he stands
 
 
 def _smooth(x: float) -> float:
@@ -599,8 +601,9 @@ class Pivot(Walk):
     other back, and he turns between them, by up to 40 degrees in a third of a second. As soon as one of them carries
     more than two thirds of him, the light one only slides along and he stays where he is. That is why the turn of
     `Walk`, whose feet slide while his weight goes over, takes so many steps. After a twist one long step crosses his
-    feet over for the next one: the foot behind goes ahead of the other, or the one ahead goes behind it, by turns or to
-    where he leans. The first twist begins with his feet side by side, the last one brings them there."""
+    feet over for the next one: the foot behind goes ahead of the other, or the one ahead goes behind it. Each of these
+    carries him by a step, so they come by turns, and he stays on the spot. Only when he tips far he steps to that side.
+    The first twist begins with his feet side by side, the last one brings them there."""
 
     def __init__(self, heading: float, twists: Twists | None = None) -> None:
         self.twists = t = twists or TWISTS
@@ -613,11 +616,12 @@ class Pivot(Walk):
     def _rock(self) -> None:
         """He does not sway before a twist. How many rounds of a step and a twist it takes, and how far apart his feet
         go first."""
-        off = abs(self.heading) + FURTHER_DEG
-        self.rounds = max(1, math.ceil(off / (2 * self.twists.most) - 1e-6))
-        self.most_rounds, self.grip = self.rounds + MORE_ROUNDS, self.twists.grip
-        self.apart = [self._apart(off / (2 * self.rounds), STAND.out)]  # mm from the middle, after every twist
-        self.ways: list[int] = []  # every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back
+        off, t = abs(self.heading) + FURTHER_DEG, self.twists
+        self.rounds = max(1, math.ceil((off - t.first + t.most) / (2 * t.most) - 1e-6))
+        self.most_rounds, self.grip = self.rounds + MORE_ROUNDS, t.grip
+        self.apart = [self._apart(min(t.first, off / (2 * self.rounds)), STAND.out)]  # mm from the middle, after every twist
+        self.ways: list[int] = []  # every round: 1 when the foot behind steps ahead, -1 when the one ahead steps back,
+        # and that is the first: after the first twist he tips back, on his real carpet too (2026-12-29)
         self.clock = self.waited = 0.0  # seconds without the ones he waited, and how long he waits now
 
     def steer(self, forward: float | None = None, side: float | None = None, turn: float | None = None,
@@ -695,7 +699,7 @@ class Pivot(Walk):
         t, n, (now, since) = self.twists, len(self.apart), self._round()
         self.ending |= now == self.rounds - 1 and since > t.round_s  # he comes up already
         if len(self.ways) < min(n, self.rounds) and self.clock >= self._begins(len(self.ways)):
-            tips, last = self._tips(), self.ways[-1] if self.ways else -1
+            tips, last = self._tips(), self.ways[-1] if self.ways else 1
             self.ways.append((1 if tips > 0 else -1) if abs(tips) > t.choose else -last)
         if n > self.rounds or self.clock < self._begins(n - 1) + t.shift_s - FRAME_S:
             return
@@ -744,7 +748,9 @@ class Pivot(Walk):
         t, (first, other, over, k, way) = self.twists, self._feet()
         begins = 1 if self.heading > 0 else -1  # the side that steps first
         height, ahead, lean = ((1 - k) * getattr(STAND, x) + k * getattr(t, x) for x in ("height", "ahead", "lean"))
-        fix = k * _clip(t.pitch_p * (self.pitch - t.upright) + t.pitch_d * self.dpitch, 12.0)
+        rises = self.clock - self._begins(self.rounds) + t.twist_s - t.rise_at  # so long since he began to come up
+        holds = k if rises < 0 else _smooth((t.rise_s - rises) / HOLDS_S)  # he balances until he stands
+        fix = holds * _clip(t.pitch_p * (self.pitch - t.upright) + t.pitch_d * self.dpitch, 12.0)
         sway = -self.off_side - _clip(t.roll_p * self.roll + t.roll_d * self.droll, 15.0)
         body = k * sway - begins * over * t.sway * t.out  # + = to the left
         edge, pose = t.edge * math.sin(math.pi * way), dict(STAND_ARMS)

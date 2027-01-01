@@ -353,10 +353,10 @@ two of three stay within; in six of these worlds he cannot even stand):
 | `turn_right`, three counts | 7 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
 | `turn_left`, six counts | 10 | 6 ± 5 cm | 88 ± 5 degrees | 12 s |
 | `turn_right`, six counts | 7 | 7 ± 5 cm | 89 ± 4 degrees | 12 s |
-| `quick_left`, three counts | 11 | 4 ± 3 cm | 51 ± 6 degrees | 3 s |
-| `quick_right`, three counts | 6 | 4 ± 3 cm | 50 ± 5 degrees | 3 s |
-| `quick_left`, six counts | 13 | 7 ± 4 cm | 95 ± 5 degrees | 5 s |
-| `quick_right`, six counts | 12 | 8 ± 5 cm | 96 ± 5 degrees | 4 s |
+| `quick_left`, three counts | 8 | 2 ± 1 cm | 49 ± 5 degrees | 3 s |
+| `quick_right`, three counts | 9 | 3 ± 1 cm | 49 ± 5 degrees | 3 s |
+| `quick_left`, six counts | 12 | 3 ± 2 cm | 94 ± 4 degrees | 5 s |
+| `quick_right`, six counts | 12 | 3 ± 2 cm | 95 ± 4 degrees | 5 s |
 
 In worlds twice as uncertain as his own, with servos up to 25 ms later still, he fell in 54 of 1204 walks, side steps
 and turns before the turn got its slower steps. With the numbers of 25 December it was 253 of 1204.
@@ -395,17 +395,35 @@ simulator:
   numbers for that way a quarter turn still took him 6.9 s.
 - `Pivot` does it in big twists: up to 45 mm each way with his weight in the middle, up to 40 degrees in a third of a
   second. After each one his feet are far apart, one ahead and one behind, and have to change places for the next. That
-  takes **one long step**: the foot behind goes ahead of the other, or the one ahead goes behind it, by turns, so that
-  he stays on the spot. With two short steps, one for each foot, it took him half a second longer and he fell as often.
-- **He steps to where he leans** (`choose`), so that the step catches him, and lifts no foot while he rocks (`calm`).
-- After the last twist he comes up slowly (`rise_s`). When he straightened up at once, he tipped over backward.
+  takes **one long step**: the foot behind goes ahead of the other, or the one ahead goes behind it. With two short
+  steps, one for each foot, it took him half a second longer and he fell as often.
+- **Each of these steps carries him by 3 cm**, ahead or back, so they come by turns and he stays on the spot. The first
+  one goes back, because after the first twist he tips back, by 3 to 7 degrees in all eight recordings of his real
+  turns. Only when he tips by more than 7 degrees he steps to that side, so that the step catches him (`choose`), and he
+  lifts no foot while he rocks (`calm`). Until 1 January 2027 2.6 degrees were enough for that, so several steps in a
+  row went the same way: two quarter turns took him 14 cm away on his real carpet. In 1428 simulated turns a quarter
+  turn now ends 4 cm from where he began (before 5.4; one in ten beyond 7.4, before 11.4) and a half turn 6 (before 8.6;
+  11.4, before 17.1).
+- **Half of his falls came in the first second and a half**, backward: he sinks into his knees while he begins to twist,
+  and that tips him back by 7 degrees, on his real carpet by 5. So the first twist is half as big as the others now
+  (`first`). And he puts right only half of the lean that he feels in his stand (`level_share`): in 480 simulated stands
+  the true lean was 0.49 to 0.58 of the felt one, the rest is the error of his balance sense.
+- **The other half came in the last half second**, backward too. After the last twist he comes up slowly (`rise_s`),
+  because he tipped over when he straightened up at once, and his ankles stopped balancing as he came up. Now they
+  balance until 0.2 s before he stands (`HOLDS_S`).
+- **With both he falls less often**: in the same 4570 fresh turns 99 times instead of 154 (30 degrees 9 and 22 of 766, 60
+  degrees 24 and 28 of 759, 90 degrees 26 and 47 of 1519, 180 degrees 40 and 57 of 1526). A quarter turn takes 5.2 s in
+  them instead of 5.6 and a half turn 10.1 instead of 10.7, because the pause after each step is shorter (`back_s`).
+  Shorter still, he has to wait longer until he is calm. His weight further ahead in the first twist, his torso bent, or
+  down into his knees before he twists: none of it helped. Smaller twists all the way hardly did either (54 falls
+  instead of 67 in 1901 turns), and they take longer.
 - After every twist his gyro tells him how far he has come, and so how far apart his feet go for the next one, or
   whether it takes one more.
 - The numbers (`Twists`) come from a search over 36 of them at once, some 50,000 simulated turns, in three kinds of
   worlds: the usual ones, those his own lab believes in after 115 real moves, and those that fit six of his real walks.
-  In 1536 fresh ones of all three kinds a quarter turn takes him 5.6 to 6.7 s and 45 degrees 3.4 to 4.5 s, on average he
-  comes within 5 degrees of what he was told, and he falls in 3 of 100. That is no more than with the slow turn: in the
-  same 1152 worlds he fell 38 times with this one and 42 times with that.
+  In 1536 fresh ones of all three kinds a quarter turn took him 5.6 to 6.7 s then and 45 degrees 3.4 to 4.5 s, on average
+  he came within 5 degrees of what he was told, and he fell in 3 of 100 (since 1 January in 2). That was no more than with
+  the slow turn: in the same 1152 worlds he fell 38 times with this one and 42 times with that.
 - **So he turns when nobody says how**, since 29 December, 6 am: whoever asks him to turn, to look at them or to come has
   called for `BodyClient.turn`, and that takes the big twists. He watches them himself (`motion/around.py`): when they
   throw him or get him nowhere, he does the rest of that turn step by step, and after the second time in a row every turn
@@ -632,8 +650,8 @@ middle, in 24 worlds for each place:
 - **He stopped too late.** 64 short walks to a spot, 5 to 16 cm away, all ended 2 to 3 cm behind it, so in half of his tries his
   toes pushed the ball away before he could kick it. Now every walk to a spot stops 3 cm sooner (`going.STOPS_CM`) and ends
   within 2 cm of it, from 5 to 50 cm. When he comes from further away he stops another 4 cm before that and looks down first.
-- **A quick turn carries him**, a quarter turn 9 cm ahead and 8 to the side, and his legs know that to 2 cm. With the ball right
-  beside his foot he has to reckon with it, or he stands on the ball.
+- **A quick turn carries him**, and his legs know that to 2 cm. With the ball right beside his foot he has to reckon with it, or
+  he stands on the ball. It was up to 12 cm for a quarter turn then, and is 4 since the same afternoon (`Twists.choose`).
 - His toes end 6 cm before the middle of his soles, so a ball nearer than 9 he may push away on his last step. He aims for 11.
 - **Rehearsed** with the whole simulated Teddy, a drawn camera and a ball that rolls: 20 places all around him, up to 1.5 m away,
   and on a carpet as hard as his 6 more. 26 kicks, each time with the first one, and no fall. His foot swings 18 to 33 s after

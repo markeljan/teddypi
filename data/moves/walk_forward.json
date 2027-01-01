@@ -2,15 +2,15 @@
  "gait": "walk_forward",
  "description": "Walk forward, about 6 cm per count. Steers against leaning and pushes.",
  "verified": {
-  "digest": "468bcfc9e7ce7b786bb9",
+  "digest": "c4f45c716fa9256dea51",
   "worlds": 64,
   "passed": 63,
   "tilt_deg": 17.0,
   "travel": {
    "steps": 3,
    "forward_m": 0.189,
-   "left_m": -0.0,
-   "turn_deg": 1.795
+   "left_m": -0.002,
+   "turn_deg": 2.24
   },
   "seconds": 6.3,
   "t": "2027-01-01",

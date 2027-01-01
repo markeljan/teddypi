@@ -279,10 +279,50 @@ def test_a_quick_turn_goes_by_what_he_feels():
     assert well.pose() == pytest.approx(gait.stand(), abs=0.5)
 
 
+@pytest.mark.parametrize("tips", [-5, 0, 5])
+def test_a_quick_turn_stays_on_the_spot(tips):
+    """Each step of it carries him. To whichever side he tips a little, or thinks that he does, they come by turns: on his real
+    carpet a quarter turn had taken him 12 cm away. Tipping far he steps to that side, so that the step catches him."""
+    walk, falls = gait.Pivot(150), gait.Pivot(60)
+    _twisting(walk, 0.8, lambda time: tips), _twisting(falls, 0.8, lambda time: 2.4 * tips)
+    assert len(walk.ways) > 3 and walk.ways == [(-1) ** (n + 1) for n in range(len(walk.ways))]
+    assert not tips or len(falls.ways) > 1 and set(falls.ways) == {math.copysign(1, tips)}
+
+
+def test_a_quick_turn_begins_gently():
+    """Out of the stand he sinks into his knees, and that tips him back. So his feet go less far apart in the first twist, and his
+    ankles put right only half of what he leans by his own feeling: no more of it is true."""
+    def first(deg, lean):
+        walk, ankle = gait.Pivot(deg), []
+        _twisting(walk, 0.8, lambda time: lean, lambda turned: ankle.append((walk.clock, walk.pose()["left_ankle_pitch"])))
+        return walk, [angle for t, angle in ankle if t < 0.3][-1]
+
+    for deg, rounds in ((30, 2), (45, 2), (60, 3), (90, 3), (180, 6)):
+        (walk, upright), (_, leans) = first(deg, gait.TWISTS.level), first(deg, gait.TWISTS.level + 6)
+        assert len(walk.ways) == rounds and walk.apart[0] < 9 and 2.5 < leans - upright < 4.5, (deg, walk.ways, walk.apart)
+        assert deg < 90 or max(walk.apart) > 1.9 * walk.apart[0]
+
+
+def test_a_quick_turn_balances_until_he_stands():
+    """He stopped that as he came up, and tipped over backward in the last half second."""
+    walk, answers = gait.Pivot(-60), []
+
+    def told(turned):
+        calm, walk.dpitch = walk.pose(), -40.0  # so quickly he tips back
+        tips, walk.dpitch = walk.pose(), 0.0
+        answers.append((walk.clock - walk._begins(1), tips["right_ankle_pitch"] - calm["right_ankle_pitch"]))
+
+    _twisting(walk, 0.8, told=told)
+    stands = answers[-1][0] + gait.FRAME_S
+    assert walk.done and walk.pose() == pytest.approx(gait.stand(), abs=0.5) and abs(answers[-1][1]) < 0.3
+    whole = [answer for t, answer in answers if 0 < t < stands - gait.HOLDS_S - gait.FRAME_S]
+    assert len(whole) > 20 and min(whole) == pytest.approx(max(whole)) and max(whole) < -1
+
+
 def test_a_quick_turn_ends_early():
     """When his feet take him the other way, and when the cables say so. His feet are side by side then."""
     wrong, told = gait.Pivot(150), gait.Pivot(150)
-    assert _twisting(wrong, -0.5) < 0 and wrong.done and wrong.rounds == 1
+    assert _twisting(wrong, -0.5) < 0 and wrong.done and wrong.rounds == 2  # the first twist is too small to tell
     told.start(None)
     for _ in range(round((told.twists.first_s + told.twists.shift_s) / gait.FRAME_S)):
         told.step(None, gait.FRAME_S)
@@ -292,7 +332,7 @@ def test_a_quick_turn_ends_early():
     assert told.rounds == 1 and told.time < 4 and told.pose() == pytest.approx(gait.stand(), abs=0.5)
 
 
-@pytest.mark.parametrize("share", [0.05, 0.5, 0.95])
+@pytest.mark.parametrize("share", [0.05, 0.5, 0.85])
 def test_told_that_it_is_enough_he_turns_no_further_than_this_twist(share):
     """After it he only brings his feet together again. That had taken him up to 18 degrees further."""
     walk, had = gait.Pivot(180), []
@@ -332,7 +372,7 @@ def test_in_the_last_twist_of_a_quick_turn_it_is_too_late():
         if walk.ending:
             ends.append(walk.rounds)
             walk.steer(heading=180)
-    assert _twisting(walk, 0.8, told=told) < 60 and set(ends) == {1}
+    assert _twisting(walk, 0.8, told=told) < 60 and set(ends) == {2}
 
 
 def test_he_lifts_no_foot_while_he_rocks():

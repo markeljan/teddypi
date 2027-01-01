@@ -73,14 +73,14 @@ WALKS = {"period": (0.9, 1.4), "height": (168, 204), "out": (46, 60), "ahead": (
          "lift": (10, 36), "swing": (0.24, 0.46), "push": (0, 7), "hip_out": (0, 7), "ankle_out": (-4, 4),
          "arms": (4, 22), "roll_p": (0, 0.3), "roll_d": (0, 0.06), "pitch_p": (-0.1, 0.1), "pitch_d": (0, 0.05),
          "ankle_share": (0, 6), "level_rate": (0.15, 0.8), "level_at": (-2, 2), "side_level": (0, 5)}
-TWISTS = {"height": (165, 205), "out": (50, 66), "ahead": (0, 20), "lean": (-4, 6), "most": (12, 26), "grip": (0.5, 1),
-          "first_s": (0.15, 0.5), "twist_s": (0.2, 0.5), "last_s": (0.15, 0.5), "rise_at": (0, 0.6),
+TWISTS = {"height": (165, 205), "out": (50, 66), "ahead": (0, 20), "lean": (-4, 6), "most": (12, 26), "first": (4, 20),
+          "grip": (0.5, 1), "first_s": (0.15, 0.5), "twist_s": (0.2, 0.5), "last_s": (0.15, 0.5), "rise_at": (0, 0.6),
           "rise_s": (0.4, 1.3), "calm": (2, 14), "choose": (0, 10), "shift_s": (0.05, 0.4), "swing_s": (0.2, 0.6),
           "back_s": (0, 0.4), "over_at": (0, 0.2), "over_s": (0.12, 0.5), "home_at": (-0.3, 0.2), "home_s": (0.15, 0.6),
           "sway": (0.3, 1), "follow": (0, 1.3), "lift": (10, 36), "push": (0, 7), "hip_out": (0, 9),
           "ankle_out": (-4, 4), "edge": (-5, 20), "arms": (-30, 30), "roll_p": (0, 0.3), "roll_d": (0, 0.06),
-          "pitch_p": (-0.1, 0.1), "pitch_d": (0, 0.05), "ankle_share": (0, 6), "level_rate": (0.15, 0.8),
-          "level_at": (0, 2), "side_level": (0, 5)}
+          "pitch_p": (-0.1, 0.1), "pitch_d": (0, 0.05), "ankle_share": (0, 6), "level_share": (0.2, 1),
+          "level_rate": (0.15, 0.8), "level_at": (0, 2), "side_level": (0, 5)}
 
 
 @dataclass(frozen=True)

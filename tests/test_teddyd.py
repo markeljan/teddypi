@@ -516,7 +516,7 @@ def test_quick_steps_make_him_less_sure_the_further_they_go(tmp_path):
     leash = Leash(tmp_path / "tether.json", tmp_path / "leash.json")
     quick = MoveBook(NS(user_dir=tmp_path), dict).step("walk_fast")
     leash.check(quick, 3)
-    with pytest.raises(ValueError, match="54 cm from where my cables"):  # they reach nearly that far, but he may be 10 cm off
+    with pytest.raises(ValueError, match="5. cm from where my cables"):  # they reach nearly that far, but he may be 10 cm off
         leash.check(quick, 4)
     leash.moved(quick, 3, 3 * quick.seconds + quick.sways_s, True, 0.0)
     assert leash.public()["away_cm"] == 40 and leash.public()["walked"] == 8

@@ -323,7 +323,7 @@ def walking() -> dict:
             "SIDE_MAX", "SIDE_S", "ANKLE_MAX",
             "STILL_DPS", "STILL_S", "SETTLE_S", "TURN_TRIES", "TURN_AGAIN", "STUCK_DEG", "STUCK_S", "WRONG_DEG", "ENOUGH",
             "FURTHER", "FURTHER_S", "FRAME_S", "CATCH_MAX", "SINK_S", "ARMS_OUT", "TRUST_DEG", "ONE_MORE",
-            "MORE_ROUNDS", "FURTHER_DEG", "WAIT_S", "TIPS_S")
+            "MORE_ROUNDS", "FURTHER_DEG", "WAIT_S", "TIPS_S", "HOLDS_S")
     steps = {k: dataclasses.asdict(getattr(gait, k)) for k in ("WALK", "SPIN", "QUICK", "FIRM", "TWISTS", "STAND")}
     return {k: getattr(gait, k) for k in keep} | steps | {"STAND_ARMS": gait.STAND_ARMS}
 

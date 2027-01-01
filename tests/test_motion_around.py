@@ -750,7 +750,7 @@ def test_on_his_cables_he_turns_there_only_as_far_as_his_neck_does_not(views):
     body.state = lambda: Body.state(body) | {"tether": {"on": True}}
     around.remember((-1.0, -0.6))  # 149 degrees to his right
     got = face(body, room := Room(body, r149={"facing": True}))
-    assert room.looks == 2 and -89 - NEAR_QUICK < body.feet[1] < -75
+    assert room.looks == 2 and -89 - NEAR_QUICK < body.feet[-1] < -75
     assert "cable" in got.why  # all the way he does not get
 
 
