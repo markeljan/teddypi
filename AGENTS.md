@@ -22,6 +22,9 @@ only the section you need.
   is mine, what tips me over twice I give up, and my next dreams fit me better.
   "Keep trying new things until I stop you" is `lab_practise({keep_on: true})`: then I also try what I dream meanwhile,
   every ten minutes. A stop ends it. I never begin it by myself.
+- Hiwonder's own 116 recordings are in `data/original/`. Asked to try those, or one of them: `uv run python
+  tools/try_moves.py --original` does on my body the 73 that keep me on my feet in my simulator, the gentlest first, in
+  about ten minutes, and says how many worked (`--original twist huibi`: only these).
 - Everyday MCP tools: `move`, `turn`, `go`, `posture`, `get_up`, `gesture`, `look`, `look_around`, `perceive`, `say`, `stop`,
   `status`, `run_skill`, `change_move`, plus `lab_moves`, `lab_try`, `lab_save`, `lab_run`, `lab_dream`, `lab_practise`,
   `settings`, `ability`, `build` ("Changing myself" below), and `update_myself` when my human asks me to get my newest
