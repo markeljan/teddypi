@@ -114,6 +114,7 @@ STILL_S, STILL_DEG, CALM_S = 0.15, 1.0, 3.0  # a view that turns less meanwhile 
 SWAY_S, NEXT_S = 1.1, 0.08  # in a walk he leans the same way again after so long; so often he looks for it
 PROBE_DEG, PROBES = 3.0, 3  # the small step that shows whether the head still follows, and how often to try it
 MIN_POINTS, SURELY = 12, 30  # so many that agree tell how the view has turned; so many, also where the whole pictures don't
+COMMON = 0.3  # two pictures that have less of what they show in common than this say nothing of a turn
 SAME = 0.6  # two pictures that are at least so much alike (`likeness`) show the same, below the second number something else
 OTHER = 0.4
 LEAD = 0.2  # and so much less alike they have to be for any turn that is not the one
@@ -351,16 +352,16 @@ def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[
     import cv2
 
     (a, b), ((y, x), rays), out = (small(before), small(after)), lens.grid, []
-    least = len(rays) * (0.3 if still[0] is None and still[1] is None else LITTLE)
-    if still[1] is not None:
-        counts = still[1][y // 2, x // 2]
-        y, x, rays = y[counts], x[counts], rays[counts]
     at, rays = (y[::every], x[::every]), rays[::every]
+    counts = None if still[1] is None else still[1][at[0] // 2, at[1] // 2]
     for turn in turns:
         p, ok = lens.pixels(rays @ turn.T)
+        shared = ok.mean()
         if still[0] is not None:
             ok &= _among(p, still[0])
-        if ok.sum() * every < least:
+        if counts is not None:
+            ok &= counts
+        if shared < COMMON or ok.mean() < LITTLE:
             out.append(-1.0)
             continue
         x, y = cv2.remap(a, ((p[ok] - 1.5) / 4)[None], None, cv2.INTER_LINEAR).ravel(), b[at][ok]
@@ -1240,8 +1241,8 @@ class Neck:
                 out.why = STOPPED
                 return False
             step = math.copysign(min(abs(left), STEP_DEG if axis == "pan" else NOD_DEG), left)
-            if not stepped:
-                step = left
+            if not stepped:  # what he took another corner of the room for he would take it for again: so then not as wide
+                step = math.copysign(min(abs(left), WIDE_DEG[axis] / 2), left) if leapt else left
                 ms = math.ceil(max(ms, MS_PER_DEG * max(abs(step), LEAST_DEG)))
             elif axis == "pan":
                 self._breathe(step)
@@ -1462,14 +1463,14 @@ class Neck:
     def _says(self, before: Glance | None, after: Glance | None, axis: str, step: float, look: Callable, lively: bool = False
               ) -> tuple[str, dict | None]:
         """`look`, also where somebody moves right before him, and too little else is there to say. Then they have to: whom he
-        sees pass by in a wide turn shows whether his head has gone. But not how far, and no servo goes further than told."""
+        sees pass by in a wide turn shows whether his head has gone or hangs. But not how far, and no servo goes further than
+        told."""
         (why, went), told = look(before, after, axis, step), self.least[axis] * step
         if lively or _lively(before, after):
             if why and abs(told) >= FOLLOW_DEG and (every := look(before, after, axis, step, every=True)[1]):
-                lacks = abs(told) - math.copysign(1, told) * every[axis]
-                if abs(lacks) <= min(abs(told) / 2, 2 * max(PLAY_DEG, NEAR * abs(told))):
+                if abs(told - every[axis]) <= min(abs(told) / 2, 2 * max(PLAY_DEG, NEAR * abs(told))):
                     return "", every | {axis: told}
-                if lacks >= FOLLOW_DEG:
+                if _stuck(every[axis], step):
                     return "", every
             if went and abs(went[axis]) > abs(told) and not _odd(went[axis], step):
                 return "", went | {axis: told}

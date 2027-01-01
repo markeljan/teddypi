@@ -141,7 +141,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 - Somebody who carries him, or stands up in front of him, changes the view like a servo that shoots off. That is probably
   how his sound tilt servo came to be locked on 2026-12-23. So he starts only while the view holds still. After a step that
   looks wrong the head goes back; when the old view does not return, a small step the other way shows whether the head
-  still follows. If not, or if it shoots off twice, that axis is locked, also after a restart. He says so (`warn`). Where
+  still follows. If not, or if it shoots off twice, that axis is locked, also after a restart. He says so (`warn`). The second
+  time he goes in turns of 20 degrees at most, which his camera can follow: after the same wide one he would only be mistaken
+  once more. Where
   he sees too little to tell, a wall or a dark room, a look ends without a lock, and he does not turn his head aside at all.
 - Somebody who sits right before him and talks with their hands fills his picture and goes to and fro in it, and his camera
   took that for a servo that shoots off or runs into something. In drawn rooms, with plain walls behind a visitor half a metre
@@ -152,7 +154,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   them pass by, so his head has gone, and how far the servo knows better (`_says`). Of 60 necks none is locked now, 535 of 540
   looks end where they should, at most 3.3 degrees off, and in empty rooms they take as long as before. A servo that hangs he
   notices all the same while somebody sits a metre away, 30 of 30. At half a metre it is 11 of 15 within six looks, and mostly
-  he says before that he can't tell.
+  he says before that he can't tell. How much two pictures have in common counts as before, with whoever moves there: for a few
+  hours it was less, and then he took one end of a wall for the other again. Of 252 looks 60 degrees aside 24 were 7 to 11
+  degrees off, and a neck was locked. Now all 252 are right.
 - Over a plain carpet he sees too little, too. Until 31 December his head stayed where it was then: before something in his way
   he had looked at the floor to his left, could not turn to the other side nor back, and walked on with his head at 53 degrees.
   In drawn rooms that was one look aside in four, with his head down at -32. Now he turns his head aside while it is up, and

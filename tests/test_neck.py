@@ -1176,6 +1176,29 @@ def test_somebody_who_talks_with_their_hands_before_him_is_no_fault_of_his_neck(
         assert (n.command["pan"], n.command["tilt"]) == pytest.approx(to, abs=0.1)
 
 
+@pytest.mark.parametrize("beside", [-27, -50])
+def test_with_somebody_before_him_he_takes_no_corner_of_the_room_for_another(beside):
+    """2027-01-01: far aside two pictures had so little in common that something else looked more like it. He believed an angle
+    nine degrees wrong, and once that his head had gone the other way, and locked it."""
+    head, n = before_somebody(beside, world=wall(0, 90, 180, -90))
+    for pan in 60, -60, 60:
+        head.t += 2
+        got = n.aim(pan, 0)
+        assert not n.locked and (got.ok or pan < 0)  # so far to the other side nobody can say, before such a wall
+        assert got.pan == pytest.approx(head.at("pan", head.t), abs=2) or not got.ok
+
+
+def test_what_he_took_for_another_corner_he_does_not_ask_in_the_same_way_again(tmp_path, monkeypatch):
+    """The answer would be the same, and it would lock his neck. In smaller turns his camera can follow it."""
+    n, real = make(head := Head(gain=neck.GOES), tmp_path), neck.Neck._measure
+    monkeypatch.setattr(neck.Neck, "_measure", lambda self, a, b, axis, step, every=False: (
+        ("", {"pan": -43.5, "tilt": 0.0}) if step > 40 else real(self, a, b, axis, step, every)))
+    n.clear = dict(neck.RANGE)
+    look = n.aim(60, 0)
+    assert look.ok and not n.locked and look.pan == pytest.approx(head.pan, abs=1) and head.pan == pytest.approx(54, abs=1)
+    assert [s.get("note") for s in look.steps] == ["leapt", None, None, None]
+
+
 @pytest.mark.parametrize("hangs, to", [("pan", (20, 0)), ("pan", (-50, 10)), ("tilt", (0, -40))])
 def test_a_servo_that_hangs_he_notices_with_somebody_before_him_too(hangs, to):
     head, n = before_somebody(-20, hangs=hangs)
