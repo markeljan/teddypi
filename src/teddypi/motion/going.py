@@ -50,15 +50,14 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.core.files import kept
 from teddypi.motion import usual
-from teddypi.motion.around import (THERE_DEG, TICK_S, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
-                                   measured)
-from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, past, towards
+from teddypi.motion.around import (THERE_DEG, TICK_S, UNKNOWN_M, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
+                                   measured, remember, spot_from, towards)
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, TILT, TOES, Free, past
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
 ABOUT_M = 0.05  # that is near enough to it: a step
 SHARE = 0.8  # of the way that is left at once: how far away somebody is he can only guess while he does not see their feet
-UNKNOWN_M = 1.2  # so far away is who comes without a guess
 ASTRAY_DEG = 15.0  # so far off his way he turns before he goes on, where nobody steers him while he walks
 MOST, FAR = 5, 40  # steps at once where he does not see the floor, and where he does
 TRIES = 6  # so many turns and walks in a row may bring him no nearer, then he gives up
@@ -162,22 +161,21 @@ def their_face(turning: Turning) -> float:
 def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | None, ahead: Callable[..., Free],
                walks: dict[str, str], out: Went, where: Sequence[float] | None = None) -> None:
     """`come`, until he is there with his feet. BodyError: it does not work. Ended when somebody ended it. where: see `find`."""
-    def who(jpeg: bytes):
-        """Meanwhile he looks down for the way. When his head is turned aside, perhaps he has to look further that way."""
-        says = beside(look, jpeg)
+    def down() -> None:
+        """While a model looks who is there he looks down for the way. When his head is turned aside, perhaps he has to look
+        further that way."""
         if abs(turning.pan) <= THERE_DEG:
             turning.straighten(TILT)
-        return says.result()
 
     def seek(x: float | None = None, where: Sequence[float] | None = None) -> tuple[float, float]:
         """How many metres away they are, and how many degrees to his left."""
         nonlocal since, came, spot
-        since, came, faced = time.monotonic(), 0.0, find(turning, who, x, where)
+        since, came, faced = time.monotonic(), 0.0, find(turning, look, x, where, down)
         out.person = faced.person
         if not faced.found:
             raise Lost(faced.why or "I don't see anybody")
         they = _guess(faced.person or {}, out), turning.goal - turning.heading
-        spot = _spot(_now(turning.body).place, they)
+        spot = spot_from(_now(turning.body).place, they)
         return they
 
     since = came = 0.0  # when he looked for them, and how far he has walked since
@@ -192,7 +190,9 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
             if them is None:
                 turning.straighten()
                 view = turning.view()
-                if not (people := who(_jpeg(view)).people):
+                says = beside(look, _jpeg(view))
+                down()
+                if not (people := says.result().people):
                     raise Lost("I don't see them any more")
                 out.person = min(people, key=lambda p: abs(bearing(p["x"], view)))  # still the same one
                 them = _guess(out.person, out), bearing(out.person["x"], view)
@@ -215,7 +215,7 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
             else:
                 turning.straighten(TILT)
             most = math.inf if sure else max(LEAST_CM, 100 * SHARE * (far - NEAR_M))
-            floor = Floor(turning, ahead, _spot(_now(turning.body).place, them), free, NEAR_M, most, not turning.cables)
+            floor = Floor(turning, ahead, spot_from(_now(turning.body).place, them), free, NEAR_M, most, not turning.cables)
             went, spot = floor.walk(walks), floor.to
             came, out.walked_cm = came + went, out.walked_cm + went
             free = floor.here()
@@ -225,6 +225,7 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
     finally:
         if sure:
             out.person = (out.person or {}) | {"distance_m": round(them[0], 2)}
+            remember(spot)
 
 
 def _guess(person: dict, out: Went) -> float:
@@ -503,7 +504,7 @@ class Floor:
         aside = free.off - towards(free.at, self.to)[1]
         far = min(free.cm - SPARE_CM if free.what else LEG_CM,
                   (cm + 100 * TOES + PAST_CM) / max(0.1, math.cos(math.radians(aside))))
-        leg = Floor(turning, self.ahead, _spot(free.at, (far / 100, free.off)))
+        leg = Floor(turning, self.ahead, spot_from(free.at, (far / 100, free.off)))
         went = leg.walk(walks)
         self.rounded, self.stands, side = True, leg.stands, 1 if aside > 0 else -1
         turning.past.append(side if went >= LEAST_CM else -side)  # no way after all: then on the other one
@@ -565,7 +566,7 @@ class Floor:
             free = replace(free, cm=cm, what=self.free.what, somebody=self.free.somebody)
         self.free, self.missed = free, 0
         if self.near_m and free.feet:
-            self.to, self.lost = _spot(free.at, free.feet), 0
+            self.to, self.lost = spot_from(free.at, free.feet), 0
             if not self.sees:
                 self.sees, self.most_cm = True, 100 * AFTER * math.dist(self.to, self.began)
         elif self.sees:
@@ -609,7 +610,7 @@ class Told(Floor):
     def __init__(self, turning: Turning, ahead: Callable[..., Free], move: str, count: int, before: int = 0,
                  heading: float | None = None) -> None:
         now = _now(turning.body)
-        super().__init__(turning, ahead, _spot(now.place, (AFAR_M, 0.0)), Free(AGAIN_CM))
+        super().__init__(turning, ahead, spot_from(now.place, (AFAR_M, 0.0)), Free(AGAIN_CM))
         if heading is not None:
             self.to = _afar(now, heading)
         self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
@@ -745,13 +746,7 @@ def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callabl
 
 def _afar(now: BodyState, heading: float) -> tuple[float, float]:
     """The spot that he goes to when he is only told in which direction."""
-    return _spot(now.place, (AFAR_M, _wrap(heading - now.heading)))
-
-
-def _spot(at: tuple[float, float, float], seen: tuple[float, float]) -> tuple[float, float]:
-    """What is so many metres away and so many degrees to his left, as `now().place` counts."""
-    a = math.radians(at[2] + seen[1])
-    return at[0] + seen[0] * math.cos(a), at[1] + seen[0] * math.sin(a)
+    return spot_from(now.place, (AFAR_M, _wrap(heading - now.heading)))
 
 
 def _at_his_toes(free: Free | None) -> bool:

@@ -18,9 +18,12 @@ import pytest
 
 from teddypi.companion.attention import STOP_WORDS, Social
 from teddypi.companion.hearing import Segment
+from teddypi.companion.sight import Percept
 from teddypi.core import bus
+from teddypi.core.feed import BodyState
 from teddypi.mind import accounts, models
 from teddypi.mind.memory import memory
+from teddypi.motion import around
 from teddypi.teddyd.pulse import LOOSE
 from teddypi.voice import codex, eleven, line, live, service
 from teddypi.voice.audio import MIC_CHUNK, NEVER, Audio
@@ -276,6 +279,28 @@ def test_nothing_but_the_owner_asking_again_lifts_the_latch(monkeypatch):
         hub.wait_unlatched()  # what `act` does before a move
         assert body.asked[-1] == ("unlatch",)
     asyncio.run(run())
+
+
+def test_he_remembers_where_his_open_eyes_have_seen_somebody(monkeypatch):
+    """When they call him from behind his back later he turns there first."""
+    frame = SimpleNamespace(bgr=np.zeros((480, 640, 3), np.uint8), meta={}, jpeg=lambda: b"")
+    seen = Percept([{"facing": True, "x": 0.5, "distance_m": 2.0, "gesture": "none"}], "Somebody stands there.")
+    monkeypatch.setattr(service, "SIGHT_EVERY_S", 0.01)
+    monkeypatch.setattr(service, "Eye", lambda name: SimpleNamespace(latest=lambda: frame))
+    monkeypatch.setattr(service, "look", lambda jpeg, why: seen)
+    monkeypatch.setattr(models, "pick", lambda job: SimpleNamespace(via="claude"))
+
+    async def run():
+        hub = service.Hub()
+        hub.body_now = lambda: BodyState(head=(0.0, 0.0), place=(1.0, 0.0, 90.0))
+        hub.engine.on_frame = lambda gray, moving: "something moved"
+        watches = asyncio.create_task(hub.watch_eyes())
+        await asyncio.sleep(0.1)
+        watches.cancel()
+        assert hub.engine.last_percept is seen
+    asyncio.run(run())
+    turned = SimpleNamespace(now=lambda: BodyState(place=(1.0, 0.0, -60.0)))
+    assert around.last_seen(turned) == pytest.approx(150, abs=5)
 
 
 def test_the_socket():

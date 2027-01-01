@@ -24,7 +24,8 @@ from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
-from teddypi.motion.around import LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, _now, arrived, beside, sight
+from teddypi.motion.around import (
+    LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, _now, arrived, beside, sight, spot_from, towards)
 
 LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
 LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
@@ -337,7 +338,7 @@ def walk_to(eyes: Eyes, what: str, seen: Seen, near_m: float = NEAR_M, beside_m:
         if there_m and walked and seen.far and seen.far <= there:
             return seen, walked
         if abs(off := eyes.off(seen)) > way.ASIDE_DEG:  # less than that his steps do on the way
-            it = going._spot(_now(eyes.body).place, (seen.far or UNKNOWN_M, off))
+            it = spot_from(_now(eyes.body).place, (seen.far or UNKNOWN_M, off))
             eyes.turn_to(eyes.heading + off, way.TILT)
             free = None
             if eyes.fell(since):
@@ -369,9 +370,9 @@ class Walk(going.Floor):
         self.first: tuple | None = None  # where he stood when he saw it first on this walk, and where he saw it
         self.misses = False  # he did not see it in his last picture
         at, far = _now(eyes.body).place, seen.far or UNKNOWN_M
-        self.it = going._spot(at, (far, eyes.off(seen)))
+        self.it = spot_from(at, (far, eyes.off(seen)))
         most = math.inf if seen.far else 100 * going.SHARE * (far - near_m)
-        super().__init__(eyes, self._ahead, going._spot(at, self._goes(far, eyes.off(seen))), free, near_m, most, not eyes.cables)
+        super().__init__(eyes, self._ahead, spot_from(at, self._goes(far, eyes.off(seen))), free, near_m, most, not eyes.cables)
 
     def __call__(self, now: BodyState, job: int) -> bool:
         return stopped() or super().__call__(now, job)
@@ -393,14 +394,14 @@ class Walk(going.Floor):
         free = way.ahead(eyes, f"walk up to {self.what}", ask=both, **how)
         if (now := asked[0].result()) and now.far:
             off = now.left - now.view.heading + now.view.pan
-        elif (known := way.towards(free.at, self.it))[0] < way.TOES + way.BLIND_CM / 100:  # too near for his eyes
+        elif (known := towards(free.at, self.it))[0] < way.TOES + way.BLIND_CM / 100:  # too near for his eyes
             now, off = replace(self.seen, far=known[0]), known[1]
         elif _same(free.what, self.what):  # only the other model has made it out
             now, off = replace(self.seen, far=way.TOES + free.cm / 100), free.off
         else:
             self.misses = True
             return replace(free, somebody=False, feet=None)
-        self.misses, self.seen, self.it, feet = False, now, going._spot(free.at, (now.far, off)), self._goes(now.far, off)
+        self.misses, self.seen, self.it, feet = False, now, spot_from(free.at, (now.far, off)), self._goes(now.far, off)
         self.first = self.first or (free.at[:2], self.it)
         if self._held(free.at, now.far):
             self.first = None
@@ -433,7 +434,7 @@ class Walk(going.Floor):
 
 def _from(eyes: Eyes, seen: Seen, it: tuple[float, float], stands: tuple[float, float, float]) -> Seen:
     """Where it is from where he stands now, when it lies there. Both as `now().place` counts."""
-    far, off = way.towards(stands, it)
+    far, off = towards(stands, it)
     up = math.degrees(math.atan2((seen.far or UNKNOWN_M) * math.tan(math.radians(seen.up)), far))
     return replace(seen, far=seen.far and far, left=eyes.heading + off, up=up)
 

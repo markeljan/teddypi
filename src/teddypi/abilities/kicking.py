@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from teddypi.abilities import AbilityError, ability, stopped, things
 from teddypi.motion import going, way
-from teddypi.motion.around import Ended, _now, arrived, measured
+from teddypi.motion.around import Ended, _now, arrived, measured, spot_from
 
 KICKS = {1: "kick_left_hard", -1: "kick_right_hard"}  # 1 is left
 AHEAD_CM, ASIDE_CM = (7.0, 13.0), 8.5  # as he sees it, from the middle of his soles to the ball's: there a foot hits it,
@@ -102,7 +102,7 @@ def _steps(ahead: float, left: float, least: float) -> tuple[str, float]:
 
 def _ahead(eyes: things.Eyes, cm: float, off: float) -> None:
     """So far, and so many degrees to the left. He steers on the way, and his legs know how far he has come."""
-    to = going._spot(_now(eyes.body).place, (cm / 100, off))
+    to = spot_from(_now(eyes.body).place, (cm / 100, off))
     going.Floor(eyes, way.ahead, to, way.Free(100.0, off=off)).walk({})
 
 

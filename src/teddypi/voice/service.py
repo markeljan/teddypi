@@ -63,7 +63,7 @@ from teddypi.mind import accounts, models, when
 from teddypi.mind.loop import Mind
 from teddypi.mind.memory import memory
 from teddypi.mind.tools import LOOKS_UP, PICTURE, for_the_web
-from teddypi.motion import usual
+from teddypi.motion import around, usual
 from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.tunes import TUNES, Tunes
 from teddypi.teddyd.client import TeddydClient, TeddydError
@@ -1388,12 +1388,14 @@ class Hub:
                 route = models.pick("look")
                 self.engine.look_gap_s = LOOK_GAP_S.get(route.via, 60) if route else 60
                 if why and route:
+                    stands = self.body_now()
                     seen = await asyncio.to_thread(look, frame.jpeg(), why)
                     seen.head_pan = float((frame.meta.get("head_deg") or {}).get("pan") or 0.0)
                     if self.engine.on_percept(seen):
                         what = max(self.engine.notices, key=self.engine.notices.get, default="")
                         bus.publish("seen", {"text": seen.summary, "what": what, "people": len(seen.people),
                                              "gesture": seen.gesture}, src="eyes")
+                    around.noticed(stands, seen.people)
             except Exception as e:
                 log.info("looking: %s: %s", type(e).__name__, e)
 

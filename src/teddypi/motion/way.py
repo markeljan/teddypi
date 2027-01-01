@@ -33,7 +33,7 @@ import numpy as np
 
 from teddypi.core.client import BodyError
 from teddypi.motion import neck
-from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, pixels, sight
+from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, pixels, sight, towards
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
@@ -183,12 +183,6 @@ def _read(strips: list[tuple[View, float]], what: str, on: str | None) -> list[F
         raise BodyError("I can't make out the floor around me: the answer has mixed up my pictures")
     return [Free(float(min(LINES[-1], one["free_cm"])), one["what"].strip().rstrip("."), at=view.place, off=off)
             for (view, off), one in zip(strips, said) if one["clear"]]
-
-
-def towards(at: tuple[float, float, float], spot: tuple[float, float]) -> tuple[float, float]:
-    """From where he stands to this spot, both as `now().place` counts: metres, and degrees to his left."""
-    x, y = spot[0] - at[0], spot[1] - at[1]
-    return math.hypot(x, y), (math.degrees(math.atan2(y, x)) - at[2] + 180) % 360 - 180
 
 
 def _ask(prompt: str, *jpegs: bytes, schema: dict = FREE) -> dict:

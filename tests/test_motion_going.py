@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import at_once, until
+from conftest import until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyError
@@ -107,7 +107,7 @@ class Body:
             raise BodyError("too far for my cables")
         self.jobs, self.posture = self.jobs + 1, "standing"
         self.did.append((move, count))
-        if not wait:  # he walks while somebody watches his way
+        if not wait and move in WAY:  # he walks while somebody watches his way
             sways, self.holds = SWAYS_S + BENDS_S * (CLOCK.t > self.bent), hold_s
             self.walks = SimpleNamespace(id=self.jobs, move=move, left=float(count), sways=sways, went=0.0, to=None, fell=False,
                                          told={"id": self.jobs, "count": count, "params": {}})
@@ -118,7 +118,10 @@ class Body:
         self.most = max(self.most, abs(self.turned))
         self.tell(move, self.jobs)
         wish = self._stays(**eyes) if eyes else None
-        return {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left], "wish": wish}
+        done = self.records[self.jobs] = {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left], "wish": wish}
+        if not wait:  # somebody asks on the way whether that is enough, and it is over already
+            self.sent.append(self.events[-1][1])
+        return done
 
     def tell(self, move, job):
         self.jobs = max(self.jobs, job)  # somebody else may have asked for it
@@ -283,7 +286,7 @@ def sees(free):
 def views(monkeypatch):
     for sees in ("view", "_seen"):
         monkeypatch.setattr(around.Turning, sees, lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
-    monkeypatch.setattr(around, "beside", at_once)
+    monkeypatch.setattr(around, "AT_ONCE_S", 5.0)  # whoever looks at his pictures here is quick
     measured, subscribe = around.measured, bus.subscribe
     for module in (around, going):
         monkeypatch.setattr(module, "measured", lambda move: COUNTS.get(move) or measured(move))
@@ -906,6 +909,7 @@ def test_when_nobody_is_ahead_he_looks_up_and_aside_and_then_down_again():
     assert got.there and who.looks == 2 and body.did[-1][0] == AHEAD and {move for move, _ in body.did[:-1]} == {"quick_left"}
     looks = [*dict.fromkeys(body.looks)]  # his eyes stay on them until he looks down, whatever pieces he turns in
     assert looks == [(None, TILT), (60, LEVEL_DEG), ("them", TILT), (None, UP)]
+    around._somebody().unlink()
     body = Nods()
     got = come(body, lambda jpeg: SimpleNamespace(people=[]))
     assert got.why == "I don't see anybody" and body.looks[:4] == [(None, TILT), (60, LEVEL_DEG), (-60, None), ("nobody", None)]

@@ -116,7 +116,7 @@ class Body:
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0,
-                               held=False, place=(0.0, 0.0, 0.0), joints=(UNKNOWN,) * 16)
+                               held=False, place=(0.0, 0.0, self.heading - 100), joints=(UNKNOWN,) * 16)
 
     def state(self):
         return {"head": {"locked": self.locked, "wish": self.wish, "range_deg": {"pan": [-self.goes, self.goes]}},
@@ -131,7 +131,17 @@ class Body:
         bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why, "wish": self.wish})
         return self.goal | {"wish": self.wish}
 
-    def act(self, move, count, wait, hold_s, eyes=None):
+    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None):
+        job = self._does(move, count, eyes)
+        if not wait:  # somebody asks on the way whether that is enough
+            self.did_last = job
+            bus.publish("moved", {"job": job["id"], "move": move})
+        return job
+
+    def call(self, op, id):
+        return {"job": self.did_last}
+
+    def _does(self, move, count, eyes):
         per_count, job = self.rug if self.rug and move.startswith("quick") else (self.per_count, {})
         goes = per_count * count * (move.endswith("left") - move.endswith("right"))
         if move in self.refuse or abs(self.heading + goes - 100) > self.cable_deg:
@@ -182,7 +192,10 @@ ROUND = [(pan, LEVEL_DEG) for pan in GLANCES]  # to look around he holds his hea
 @pytest.fixture
 def views(monkeypatch):
     monkeypatch.setattr(around, "QUIET_S", 0.0)
-    monkeypatch.setattr(around.Turning, "_seen", lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
+    monkeypatch.setattr(around, "AT_ONCE_S", 5.0)  # whoever looks at his pictures here is quick
+    monkeypatch.setattr(around.Turning, "_seen", lambda self: View(
+        BLANK, self.heading + self.pan, pan=self.pan, place=self.body.now().place))
+    monkeypatch.setattr(around, "_jpeg", lambda view: b"\xff\xd8%.2f" % view.heading)
 
 
 def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
@@ -623,13 +636,13 @@ class Room:
     """People at these degrees from where he began. He sees 40 to each side."""
 
     def __init__(self, body, **people):
-        self.body, self.looks = body, 0
+        self.began, self.looks = body.heading - 100, 0  # there his errand begins, and from there his pictures count
         self.people = {float(deg[1:]) * (1 if deg[0] == "l" else -1): what for deg, what in people.items()}
 
     def __call__(self, jpeg):
         self.looks += 1
         assert jpeg.startswith(b"\xff\xd8")
-        off = {(deg - (self.body.heading - 100) - self.body.pan + 180) % 360 - 180: what for deg, what in self.people.items()}
+        off = {(deg - self.began - float(jpeg[2:]) + 180) % 360 - 180: what for deg, what in self.people.items()}
         x = lambda deg: float(pixels(View(BLANK, 0.0), np.array(deg), np.array(0.0))[0]) / 640  # noqa: E731
         return SimpleNamespace(people=[what | {"x": x(deg)} for deg, what in off.items() if abs(deg) < 40])
 
@@ -661,16 +674,189 @@ def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):
     assert got.found and got.why is None and {move for move, _ in body.did} == {"quick_left"}
 
 
-@pytest.mark.parametrize("deg, looks, turns", [(-160, 4, 180), (-105, 5, 180), (110, 6, 180), (-95, 3, 0)])
+@pytest.mark.parametrize("deg, looks, turns", [(-160, 4, -180), (-105, 6, -180), (110, 5, -180), (-95, 3, 0)])
 def test_who_stands_behind_him_he_finds_too(views, deg, looks, turns):
-    """After one half turn, by his head."""
+    """After one half turn, by his head. He turns by the side that he has looked at last."""
     body = Nodding(goes=80)
     room = Room(body, **{f"{'l' if deg > 0 else 'r'}{abs(deg)}": {"facing": True}})
     turned, him = [], body.act
     body.act = lambda move, *a, **k: (him(move, *a, **k), turned.append(body.heading - 100))[0]
     assert face(body, room).found and room.looks == looks
     assert abs((body.heading - 100 - deg + 180) % 360 - 180) < NEAR_QUICK
-    assert (max(turned) > 150) == (turns > 0) and (not turns or any(abs(at - turns) < NEAR_QUICK for at in turned))
+    assert (min(turned) < -150) == (turns < 0) and (not turns or any(abs(at - turns) < NEAR_QUICK for at in turned))
+
+
+class Turned(Nodding):
+    """With a neck that turns. feet: where he faced after each turn."""
+
+    def __init__(self, **how):
+        super().__init__(goes=80, per_count=15.0, **how)
+        self.feet, self.at = [], (0.0, 0.0)
+
+    def _does(self, move, count, eyes):
+        job = super()._does(move, count, eyes)
+        self.feet.append(round(self.heading - 100))
+        return job
+
+    def now(self):
+        return SimpleNamespace(**vars(super().now()) | {"place": (*self.at, self.heading - 100)})
+
+
+@pytest.mark.parametrize("away, looks, pans", [(-122, 2, []), (160, 2, []), (-70, 2, [60]), (70, 2, [-60]), (20, 1, [])])
+def test_where_he_has_seen_somebody_he_looks_for_them_first(views, away, looks, pans):
+    """Sent around the room he had somebody behind his back who had stood before him a minute ago, and looked all around for
+    them, up to 41 s (2027-01-01)."""
+    body = Turned()
+    assert face(body, Room(body, l0={"facing": True, "distance_m": 1.0})).found and not body.did
+    turn_by(body, away)  # somebody has him look there
+    body.feet, body.looks, was = [], [], body.heading
+    got = face(body, room := Room(body, l0={"facing": True, "distance_m": 1.0}))
+    assert got.found and got.why is None and room.looks == looks
+    assert abs((body.heading - 100 + 180) % 360 - 180) < NEAR_QUICK and [pan for pan, _ in body.looks if pan] == pans
+    assert body.feet == sorted(body.feet, reverse=away > 0)  # straight to them
+    assert abs(got.turned_deg - (body.heading - was)) < 0.1
+
+
+def test_he_knows_where_they_stand_also_when_he_has_gone_elsewhere(views):
+    body = Turned()
+    assert face(body, Room(body, l0={"facing": True, "distance_m": 1.0})).found
+    body.at = 2.0, 1.0  # past them and to their left, and there they stand 135 degrees to his right
+    assert around.last_seen(body) == pytest.approx(-135, abs=1)
+    assert face(body, room := Room(body, r135={"facing": True})).found and abs(body.heading - 100 + 135) < NEAR_QUICK
+    assert room.looks == 2 and body.feet == sorted(body.feet, reverse=True)
+    body.at = 1.9, 0.2  # somebody has gone, say, where he stands now himself
+    around.remember((2.0, 0.0))
+    assert around.last_seen(body) is None
+
+
+def test_who_is_not_there_any_more_he_looks_for_all_around(views):
+    body = Turned()
+    around.remember((-1.0, -0.6))
+    got = face(body, room := Room(body, l90={"facing": True}))  # they have gone round him
+    assert got.found and abs(body.heading - 190) < NEAR_QUICK and room.looks == 6
+    body = Turned()
+    around.remember((-1.0, 0.6))
+    got = face(body, room := Room(body))  # there is nobody at all
+    assert not got.found and got.why is None and room.looks == 7 and body.pan == 0
+    assert abs(got.turned_deg) < NEAR_QUICK and max(body.feet) - min(body.feet) < 180 + 2 * NEAR_QUICK
+    assert around.last_seen(body) is None
+    body = Turned()
+    face(body, room := Room(body))
+    assert room.looks == 6  # as if he had never seen anybody
+
+
+def test_on_his_cables_he_turns_there_only_as_far_as_his_neck_does_not(views):
+    body = Turned(cable_deg=125)
+    body.state = lambda: Body.state(body) | {"tether": {"on": True}}
+    around.remember((-1.0, -0.6))  # 149 degrees to his right
+    got = face(body, room := Room(body, r149={"facing": True}))
+    assert room.looks == 2 and -89 - NEAR_QUICK < body.feet[1] < -75
+    assert "cable" in got.why  # all the way he does not get
+
+
+class Late(Turned):
+    """His turns and looks to one side take him a while. Told on the way that it is enough he ends a turn where he is."""
+
+    turns = None  # the job he is in, and what it is
+
+    def now(self):
+        return SimpleNamespace(**vars(super().now()) | {"job": self.turns[0] if self.turns else 0})
+
+    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None):
+        if wait:
+            return super().act(move, count, hold_s, wait, looks, eyes)
+        self.turns = self.jobs + 1, move, count, eyes
+        threading.Timer(0.4, self._ends, self.turns).start()
+        return {"id": self.jobs + 1}
+
+    def steer(self, count, job):
+        self._ends(job, *self.turns[1:2], count, self.turns[3])
+
+    def _ends(self, job, move, count, eyes):
+        if self.turns and self.turns[0] == job:
+            self.did_last, self.turns = self._does(move, count, eyes), None
+            bus.publish("moved", {"job": job, "move": move})
+
+    def look(self, pan=None, tilt=None):
+        if pan is None:
+            return super().look(pan, tilt)
+        self.looks.append((pan, tilt))
+        self.wish += 1
+        threading.Timer(0.4, self._looks_there, (self.wish, pan)).start()
+        return {"wish": self.wish}
+
+    def _looks_there(self, wish, pan):
+        if self.wish == wish:
+            self.pan = pan
+            bus.publish("looked", {"ok": True, "pan": pan, "tilt": self.high, "why": "", "wish": wish})
+
+
+@pytest.mark.parametrize("them, behind", [("r149", True), ("l0", False)])
+def test_called_from_behind_he_begins_to_turn_at_once(views, monkeypatch, them, behind):
+    """He had looked ahead first for a second and a half, until somebody had read his picture."""
+    monkeypatch.setattr(around, "AT_ONCE_S", 0.01)
+    body, room = Late(high=LEVEL_DEG), None
+    around.remember((-1.0, -0.6))  # there, 149 degrees to his right, he has seen them
+    room, moves = Room(body, **{them: {"facing": True}}), []
+
+    def look(jpeg):
+        time.sleep(0.2)
+        moves.append(body.turns is not None)
+        return room(jpeg)
+
+    got = face(body, look)
+    assert got.found and got.why is None and moves == ([True, False] if behind else [True])
+    assert abs(body.heading - 100 + 149 * behind) < NEAR_QUICK
+    if not behind:  # they stood before him after all, so he has gone no further
+        assert body.feet == [0] and not around._file().exists()  # and that is no fault of the floor
+
+
+@pytest.mark.parametrize("them, looks", [("l70", [60, -60]), ("r70", [60, -60]), ("r160", [60, -60])])
+def test_while_somebody_reads_his_picture_he_looks_on(views, monkeypatch, them, looks):
+    monkeypatch.setattr(around, "AT_ONCE_S", 0.01)
+    body = Late(high=LEVEL_DEG)
+    room, at = Room(body, **{them: {"facing": True}}), []
+
+    def look(jpeg):
+        time.sleep(0.2)
+        at.append((float(jpeg[2:]), body.looks[-1][0] if body.looks else 0))  # whither he looks by the time somebody has read it
+        return room(jpeg)
+
+    got = face(body, look)
+    assert got.found and got.why is None
+    assert abs((body.heading - 100 - next(iter(room.people)) + 180) % 360 - 180) < NEAR_QUICK
+    assert [pan for pan, _ in body.looks if pan][:2] == looks and at[:2] == [(0.0, 0), (60.0, -60)]
+    if them == "l70":  # he has come back from the other side before he got there
+        assert len(at) == 2
+    if them == "r70":  # his feet had begun to turn by that side, and so to them
+        assert body.feet == sorted(body.feet, reverse=True)
+
+
+@pytest.mark.parametrize("what", ["long ago", "put down elsewhere", "lying", "by his open eyes"])
+def test_what_he_remembers_of_somebody(monkeypatch, what):
+    body = Turned()
+    if what == "by his open eyes":
+        assert around.last_seen(body) is None  # he has never seen anybody
+        body.pan = 30.0
+        around.noticed(body.now(), [{"x": 0.5, "facing": False, "distance_m": 2.0}])
+        assert around.last_seen(body) == pytest.approx(30 + bearing(0.5), abs=1)
+        around.noticed(body.now(), [])  # nobody is in this picture, and that says nothing about the others
+        around.noticed(None, [{"x": 0.0}])
+        assert around.last_seen(body) == pytest.approx(30 + bearing(0.5), abs=1)
+        return
+    around.remember((1.0, 0.0))
+    assert around.last_seen(body) == 0.0
+    if what == "long ago":
+        now = time.monotonic() + around.SEEN_S
+        monkeypatch.setattr(around.time, "monotonic", lambda: now)
+    elif what == "put down elsewhere":
+        bus.publish("felt.set_down", {})
+    else:
+        body.tilt = 88.0
+        around.noticed(body.now(), [{"x": 0.0}])
+        assert around.last_seen(body) == 0.0  # lying he does not know which way he looks
+        return
+    assert around.last_seen(body) is None
 
 
 @pytest.mark.parametrize("side", [1, -1])

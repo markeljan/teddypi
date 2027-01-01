@@ -932,10 +932,20 @@ him round his head goes back (docs/CAMERA_HEAD.md, since 1 January 2027). In a d
 he knew where they were, instead of 4.5, and had looked away from them for 0.4 s instead of 2.7. Nobody ahead: he looks 60
 degrees to the left, then to the right, which with what his lens shows covers 195 degrees. His head does that alone, and
 his feet turn him only once he knows where they are; while his neck may not go so far, all of him looks, and turns back
-when nobody is there. **Behind him he looks, too**, since 31 December: he turns by 85 degrees to the left with his head
-60 further round, and then by as much again. On his cables, which do not let him go round, he looks back over one
-shoulder and then over the other. In a drawn room the whole simulated Teddy saw somebody who stood behind him 40 s after
-"come here" and was with them after 62; on a carpet as hard as his he looked at them after 40.
+when nobody is there. **Behind him he looks, too**, since 31 December: one half turn, by the side that he has looked at
+last, and from there his head to both sides. On his cables, which do not let him go round, he looks back over one shoulder
+and then over the other. **While a model still reads one picture he goes on to the next side**, and breaks that off when
+somebody was there after all (`find`). Only where he expects them he waits for what it says: ahead, or where he has seen
+them last.
+
+**Where he has seen somebody last he looks for them first**, since 1 January 2027. He remembers the spot on the floor for
+five minutes, whichever part of him saw them: a look for somebody, their feet on his way to them, or his always open eyes
+(`around.whom`, `noticed`). Sent elsewhere meanwhile, he still knows in which direction that is, and until then he had
+looked all around for somebody who stood behind his back, up to 41 s. Now he looks ahead, and then his head turns to that
+side first, or, where it does not reach, his feet turn him there in one go, while a model still reads the look ahead. In a
+drawn room he faced somebody behind his back after 10 s, twice, where it had been 28 and 36, and "come here" from there took
+16 s instead of 34. Are they no longer there, he looks all around from there. Somebody who sets him down elsewhere makes him
+forget it.
 
 Who knows already where in his picture somebody was gives `x` and saves the first look. In the simulator, with a person
 drawn into the room and found in his own crooked picture, he ended within 5 degrees of them every time. Looking with all

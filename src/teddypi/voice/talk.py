@@ -51,11 +51,11 @@ from teddypi.motion.around import (
     SIDE_DEG,
     Ended,
     Turning,
-    bearing,
     measured,
     pixels,
     sides,
     turns_quickly,
+    whom,
 )
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
@@ -3831,8 +3831,7 @@ class Talk:
             return False, "You have looked, but the part of you that makes out who is there is out of reach."
         except Ended:
             return False, ""  # he was stopped, or is to look somewhere else
-        them = min(people, key=lambda p: (not p["facing"], p["distance_m"] or 99.0))
-        at = view.heading + bearing(them["x"], view)
+        at = view.heading + whom(view, people)[1]
         low, high = self.body.teddyd.state()["head"]["range_deg"]["pan"]
         there, why = self._head_goes(max(low, min(high, at)), None)
         if not there or why:
