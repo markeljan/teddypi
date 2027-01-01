@@ -18,6 +18,10 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   (`_swing`), and waits up to a second for the second one. Near things pass by meanwhile, so then the camera says that the
   head went there, and the servo how far. And while he sways nothing locks his neck or ends its way: the next look will
   find, too, what is wrong with it;
+- somebody who sits right before him and talks with their hands says nothing about his head either. So he leaves out of each
+  glance what moves there by itself (`holds_still`), and where a step seems to have gone wrong he watches a moment longer for
+  that (`_watch`). Where too little else is left, they have to say it: whoever passes by in a wide turn shows that his head
+  has gone, and the servo how far (`_says`);
 - after every turn the camera says how far the head really went, from how the background moved in the picture
   (`turned`), and the estimate of where the head points follows that measurement, not the command. After a turn so wide that
   the pictures before and after it have nothing in common, the camera finds the place again from the last ones that he kept
@@ -59,7 +63,7 @@ from __future__ import annotations
 
 import math
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 from typing import Callable, Sequence
@@ -121,6 +125,11 @@ ROUGH_DEG = 3.0  # by the whole pictures he is no further off than that
 FINE_DEG, SHARED_DEG = 0.75, 45.0  # in such steps he compares them, and after a wider turn they share next to nothing
 SHARES = 1.0, 0.5, 0.25, 0.12  # of a turn: the first after which two pictures share enough
 CONTRAST, OVER_GRAIN = 0.05, 0.15  # what there has to be to see: a share of the brightness, and of its grain
+LITTLE = 0.15  # ... in so much of the picture at least
+LIVELY, GRAIN, FEW = 0.35, 0.3, 0.02  # somebody moves there: more than such a share of what it shows has changed, and than its
+# grain explains. In fewer fields of the picture than that it does no harm
+STEADY_DEG, WATCH_S = 0.2, 0.2  # he sees that while he himself keeps so still, and for so long he watches for it
+FOLLOW_DEG = 12.0  # nobody moves so far along with his head that it seems to hang, or to go elsewhere
 RESTLESS = "I can't watch my neck now: somebody moves me, or something moves in front of me"
 TOO_LITTLE = "I see too little to watch my neck, so I keep it still"
 UNSURE = "the camera can't confirm that the head moves"
@@ -246,10 +255,12 @@ def _gray(image: np.ndarray) -> np.ndarray:
     return image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
 
-def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray | None = None) -> Turn | None:
+def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray | None = None,
+           still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> Turn | None:
     """How far the camera turned between two pictures taken a moment apart (tracks points, good to about 0.1 degree).
     about: the rotation of a turn that this one is like, within a few degrees; so it finds the points again in two pictures
-    that have only their edges in common. None: too dark, too plain, or too different to say."""
+    that have only their edges in common. still: what of each of them counts (`holds_still`). None: too dark, too plain, or
+    too different to say."""
     import cv2
 
     a, b, both = _gray(before), _gray(after), None
@@ -261,6 +272,8 @@ def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray 
         both[y // 2, x // 2] = 255 * lens.pixels(rays @ about)[1]
         both = cv2.resize(both, a.shape[::-1], interpolation=cv2.INTER_NEAREST)
         options["flags"] = cv2.OPTFLOW_USE_INITIAL_FLOW
+    if still[0] is not None:
+        both = np.where(_fields(still[0], 8), 255 if both is None else both, 0).astype(np.uint8)
     p = cv2.goodFeaturesToTrack(soft, 400, 0.01, 8, mask=both)
     if p is None:
         return None
@@ -272,7 +285,15 @@ def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray 
     q, there, _ = cv2.calcOpticalFlowPyrLK(a, b, p, there, **options)
     back, here, _ = cv2.calcOpticalFlowPyrLK(b, a, q, p.copy(), **options)
     ok = (there.ravel() == 1) & (here.ravel() == 1) & (np.linalg.norm((p - back).reshape(-1, 2), axis=1) < 1.0)
+    if still[1] is not None:
+        ok &= _among(q.reshape(-1, 2), still[1])
     return _agree(lens.rays(p[ok]), lens.rays(q[ok])) if ok.sum() >= MIN_POINTS else None
+
+
+def _among(pixels: np.ndarray, still: np.ndarray) -> np.ndarray:
+    """Which of these pixels lie in such a field?"""
+    x, y = np.clip(pixels // 8, 0, (79, 59)).astype(int).T
+    return still[y, x]
 
 
 def grain(gray: np.ndarray) -> float:
@@ -290,10 +311,31 @@ def small(image: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(little, (0, 0), 1) - cv2.GaussianBlur(little, (0, 0), 10)
 
 
-def plain(image: np.ndarray) -> bool:
-    """Too little in it to judge a turn by: a dark room, a wall, a hand over the camera."""
-    gray = _gray(image)
-    return float(small(gray).std()) <= max(0.3, CONTRAST * float(gray.mean()), OVER_GRAIN * grain(gray))
+def plain(image: np.ndarray, still: np.ndarray | None = None) -> bool:
+    """Too little in it to judge a turn by: a dark room, a wall, a hand over the camera. still: only these fields count."""
+    shows = small(gray := _gray(image))
+    least, shows = LITTLE * shows.size, shows if still is None else shows[_fields(still, 2)]
+    return shows.size < least or float(shows.std()) <= max(0.3, CONTRAST * float(gray.mean()), OVER_GRAIN * grain(gray))
+
+
+def _fields(still: np.ndarray, size: int) -> np.ndarray:
+    """The same for a picture that is so many times as large."""
+    return still.repeat(size, 0).repeat(size, 1)
+
+
+def holds_still(now: np.ndarray, others: Sequence[np.ndarray]) -> np.ndarray | None:
+    """Which fields (60 x 80) of what he sees now show the same in these other pictures, all of them from a head that rests?
+    None: all but a few. Somebody who talks with their hands right before him says nothing about his head."""
+    import cv2
+
+    about = lambda square, wide: cv2.GaussianBlur(square, (0, 0), wide)  # noqa: E731
+    here, moved = small(now), np.zeros((120, 160), np.float32)
+    for other in others:
+        moved = np.maximum(moved, about((here - small(other)) ** 2, 2))
+    rough = (GRAIN * grain(_gray(now))) ** 2
+    lively = cv2.dilate((moved > rough + LIVELY**2 * about(here**2, 4)).astype(np.uint8), np.ones((7, 7), np.uint8))
+    still = lively.reshape(60, 2, 80, 2).max((1, 3)) == 0
+    return None if still.mean() > 1 - FEW else still
 
 
 def shares(lens: Lens, turn: np.ndarray) -> float:
@@ -301,17 +343,24 @@ def shares(lens: Lens, turn: np.ndarray) -> float:
     return float(lens.pixels(lens.grid[1] @ turn.T)[1].mean())
 
 
-def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[np.ndarray], every: int = 1) -> np.ndarray:
+def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[np.ndarray], every: int = 1,
+             still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> np.ndarray:
     """How much the whole second picture looks like the first one, 1 is the same, whatever the light, if the camera turned
     like this in between: a number for each of `turns` (the second camera's axes seen from the first). -1: then they
-    would hardly share anything. every: only so many of the points, which is quicker and good to 0.05."""
+    would hardly share anything. every: only so many of the points, which is quicker and good to 0.05. still: as in `turned`."""
     import cv2
 
     (a, b), ((y, x), rays), out = (small(before), small(after)), lens.grid, []
+    least = len(rays) * (0.3 if still[0] is None and still[1] is None else LITTLE)
+    if still[1] is not None:
+        counts = still[1][y // 2, x // 2]
+        y, x, rays = y[counts], x[counts], rays[counts]
     at, rays = (y[::every], x[::every]), rays[::every]
     for turn in turns:
         p, ok = lens.pixels(rays @ turn.T)
-        if ok.mean() < 0.3:
+        if still[0] is not None:
+            ok &= _among(p, still[0])
+        if ok.sum() * every < least:
             out.append(-1.0)
             continue
         x, y = cv2.remap(a, ((p[ok] - 1.5) / 4)[None], None, cv2.INTER_LINEAR).ravel(), b[at][ok]
@@ -320,12 +369,13 @@ def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[
     return np.array(out)
 
 
-def matched(reference: np.ndarray, now: np.ndarray, lens: Lens) -> Turn | None:
+def matched(reference: np.ndarray, now: np.ndarray, lens: Lens,
+            still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> Turn | None:
     """The same for pictures taken far apart in time or angle: matches landmarks by how they look."""
     import cv2
 
-    orb = cv2.ORB_create(1500)
-    (pa, da), (pb, db) = (orb.detectAndCompute(_gray(i), None) for i in (reference, now))
+    orb, masks = cv2.ORB_create(1500), (None if s is None else 255 * _fields(s, 8).astype(np.uint8) for s in still)
+    (pa, da), (pb, db) = (orb.detectAndCompute(_gray(i), mask) for i, mask in zip((reference, now), masks))
     if da is None or db is None or min(len(pa), len(pb)) < MIN_POINTS:
         return None
     pairs = [m[0] for m in cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(da, db, k=2)
@@ -382,6 +432,17 @@ def limits(state_file: Path | None = None) -> dict[str, tuple[float, float]]:
 class Glance:
     image: np.ndarray
     body: np.ndarray | None  # the torso's `attitude` when it was taken
+    others: tuple[Glance, ...] = ()  # what else he has seen while his head was like this
+
+    @cached_property
+    def still(self) -> np.ndarray | None:
+        """What of it may say something about his head (`holds_still`). None: all of it."""
+        same = [other.image for other in self.others if _apart(other, self) <= STEADY_DEG]
+        return holds_still(self.image, same) if same else None
+
+    @property
+    def all_of_it(self) -> Glance:
+        return replace(self, others=()) if self.others else self
 
 
 Saw = tuple[Glance, dict[str, float]]  # what he saw, and where his head pointed then
@@ -406,9 +467,19 @@ def _swing(a: Glance | None, b: Glance | None, step: float = 0.0) -> float:
     return max(lean / max(BODY_MOVED_DEG, abs(step) / 4), _angle(b.body.T @ a.body) / BODY_TURNED_DEG)
 
 
+def _apart(a: Glance, b: Glance) -> float:
+    """So many degrees his body has turned between the two."""
+    return 0.0 if a.body is None or b.body is None else _angle(b.body.T @ a.body)
+
+
 def _faces(body: np.ndarray) -> float:
     """In which direction he faces, in degrees, when his torso stands like that (`attitude`)."""
     return math.degrees(math.atan2(body[1, 0], body[0, 0]))
+
+
+def _lively(*glances: Glance | None) -> bool:
+    """Does somebody move there?"""
+    return any(glance is not None and glance.still is not None for glance in glances)
 
 
 def _emptier(before: Glance | None, after: Glance | None) -> bool:
@@ -607,13 +678,13 @@ class Neck:
         self._pulses(want, ms := math.ceil(max(ms, MS_PER_DEG * max(abs(wide), LEAST_DEG))))
         self.angle, self.seen, found = dict(to), False, None
         self._sleep(ms / 1000 + SETTLE_S)
-        fresh, until, tries = self._clock(), self._clock() + SWAY_S, 3
-        while tries and not found and not cancelled() and (after := self._glance(fresh)) is not None:
-            fresh = self._clock() + 0.03
-            if min(_swing(view, after, wide) for _, view in known) > 1 and self._clock() < until:
-                continue  # while he waves he may lean another way than before
-            found = next((got for at, view in known if (got := self._there(view, after, at, was, to))), None)
-            tries -= 1
+        after, until, tries = self._glance(self._clock()), self._clock() + SWAY_S, 3
+        while tries and not found and not cancelled() and after is not None:
+            if min(_swing(view, after, wide) for _, view in known) <= 1 or self._clock() >= until:
+                found, tries = next((got for at, view in known for every in (False, True)
+                                     if (got := self._there(view, after, at, was, to, every))), None), tries - 1
+            if not found:  # while he waves he may lean another way than before, and somebody right before him may move
+                after = self._watch(after)
         if found and not cancelled():
             self.angle, self.seen, self.doubts = {k: 0.0 if abs(want[k]) < 1 else found[k] for k in want}, True, []
             out.steps += [{"axis": k, "asked": round(steps[k], 1), "got": round(found[k] - was[k], 1)} for k in want]
@@ -627,16 +698,20 @@ class Neck:
         if cancelled():
             self.angle = {k: GOES * v for k, v in self.command.items()}  # where it was held
 
-    def _there(self, a: Glance, b: Glance, at: dict[str, float], was: dict[str, float], to: dict[str, float]
-               ) -> dict[str, float] | None:
+    def _there(self, a: Glance, b: Glance, at: dict[str, float], was: dict[str, float], to: dict[str, float],
+               every: bool = False) -> dict[str, float] | None:
         """The head pointed `at` there in the first glance. Is it `to` there in the second one, and not where it would be if
-        one of its servos, or both, had stayed where it `was`? Then where exactly."""
+        one of its servos, or both, had stayed where it `was`? Then where exactly. every: as in `_between`."""
+        if every:
+            if not _lively(a, b):
+                return None
+            a, b = a.all_of_it, b.all_of_it
         way, sways = {k: abs(to[k] - was[k]) for k in to}, self._sways() or _swing(a, b) > SWAYS
         if _swing(a, b, max(way.values())) > 1:
             return None
         swung = None if a.body is None or b.body is None else b.body.T @ a.body
         about = axes(**at).T @ (axes(**to) if swung is None else swung.T @ axes(**to))
-        turn = turned(a.image, b.image, self.lens, about)
+        turn = turned(a.image, b.image, self.lens, about, (a.still, b.still))
         here = dict(zip(("pan", "tilt"), turn.applied(at["pan"], at["tilt"], swung))) if turn else to
         ends = here, was, to | {"pan": was["pan"]}, to | {"tilt": was["tilt"]}
         like, *others = self._alike(a, b, swung, at, [{k: end[k] - at[k] for k in at} for end in ends])
@@ -647,7 +722,7 @@ class Neck:
         more = {k: max(SPARE_DEG, way[k] / 4) for k in way}
         less = more if sways else {k: max(PLAY_DEG, NEAR * way[k]) for k in way}
         off = {k: math.copysign(1, to[k] - was[k]) * (here[k] - to[k]) for k in to}
-        return (to if sways else here) if sure and all(-less[k] <= off[k] <= more[k] for k in to) else None
+        return (to if sways or every else here) if sure and all(-less[k] <= off[k] <= more[k] for k in to) else None
 
     def _from_above(self, pan: float, ms: int, cancelled: Callable[[], bool], out: Look) -> bool:
         """He looks at the floor, and there was too little on it to watch his neck by. So up first, where he sees the room."""
@@ -686,12 +761,13 @@ class Neck:
         high he looks at them, None: as he does now. then: in the end he looks straight ahead and so high, down at his way,
         as soon as they are nearly there and his camera has seen that his head has come along; None: still at them, as far as
         his feet leave them aside. turns: does he still turn? False: he has got round. None: that was broken off."""
-        before, out = self._glance(self._clock() - 0.2), Look(why=self._blocked("pan") or "")
+        before, out = self._here(), Look(why=self._blocked("pan") or "")
         if not out.why and (before is None or before.body is None or plain(before.image)):
             out.why = TOO_LITTLE
         if not out.why:
             self.about.clear()
-            saw = self._unsure if self._unsure and not self.seen else (before, dict(self.angle))
+            # whom he looks at may move: they are still the best mark he has, his feet turn him much further than they go
+            saw = self._unsure if self._unsure and not self.seen else (before.all_of_it, dict(self.angle))
             start, seen, self.moving = dict(self.command), self.seen, True
             try:
                 try:
@@ -704,7 +780,7 @@ class Neck:
                 looks: list[tuple[float, float]] = []
                 if cancelled() or not round_:
                     out.why = STOPPED if cancelled() else "my turn was broken off"
-                elif saw[0] is before and max(map(abs, steps.values()), default=0) < PLAY_DEG:  # his head had nothing to do
+                elif saw[0].image is before.image and max(map(abs, steps.values()), default=0) < PLAY_DEG:  # nothing to do
                     self.seen, looks = seen, [] if then is None else [(0.0, then)]
                 else:
                     looks = self._is_sure(saw, again, None if them is None else start["pan"], then, cancelled)
@@ -713,6 +789,9 @@ class Neck:
                         break
                     look = self.aim(*to, cancelled=cancelled)
                     out.steps, out.why, self.moving = out.steps + look.steps, look.why, True
+                if looks and out.why and not cancelled():  # his camera can't say, but he need not look past them
+                    self._looks(dict(zip(("pan", "tilt"), looks[-1])))
+                    self._sleep(max(0.0, self.rests - self._clock()))
                 if cancelled() and not self.seen:
                     out.why = STOPPED
             finally:
@@ -951,6 +1030,19 @@ class Neck:
         image = self._picture(after)
         return None if image is None else self._from(image, self._seen_at)
 
+    def _here(self) -> Glance | None:
+        """What he sees now, and what he has seen in the last second while his head was like this. So he knows what of it
+        moves by itself."""
+        now, t = self._glance(self._clock() - 0.2), self._seen_at
+        return now and replace(now, others=tuple(
+            self._from(p.gray, p.mono) for p in self._past(self.rests)[::3] if p.mono < t - STILL_S / 2))
+
+    def _watch(self, now: Glance) -> Glance:
+        """Another glance with his head like this. A moment later, as long as somebody may move there."""
+        at_once = self._sways(STEADY_DEG, WATCH_S) or now.others and not _lively(now)
+        later = self._glance(self._clock() + (0.03 if at_once else WATCH_S))
+        return now if later is None else replace(later, others=(*now.others, replace(now, others=())))
+
     def _from(self, image: np.ndarray, t: float) -> Glance:
         """That picture, which came at `t`, and how his body stood when it was taken."""
         return Glance(image, self._body(t - self.late))
@@ -996,39 +1088,43 @@ class Neck:
 
     def _remember(self) -> None:
         """Keeps what he sees with his head like this: after a wide turn the camera finds the place again (`_measure`)."""
-        now, told = self._glance(self._clock() - 0.2), dict(self.command)
+        now, told = self._here(), dict(self.command)
         if now is not None and not plain(now.image):
             others = [v for v in self.views if max(abs(v[0][k] - told[k]) for k in told) > SPARE_DEG]
-            self.views = [*others[1 - VIEWS:], (told, dict(self.angle), Glance(_gray(now.image), now.body))]
+            self.views = [*others[1 - VIEWS:], (told, dict(self.angle), replace(now, image=_gray(now.image)))]
 
-    def _measure(self, before: Glance | None, after: Glance | None, axis: str, step: float
+    def _measure(self, before: Glance | None, after: Glance | None, axis: str, step: float, every: bool = False
                  ) -> tuple[str, dict[str, float] | None]:
         """`_between` for a whole turn, and if that can't say, from a picture that he took near there before."""
-        why, went = self._between(before, after, axis, step)
+        why, went = self._between(before, after, axis, step, every=every)
         if why and after is not None:
             for told, at, view in reversed(self.views):
                 beside = {k: self.command[k] - told[k] for k in told}  # so far from there he should be now
                 if max(map(abs, beside.values())) <= NEAR_DEG and _swing(view, after) <= 1:
                     along = abs(beside[axis]) >= PLAY_DEG and all(abs(v) < 1 for k, v in beside.items() if k != axis)
-                    if off := self._between(view, after, *(axis, beside[axis]) if along else (), at=at)[1]:
+                    if off := self._between(view, after, *(axis, beside[axis]) if along else (), at=at, every=every)[1]:
                         return "", {k: at[k] + off[k] - self.angle[k] for k in off}
                     why = "lost" if why == "elsewhere" else why  # it has looked different there
         return why, went
 
     def _between(self, a: Glance | None, b: Glance | None, axis: str = "", step: float = 0.0,
-                 at: dict[str, float] | None = None) -> tuple[str, dict[str, float] | None]:
+                 at: dict[str, float] | None = None, every: bool = False) -> tuple[str, dict[str, float] | None]:
         """What the head did on the body between two glances: "" and the degrees of each axis. Or why nobody can say:
         "blind" (no picture, too dark, too plain, or he was pushed) or "elsewhere" (another view). axis, step: what it was
-        told to do; without them it should have rested. at: where it pointed in the first one."""
+        told to do; without them it should have rested. at: where it pointed in the first one. every: also what moves there
+        by itself counts."""
         at = at or self.angle
         if a is None or b is None:
             return "blind", None
+        if every:
+            a, b = a.all_of_it, b.all_of_it
         if _swing(a, b, step) > 1:
             return "blind", None  # he was pushed, or he is walking: no verdict on the servo
-        swung = None if a.body is None or b.body is None else b.body.T @ a.body
+        swung, still = None if a.body is None or b.body is None else b.body.T @ a.body, (a.still, b.still)
         went = None
-        if not (turn := turned(a.image, b.image, self.lens)) and (turn := matched(a.image, b.image, self.lens)):
-            turn = turned(a.image, b.image, self.lens, turn.rotation) or turn
+        if not (turn := turned(a.image, b.image, self.lens, None, still)) and (
+                turn := matched(a.image, b.image, self.lens, still)):
+            turn = turned(a.image, b.image, self.lens, turn.rotation, still) or turn
         if turn:
             pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
             went = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
@@ -1050,7 +1146,7 @@ class Neck:
         if axis and not why:  # that is good to two degrees, but now he knows where to look for the same points
             there = axes(**{k: v + whole[k] for k, v in at.items()})
             about = axes(**at).T @ (there if swung is None else swung.T @ there)
-            if turn := turned(a.image, b.image, self.lens, about):
+            if turn := turned(a.image, b.image, self.lens, about, still):
                 pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
                 finer = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
                 whole = finer if max(abs(finer[k] - whole[k]) for k in whole) <= ROUGH_DEG else whole
@@ -1060,7 +1156,7 @@ class Neck:
                  ) -> tuple[str, dict[str, float] | None]:
         """The same from the whole pictures: which turn makes them most alike, from one step the wrong way to two and a half
         the right way? Where little in the picture tells them apart, along a wall, say, that is a guess ("blind")."""
-        if plain(a.image) or plain(b.image):
+        if plain(a.image, a.still) or plain(b.image, b.still):
             return "blind", None
         if axis:  # on a carpet they are no longer alike one degree beside the right one
             part, ends = min(FINE_DEG, abs(step) / 4), np.clip(sorted((-step, 2.5 * step)), -SHARED_DEG, SHARED_DEG)
@@ -1071,7 +1167,7 @@ class Neck:
         like[close] = self._alike(a, b, swung, at, [ways[i] for i in close])
         best = int(like.argmax())
         if like[best] < SAME:
-            return "elsewhere" if like[best] < OTHER else "blind", None
+            return "elsewhere" if like[best] < OTHER and not _lively(a, b) else "blind", None
         if not axis:
             return ("", {"pan": 0.0, "tilt": 0.0}) if best == 0 else ("blind", None)
         if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
@@ -1086,7 +1182,7 @@ class Neck:
         """`likeness` of the two for each of these turns of the head, in degrees of its axes."""
         first, back = axes(**at).T, np.eye(3) if swung is None else swung.T
         then = [axes(**{k: v + way.get(k, 0.0) for k, v in at.items()}) for way in ways]
-        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then], every)
+        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then], every, (a.still, b.still))
 
     def _calm(self, cancelled: Callable[[], bool] = lambda: False, step: float = 0.0) -> Glance | None:
         """A glance while the head rests and the view holds still. None: it does not, so no step could be judged. While he
@@ -1103,6 +1199,9 @@ class Neck:
                     was, still = min(old, key=lambda was: _swing(was, now)), max(STILL_DEG, abs(step) / 10)
                 _, went = self._between(was, now)
                 if went and max(map(abs, went.values())) < still:
+                    return now
+                rests = replace(now, others=tuple(old)).still  # somebody moves there, and all the rest holds still?
+                if rests is not None and not plain(now.image, rests):
                     return now
             if self._clock() >= end:
                 break
@@ -1207,10 +1306,10 @@ class Neck:
         out.why = "did not arrive"
         return False
 
-    def _sways(self, deg: float = STILL_DEG) -> bool:
+    def _sways(self, deg: float = STILL_DEG, lately: float = 1.0) -> bool:
         """Does his body move just now, because he walks or somebody has him in his hands? No picture is good enough then to
         lock his neck. If something is wrong with it, the next look will find that, too, when he stands still."""
-        now, *before = (self._body(self._clock() - 0.1 * k) for k in range(11))
+        now, *before = (self._body(self._clock() - 0.1 * k) for k in range(round(10 * lately) + 1))
         return now is not None and any(was is not None and _angle(was.T @ now) > deg for was in before)
 
     def _stuck(self, axis: str, step: float, got: float) -> str:
@@ -1240,7 +1339,7 @@ class Neck:
         last = to * side if caught else min(start * side, sure) - 2 * SPARE_DEG
         tries = 0
         while to * side >= last:
-            back, before = abs(self.command[axis] - to), self._glance(self._clock() - 0.2)
+            back, before = abs(self.command[axis] - to), self._here()
             self._turn(axis, to)
             *_, went = self._went(before, axis, -side * back, self._between)
             came, tries = None if went is None else -side * went[axis], tries + 1
@@ -1248,7 +1347,7 @@ class Neck:
                               "got": None if went is None else round(went[axis], 1)})
             if came is None:  # nobody can say, but it leans on that less than before
                 self.angle[axis] -= side * min(back, SPARE_DEG)
-                return UNSURE if short else ""
+                return UNSURE if short or _lively(before) else ""
             if tries == 1 and came >= (CAME * back if far else FREE_DEG):  # nothing was in its way
                 goes = came / back if far else abs(got / step)  # so far this servo goes, or the camera was mistaken
                 if short and not self._sways():
@@ -1293,7 +1392,7 @@ class Neck:
               timed: bool = False) -> tuple[float | None, str]:
         """One command and what the camera saw of it. timed: a whole turn, no small step. "far": all that he can say is that he
         sees something else now, because it was so wide or nothing but a plain carpet is there. "wide": not even that."""
-        before, good = self._glance(self._clock() - 0.2), self.command[axis]
+        before, good = self._here(), self.command[axis]
         if cancelled() or timed and axis == "pan" and (before is None or plain(before.image)):
             return None, "unsure"
         self._pulse(axis, good + step, ms)
@@ -1307,15 +1406,15 @@ class Neck:
         if timed and why and not (wide and why == "elsewhere") and after is not None and not plain(after.image):
             until, tries = self._clock() + SWAY_S, 3
             while tries and not cancelled():
-                after = self._glance(self._clock() + 0.03)
-                if after is not None and _swing(before, after, step) > 1 and self._clock() < until:
+                after = self._watch(after)
+                if _swing(before, after, step) > 1 and self._clock() < until:
                     continue
-                why, went = look(before, after, axis, step)
-                tries = 0 if not why or after is None else tries - 1
+                why, went = self._says(before, after, axis, step, look)
+                tries = 0 if not why else tries - 1
         if cancelled():
             return None, "unsure"
         if wide and why and after is not None and not plain(after.image):
-            return None, "far" if why == "elsewhere" else "wide"
+            return None, "far" if why == "elsewhere" else "blind" if axis == "tilt" and _lively(before, after) else "wide"
         if timed and axis == "pan" and why == "blind" and _emptier(before, after):
             return None, "far"
         if why in ("elsewhere", "lost") and self._between(after, self._glance(self._clock() + 0.03))[1] is None:
@@ -1338,13 +1437,17 @@ class Neck:
         return got, self._judge(axis, good, step, before, cancelled)
 
     def _went(self, before: Glance | None, axis: str, step: float, look: Callable) -> tuple[Glance | None, str, dict | None]:
-        """What the newest picture says of that step, by `look`. That the head has not moved at all would lock his neck, or
-        leave it a false end, and a picture that comes late says just that. So two have to say it."""
-        after = self._glance(self._clock())
-        why, went = look(before, after, axis, step)
-        if went and _stuck(went[axis], step):
-            after = self._glance(self._clock() + 0.03)
-            why, went = look(before, after, axis, step)
+        """What the newest picture says of that step, by `look`. That the head has not gone as it should would lock his neck,
+        or leave it a false end, and a picture that comes late says just that, or somebody who moves right before him. So then
+        he looks for a moment what moves there by itself, and has another picture say it, too."""
+        after, told = self._glance(self._clock()), self.least[axis] * step
+        why, went = self._says(before, after, axis, step, look)
+        if after is not None and (why or _stuck(went[axis], step) or abs(went[axis] - told) >= max(PLAY_DEG, NEAR * abs(told))):
+            after = self._watch(after)
+            why, went = self._says(before, after, axis, step, look)
+            if why and _lively(after):  # all may seem to move beside one that came late
+                after = self._watch(replace(after, others=()))
+                why, went = self._says(before, after, axis, step, look, True)
         return after, why, went
 
     def _passed(self, before: Glance, way: Sequence, step: float) -> bool:
@@ -1352,9 +1455,25 @@ class Neck:
         of an empty room do. One that is stuck sees the same all the while."""
         for now in (self._from(p.gray, p.mono) for p in way):
             swung = None if before.body is None or now.body is None else now.body.T @ before.body
-            if _swing(before, now, step) <= 1 and self._alike(before, now, swung, self.angle, [{}])[0] < SAME:
+            if _swing(before, now, step) <= 1 and -1 < self._alike(before, now, swung, self.angle, [{}])[0] < SAME:
                 return True
         return False
+
+    def _says(self, before: Glance | None, after: Glance | None, axis: str, step: float, look: Callable, lively: bool = False
+              ) -> tuple[str, dict | None]:
+        """`look`, also where somebody moves right before him, and too little else is there to say. Then they have to: whom he
+        sees pass by in a wide turn shows whether his head has gone. But not how far, and no servo goes further than told."""
+        (why, went), told = look(before, after, axis, step), self.least[axis] * step
+        if lively or _lively(before, after):
+            if why and abs(told) >= FOLLOW_DEG and (every := look(before, after, axis, step, every=True)[1]):
+                lacks = abs(told) - math.copysign(1, told) * every[axis]
+                if abs(lacks) <= min(abs(told) / 2, 2 * max(PLAY_DEG, NEAR * abs(told))):
+                    return "", every | {axis: told}
+                if lacks >= FOLLOW_DEG:
+                    return "", every
+            if went and abs(went[axis]) > abs(told) and not _odd(went[axis], step):
+                return "", went | {axis: told}
+        return why, went
 
     def _judge(self, axis: str, good: float, step: float, before: Glance, cancelled: Callable[[], bool]) -> str:
         """That step looked wrong. The servo, or somebody who moves him or stands up in front of him? Back to the last

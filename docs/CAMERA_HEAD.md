@@ -84,8 +84,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   his head goes back. When he is broken off in the middle he still looks at them. So his camera can only say at the end
   whether his head has come along: it compares what he saw before the turn with what he sees now, where his head has to be by
   then, and where it would be if it had stopped on the way. Mostly it can say so at once. When it can't, a look 10 degrees
-  aside and back can, each of them checked as ever, and what is wrong with his neck comes out there. If he wants to see his
-  way in the end, he looks down as soon as he faces them and that is clear, still in the turn.
+  aside and back can, each of them checked as ever, and what is wrong with his neck comes out there. When even that can't say,
+  he looks at them all the same. If he wants to see his way in the end, he looks down as soon as he faces them and that is
+  clear, still in the turn.
 - Measured in drawn rooms, his sense of balance as coarse as the real one and his gears with their play: in 96 turns his eyes
   were 4 degrees off them on average, 86 were clear at once and 9 after the look aside, and he was wrong about his head by
   less than a degree. Down at his way he looked half a second after the turn, in one of ten after 1.5. Of 77 necks that got
@@ -142,6 +143,16 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   looks wrong the head goes back; when the old view does not return, a small step the other way shows whether the head
   still follows. If not, or if it shoots off twice, that axis is locked, also after a restart. He says so (`warn`). Where
   he sees too little to tell, a wall or a dark room, a look ends without a lock, and he does not turn his head aside at all.
+- Somebody who sits right before him and talks with their hands fills his picture and goes to and fro in it, and his camera
+  took that for a servo that shoots off or runs into something. In drawn rooms, with plain walls behind a visitor half a metre
+  before him, 5 of 12 sound necks were locked within nine looks, with one a metre away 1 of 24 (until 2027-01-01). Now he
+  leaves out of each picture what moves there by itself: where it differs from others of the last second that he took with his
+  head like that (`holds_still`). When a step seems to have gone wrong he watches 0.2 s more for that, twice if need be, before
+  he believes it. Where less than a seventh of the picture is left, whoever moves there has to say it: in a wide turn he sees
+  them pass by, so his head has gone, and how far the servo knows better (`_says`). Of 60 necks none is locked now, 535 of 540
+  looks end where they should, at most 3.3 degrees off, and in empty rooms they take as long as before. A servo that hangs he
+  notices all the same while somebody sits a metre away, 30 of 30. At half a metre it is 11 of 15 within six looks, and mostly
+  he says before that he can't tell.
 - Over a plain carpet he sees too little, too. Until 31 December his head stayed where it was then: before something in his way
   he had looked at the floor to his left, could not turn to the other side nor back, and walked on with his head at 53 degrees.
   In drawn rooms that was one look aside in four, with his head down at -32. Now he turns his head aside while it is up, and

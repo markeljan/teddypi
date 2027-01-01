@@ -133,6 +133,24 @@ class Turns(Walking):
         return n.along(them, turns=turns, **how), beside
 
 
+class Talks(Turns):
+    """Somebody with print on their clothes sits right before him, so far to his left. They sway and talk with their hands, and
+    of what he sees they are the most."""
+    print, hand = room(53, 3000)[700:1300, 900:1340], room(54, 3000)[700:760, 900:1150]
+
+    def __init__(self, beside=0.0, by=0.0, **how):
+        super().__init__(by, **how)
+        self.beside, self.empty = beside, self.world
+
+    def sees_at(self, t):
+        sways, self.world = math.sin(5 * t), self.empty.copy()
+        hands = ((self.hand, 24, 10 * math.sin(6 * t)), (self.hand, -24, 10 * math.sin(7 * t)))
+        for what, aside, down in (self.print, 0, 4), *hands:
+            (high, wide), x, y = what.shape, 1800 - 10 * (self.beside + 3 * sways + aside), 900 + 10 * (down + sways)
+            self.world[round(y - high / 2):, round(x - wide / 2):][:high, :wide] = what
+        return super().sees_at(t)
+
+
 def make(head, tmp_path=None, pan=True, **kw):
     return neck.Neck(head.send, head.eye, pan, state_file=tmp_path and tmp_path / "neck.json", lens=LENS,
                      clock=head.clock, sleep=head.sleep, **kw)
@@ -435,21 +453,25 @@ def test_a_servo_that_stays_at_its_end_is_locked(tmp_path):
     assert not got.ok and "stuck" in got.why and "pan" in n.locked and head.told["pan"] == pytest.approx(-50, abs=0.5)
 
 
-def test_a_mistaken_camera_is_not_the_end_of_his_neck(tmp_path):
+@pytest.mark.parametrize("pictures", [1, 2])
+def test_a_mistaken_camera_is_not_the_end_of_his_neck(pictures, tmp_path):
+    """One such picture he does not believe. After two of them he goes back to where his head seems to be, and sees there that
+    nothing was in its way."""
     for wrong in (-24.0, -1.0):
         head = Head()
         n = make(head, tmp_path)
         n.range["pan"], between, told = (-60, 60), n._between, []
 
-        def mistaken(a, b, axis="", step=0.0):
+        def mistaken(a, b, axis="", step=0.0, **how):
             told.append(step)
-            return ("", {"pan": wrong, "tilt": 0.0}) if told.count(-40) == 1 and step == -40 else between(a, b, axis, step)
+            is_wrong = step == -40 and told.count(-40) <= pictures
+            return ("", {"pan": wrong, "tilt": 0.0}) if is_wrong else between(a, b, axis, step, **how)
 
         n._between = mistaken
         n.holds["pan"] = True
         got = n.aim(-40, 0)
         assert got.ok and got.seen and not n.locked and n.range["pan"] == (-60, 60)
-        assert got.pan == pytest.approx(-40, abs=1) and head.pan == pytest.approx(-40, abs=0.1)
+        assert got.pan == pytest.approx(head.pan, abs=1) and -40.1 < head.pan < neck.SPARE_DEG - 39.9
 
 
 @pytest.mark.first
@@ -605,8 +627,8 @@ def test_a_carpet_looks_different_after_one_degree(step, monkeypatch):
 def test_a_few_points_that_look_like_others_are_no_stuck_servo(tmp_path, monkeypatch):
     n, turned = make(Head(gain=neck.GOES), tmp_path), neck.turned
     hangs = neck.Turn(neck.axes(0, 0).T @ neck.axes(-1.4, 0), 16, 0.1)  # so they say whenever he turns
-    monkeypatch.setattr(neck, "turned", lambda a, b, lens, about=None: (
-        turned(a, b, lens, about) if about is not None or np.array_equal(a, b) else hangs))
+    monkeypatch.setattr(neck, "turned", lambda a, b, lens, about=None, still=(None, None): (
+        turned(a, b, lens, about, still) if about is not None or np.array_equal(a, b) else hangs))
     look = n.aim(-9, 0)
     assert look.ok and not n.locked and look.pan == pytest.approx(-9 * neck.GOES, abs=0.5)
 
@@ -1132,6 +1154,63 @@ def test_when_his_head_had_nothing_to_do_nobody_looks_after_it():
     head.sent.clear()
     got, _ = head.turns_to(n, 20, then=-32)
     assert got.ok and got.seen and not head.sent and head.t < head.began + 4.2
+
+
+def before_somebody(beside, **how):
+    head = Talks(beside, **how)
+    n = make(head, past=head.past)
+    n.clear = dict(neck.RANGE)
+    head.t = 5.0
+    return head, n
+
+
+@pytest.mark.parametrize("beside", [0, 12, -20])
+def test_somebody_who_talks_with_their_hands_before_him_is_no_fault_of_his_neck(beside):
+    """That locked it in front of every second visitor, or his head went no further than to them (until 2027)."""
+    head, n = before_somebody(beside)
+    for to in (0, -16), (20, 10), (-30, 0), (0, 0):
+        head.t += 2
+        got = n.aim(*to)
+        assert got.ok and not n.locked and n.range == neck.RANGE
+        assert (got.pan, got.tilt) == pytest.approx((head.at("pan", head.t), head.at("tilt", head.t)), abs=1.5)
+        assert (n.command["pan"], n.command["tilt"]) == pytest.approx(to, abs=0.1)
+
+
+@pytest.mark.parametrize("hangs, to", [("pan", (20, 0)), ("pan", (-50, 10)), ("tilt", (0, -40))])
+def test_a_servo_that_hangs_he_notices_with_somebody_before_him_too(hangs, to):
+    head, n = before_somebody(-20, hangs=hangs)
+    assert n.aim(0, -16).ok
+    head.t += 2
+    head.began = head.t
+    assert not n.aim(*to).ok and [*n.locked] == [hangs]
+
+
+def test_what_moves_there_by_itself_he_leaves_out():
+    there = view(0, 0)
+    they = there.copy()
+    they[200:300, 250:400] = they[100:200, 30:180]
+    assert neck.holds_still(there, [there]) is None
+    still = neck.holds_still(they, [there, they])
+    assert not still[26:37, 32:49].any() and still[:20].all() and still[45:].all() and still[:, 60:].all()
+    dice = np.random.default_rng(3)
+    grainy = [np.clip(there * 0.4 + dice.normal(0, 6, there.shape), 0, 255).astype(np.uint8) for _ in range(4)]
+    assert neck.holds_still(grainy[0], grainy[1:]) is None
+
+
+@pytest.mark.parametrize("then", [None, -32])
+def test_his_eyes_stay_on_somebody_who_talks_with_their_hands(then):
+    n = aside(head := Talks(54, by=50))
+    got, beside = head.turns_to(n, 54, then=then)
+    assert got.ok and got.seen and not n.locked and n.range["pan"] == (-80, 80) and np.mean(beside[:-1]) < 6
+    assert (got.pan, got.tilt) == pytest.approx((head.at("pan", head.t), head.at("tilt", head.t)), abs=2)
+
+
+def test_where_his_camera_cannot_say_after_the_turn_he_looks_at_them_all_the_same(monkeypatch):
+    n = aside(head := Talks(54, by=50))
+    monkeypatch.setattr(n, "_again", lambda *_: None)
+    monkeypatch.setattr(n, "aim", lambda *to, **_: neck.Look(why=neck.UNSURE) if n._looks({"pan": 14}) is None else None)
+    got, _ = head.turns_to(n, 54)
+    assert got.why == neck.UNSURE and n.command["pan"] == pytest.approx(4 / neck.GOES, abs=1)
 
 
 def test_attitude_follows_the_imu_axes():
