@@ -61,7 +61,7 @@ export class Feel {
   constructor(f, up, { crooked = [0, 0], zero = [0, 0, 0] } = {}) {
     this.f = f; this.bent = crooked.map((d) => d * RAD);
     this.zero = f.GYRO_BIAS0.map((b, i) => b + zero[i]); this.bias = [...f.GYRO_BIAS0];
-    this.up = unit(this.turn(up)); this.gyro = [0, 0, 0]; this.heading = 0;
+    this.up = unit(this.turn(up)); this.gyro = [0, 0, 0]; this.heading = this.stood = 0;
     this.slow = null; this.calm = f.SURE_S; this.begun = false;
   }
 
@@ -81,8 +81,22 @@ export class Feel {
     const rest = this.calm >= f.REST_S && g.every((x, i) => Math.abs(x - this.bias[i]) - f.GYRO_STEP[i] / (this.up[0] > -0.5 ? 1 : 2) < 2);
     this.gyro = rest ? [0, 0, 0] : g.map((x, i) => x - this.bias[i]);
     this.fuse(a, dt, rest);
-    const [x, y, z] = this.up, [gx, gy, gz] = this.gyro, level = x * x + y * y;  // his front turns, not all of him
-    this.heading += (level > f.LEVEL ? (x * gx + y * gy) / level : x * gx + y * gy + z * gz) * dt;
+    this.face(dt);
+  }
+
+  // Which way he faces: as he would if he were stood up by the shortest way. His gyro carries along the way that is heading 0.
+  face(dt) {
+    const [x, y, z] = this.up, short = Math.max(1 - x, 0.01);
+    if (!(dt && this.ahead)) {
+      const left = Math.sin(this.heading * RAD), ahead = Math.cos(this.heading * RAD), lifts = (y * left - z * ahead) / short;
+      this.ahead = [(1 - x) * lifts, left - y * lifts, -ahead - z * lifts];
+      return;
+    }
+    const [a, b, c] = this.ahead, [p, q, r] = this.gyro.map((g) => g * RAD * dt);
+    const to = [a + r * b - q * c, b + p * c - r * a, c + q * a - p * b], off = x * to[0] + y * to[1] + z * to[2];
+    const way = this.ahead = unit(to.map((v, i) => v - off * this.up[i])), lifts = way[0] / short;
+    this.heading = this.stood + around(Math.atan2(way[1] + y * lifts, -way[2] - z * lifts) / RAD - this.stood);
+    if (x < this.f.STANDS) this.stood = this.heading;
   }
 
   fuse(acc, dt, rest) {

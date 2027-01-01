@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import until
+from conftest import turned, until
 
 from teddypi.core import bus
 from teddypi.core.feed import EyeWriter, Frame
@@ -282,7 +282,7 @@ def test_he_notices_that_somebody_has_pushed_him_over_the_carpet(teddy, carpet, 
 def test_hands_that_turn_him_wind_his_cables_too(teddy):
     until(lambda: teddy.d.leash.heading is not None)
     was = teddy.d.leash.turned
-    teddy.d.body.senses.heading += 70.0
+    turned(teddy.d.body.senses, teddy.d.body.senses.heading + 70)
     until(lambda: teddy.d.leash.turned == pytest.approx(was + 70, abs=3))
     time.sleep(0.3)
     assert teddy.d.leash.turned == pytest.approx(was + 70, abs=3)  # counted once

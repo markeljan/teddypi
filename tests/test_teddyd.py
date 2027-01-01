@@ -927,6 +927,33 @@ def test_rolling_and_nodding_he_knows_that_he_still_faces_the_same_way():
     assert abs(plain - 84) > 100
 
 
+@pytest.mark.parametrize("tumble, faces", [
+    ("falls_left rolls_right leans_ahead", -90),  # up from his back: he faces where his feet were
+    ("falls_left rolls_left leans_back", 90),  # up from his face: where his head was
+    ("falls_right rolls_left leans_ahead", 90),
+    ("leans_back rolls_left rolls_left leans_back", 180),
+    ("leans_ahead rolls_right rolls_right leans_ahead", 180),
+    ("rolls_left leans_ahead leans_back", 90),
+    ("rolls_left leans_back rolls_right rolls_right rolls_right rolls_right leans_ahead", 90),
+])
+def test_he_knows_which_way_he_faces_after_falling_and_rolling_over(tumble, faces):
+    """12-31: pushed over in the middle of a turn to somebody he got up, took himself to have turned by 436 degrees and
+    turned back nearly a whole circle."""
+    down, right, back = np.eye(3)
+    axes = {"leans_ahead": -right, "leans_back": right, "falls_left": back, "falls_right": -back, "rolls_left": -down,
+            "rolls_right": down}
+    s, board, t = senses(), np.eye(3), 0.0  # board: down, right and back in the room, as columns
+    s.bias, s.step, s.moving = [0.0] * 3, [0.0] * 3, True
+    for axis in (axes[name] for name in tumble.split()):  # 90 degrees each, in half a second
+        across, step = np.cross(np.eye(3), axis), math.radians(90 / 50)
+        for _ in range(50):
+            t, board = t + 0.01, board @ (np.eye(3) + math.sin(step) * across + (1 - math.cos(step)) * across @ across)
+            s.on_imu(NS(t=t, accel=tuple(-board[0]), gyro=tuple(180.0 * axis)))
+    assert s.tilt < 3 and abs(s.heading) < 183  # once over himself is not once round
+    for way in (math.degrees(math.atan2(board[1, 2], board[2, 2])), s.heading):
+        assert (way - faces + 180) % 360 - 180 == pytest.approx(0, abs=3)
+
+
 def test_fused_tilt_ignores_short_accelerometer_spikes_but_follows_real_leans():
     s, t = senses(), 0.0
     s.bias, s.moving = [0.0, 0.0, 0.0], True

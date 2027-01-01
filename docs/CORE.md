@@ -172,12 +172,15 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 ## Where he stands (teddyd)
 
 His cables let him go half a metre, so teddyd has to know where he is (`tether` in the state: `ahead_cm`, `left_cm`,
-`turned_deg`, `teddyd/leash.py`). Turns count as the gyro has them: how far his front has turned (`Senses._turns`), not how
-fast he turns round the vertical. With every step he rolls and nods, the one a little after the other, and that alone added
-up to 12 degrees in 30 simulated steps, 25 at worst, and in his quick walk to 60, although he faced the same way as before.
-How far his steps take him his legs tell (`teddyd/legs.py`): the foot that carries him stays where it is, so his joints and
-his balance say how the rest of him moves over it. When a servo was silent for half a second meanwhile, his usual step
-counts, as it was measured in the simulator.
+`turned_deg`, `teddyd/leash.py`). Turns count as the gyro has them: which way he would face if somebody stood him up by
+the shortest way (`Senses._face`), not how fast he turns round the vertical. With every step he rolls and nods, the one
+a little after the other, and that alone added up to 12 degrees in 30 simulated steps, 25 at worst, and in his quick
+walk to 60, although he faced the same way as before. It holds through a fall, too: pushed over 30 times, standing or in
+the middle of a quick turn, he was 4 degrees off once he was up again, 19 at worst (the whole simulated Teddy,
+2027-01-01). Before that he counted how far his front had turned, which says nothing while he lies, and was off by 90
+(median of 15 falls), 155 at worst. How far his steps take him his legs tell (`teddyd/legs.py`): the foot that carries
+him stays where it is, so his joints and his balance say how the rest of him moves over it. When a servo was silent for
+half a second meanwhile, his usual step counts, as it was measured in the simulator.
 In 24 simulated worlds, with his joints and his balance 2 degrees off, that was off by (2026-12-28)
 
 | | his usual step | his legs |

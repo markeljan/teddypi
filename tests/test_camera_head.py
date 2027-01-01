@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
-from conftest import until
+from conftest import turned, until
 from test_neck import view
 
 from teddypi.core import bus
@@ -542,7 +542,7 @@ def turning(watching, monkeypatch):
     def perform(*_):
         began = senses.heading
         for far in [*range(1, 31), *[30] * 16]:  # in the end he comes to stand
-            senses.heading = began + far
+            turned(senses, began + far)
             if watching.body.cancelled.wait(0.05):
                 return False
         return True

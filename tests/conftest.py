@@ -98,6 +98,11 @@ def at_once(does, *args, **how) -> Future:
     return says
 
 
+def turned(senses, heading: float) -> None:
+    """Something has turned him that his balance sensor here does not feel: now he faces there."""
+    senses.heading, senses._ahead = heading, []
+
+
 def until(cond, timeout: float = 3.0, step: float = 0.005):
     """Wait for something to become true and return it."""
     end = time.monotonic() + timeout

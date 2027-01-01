@@ -51,7 +51,7 @@ PENDULUM = 7.0  # 1/s = sqrt(g / height of his centre of mass)
 # into his stance on his carpet, 11.
 PUSHED_DPS = 16.0
 STILL_DPS = 6.0  # every gyro axis below this = not moving
-LEVEL = 0.25  # up to 60 degrees forward or back he has a front, and it is that which turns (`_turns`)
+STANDS = -0.7  # x of `up` below this: less than 45 degrees from upright
 SWEEP_S = 0.2  # a round of position reads this often while nothing moves
 READ_TIMEOUT_S = 0.025  # an answer takes 3 ms, plus 14 ms when a move for all 16 servos is on the bus before it
 MISSES = 3  # answers missed in a row before a servo counts as silent
@@ -72,6 +72,8 @@ class Senses:
         self.ahead = 0.0  # where the lean is going, degrees
         self.tilt_rate = 0.0  # deg/s, + = tipping over further
         self.heading = 0.0  # degrees since start, + = left; drifts slowly, use differences
+        self._stood = 0.0  # the same when he stood last
+        self._ahead: list[float] = []  # the way that is heading 0: a level unit vector, board axes, as `up` is
         self.rot = [0.0, 0.0, 0.0]  # the same integral on all three gyro axes (gait analysis)
         self.bias = list(GYRO_BIAS0)
         self.step = list(GYRO_STEP)
@@ -129,7 +131,7 @@ class Senses:
         for i in range(3):
             self.rot[i] += self.gyro[i] * dt
         if self.up is not None:
-            self.heading += self._turns() * dt
+            self._face(dt)
         # over the last tenth of a second: one step of the coarse axis says little, and neither does a single jolt
         if not rest and max(abs(g - b) for g, b in zip(self._slow[3:], self.bias)) > STILL_DPS:
             self.still_since = sample.t
@@ -142,13 +144,28 @@ class Senses:
         for fn in self.on_sample:
             fn()
 
-    def _turns(self) -> float:
-        """How fast his front turns to the left, degrees/s. Not how fast he turns around the vertical: with every step he
-        rolls and nods, the one a little after the other, and that alone adds up to some degrees in a dozen steps, in his
-        fast walk to 60 in half a minute, although he faces the same way as before."""
-        (x, y, z), (gx, gy, gz) = self.up, self.gyro
-        level = x * x + y * y  # 1 upright, 0 on his back or on his face: there his front points up or down
-        return (x * gx + y * gy) / level if level > LEVEL else x * gx + y * gy + z * gz
+    def _face(self, dt: float) -> None:
+        """Which way he faces: as he would if somebody stood him up by the shortest way. His gyro carries the way that is
+        heading 0 along, just as it does with the way that is up. So the nodding and rolling of his steps adds up to nothing
+        (how fast he turns around the vertical adds up to 60 degrees in half a minute of his fast walk), and when he has
+        fallen on his side, rolled over and got up, he knows where he faces now."""
+        x, y, z = self.up
+        if not (dt and self._ahead):  # the first sample, or after a gap: he faces the same way as before
+            left, ahead = math.sin(math.radians(self.heading)), math.cos(math.radians(self.heading))
+            lifts = (y * left - z * ahead) / max(1 - x, 0.01)
+            self._ahead = [(1 - x) * lifts, left - y * lifts, -ahead - z * lifts]
+            return
+        (a, b, c), (p, q, r) = self._ahead, (math.radians(g) * dt for g in self.gyro)
+        a, b, c = a + r * b - q * c, b + p * c - r * a, c + q * a - p * b
+        off = x * a + y * b + z * c
+        a, b, c = a - off * x, b - off * y, c - off * z
+        n = math.sqrt(a * a + b * b + c * c) or 1.0
+        self._ahead = [a / n, b / n, c / n]
+        lifts = a / max(1 - x, 0.01)  # exactly upside down there is no shortest way
+        faces = math.degrees(math.atan2(b + y * lifts, -c - z * lifts))
+        self.heading = self._stood + (faces - self._stood + 180) % 360 - 180
+        if x < STANDS:  # else he lies: rolled over once he has not turned round
+            self._stood = self.heading
 
     def _zero_z(self) -> None:
         if len(self.flat) == 2 and abs(z0 := sum(self.flat.values()) / 2) < Z0_MAX:

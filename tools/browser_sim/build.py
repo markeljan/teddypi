@@ -349,7 +349,7 @@ def balancing() -> tuple[dict, dict]:
     """The numbers of his balance sensor and of the ankle that answers it, for the page's copies of both."""
     take = lambda module, names: {k: getattr(module, k) for k in names.split()}  # noqa: E731
     return (take(feel, "IMU_S LATE_S CROOKED_DEG ZERO_DPS") | {"GYRO_STEP": GYRO_STEP} | take(
-        senses, "GYRO_BIAS0 TILT_K TILT_K_JOLT TILT_K_REST COARSE_K ZERO_K OFF_MAX ZERO_MAX REST_S SURE_S CALM_G CALM_DPS LEVEL"),
+        senses, "GYRO_BIAS0 TILT_K TILT_K_JOLT TILT_K_REST COARSE_K ZERO_K OFF_MAX ZERO_MAX REST_S SURE_S CALM_G CALM_DPS STANDS"),
         take(balance, "PER_DEG PER_DPS PER_DEG_S BOTH MOST FASTEST NEAR FAR EASE_S"))
 
 
