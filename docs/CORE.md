@@ -75,7 +75,8 @@ his own get-ups do not count), also while it still waits for the one before it t
 is only just ending the walk before it is the newer wish of the two, and does not get lost.
 What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
 
-A `stop` ends an errand for good, also while he only thinks and nothing moves him. Until 2027-01-01 he walked on as soon as
+A `stop` ends an errand for good, also while he only thinks and nothing moves him, and so does "go to sleep" (then his voice
+says `errand`), else he would walk on after whoever he was following. Until 2027-01-01 he walked on as soon as
 somebody spoke to him a second later and so lifted the latch. Pushed over he gets up and goes on with his errand, also when
 that happened between two of its moves (`Turning.fell`). But he lies up to half a metre further on then and has rolled over,
 so he looks anew for whoever he was coming to, first where they should be, seen from there. Before that he had turned to

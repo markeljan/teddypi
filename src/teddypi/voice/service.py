@@ -956,6 +956,7 @@ class Hub:
         self.asleep = time.time()
         keep(live_dir() / "asleep.json", {"since": self.asleep})
         store.set_autonomy(run_now=False, wander_until=0, stop_at=self.asleep)
+        bus.publish("errand", {"by": "sleep"}, src="voice")  # nor does he walk on after whoever he was following
         log.info("he sleeps until he is called")
         return True
 

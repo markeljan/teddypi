@@ -5499,7 +5499,9 @@ def test_told_to_sleep_he_wakes_for_nothing_but_his_name(house, monkeypatch):
             store.set_autonomy(wander_until=time.time() + 600)
 
             async def goodnight(e):
+                follows = time.monotonic()
                 assert "asleep" in (await e.calls("sleep"))["result"]["now"]
+                assert bus.recent("errand", n=1, max_age_s=time.monotonic() - follows)  # and nobody any more
                 await e.speaks("Goodnight.", 0.5)
             await h.somebody_says("Teddy, go to sleep until I call you.", goodnight)
             await soon(lambda: said() == ["Goodnight."] and h.hub.voice == "off", 5)
