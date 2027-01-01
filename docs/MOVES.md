@@ -274,6 +274,18 @@ still knows how the move will end.
   foot comes up by 10 mm there and by 18 in the usual worlds. In the worlds like his he now turns 43 of 45 degrees, and
   5 before. On his real carpet, in the night to 29 December, he turned to the left three times in a row, 60 degrees each:
   63 and 59 it was, and 27 the one that something new had cut short. No fall, and 10 s each.
+- **He walks over cables and folds** (31 December, not yet on the real carpet). On a floor with low ridges, 1 to 4.5 mm
+  high and 6 to 15 cm apart (`lab/uneven.py`), seven counts of walking had thrown him in 142 of 480 worlds, and walking
+  back in 37 of 144. It is not the toe that gets caught: a gentle hill as high does it as often. The sole tips on the
+  ridge, his joints give way and double that, and he goes over, mostly backward. Ankles or hips that answer a tipping
+  sole made it worse, and so did steps that were to catch him; twice as many corrections a second did nothing. What
+  helps most is his weight, 8 mm further forward over his feet (`ahead`), and a little that he walks 1 cm lower: now it
+  is 77 of the 480. Back he walks with his weight only 4 mm further forward, because with 8 he tipped over at his first
+  step: 21 of the 144. He is as quick as before, his leg motors make a twentieth more heat, and on a flat floor he falls
+  as rarely in 40 counts. On carpets on which he rocks as on the real one, where he had gone over on his back in the
+  first steps, that is once in 96 walks instead of 7 times. Feet that come up twice as high brought nothing more, and
+  then his servos were at their limits with longer steps. Over a stiff cable of 5 mm he still falls in 29 of 192 tries
+  (52 before), so on his way to somebody he stops before one.
 - **While he does not get on, his feet slide further**, up to two times as far as at first (`FURTHER`). A carpet that
   grips well needs that, and on a slippery one it would throw him: how far his feet slide decides how often he falls.
 - **While he walks he holds his direction with the edge of his sole** (`edge`, 31 December, not yet on the real carpet). He
@@ -284,10 +296,10 @@ still knows how the move will end.
   On a carpet like his that did nothing: after 30 counts he had come 0.6 to 1.2 metres and was 10 to 32 degrees off, and
   now it is 1.2 to 1.8 metres and 3 to 7 degrees. To the side the edge does nothing, so there his feet still slide.
 - **He walks up to 40 counts in one go** (`MOST_STEPS`). What throws him is beginning and stopping, not going on: in 2,300
-  simulated walks he fell no more often in 30 counts than in five. On four kinds of carpet, 192 walks each, 40 counts took
-  him 1.7 to 2.4 metres (3 falls), back 1.4 to 2.1 (4), and in the quick walk 3.4 to 5.8 (8). On the way he can be given
-  another direction and more steps, so whoever sees where he goes need not stop him for it (`BodyClient.steer`). When he
-  has fallen on the way he walks only what was left.
+  simulated walks he fell no more often in 30 counts than in five. On four kinds of carpet 40 counts take him 1.9 to 2.5
+  metres, back 1.4 to 2, and in the quick walk 3.4 to 5.8. One of a hundred such walks ends in a fall. On the way he can
+  be given another direction and more steps, so whoever sees where he goes need not stop him for it
+  (`BodyClient.steer`). When he has fallen on the way he walks only what was left.
 - When he leans to one side, his body moves over, 3 mm for a degree. A foot that carries too much never comes free of a
   carpet.
 - A turn to a heading measures itself with the gyro and ends 4 degrees before it, because the last step still turns him.
@@ -321,10 +333,10 @@ two of three stay within; in six of these worlds he cannot even stand):
 
 | | fell | went | turned | in |
 |---|---|---|---|---|
-| `walk_forward`, five counts | 6 | 30 ± 3 cm | 0 ± 6 degrees | 7 s |
-| `walk_forward`, forty counts | 6 | 242 ± 27 cm | 1 ± 10 degrees | 45 s |
-| `walk_backward`, five counts | 7 | 27 ± 2 cm | 0 ± 4 degrees | 7 s |
-| `walk_backward`, forty counts | 9 | 214 ± 18 cm | 1 ± 8 degrees | 45 s |
+| `walk_forward`, five counts | 6 | 32 ± 3 cm | 1 ± 6 degrees | 8 s |
+| `walk_forward`, forty counts | 9 | 255 ± 25 cm | 1 ± 9 degrees | 45 s |
+| `walk_backward`, five counts | 7 | 25 ± 2 cm | 0 ± 4 degrees | 8 s |
+| `walk_backward`, forty counts | 7 | 197 ± 17 cm | 0 ± 8 degrees | 45 s |
 | `walk_fast`, five counts | 14 | 71 ± 10 cm | 0 ± 9 degrees | 7 s |
 | `walk_fast`, twenty counts | 20 | 295 ± 36 cm | 2 ± 10 degrees | 22 s |
 | `step_left`, five counts | 12 | 27 ± 6 cm | 0 ± 7 degrees | 9 s |

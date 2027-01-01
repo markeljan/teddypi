@@ -165,19 +165,22 @@ class Twists:
 
 
 # Found by trying some hundred sets of numbers in simulated worlds twice as uncertain as those of lab/worlds.py, with
-# the balance sensor he really has (docs/MOVES.md). In such worlds he falls in 5 of 100 walks and turns, in his usual
-# ones in 1 of 250. The ankles do the balancing, forward and back almost only against how fast he tips (pitch_d).
+# the balance sensor he really has, and those of WALK on floors with cables and folds (lab/uneven.py, docs/MOVES.md).
+# The ankles do the balancing, forward and back almost only against how fast he tips (pitch_d). When they answer half as
+# strongly again he falls as often over cables and more often in a long walk.
 # On the real carpet he fell on his back in the first steps, where his cables pull at him. So he sways before he lifts a
-# foot (rock) and keeps his weight well forward over his feet (ahead).
+# foot (rock) and keeps his weight well forward over his feet (the less `ahead` they are, the further). That is what
+# keeps him up on a cable, too.
 # Forward, back, sideways and curves: slow steps, and the leg that carries him rolls outward (hip_out, ankle_out). With
 # his weight on it, it bends to the inside where no servo feels it, at the hip and beside the ankle, and he sagged
 # towards the foot that was up. So he stands on his whole sole. On its inner edge he pivoted with every step, always to
 # the same side ...
-WALK = Gait(period=1.06, height=188.6, out=50.7, ahead=12.4, lean=0.45, lean_speed=0.0, sway=30.7, sway_lead=0.008,
-            rock=0.75, dwell=1.21, lift=13.8, swing=0.31, push=3.0, hip_out=4.4, ankle_out=1.6, arms=16.0,
+WALK = Gait(period=1.086, height=178.9, out=49.3, ahead=4.1, lean=1.0, lean_speed=0.0, sway=28.8, sway_lead=0.008,
+            rock=0.75, dwell=1.314, lift=13.8, swing=0.35, push=1.4, hip_out=3.87, ankle_out=1.91, arms=16.0,
             turn_wide=8.5, roll_p=0.097, roll_d=0.009, pitch_p=-0.014, pitch_d=0.02, ankle_share=2.6, upright=0.5,
             max_turn=8.0, slip=0.75, back_slip=0.75, side_slip=0.55, turn_slip=0.28, turn_by=0.45, creep=0.0,
-            side_wide=14.0, level=0.7, level_share=1.0, level_rate=0.32, level_at=0.9, side_level=3.5)
+            side_wide=14.0, level=0.7, level_share=1.0, level_rate=0.32, level_at=-0.27, side_level=3.5)
+BACK = replace(WALK, ahead=8.0)  # with his weight as far forward as that he tipped over at his first step back
 # ... and turning on the spot. A foot that carries him cannot slide on a carpet: it twists in the pile, and as soon as
 # the other one comes up, it springs back and turns him the wrong way. So his feet slide past each other right after
 # one of them has come down, before his weight moves over to it (turn_by). Then the foot that twists is the one that
@@ -765,7 +768,7 @@ class Pivot(Walk):
 MOVES = {
     "walk_forward": lambda count, g=WALK: Walk(forward=50 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "walk_fast": lambda count, g=QUICK: Walk(forward=129 * g.stride, seconds=2 * count * g.period, gait=g),
-    "walk_backward": lambda count, g=WALK: Walk(forward=-37 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
+    "walk_backward": lambda count, g=BACK: Walk(forward=-37 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_left": lambda count, g=WALK: Walk(side=21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_right": lambda count, g=WALK: Walk(side=-21 * g.stride, seconds=count * g.period, gait=g, spin=SPIN),
     "step_in_place": lambda count, g=WALK: Walk(seconds=count * g.period, gait=g, spin=SPIN),
