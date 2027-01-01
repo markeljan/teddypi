@@ -4,12 +4,11 @@ ends it."""
 import math
 import threading
 import time
-from concurrent.futures import Future
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import at_once, until
+from conftest import until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
@@ -130,7 +129,7 @@ class Body:
         bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why, "wish": self.wish})
         return self.goal | {"wish": self.wish}
 
-    def act(self, move, count, wait, hold_s):
+    def act(self, move, count, wait, hold_s, eyes=None):
         per_count, job = self.rug if self.rug and move.startswith("quick") else (self.per_count, {})
         goes = per_count * count * (move.endswith("left") - move.endswith("right"))
         if move in self.refuse or abs(self.heading + goes - 100) > self.cable_deg:
@@ -144,7 +143,7 @@ class Body:
             bus.publish("stopped", {"latched": True})
             return {"id": self.jobs, "state": "cancelled"}
         self.heading += goes
-        return {"id": self.jobs, "state": "done"} | job
+        return {"id": self.jobs, "state": "done"} | job | ({"wish": self._stay(**eyes)} if eyes else {})
 
 
 class Nodding(Body):
@@ -154,11 +153,24 @@ class Nodding(Body):
 
     def __init__(self, why="", pan=0.0, high=LOW, goes=20, **how):
         super().__init__(**how)
-        self.goes = goes
+        self.goes, self.eyes = goes, []  # eyes: on whom they stayed in each turn, and how high he looked at his way in the end
         self.why, self.pan, self.high, self.goal, self.busy = why, pan, high, {"pan": pan, "tilt": high}, False
 
     def now(self):
         return SimpleNamespace(**vars(super().now()) | {"busy": self.busy})
+
+    def _stay(self, heading, after, tilt_deg=None, then_deg=None):
+        """His eyes, on them while his feet turned him, as far as his neck goes (`Neck.along`)."""
+        self.eyes.append((None if heading is None else round(heading - 100), then_deg))
+        if after not in (None, self.wish):
+            return None
+        if not self.why:  # else his camera sees too little for that, and his head stays where it is
+            left = 0.0 if heading is None or then_deg is not None else heading - self.heading
+            self.pan, self.high = min(11.5, max(-11.5, left)), next(d for d in (then_deg, tilt_deg, self.high) if d is not None)
+            self.goal = {"pan": 0.0, "tilt": self.high}
+        self.wish += 1
+        bus.publish("looked", {"ok": not self.why, "pan": self.pan, "tilt": self.high, "why": self.why, "wish": self.wish})
+        return self.wish
 
 
 GLANCES = (0, 16, -16)  # with a neck that goes 20 degrees to each side
@@ -169,7 +181,6 @@ ROUND = [(pan, LEVEL_DEG) for pan in GLANCES]  # to look around he holds his hea
 def views(monkeypatch):
     monkeypatch.setattr(around, "QUIET_S", 0.0)
     monkeypatch.setattr(around.Turning, "_seen", lambda self: View(BLANK, self.heading + self.pan, pan=self.pan))
-    monkeypatch.setattr(around, "beside", at_once)
 
 
 def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
@@ -217,10 +228,40 @@ def test_what_his_neck_does_not_show_him_he_turns_to_with_all_of_him(views):
     assert "told to stop" in got.why and len(got.views) == 2 and body.looks == ROUND  # and he stays like that
 
 
-def test_he_faces_somebody_with_his_body_and_looks_ahead_again(views):
+def test_he_turns_to_somebody_and_his_eyes_stay_on_them(views):
     body = Nodding(pan=16.0)  # he was asked to look to the left, and sees them in the middle of his picture
-    got = face(body, lambda jpeg: 1 / 0, x=0.5)
-    assert got.found and abs(body.heading - 116) < NEAR_DEG and body.did and body.looks == [(0.0, LEVEL_DEG)]
+    got = face(body, lambda jpeg: 1 / 0, x=0.56)
+    assert got.found and abs(body.heading - 116) < NEAR_DEG and body.did
+    assert body.looks == [] and body.eyes == [(16, None)]  # he need not look ahead first
+    assert body.heading + body.pan == pytest.approx(116, abs=1) and body.high == LEVEL_DEG  # the rest his head has done
+    body = Nodding()  # so little his feet don't do, but his head does
+    got = face(body, lambda jpeg: 1 / 0, x=0.44)
+    assert got.found and not body.did and len(body.looks) == 1 and body.looks[0][1] == LEVEL_DEG
+    assert body.pan == pytest.approx(7, abs=1)
+
+
+def test_where_his_eyes_cannot_stay_on_them_he_looks_ahead_when_he_has_got_round(views):
+    body = Nodding(neck.TOO_LITTLE, pan=60.0, goes=80)  # a dark room: no look can be checked, so his head keeps still meanwhile
+    assert face(body, lambda jpeg: 1 / 0, x=0.56).found and body.did and {*body.eyes} == {(60, None)}
+    assert body.looks == [(0.0, LEVEL_DEG)] and body.pan == 0.0
+
+
+def test_who_wants_his_head_meanwhile_gets_it(views):
+    body = Nodding(pan=16.0)
+    turning, does = around.Turning(body), body.act
+    turning.glance(tilt=0.0)
+
+    def act(*a, **k):
+        body.look(pan=-16.0)  # somebody else wants him to look to the right, just before his turn begins
+        return does(*a, **k)
+
+    body.act = act
+    turning.turn_to(30.0)  # he has got round, and that is all that was wanted
+    assert body.did and body.pan == -16.0 and body.looks == [(None, 0.0), (-16.0, None)]
+    for turns in (turning.turn_to, turning.turn_on):
+        with pytest.raises(around.Ended, match="somewhere else"):
+            turns(60.0)
+    assert len(body.did) == 1
 
 
 @pytest.fixture
@@ -514,7 +555,8 @@ def test_with_a_neck_that_goes_so_far_he_finds_them_before_he_turns(views, where
     got = face(body, room)
     assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_DEG
     assert len({way for way, _ in body.did}) <= 1  # straight to them, and nowhere else
-    assert [pan for pan, _ in body.looks] == [None, *(60, -60)[:looks - 1], *[0.0] * (looks > 1)]
+    assert [pan for pan, _ in body.looks] == [None, *(60, -60)[:looks - 1]]
+    assert {at for at, _ in body.eyes} <= {where}
 
 
 def test_he_turns_to_them_as_quickly_as_he_is_asked_to(views):
@@ -549,17 +591,11 @@ def test_all_around_him_no_gap_is_left(side):
     assert len(gaps) <= 6, gaps  # and nobody is as narrow as that
 
 
-def test_while_a_model_looks_at_the_second_side_his_head_comes_back(views, monkeypatch):
+def test_while_a_model_looks_he_looks_there_too_and_his_head_comes_back_while_he_turns(views):
     body, thinks = Nodding(goes=80), []
-
-    class Slow(Future):
-        def result(self, timeout=None):
-            thinks.append(round(body.pan, -1))
-            return SimpleNamespace(people=[])
-
-    monkeypatch.setattr(around, "beside", lambda does, *a: Slow())
-    assert not face(body, None).found
-    assert thinks[:3] == [0, 60, 0] and thinks[4] > 50 and thinks[5:] == [0]
+    assert not face(body, lambda jpeg: thinks.append(round(body.pan, -1)) or SimpleNamespace(people=[])).found
+    assert thinks[:3] == [0, 60, -60] and all(pan != 0.0 for pan, _ in body.looks)
+    assert body.eyes and {at for at, _ in body.eyes} == {None} and body.pan == 0
 
 
 def test_nobody_is_there_all_around_him(views):

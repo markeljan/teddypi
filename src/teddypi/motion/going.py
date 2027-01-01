@@ -188,14 +188,15 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
             if (far <= NEAR_M + ABOUT_M or ends and far <= NEAR_M + THICK_CM / 100
                     or free and free.somebody and free.cm <= 100 * NEAR_M):
                 if not out.walked_cm:  # else his steps have turned him to them
-                    turning.to(turning.heading + off)
+                    turning.turn_to(turning.heading + off)
                 out.there = True
                 return
-            turning.straighten(TILT)
             if abs(off) > ASIDE_DEG:  # less than that his steps do on the way
-                turning.to(goal := turning.heading + off)
+                turning.turn_to(goal := turning.heading + off, TILT)
                 them = far, _wrap(goal - turning.heading)
                 free = replace(free, feet=None) if _at_his_toes(free) else None  # it lies there still, too near for his eyes
+            else:
+                turning.straighten(TILT)
             most = math.inf if sure else max(LEAST_CM, 100 * SHARE * (far - NEAR_M))
             floor = Floor(turning, ahead, _spot(_now(turning.body).place, them), free, NEAR_M, most, not turning.cables)
             out.walked_cm += (went := floor.walk(walks))

@@ -897,7 +897,10 @@ asks the desk camera before every turn.
 ## Turning to somebody
 
 `face(BodyClient(), look)` takes a picture and lets `look` say who is on it and where (the companion's eyes,
-`companion/sight.py`, 2 to 3 s). He turns to whoever looks at him, or else to the nearest. Nobody ahead: he looks 60
+`companion/sight.py`, 2 to 3 s). He turns to whoever looks at him, or else to the nearest, and his eyes stay on them
+meanwhile: he keeps looking there while that question is answered, his feet begin as soon as it is, and as far as they bring
+him round his head goes back (docs/CAMERA_HEAD.md, since 1 January 2027). In a drawn room he stood before them 3.4 s after
+he knew where they were, instead of 4.5, and had looked away from them for 0.4 s instead of 2.7. Nobody ahead: he looks 60
 degrees to the left, then to the right, which with what his lens shows covers 195 degrees. His head does that alone, and
 his feet turn him only once he knows where they are; while his neck may not go so far, all of him looks, and turns back
 when nobody is there. **Behind him he looks, too**, since 31 December: he turns by 85 degrees to the left with his head

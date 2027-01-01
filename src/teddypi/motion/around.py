@@ -256,17 +256,21 @@ class Turning:
             raise Ended("I was given something else to do")
 
     def act(self, move: str, count: int = 1, hold_s: float = NEXT_S,
-            enough: Callable[[BodyState, int], bool] | None = None) -> dict:
+            enough: Callable[[BodyState, int], bool] | None = None, eyes: dict | None = None) -> dict:
         """What the job says when it is done. enough: asked all the time while he walks, with his state and the number of the
         job, whether that is as far as he may go. Then he puts his feet down side by side, and the job is "cut". Meanwhile it
-        may steer him (`BodyClient.steer`)."""
+        may steer him (`BodyClient.steer`). eyes: on whom they stay meanwhile (`BodyClient.act`)."""
         asked = time.monotonic()
         if enough is None:
             self.still_mine()
-            job = self.body.act(move, count, wait=True, hold_s=hold_s)
+            on = {"eyes": eyes | {"after": self._wish}} if eyes else {}
+            job = self.body.act(move, count, wait=True, hold_s=hold_s, **on)
         else:
             job = self._until(enough, move, count, hold_s)
         self._job, self._since = job["id"], time.monotonic()
+        if eyes and job.get("wish") is not None:  # that was a look of this errand
+            high = [deg for deg in (eyes.get("then_deg"), eyes.get("tilt_deg")) if deg is not None]
+            self._wish, self._aimed = job["wish"], (*high, self._aimed)[0]
         if not move.startswith(("turn", "quick")):
             self.walked_cm += math.hypot(*job.get("went_cm") or ())
         if job["state"] != "done":
@@ -314,7 +318,37 @@ class Turning:
 
     def to(self, goal: float) -> None:
         """BodyError when he may not turn there (his cable, no room, told to stop) or does not get round, Ended when
-        somebody ended it."""
+        somebody ended it. His head does nothing for it."""
+        self._round(goal)
+
+    def turn_to(self, them: float, then: float | None = None) -> None:
+        """`to` somebody who is there. His eyes stay on them while his feet turn him, so he need not look ahead first and
+        begins at once. then: in the end he looks straight ahead and so high, down at his way; None: at them."""
+        off, self.goal = them - self.heading, them
+        if not self.neck_turns or abs(off) < NEAR_DEG:
+            self.straighten(then, off if self.neck_turns and then is None and abs(off) > THERE_DEG else 0.0)
+            self._round(them)
+            return
+        self._my_eyes()
+        high, before = None if then is not None else self._goes(0.0, None).get("tilt"), self._wish
+        with bus.subscribe("looked") as ends:
+            self._round(them, {"heading": self._began + them, "tilt_deg": high, "then_deg": then})
+            if then is not None and self._wish != before:  # first his camera checks that his head has come along
+                self._looked(ends)
+        if then is not None or self._head_is_mine() and abs(self.pan - (them - self.heading)) > NEAR_QUICK:
+            self.straighten(then)  # his eyes have not come along
+
+    def turn_on(self, goal: float) -> None:
+        """`to`, where nobody is: meanwhile he looks ahead again, and as high as he sees people."""
+        ahead = self._goes(0.0, None)
+        if "pan" not in ahead or abs(goal - self.heading) < NEAR_DEG:
+            self.straighten()
+            self._round(goal)
+            return
+        self._my_eyes()
+        self._round(goal, {"heading": None, "tilt_deg": ahead.get("tilt")})
+
+    def _round(self, goal: float, eyes: dict | None = None) -> None:
         left, turned, self.goal = TRIES, False, goal
         while left and abs(off := goal - self.heading) >= (self.near if turned else NEAR_DEG):
             way = "left" if off > 0 else "right"
@@ -322,7 +356,7 @@ class Turning:
             count, was = max(1, round(abs(off) / self.per_count[way])), self.heading
             took = min(self.most, count)
             try:
-                job = self.act(self.moves[way], took)
+                job = self.act(self.moves[way], took, eyes=eyes)
             except BodyError:
                 if not self.quick:
                     raise
@@ -362,30 +396,44 @@ class Turning:
         him."""
         self.still_mine()
         asked = {axis: deg for axis, deg in (("pan", pan), ("tilt", tilt)) if deg is not None}
-        if self._wish is not None and self.body.teddyd.state()["head"]["wish"] != self._wish:
-            raise Ended("I was told to look somewhere else")
+        self._my_eyes()
         self._seen()  # whoever moves his head just now ends first, and without a camera his neck stays still
         self._aimed = asked.get("tilt", self._aimed)
         with bus.subscribe("looked") as ends:
-            self._wish, until = self.body.look(**asked)["wish"], time.monotonic() + LOOK_S
-            while (end := ends.get(max(0.0, until - time.monotonic()))) and end.data.get("wish") != self._wish:
-                pass  # the end of a look before this one
+            self._wish = self.body.look(**asked)["wish"]
+            end = self._looked(ends)
+        if not all(arrived(end[axis], deg) for axis, deg in asked.items()):
+            raise BodyError(end["why"] or "my head did not get there")
+        return self._seen()
+
+    def _my_eyes(self) -> None:
+        """Ended when somebody else wants his head."""
+        if not self._head_is_mine():
+            raise Ended("I was told to look somewhere else")
+
+    def _head_is_mine(self) -> bool:
+        """Nobody else has wanted him to look somewhere since his last look for this."""
+        return self._wish is None or self.body.teddyd.state()["head"]["wish"] == self._wish
+
+    def _looked(self, ends) -> dict:
+        """How his last look for this has ended, as soon as it has."""
+        until = time.monotonic() + LOOK_S
+        while (end := ends.get(max(0.0, until - time.monotonic()))) and end.data.get("wish") != self._wish:
+            pass  # the end of a look before this one
         if end is None:
             raise BodyError("my neck does not answer")
-        if "stop" in (why := end.data["why"]):  # "stopped", or "overruled by a stop or a newer head command"
+        if "stop" in end.data["why"]:  # "stopped", or "overruled by a stop or a newer head command"
             raise Ended("I was told to stop, or to look somewhere else")
-        if not all(arrived(end.data[axis], deg) for axis, deg in asked.items()):
-            raise BodyError(why or "my head did not get there")
-        return self._seen()
+        return end.data
 
     def looks(self, pan: float = 0.0, tilt: float | None = None) -> View:
         """`glance` where his head does not point there yet, else `view`. tilt: None = so high that he sees people."""
         return self.glance(**goes) if (goes := self._goes(pan, tilt)) else self.view()
 
-    def straighten(self, tilt: float | None = None) -> None:
+    def straighten(self, tilt: float | None = None, pan: float = 0.0) -> None:
         """Somebody asked him to look aside a moment ago, or he has looked at the floor: who turns with his body looks
         ahead, and so high that he sees people, or so low."""
-        if goes := self._goes(0.0, tilt):
+        if goes := self._goes(pan, tilt):
             with suppress(BodyError):
                 self.glance(**goes)
 
@@ -407,8 +455,11 @@ class Turning:
 
     def _seen(self) -> View:
         eye, since = Eye("head"), time.monotonic()
+        until = since + PICTURE_S
         while (frame := eye.latest()) is None or frame.mono < since or frame.meta.get("head_moving"):
-            if time.monotonic() > since + PICTURE_S:
+            if frame is not None and frame.mono >= since:  # his head is still on its way
+                until = min(frame.mono + PICTURE_S, since + LOOK_S)
+            if time.monotonic() > until:
                 raise BodyError("the camera in my head gives no picture")
             time.sleep(0.03)
         s, pan = _now(self.body), self.pan
@@ -515,8 +566,7 @@ def face(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
     turning.takes_over()
     try:
         if (out := find(turning, look, x)).found:
-            turning.straighten()
-            turning.to(turning.goal)
+            turning.turn_to(turning.goal)
     except (BodyError, Ended) as e:
         out.why = str(e)
     out.turned_deg = round(turning.heading, 1)
@@ -534,22 +584,17 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
     try:
         if _now(turning.body).tilt > UPRIGHT_DEG:
             turning.act("stand")
-        stops = where or turning.all_round()
-        for stop, then in zip(stops, (*stops[1:], None)):
+        for stop in where or turning.all_round():
             try:
                 view = _towards(turning, stop)
             except BodyError as e:  # no room on this side, perhaps on the other
                 out.why = str(e)
                 continue
-            says = beside(look, _jpeg(view))
-            if then is None or not _by_neck(turning, then):  # whatever it says, he looks ahead next
-                turning.straighten()
-            if people := says.result().people:
+            if people := look(_jpeg(view)).people:
                 out.person = min(people, key=lambda p: (not p.get("facing"), p.get("distance_m") or 99.0))
                 out.found, out.why, turning.goal = True, None, view.heading + bearing(out.person["x"], view)
                 return out
-        turning.straighten()
-        turning.to(0.0)
+        turning.turn_on(0.0)
     except BodyError as e:
         out.why = str(e)
     return out
@@ -562,8 +607,7 @@ def _towards(turning: Turning, deg: float) -> View:
     if turning.neck_turns:
         _, left, right = turning.glances
         if not _by_neck(turning, deg):
-            turning.straighten()
-            turning.to(deg if abs(deg) == BEHIND[0] else deg - min(left, max(right, deg - turning.heading)))
+            turning.turn_on(deg if abs(deg) == BEHIND[0] else deg - min(left, max(right, deg - turning.heading)))
         aside = min(turning.goes[1], max(turning.goes[0], deg - turning.heading))
         with suppress(BodyError):
             return turning.looks(aside if abs(aside - turning.pan) > NEAR_DEG else turning.pan)

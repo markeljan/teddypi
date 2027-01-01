@@ -95,7 +95,7 @@ class Body:
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
                 "posture": "standing"}
 
-    def act(self, move, count, wait=False, hold_s=0.0, looks=True):
+    def act(self, move, count, wait=False, hold_s=0.0, looks=True, eyes=None):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
         ahead, left = (d * count * self.steps + ((d > 0) - (d < 0)) * self._more(move) for d in WAY.get(move, (0, 0)))
         a = math.radians(turned)
@@ -114,7 +114,8 @@ class Body:
         self.x, self.y, self.turned = x, y, turned
         self.most = max(self.most, abs(self.turned))
         self.tell(move, self.jobs)
-        return {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left]}
+        wish = self._stays(**eyes) if eyes else None
+        return {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left], "wish": wish}
 
     def tell(self, move, job):
         self.events.append((CLOCK.t, SimpleNamespace(topic="moved", data={"move": move, "job": job})))
@@ -186,6 +187,14 @@ class Nods(Body):
             return super().look(tilt, after)
         self.looks.append((pan, tilt))
         return self._looks(self.pan if pan is None else pan, self.head if tilt is None else tilt)
+
+    def _stays(self, heading, after, tilt_deg=None, then_deg=None):
+        """His eyes, on them while his feet turned him, as far as his neck goes (`Neck.along`)."""
+        assert after in (None, self.wish)
+        high = tilt_deg if then_deg is None else then_deg
+        self.looks.append(("nobody" if heading is None else "them", high))
+        left = 0.0 if heading is None or then_deg is not None else heading - 300.0 - self.turned
+        return self._looks(min(11.5, max(-11.5, left)), self.head if high is None else high)["wish"]
 
     def state(self):
         head = {"locked": {}, "wish": self.wish, "range_deg": {"pan": [-80, 80], "tilt": [-55, UP]},
@@ -855,12 +864,13 @@ def test_when_nobody_is_ahead_he_looks_up_and_aside_and_then_down_again():
     who = Somebody(body, 0.5, 1.7)
     got = come(body, who, ahead=sees_their_feet(who))
     assert got.there and who.looks == 2 and body.did[-1][0] == AHEAD and {move for move, _ in body.did[:-1]} == {"quick_left"}
-    assert body.looks == [(None, TILT), (60, LEVEL_DEG), (0.0, TILT), (None, UP)]
+    looks = [*dict.fromkeys(body.looks)]  # his eyes stay on them until he looks down, whatever pieces he turns in
+    assert looks == [(None, TILT), (60, LEVEL_DEG), ("them", TILT), (None, UP)]
     body = Nods()
     got = come(body, lambda jpeg: SimpleNamespace(people=[]))
-    assert got.why == "I don't see anybody" and body.looks[:4] == [(None, TILT), (60, LEVEL_DEG), (-60, None), (0.0, None)]
+    assert got.why == "I don't see anybody" and body.looks[:4] == [(None, TILT), (60, LEVEL_DEG), (-60, None), ("nobody", None)]
     assert body.did and all("quick" in move for move, _ in body.did)  # behind him, too, and then he looks ahead again
-    assert abs(body.turned) < NEAR_QUICK and body.looks[-1] == (0.0, None)
+    assert abs(body.turned) < NEAR_QUICK and body.looks[-1] == ("nobody", None)
 
 
 def test_something_else_to_do_ends_it():
