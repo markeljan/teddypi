@@ -21,7 +21,9 @@ import difflib
 import functools
 import json
 import math
+import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -41,6 +43,7 @@ TALK = ("heard", "said")
 MANY_MOVES = 6  # in the time asked about: then they are told as one memory
 SIGHTS = 5  # so many of the last ones are in front of a conversation
 _FALLS = "kind = 'fell' OR kind = 'felt' AND text LIKE 'Got up again%'"
+_DAMAGE = sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CONSTRAINT
 VERSION = 3
 
 _SCHEMA = """
@@ -196,7 +199,7 @@ class Memory:
 
     def __init__(self, path: Path | str | None = None) -> None:
         self.path = Path(path) if path else root() / "memory.sqlite"
-        self._backup = self.path.with_suffix(".bak.sqlite")
+        self._backup, self._damaged = (self.path.with_suffix(f".{x}.sqlite") for x in ("bak", "damaged"))
         self._local = threading.local()
         self.shown = 0.0, set(), 0  # what he was told would go for good (tools.forget): when, what, the newest event then
         self.promised = threading.Event()  # something new for whoever keeps his promises (mind/loop.py): "on three!"
@@ -688,7 +691,8 @@ class Memory:
         texts += [r[0] for r in gone]
         if seen or events:
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            self._backup.unlink(missing_ok=True)  # it still knows; tonight writes a new one
+            for still_knows in (self._backup, self._damaged):
+                still_knows.unlink(missing_ok=True)  # a new copy is made as soon as it is quiet
         return {"notes": len(seen), "events": len(gone), "found": len(seen) + len(gone), "texts": texts, "gone": gone}
 
     def _about(self, event_id: int, want: list[str]) -> bool:
@@ -701,12 +705,77 @@ class Memory:
         """Move the write-ahead log into the database (done from the background so no one waits for the disk)."""
         self.db.execute("PRAGMA wal_checkpoint(PASSIVE)")
 
-    def backup(self) -> Path:
-        """A clean copy next to the database."""
-        tmp = self.path.with_suffix(".tmp.sqlite")
-        tmp.unlink(missing_ok=True)
+    def backup(self, older_s: float = 0) -> None:
+        """A clean copy next to the database, when the last one is older than that. A damaged one is mended first."""
+        with contextlib.suppress(OSError):
+            if time.time() - self._backup.stat().st_mtime < older_s:
+                return
+        self.mend()
+        tmp = self._beside()
         self.db.execute("VACUUM INTO ?", (str(tmp),))
-        return tmp.replace(self._backup)
+        with open(tmp, "rb+") as f:  # SQLite does not wait for the disk here, and he is switched off without warning
+            os.fsync(f.fileno())
+        tmp.replace(self._backup)
+
+    def _beside(self) -> Path:
+        """Where the next copy is made. What is left of one that was cut off goes."""
+        tmp = self.path.with_suffix(".tmp.sqlite")
+        for end in ("", "-wal", "-shm"):
+            Path(f"{tmp}{end}").unlink(missing_ok=True)
+        return tmp
+
+    def _whole(self) -> bool:
+        """Nothing in it is damaged: every page makes sense, every line is in the index, and it takes a new one. (A card that is
+        cut off can also keep an old page and say it had written the new one.) Nor is it empty although there is a copy."""
+        try:
+            self.db.execute("BEGIN IMMEDIATE")  # nobody writes between two looks
+            try:
+                if self.db.execute("PRAGMA integrity_check(1)").fetchone()[0] != "ok":
+                    return False
+                for t in ("events", "notes"):
+                    self.db.execute(f"INSERT INTO {t}_fts({t}_fts, rank) VALUES ('integrity-check', 1)")
+                lines = [self.db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+                         for t in ("events", "notes", "events_fts_docsize", "notes_fts_docsize")]
+                self.db.execute("INSERT INTO events (t, kind, text, t_last) VALUES (0, '', 'to try', 0)")
+                self.db.execute("INSERT INTO notes (kind, about, text, t, made, used) VALUES ('', '', 'to try', 0, 0, 0)")
+                self.db.execute("SAVEPOINT tried")  # only now the index writes
+            finally:
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+            return lines[:2] == lines[2:] and (any(lines) or not self._backup.exists())
+        except sqlite3.DatabaseError as e:  # one that is only busy says nothing about it
+            if getattr(e, "sqlite_errorcode", 0) & 0xFF not in _DAMAGE:
+                raise
+            return False
+
+    def mend(self) -> bool:
+        """Whether it was damaged, as his card can leave it when he is switched off while it writes. Then he puts it together
+        again: all that can still be read, and from his last copy what can't. In place, because others of his programs have it
+        open."""
+        if self._whole():
+            return False
+        self.close()
+        with contextlib.suppress(OSError):
+            shutil.copyfile(self.path, self._damaged)  # for whoever wants to have a look at it
+        new = Memory(self._beside())
+        with new.writing() as db:
+            read = [_take(db, path, t) for path in (self.path, self._backup) for t in ("events", "notes", "meta")]
+        with contextlib.closing(sqlite3.connect(self.path, timeout=5, isolation_level=None)) as con:
+            try:
+                new.db.backup(con)
+            except sqlite3.DatabaseError:  # not even its first page makes sense: emptied first, as SQLite wants it then
+                con.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, True)
+                con.execute("VACUUM")
+                con.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
+                new.db.backup(con)
+        new.close()
+        self._beside()
+        says = "As far as I can tell nothing is missing." if all(read[:3]) else "Something may be missing."
+        if not all(read[:3]) and all(read[3:]):
+            says = f"{says[:-1]} that is newer than my last copy, from {when.stamp(self._backup.stat().st_mtime)}."
+        self.event("felt", "My memory was damaged, most likely because I was switched off while I wrote something down. "
+                           f"I have put it together again. {says}", weight=3)
+        return True
 
     def stats(self) -> dict:
         n, e = (self.db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("notes", "events"))
@@ -825,6 +894,36 @@ def tell(hit: dict, now: float | None = None) -> str:
         text = " / ".join(x for x in (hit.get("before"), f"{_WHO[hit['kind']]}: {text}", hit.get("after")) if x)
         return f"[{hit['id']}] {at} {text}"
     return f"[{hit['id']}] {at} {_VERB.get(hit['kind'], hit['kind'])}: {text}" + (f" ({hit['n']} times)" if hit["n"] > 1 else "")
+
+
+def _take(db: sqlite3.Connection, path: Path, table: str) -> bool:
+    """Gives `db` the rows of a table that it does not have yet, as far as they can be read in a file that may be damaged: from
+    the first one on, and from the last one back. Whether that was the whole table."""
+    last, whole = None, False
+
+    def rows(cur: sqlite3.Cursor, back: bool) -> Iterator[tuple]:
+        nonlocal last, whole
+        with contextlib.suppress(sqlite3.DatabaseError):
+            for r in cur:
+                if back and r[0] == last:
+                    return
+                last = last if back else r[0]
+                yield r
+            whole = whole or not back
+
+    if path.exists():
+        with contextlib.closing(sqlite3.connect(path, timeout=5)) as con:
+            for way in ("", " DESC"):
+                try:
+                    cur = con.execute(f"SELECT * FROM {table} ORDER BY rowid{way}")
+                except sqlite3.DatabaseError:  # not even the first page makes sense
+                    return False
+                names = [c[0] for c in cur.description]
+                db.executemany(f"INSERT OR IGNORE INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+                               rows(cur, bool(way)))
+                if whole:
+                    break
+    return whole
 
 
 def _use_wal(con: sqlite3.Connection) -> None:

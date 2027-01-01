@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 
+from teddypi.brain import root
 from teddypi.core import bus
 from teddypi.core.client import LabClient
 from teddypi.core.feed import BodyFeed, Eye
@@ -151,7 +154,22 @@ def files() -> str:
                 damaged.append(str(path.relative_to(user_dir())))
     if damaged:
         raise Wrong(f"damaged, he goes on without: {', '.join(damaged)}")
-    return f"all {n} can be read"
+    return f"all {n} can be read{remembers()}"
+
+
+def remembers() -> str:
+    path = root() / "memory.sqlite"
+    if not path.exists():
+        return ""
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)) as db:
+            says = db.execute("PRAGMA quick_check(1)").fetchone()[0]
+    except sqlite3.DatabaseError as e:
+        says = str(e)
+    if says != "ok":
+        raise Wrong(f"his memory is damaged ({says.splitlines()[-1]}). He puts it together again when his voice starts: "
+                    "sudo systemctl restart teddypi-voice")
+    return ", and so can his memory"
 
 
 PARTS = (services, body, camera, lab, tools, abilities, voice, files)

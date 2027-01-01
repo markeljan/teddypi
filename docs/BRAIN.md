@@ -156,6 +156,7 @@ Fall recovery/resume belongs in teddyd and cannot override a stop latch. No shel
   `--refused`, which has Hermes renew it at once. When that is refused too, `teddy login codex` makes a sign-in of Codex's own
   (docs/MIND.md, "Signing in"): Codex renews that one by itself, and Hermes has nothing more to do.
 - What he changes in himself, and how it is taken back: docs/SELF.md (`teddy build --status`, `--undo`; `journalctl -u
-  'teddypi-workshop-*'`). The memory is copied to `memory.bak.sqlite` every night before he sleeps on it.
+  'teddypi-workshop-*'`). The memory is copied to `memory.bak.sqlite` every three hours when it is
+  quiet, and from that he mends it himself when his card has lost a part of it (docs/MIND.md, "The memory").
 - Robot tests from Claude Code: hold `flock /run/lock/teddypi-robot.lock` (the learning runner refuses; the autonomy
   scheduler starts no body session and ends a running one within a tick, ~15 s) and `teddy autonomy pause` first.

@@ -735,6 +735,14 @@ a wrong guess cannot rewrite who his human is. A note without evidence is thrown
 think of something to try. Notes fade by weight (a day, five days, a month, half a year); weight 5 (names, health,
 safety) never.
 
+**When his card loses a part of it.** He is switched off whenever somebody likes, also while he writes. At each start,
+and before each copy, he looks whether the file is whole (0.3 s for 100,000 events), because one damaged page is enough to keep
+him from saying a word. If it is not, he puts it together again (`Memory.mend`, 3 s for as many): every row that can still be
+read, and what is missing then from his last copy. He remembers that it happened. The copy, `memory.bak.sqlite`, is made anew
+every three hours when nobody has talked for half an hour, and each night. What was damaged stays beside it as
+`memory.damaged.sqlite` for whoever wants to have a look at it. What he is to forget goes from both. Tried with each page of a
+memory in turn, empty, full of rubbish or as it was before: 205 of 205 whole again, and all there that the copy had.
+
 **Remembering.** The notes that matter now and the last things said are in front of every prompt. `recall` finds the
 rest: full-text search over notes and events, "last Tuesday" turned into a time window, irregular forms ("fell" for
 "fall"), and a misheard name matched to the nearest one he knows. Asked only about a time, he gets what happened in it, a

@@ -4,6 +4,7 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- When my card loses a part of what I remember, I put it together again by myself. I make a copy every three hours.
 - I see how far away the things at my feet are, to half a centimeter.
 - I have dreamed up 43 new moves: I stand on one leg for 15 seconds now, and lean far over to either side.
 - Say "a bit to the left" while I am coming to you: I go round that way, and still come.

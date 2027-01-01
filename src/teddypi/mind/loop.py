@@ -33,6 +33,7 @@ READ_EVERY_S = 1800  # what happened without words
 SLEEP_AFTER_S, OVERDUE_S = 18 * 3600, 30 * 3600  # since he last slept: at night, or whenever it is quiet
 NIGHT = range(1, 6)
 SLEEPY_S = 1800  # nobody has talked for this long
+COPY_S = 3 * 3600  # how old the copy of his memory may get while it is quiet: he can be switched off at any moment
 RETRY_S = 300  # after no model could be reached
 
 
@@ -86,11 +87,11 @@ class Mind(threading.Thread):
         self.not_before = 0.0  # no model call until then
 
     def run(self) -> None:
-        for first in (import_old, since.look):
+        for first in (Memory.mend, import_old, since.look):
             try:
                 first(self.mem)
             except Exception:  # an old file that cannot be read must not keep him from remembering; next start tries again
-                log.exception("the old logs, or what is new")
+                log.exception("his memory, the old logs, or what is new")
         with bus.subscribe(*KEEP, on_event=self.notice):
             while not (self.mem.promised.wait(TICK_S) and self.done.is_set()):
                 self.mem.promised.clear()
@@ -117,6 +118,8 @@ class Mind(threading.Thread):
         if now - self.saved_t > 60:
             self.saved_t = now
             self.mem.checkpoint()
+            if now - self.mem.backlog()[2] >= SLEEPY_S:  # since the last words that no model has read yet
+                self.mem.backup(COPY_S)
         if now >= self.not_before and not (self.work and self.work.is_alive()):
             job = observer.sleep if self.sleepy(now) else observer.observe if self.curious(now) else None
             if job:

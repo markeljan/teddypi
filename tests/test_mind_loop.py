@@ -1,8 +1,11 @@
 """The always-on part of the mind, the memory tools, the soul and the import of the old files. No model, no robot."""
 
 import asyncio
+import contextlib
 import json
+import os
 import re
+import sqlite3
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -55,6 +58,42 @@ def test_body_events_become_sentences():
     assert describe("built", whistle | {"asks": True, "says": "Shall I?"}) == ""
     assert describe("dreaming", {"state": "thinking", "about": "crouch"}) == ""
     assert "left foot up. Nothing came of it" in describe("dreaming", {"state": "over", "about": "left_foot_up", "found": []})
+
+
+def test_switched_on_with_a_damaged_memory_he_mends_it_first():
+    for i in range(300):
+        memory().event("heard", f"The walnut tree number {i} is in the garden")
+    memory().backup()
+    memory().db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    memory().close()
+    with open(memory().path, "r+b") as f:
+        f.seek(4096)
+        f.write(bytes(8 * 4096))
+    mind = Mind(lambda text: True, asker=None)
+    mind.start()
+
+    def mended():
+        with contextlib.suppress(sqlite3.DatabaseError):
+            return memory().events(("felt",))
+    wait(mended)
+    mind.close()
+    assert len(memory().events(("heard",), n=500)) == 300 and memory().recall("walnut tree number 200")
+
+
+def test_while_it_is_quiet_he_copies_his_memory_now_and_then():
+    copy, now = memory().path.with_suffix(".bak.sqlite"), time.time()
+    memory().event("heard", "Good night", t=now - 60)
+    mind = Mind(lambda text: True, asker=lambda *a, **k: {"notes": [], "ended": [], "confirmed": []})
+    mind.not_before = now + 9e9  # no model can be reached
+    mind.step(now + 61)
+    assert not copy.exists()  # somebody has just talked with him
+    mind.step(now + 1801)
+    made = copy.stat().st_mtime_ns
+    mind.step(now + 1900)
+    assert copy.stat().st_mtime_ns == made
+    os.utime(copy, (now - 4 * 3600,) * 2)
+    mind.step(now + 2000)
+    assert copy.stat().st_mtime_ns >= made
 
 
 def test_what_the_bus_reports_is_remembered():

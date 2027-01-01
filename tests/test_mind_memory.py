@@ -356,6 +356,85 @@ def test_forgetting_leaves_nothing_behind(m):
         assert b"ilhelmina" not in f.read_bytes() and b"wilhelmina" not in f.read_bytes(), f.name
 
 
+PAGE = 4096
+
+
+def _talked(m, a, b):
+    """Somebody has talked with him about the trees from number a to number b."""
+    for i in range(a, b):
+        m.event("heard", f"word{i} about the walnut tree in garden {i % 7}", t=NOW - 2 * D + 60 * i)
+        if i % 4 == 0:
+            m.note(f"Tree number {i} stands in garden {i % 7}", now=NOW - 2 * D)
+    m.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_whichever_page_of_his_memory_is_damaged_he_puts_it_together_again(m, old):
+    """Switched off while he wrote: a page is empty, or as it was before. All that his last copy had is there again."""
+    _talked(m, 0, 160)
+    m.backup()
+    copy, before = m.path.with_suffix(".bak.sqlite"), m.path.read_bytes()
+    copied = copy.read_bytes()
+    _talked(m, 160, 240)
+    m.close()
+    after, lost = m.path.read_bytes(), 0
+    for k in range(0, len(before if old else after), PAGE):
+        m.path.write_bytes(after[:k] + (before[k:k + PAGE] if old else bytes(PAGE)) + after[k + PAGE:])
+        copy.write_bytes(copied)
+        mended = m.mend()
+        assert not m.mend()
+        m.event("heard", "Good morning", t=NOW)
+        m.note("She says good morning", now=NOW)
+        heard = [int(e["text"][4:].split()[0]) for e in m.events(("heard",), n=999)[:-1]]
+        trees = {int(n["text"].split()[2]) for n in m.notes() if n["text"].startswith("Tree")}
+        assert {*range(160)} <= {*heard} and {*range(0, 160, 4)} <= trees and heard == sorted({*heard})
+        assert m.recall("word77", now=NOW) and m.recall("tree number 44", now=NOW)
+        assert ("damaged" in m.events(n=999)[-2]["text"]) == mended and (mended or len(heard) == 240 and len(trees) == 60)
+        lost += len(heard) < 240 or len(trees) < 60
+        m.close()
+    assert lost < 0.5 * k / PAGE  # mostly it is an index, which he can make again
+
+
+@pytest.mark.parametrize("gone", ["the first page", "the end", "all of it"])
+def test_without_a_copy_he_goes_on_with_what_can_still_be_read(m, gone):
+    _talked(m, 0, 160)
+    m.close()
+    data = m.path.read_bytes()
+    m.path.write_bytes({"the first page": bytes(PAGE) + data[PAGE:], "the end": data[:len(data) * 7 // 8 // PAGE * PAGE],
+                        "all of it": b""}[gone])
+    assert m.mend() == (gone != "all of it")  # an empty file without a copy is a new one
+    m.event("heard", "Good morning", t=NOW)
+    assert m.recall("good morning", now=NOW) and not m.mend()
+
+
+def test_others_who_have_his_memory_open_go_on_with_the_mended_one(m):
+    _talked(m, 0, 160)
+    m.backup()
+    other = Memory(m.path)
+    other.event("seen", "a cat", t=NOW)
+    with open(m.path, "r+b") as f:  # a part of it, while both have it open
+        f.seek(5 * PAGE)
+        f.write(bytes(6 * PAGE))
+    m.db.execute("PRAGMA cache_size = 0")
+    assert m.mend()
+    other.event("seen", "a dog", t=NOW + 1)
+    assert m.events(("seen",))[-1]["text"] == "a dog" and other.recall("word77", now=NOW)
+    other.close()
+
+
+def test_what_he_was_to_forget_is_in_no_copy_of_a_damaged_memory_either(m):
+    _talked(m, 0, 40)
+    m.backup()
+    m.close()
+    with open(m.path, "r+b") as f:
+        f.seek(PAGE)
+        f.write(bytes(PAGE))
+    assert m.mend() and m.recall("Tree number 8", now=NOW)
+    m.forget("walnut tree garden", limit=2000, now=NOW)
+    for f in m.path.parent.iterdir():
+        assert b"walnut" not in f.read_bytes(), f.name
+
+
 def test_forgetting_too_much_asks_first(m):
     for i in range(80):
         m.event("heard", f"the garden needs water {i}", t=NOW - i * H)
