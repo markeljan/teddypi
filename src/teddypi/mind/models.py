@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from importlib.util import find_spec
+from operator import length_hint
 from pathlib import Path
 
 from teddypi.brain import root
@@ -362,30 +363,25 @@ def _soon(job: str, timeout: float, one: Callable[[Route, float], object]):
     """`_first`, for short answers that somebody waits for. Now and then a model thinks for 20 s about what it mostly knows in 4
     (docs/MODEL_TEST.md). So when the first one is late the next one is asked as well, and whoever knows it first is heard. That one
     has as long as the first: nobody is to rest for having been asked late."""
-    asked, said, until = [], queue.SimpleQueue(), time.monotonic() + timeout
+    routes, said, until = iter(order(job)), queue.SimpleQueue(), time.monotonic() + timeout
 
-    def begin(routes: list[Route] | None = None) -> None:
-        def noted(r: Route, left: float):
-            asked.append(r)
-            return one(r, left)
+    def run() -> None:  # both take the next one from the same list, so that nobody is asked twice
+        try:
+            said.put((_first(job, timeout, one, routes), None))
+        except Exception as e:
+            said.put((None, e))
 
-        def run() -> None:
-            try:
-                said.put((_first(job, timeout, noted, routes), None))
-            except Exception as e:
-                said.put((None, e))
-        threading.Thread(target=run, daemon=True).start()
-
-    begin()
+    threading.Thread(target=run, daemon=True).start()
     try:
         answer, wrong = said.get(timeout=LATE * timeout)
     except queue.Empty:
-        if others := [r for r in order(job) if r not in asked]:
-            begin(others)
+        if beside := length_hint(routes) > 0:
+            threading.Thread(target=run, daemon=True).start()
         answer, wrong = said.get()
-        if wrong and others:
+        if wrong and beside:
             with contextlib.suppress(queue.Empty):
                 answer, wrong = said.get(timeout=max(0.0, until - time.monotonic()))
+    list(routes)  # from now on nobody else need be asked
     if wrong:
         raise wrong
     return answer
