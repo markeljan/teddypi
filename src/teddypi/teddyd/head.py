@@ -93,18 +93,24 @@ class Head:
                     self.neck.command[AXIS[ch]] = self._sent[AXIS[ch]]  # it was not carried out
                 raise HeadBusy("cancelled by stop or a newer head command")
             self.board.head(ms, pulses)
-            now, was = time.monotonic(), dict(self._sent)
+            now = time.monotonic()
+            was = {axis: self._at(axis, now) for axis in CHANNEL}
             self._sent |= {AXIS[ch]: (p - CENTRE_US[AXIS[ch]]) / US_PER_DEG for ch, p in pulses.items()}
             self._way |= {AXIS[ch]: (was[AXIS[ch]], self._sent[AXIS[ch]], now, now + ms / 1000) for ch in pulses}
             self.revision += 1
             self.settled_at = now + ms / 1000 + 0.1
 
+    def _at(self, axis: str, now: float) -> float:
+        """So far this servo has got by now, if it follows: a new pulse may come while it is still on its way."""
+        was, to, since, until = self._way.get(axis, (0.0, self._sent[axis], 0.0, 0.0))
+        return to if now >= until else was + (to - was) * (now - since) / (until - since)
+
     def _hold(self) -> None:
         """Under `_cond`: a head that is on its way stays where it is, and that is where it has been told to go."""
         now, still = time.monotonic(), {}
-        for axis, (was, to, since, until) in self._way.items():
+        for axis, (*_, until) in self._way.items():
             if now < until:
-                self._sent[axis] = self.neck.command[axis] = at = was + (to - was) * (now - since) / (until - since)
+                self._sent[axis] = self.neck.command[axis] = at = self._at(axis, now)
                 still[CHANNEL[axis]] = round(CENTRE_US[axis] + at * US_PER_DEG)
         self._way.clear()
         if still:
@@ -226,6 +232,26 @@ class Head:
             self._start(lambda cancelled: self.neck.dip(tilt, cancelled), aims=True)
             low, high = self.neck.range["tilt"]
             self.goal = self.goal | {"tilt": min(high, max(low, float(tilt)))}
+            return self.wishes
+
+    def along(self, them: float | None, tilt: float | None, then: float | None, turns: Callable[[], bool | None],
+              done: Callable[[Look], None] | None = None, asked_at: int | None = None) -> int:
+        """While his feet turn him to somebody his eyes stay on them (`Neck.along`). Returns the number of this wish. Asked
+        afterwards to look up or down he still looks at them."""
+        if not self.pan_ok:
+            raise ValueError("my neck cannot turn: the pan servo is off (TEDDYPI_PAN)")
+
+        def look(cancelled: Callable[[], bool]) -> Look:
+            over = self.neck.along(them, tilt, then, turns, cancelled)
+            with self._cond:
+                if not cancelled():
+                    self.goal = self.goal | {"pan": self.neck.command["pan"]}
+            return over
+
+        with self._cond:
+            self._start(look, asked_at, done, aims=True)
+            high, (low, most) = tilt if then is None else then, self.neck.range["tilt"]
+            self.goal = {"pan": 0.0, "tilt": self.goal["tilt"] if high is None else min(most, max(low, float(high)))}
             return self.wishes
 
     def explore(self, side: str, done: Callable[[Look], None] | None = None) -> None:

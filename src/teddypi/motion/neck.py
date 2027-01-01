@@ -30,6 +30,9 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   again, or if a whole turn goes nowhere where it always has, that axis is locked until the owner has looked at it and says
   that it is free (`free`; `neck.json` survives a restart). Where he sees too little to know, he does not turn it aside and
   locks nothing. Up and down it counts as done there, as far as it has always gone;
+- while his feet turn him to somebody his eyes stay on them (`along`): ten times a second his balance sense says how far he
+  has come round, and his head goes back just as far, never further out than he looked when he began. His camera could tell
+  nothing meanwhile. So it looks afterwards whether it sees again what it saw before, there where that has to be by then;
 - a plain carpet shows too little, too, but further up is the room. So the head turns aside while it is up, and where the floor
   is not enough it looks up for that and goes down again (`_from_above`). When it has turned from something to a plain carpet, a
   head that is stuck would still see what was there;
@@ -91,6 +94,13 @@ LAGS_S = np.arange(0.0, 0.301, 0.01)  # it may be anything of this
 TIPS, TIP_DEG, TIP_S = 18, 2.0, 0.28  # by so many pairs of pictures he finds it out, in which he tips so far in such a time
 SURE_S, AGAIN_S = 0.01, 60.0  # as exactly as this he wants to know it. Light changes it, so after such a time he looks again
 BODY_MOVED_DEG, BODY_TURNED_DEG = 3.0, 10.0  # the body tipped or turned more than this during a step: no verdict on the servo
+TELLS_S, SOON_S, LOOSE = 0.1, 0.15, 1.3  # while he turns his head is told so often where to go: where he looks at them so much
+# later. It may take so many times as long for that, or it would stop each time
+BESIDE_DEG, AHEAD_DEG = 5.0, 8.0  # so far beside them is near enough then; so nearly ahead of him he may look at his way
+LEANS_DEG, SLOW_DEG = 20.0, 1.5  # leaning more than that he falls; turning less than that in SOON_S he can look again
+ASIDE_DEG = 10.0  # a look so far aside shows whether his neck still follows
+SHIFTS_DEG, ELSEWHERE_DEG = 6.0, 8.0  # his feet move him along a little when they turn him, so what he saw may lie so far
+# beside where it should; further than the second number away his head has stopped on its way
 SWAYS = 0.2  # from such a share of that on he sways
 ONE_WAY_DEG, REST_S = 20.0, 1.5  # so far to one side before a rest
 FAR_DEG, FAR_HOLD_S = 12.0, 8.0  # don't stay turned further than this for longer than this
@@ -374,6 +384,9 @@ class Glance:
     body: np.ndarray | None  # the torso's `attitude` when it was taken
 
 
+Saw = tuple[Glance, dict[str, float]]  # what he saw, and where his head pointed then
+
+
 def _angle(turn: np.ndarray) -> float:
     return math.degrees(math.acos(min(1.0, max(-1.0, (float(np.trace(turn)) - 1) / 2))))
 
@@ -391,6 +404,11 @@ def _swing(a: Glance | None, b: Glance | None, step: float = 0.0) -> float:
         return 0.0
     lean = math.degrees(math.acos(min(1.0, float(a.body[2] @ b.body[2]))))
     return max(lean / max(BODY_MOVED_DEG, abs(step) / 4), _angle(b.body.T @ a.body) / BODY_TURNED_DEG)
+
+
+def _faces(body: np.ndarray) -> float:
+    """In which direction he faces, in degrees, when his torso stands like that (`attitude`)."""
+    return math.degrees(math.atan2(body[1, 0], body[0, 0]))
 
 
 def _emptier(before: Glance | None, after: Glance | None) -> bool:
@@ -460,6 +478,7 @@ class Neck:
         self.far_until: float | None = None
         self.stays = False  # it is turned far because somebody asked him to look there
         self.about: dict[str, float] = {}  # where a nod or a shake began that something else has cut off
+        self._unsure: Saw | None = None  # what he saw before his feet turned him, if nobody has checked his head since
         self.reference: np.ndarray | None = None
         self.off = {} if pan else {"pan": "switched off"}
         state = kept(state_file, {}) if state_file else {}
@@ -530,7 +549,7 @@ class Neck:
         if not _stepped:
             self._remember()
         self.about.clear()
-        self.moving = True
+        before, self.moving = self.moving, True
         try:
             if not _stepped:
                 self._at_once(want, ms, cancelled, out)
@@ -548,7 +567,7 @@ class Neck:
                     blocked.append(out.why)  # up and down it goes all the same
                     out.why = ""
         finally:
-            self.moving = False
+            self.moving = before
         out.pan, out.tilt, out.seen = self.angle["pan"], self.angle["tilt"], self.seen
         out.why = out.why or "; ".join(blocked)
         out.ok = not out.why
@@ -580,7 +599,9 @@ class Neck:
         self._breathe(steps["pan"])
         self._remember()
         to = {k: was[k] + self.least[k] * steps[k] for k in want}  # there it points then, if neither of them hangs
-        known = [(at, view) for _, at, view in reversed(self.views) if shares(self.lens, axes(**at).T @ axes(**to)) >= ENOUGH]
+        stands = Glance(np.empty(0), self._body(self._clock()))  # what he saw before his feet turned him does not help
+        known = [(at, view) for _, at, view in reversed(self.views)
+                 if shares(self.lens, axes(**at).T @ axes(**to)) >= ENOUGH and _swing(view, stands, wide) <= 1]
         if not known or cancelled():
             return
         self._pulses(want, ms := math.ceil(max(ms, MS_PER_DEG * max(abs(wide), LEAST_DEG))))
@@ -656,6 +677,151 @@ class Neck:
             out.why = STOPPED if cancelled() else ""
         out.pan, out.tilt, out.seen, out.ok = self.angle["pan"], self.angle["tilt"], self.seen, not out.why
         return out
+
+    def along(self, them: float | None, tilt: float | None = None, then: float | None = None,
+              turns: Callable[[], bool | None] = lambda: False, cancelled: Callable[[], bool] = lambda: False) -> Look:
+        """While his feet turn him to somebody his eyes stay on them, as anybody's do: as far as he comes round his head goes
+        back. So it begins when he does, and when his turn is broken off he still looks at them. them: in which direction
+        they are, in the degrees of his heading (`attitude`); None: nobody is there, and he looks ahead meanwhile. tilt: so
+        high he looks at them, None: as he does now. then: in the end he looks straight ahead and so high, down at his way,
+        as soon as they are nearly there and his camera has seen that his head has come along; None: still at them, by the
+        last degrees that his feet leave. turns: does he still turn? False: he has got round. None: that was broken off."""
+        before, out = self._glance(self._clock() - 0.2), Look(why=self._blocked("pan") or "")
+        if not out.why and (before is None or before.body is None or plain(before.image)):
+            out.why = TOO_LITTLE
+        if not out.why:
+            self.about.clear()
+            saw = self._unsure if self._unsure and not self.seen else (before, dict(self.angle))
+            start, seen, self.moving = dict(self.command), self.seen, True
+            try:
+                try:
+                    round_, again, then = self._goes_along(saw, them, tilt, then, turns, cancelled)
+                finally:  # also when somebody overrules it on the way
+                    self.angle, self.seen = {k: GOES * deg for k, deg in self.command.items()}, False
+                steps = {k: self.command[k] - start[k] for k in start if abs(self.command[k] - start[k]) >= 1}
+                self.holds |= dict.fromkeys(steps, True)
+                out.steps = [{"axis": k, "asked": round(step, 1), "got": None, "note": "along"} for k, step in steps.items()]
+                looks: list[tuple[float, float]] = []
+                if cancelled() or not round_:
+                    out.why = STOPPED if cancelled() else "my turn was broken off"
+                elif saw[0] is before and max(map(abs, steps.values()), default=0) < PLAY_DEG:  # his head had nothing to do
+                    self.seen, looks = seen, [] if then is None else [(0.0, then)]
+                else:
+                    looks = self._is_sure(saw, again, None if them is None else start["pan"], then, cancelled)
+                for to in looks:
+                    if cancelled() or out.why:
+                        break
+                    look = self.aim(*to, cancelled=cancelled)
+                    out.steps, out.why, self.moving = out.steps + look.steps, look.why, True
+                if cancelled() and not self.seen:
+                    out.why = STOPPED
+            finally:
+                self.moving = False
+                self._unsure = saw if cancelled() and not self.seen else None  # he turns on, and looks when he has got round
+            self.far_until, self.stays = self._clock() + FAR_HOLD_S if abs(self.command["pan"]) >= FAR_DEG else None, False
+        out.pan, out.tilt, out.seen, out.ok = self.angle["pan"], self.angle["tilt"], self.seen, not out.why
+        return out
+
+    def _goes_along(self, saw: Saw, them: float | None, tilt: float | None, then: float | None,
+                    turns: Callable[[], bool | None], cancelled: Callable[[], bool]
+                    ) -> tuple[bool, Saw | None, float | None]:
+        """`along`, until he has got round. Has he? What he saw when his camera could say that his head has come along, and
+        how high he looks in the end (`then`), None where they are still too far aside for that."""
+        start, rested, again, tries = self.command["pan"], self._rested(-self.command["pan"]), None, 2
+        if them is None:
+            self._sleep(max(0.0, rested - self._clock()))
+        self._looks({"pan": 0.0 if them is None else None, "tilt": tilt})
+
+        def aside(ago: float) -> float | None:
+            """So far to his left they were a moment ago. None: nobody is there, or nobody can say, or he falls."""
+            if them is None or (now := self._body(self._clock() - ago)) is None \
+                    or now[2, 2] < math.cos(math.radians(LEANS_DEG)):
+                return None
+            return (them - _faces(now) + 180) % 360 - 180
+
+        while (on := turns()) and not cancelled():
+            left, lately, before = aside(0.0), aside(SOON_S / 3), aside(SOON_S)
+            if None not in (left, lately, before):
+                calm = abs(left - before) < SLOW_DEG and self._clock() >= self.rests
+                if calm and tries and not again and abs(left) <= AHEAD_DEG:
+                    again, tries = self._again(saw, cancelled, 1), tries - 1
+                    if again and then is not None:
+                        self._looks({"pan": 0.0, "tilt": then})
+                        them = None  # from now on he looks at his way
+                elif self._clock() >= rested:
+                    told, goes = self.command["pan"], (left + 3 * (left - lately)) / GOES
+                    to = min(goes + BESIDE_DEG / GOES, max(goes - BESIDE_DEG / GOES, told))
+                    step = min(max(0.0, start), max(min(0.0, start), to)) - told  # never further out than he looked at first
+                    if abs(step) >= 0.5:
+                        most, ms = 1000 * TELLS_S / MS_PER_DEG, 1000 * TELLS_S * LOOSE
+                        self._pulse("pan", told + min(most, max(-most, step)), round(ms))
+                        self.angle["pan"] = GOES * self.command["pan"]
+            self._sleep(TELLS_S)
+        if on is not None and not cancelled() and (left := aside(0.0)) is not None:
+            far, then = FAR_DEG - 0.5, then if abs(left) <= 2 * AHEAD_DEG else None
+            self._looks({"pan": min(max(far, start), max(min(-far, start), left / GOES)) if then is None else 0.0})
+        return on is not None, again, then
+
+    def _looks(self, to: dict[str, float | None]) -> None:
+        """There, as quickly as he looks anywhere, and nobody checks it. None leaves an axis alone."""
+        to = {axis: min(self.range[axis][1], max(self.range[axis][0], deg)) for axis, deg in to.items()
+              if deg is not None and not self._blocked(axis)}
+        if (far := max((abs(deg - self.command[axis]) for axis, deg in to.items()), default=0)) >= 1:
+            self._pulses(to, math.ceil(MS_PER_DEG * max(far, LEAST_DEG)))
+            self.angle |= {axis: GOES * self.command[axis] for axis in to}
+
+    def _is_sure(self, saw: Saw, again: Saw | None, start: float | None, then: float | None,
+                 cancelled: Callable[[], bool]) -> list[tuple[float, float]]:
+        """He has got round. Has his head come along? Where his camera can't say that, a look a little aside and back does:
+        each of them is checked as ever, and what is wrong with his neck comes out. Then down at his way, if he is to.
+        start: so far aside his head was at first, None: for nobody. Returns these looks."""
+        self._sleep(max(0.0, self.rests - self._clock()))
+        if again is not None and then is None:
+            self.seen = True
+            return []
+        self.seen, (pan, high) = self._again(again or saw, cancelled) is not None, (self.command[k] for k in ("pan", "tilt"))
+        if again is not None:  # he looks down at his way already
+            return [] if self.seen else [(pan, again[1]["tilt"] / GOES), (pan, then)]
+        aside = [] if self.seen or start is None else [(pan + math.copysign(ASIDE_DEG, start or pan), high), (pan, high)]
+        return aside + ([] if then is None else [(0.0, then)])
+
+    def _again(self, saw: Saw, cancelled: Callable[[], bool], tries: int = 2) -> Saw | None:
+        """His feet have turned him since he saw that, and his head has gone elsewhere. Does he see it again, there where it
+        has to be by now? Then what he sees now."""
+        to, fresh = dict(self.angle), self._clock()
+        while tries and not cancelled() and (now := self._glance(fresh)) is not None:
+            if now.body is not None and self._came_along(*saw, now, to):
+                return now, to
+            fresh, tries = self._clock() + 0.03, tries - 1
+        return None
+
+    def _came_along(self, a: Glance, at: dict[str, float], b: Glance, to: dict[str, float]) -> bool:
+        """The head pointed `at` there in the first glance. Is it `to` there in the second one, and not anywhere on the way,
+        where one of its servos may have stopped? Of a plain wall he can't tell that, nor which way a servo has gone that
+        hardly had to move beside the other one."""
+        body, first, ends = b.body.T @ a.body, axes(**at).T, []
+        least = max(PLAY_DEG, max(abs(at[axis] - to[axis]) for axis in to) / 3)
+        for axis, other, sides in (("pan", "tilt", (-1.5, 0.0, 1.5)), ("tilt", "pan", (-4.0, -2.0, 0.0, 2.0, 4.0))):
+            if abs(way := at[axis] - to[axis]) >= least:
+                back = np.arange(-SHIFTS_DEG, abs(way) + SHIFTS_DEG + 1, 2.0) * math.copysign(1, way)
+                ends += [{axis: to[axis] + k, other: to[other] + side} for k in back for side in sides]
+
+        def points(near: dict[str, float]) -> bool | None:
+            if (turn := turned(a.image, b.image, self.lens, first @ body.T @ axes(**near))) is None:
+                return None
+            here = dict(zip(("pan", "tilt"), turn.applied(at["pan"], at["tilt"], body)))
+            return max(abs(here[k] - to[k]) for k in to) <= SHIFTS_DEG and like([here], 1)[0] >= LEAD
+
+        def like(places: list[dict[str, float]], every: int) -> np.ndarray:
+            return self._alike(a, b, body, at, [{k: end[k] - at[k] for k in at} for end in places], every)
+
+        if (sure := points(to)) is None and ends:
+            off, alike = np.array([max(abs(end[k] - to[k]) for k in to) for end in ends]), like(ends, 4)
+            there = np.where(off <= SHIFTS_DEG, alike, -1.0)
+            if (sure := points(ends[int(there.argmax())])) is None:
+                best, rest = there.max(), alike[off > ELSEWHERE_DEG].max(initial=-1.0)
+                sure = best >= max(SAME, rest + LEAD / 2) or best >= max(OTHER, rest + LEAD)
+        return bool(sure)
 
     def reach(self, side: int, cancelled: Callable[[], bool] = lambda: False) -> Look:
         """How far does the head go to that side (1 left, -1 right)? On in small steps from where it has always gone, to
@@ -1111,12 +1277,15 @@ class Neck:
 
     def _breathe(self, step: float) -> None:
         """Rest before the pan servo has gone too far one way without turning back."""
+        self._sleep(max(0.0, self._rested(step) - self._clock()))
+
+    def _rested(self, step: float) -> float:
+        """So late the pan servo may begin to go so far on."""
         if step * self.one_way < 0:
             self.one_way = 0.0
-        if abs(self.one_way + step) > ONE_WAY_DEG:
-            self._sleep(max(0.0, self.pan_rests + REST_S - self._clock()))
-            self.one_way = 0.0
-        self.one_way += step
+        on = abs(self.one_way + step) <= ONE_WAY_DEG
+        self.one_way = step + (self.one_way if on else 0.0)
+        return -math.inf if on else self.pan_rests + REST_S
 
     def _step(self, axis: str, step: float, ms: int, cancelled: Callable[[], bool] = lambda: False,
               timed: bool = False) -> tuple[float | None, str]:

@@ -90,6 +90,49 @@ class Walking(Head):
         return [SimpleNamespace(gray=self.sees_at(at), mono=at) for at in np.arange(self.t - 1.1, self.t, 0.1) if at >= t]
 
 
+class Turns(Walking):
+    """On feet that turn him by so many degrees in three seconds, and a second later he stands. His servos go evenly where
+    they are told, in the time they are given. hangs: once his feet turn him this one does no longer follow."""
+
+    def __init__(self, by=50.0, hangs=None, **how):
+        super().__init__(gain=neck.GOES, **how)
+        self.by, self.hangs, self.began, self.late = by, hangs, math.inf, neck.LATE_S
+        self.ways = {axis: [(0.0, 0.0, -1.0, 0.0)] for axis in neck.CHANNEL}  # from, to, since and until when
+
+    def heading(self, t):
+        part = min(1.0, max(0.0, (t - self.began) / 3))
+        return self.by * part * part * (3 - 2 * part)
+
+    def torso(self, t):
+        return neck.attitude((-1, 0, 0), self.heading(t))
+
+    def at(self, axis, t):
+        was, to, since, until = next((way for way in reversed(self.ways[axis]) if way[2] <= t), self.ways[axis][0])
+        return to if t >= until else was + (to - was) * (t - since) / (until - since)
+
+    def send(self, ms, pulses):
+        for axis, channel in neck.CHANNEL.items():
+            if channel in pulses:
+                self.told[axis] = (pulses[channel] - neck.CENTRE_US[axis]) / neck.US_PER_DEG
+                if axis != self.hangs or self.t < self.began:
+                    self.ways[axis].append((self.at(axis, self.t), self.gain * self.told[axis], self.t, self.t + ms / 1000))
+        self.sent.append((self.told["pan"], self.told["tilt"], ms, tuple(pulses)))
+
+    def sees_at(self, t):
+        return view(self.at("pan", t - self.late), self.at("tilt", t - self.late), self.world, self.torso(t - self.late))
+
+    def turns_to(self, n, off, over=False, **how):
+        """`Neck.along`, and how far his eyes were beside them all the while. over: what he hears when his feet stand."""
+        self.began, beside = self.t + 0.3, []
+        them = self.heading(self.t) + off
+
+        def turns():
+            beside.append(abs(them - self.heading(self.t) - self.at("pan", self.t)))
+            return self.t < self.began + 4 or over
+
+        return n.along(them, turns=turns, **how), beside
+
+
 def make(head, tmp_path=None, pan=True, **kw):
     return neck.Neck(head.send, head.eye, pan, state_file=tmp_path and tmp_path / "neck.json", lens=LENS,
                      clock=head.clock, sleep=head.sleep, **kw)
@@ -990,6 +1033,86 @@ def test_his_camera_may_come_back_while_he_looks_up(tmp_path):
     n = make(head, tmp_path, body=lambda t: np.eye(3))
     n._eye = lambda: head.eye() if head.sent else None
     assert n.aim(0, -10).ok and head.tilt == pytest.approx(-10, abs=1.2) and not n.locked
+
+
+def aside(head, pan=60, light=1.0):
+    """He has looked to the left, and there somebody is."""
+    n = been_awake(dim(head, light) if light < 1 else head, body=head.torso, past=head.past)
+    n.range["pan"] = (-80, 80)
+    assert n.aim(pan, 0).ok
+    head.sent.clear()
+    head.t += 2  # until somebody has told him that there they are
+    return n
+
+
+@pytest.mark.parametrize("then", [None, -32])
+def test_while_his_feet_turn_him_to_somebody_his_eyes_stay_on_them(then):
+    """Until 2027 he looked ahead first, and only then his feet began. then: he comes to them, and has to see his way."""
+    n = aside(head := Turns(by=50))
+    got, beside = head.turns_to(n, 54, then=then)
+    assert got.ok and got.seen and not n.locked and not n.moving
+    assert np.mean(beside[:-1]) < 6 and max(beside[:-4]) < 12
+    pans = [s[0] for s in head.sent]
+    assert all(0 <= b <= a + 0.1 for a, b in zip([60, *pans], pans))  # back and back, and never further out than it was
+    assert (n.command["pan"], n.command["tilt"]) == pytest.approx((4 / neck.GOES, 0) if then is None else (0, then), abs=1)
+    assert (got.pan, got.tilt) == pytest.approx((head.at("pan", head.t), head.at("tilt", head.t)), abs=1)
+    assert head.t < head.began + 4.7  # his camera has looked while he came to stand, and this is the last of it
+
+
+def test_where_nobody_is_he_looks_ahead_meanwhile():
+    n = aside(head := Turns(by=-100), pan=-60)
+    got = n.along(None, tilt=0, turns=lambda: head.t < 4)
+    assert got.ok and abs(got.pan) < 1 and abs(head.at("pan", head.t)) < 1 and len(head.sent) == 1
+
+
+@pytest.mark.parametrize("hangs, then", [("pan", None), ("pan", -32), ("tilt", -32)])
+def test_a_neck_that_does_not_come_along_is_noticed(hangs, then):
+    n = aside(head := Turns(by=50, hangs=hangs))
+    got, _ = head.turns_to(n, 54, then=then)
+    assert not got.ok and [*n.locked] == [hangs] and "stuck" in n.locked[hangs]
+    assert head.turns_to(n, 4)[0].ok == (hangs == "tilt")  # with a locked pan his eyes don't stay on anybody
+
+
+@pytest.mark.parametrize("hangs", [None, "pan"])
+def test_also_when_he_turns_in_two_pieces(hangs):
+    """His feet go on at once, before his camera has looked whether his head came along in the first one."""
+    n = aside(head := Turns(by=45, hangs=hangs))
+    over = lambda: head.t > head.began + 4.1  # noqa: E731
+    got, _ = head.turns_to(n, 54, cancelled=over)
+    assert got.why == neck.STOPPED and not got.seen and not n.locked
+    first, head.by = head.heading, 6  # so little that his head alone would not show it
+    head.heading = lambda t: 45 + first(t)
+    head.ways["pan"] = head.ways["pan"][-1:]
+    got, beside = head.turns_to(n, 9)
+    if hangs:
+        assert not got.ok and [*n.locked] == ["pan"]
+    else:
+        assert got.ok and got.seen and got.pan == pytest.approx(3, abs=1) and max(beside) < 8 and not n.locked
+
+
+def test_a_turn_that_is_broken_off_leaves_his_eyes_on_them():
+    n = aside(head := Turns(by=30))
+    got, beside = head.turns_to(n, 54, over=None)
+    assert got.why == "my turn was broken off" and not got.seen and beside[-1] < 6 and not n.locked
+
+
+def test_in_the_dark_his_head_keeps_still_while_he_turns():
+    n = aside(head := Turns())
+    head.world = np.full_like(ROOM, 20)
+    got, _ = head.turns_to(n, 54, then=-32)
+    assert got.why == neck.TOO_LITTLE and not head.sent and not n.locked
+    head.world = ROOM
+    n.lock("pan", "stuck")
+    assert "pan is locked" in head.turns_to(n, 54)[0].why and not head.sent
+
+
+def test_when_his_head_had_nothing_to_do_nobody_looks_after_it():
+    """They are nearly ahead of him, and he looks down at his way already."""
+    n = aside(head := Turns(by=20), pan=0)
+    assert n.aim(0, -32).ok
+    head.sent.clear()
+    got, _ = head.turns_to(n, 20, then=-32)
+    assert got.ok and got.seen and not head.sent and head.t < head.began + 4.2
 
 
 def test_attitude_follows_the_imu_axes():

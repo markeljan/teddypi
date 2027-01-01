@@ -3,6 +3,7 @@
 import struct
 import threading
 import time
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -31,6 +32,7 @@ class FakeCamera(Camera):
         super().__init__(fps=fps)
         self.board, self.held_up = board, 0.0  # held_up: seconds that the next frame comes late
         self.goes = 1.0  # so much of what its servos are told
+        self.turned = lambda: 0.0  # so far his body has turned under it
 
     def _open(self):
         cam, seen = self, {}
@@ -39,9 +41,9 @@ class FakeCamera(Camera):
             def read(self):
                 late, cam.held_up = cam.held_up, 0.0
                 time.sleep(1 / cam.fps + late)
-                at = tuple(cam.goes * (cam.board.head.get(ch, CENTRE_US[a]) - CENTRE_US[a]) / US_PER_DEG
-                           for a, ch in (("pan", 2), ("tilt", 1)))
-                if at not in seen:
+                pan, tilt = (cam.goes * (cam.board.head.get(ch, CENTRE_US[a]) - CENTRE_US[a]) / US_PER_DEG
+                             for a, ch in (("pan", 2), ("tilt", 1)))
+                if (at := (pan + cam.turned(), tilt)) not in seen:
                     seen[at] = cv2.cvtColor(view(*at), cv2.COLOR_GRAY2BGR)
                 return True, seen[at]
 
@@ -528,6 +530,87 @@ def test_while_nobody_asks_he_finds_out_how_late_his_pictures_come(watching, mon
     assert ended[0] - began < 0.2
     until(lambda: watching.d.camera.newest().meta["late_s"] == 0.123)
     until(lambda: said == ["pan: stuck"])
+
+
+@pytest.fixture
+def turning(watching, monkeypatch):
+    """He looks at somebody 36 degrees to his left, and a turn takes him 30 degrees round, or as far as it gets."""
+    d, senses, client = watching.d, watching.body.senses, BodyClient()
+    d.camera.goes, d.camera.turned = GOES, lambda: senses.heading
+    d.head.neck.clear["pan"] = -80, 80  # he has looked there before
+
+    def perform(*_):
+        began = senses.heading
+        for far in [*range(1, 31), *[30] * 16]:  # in the end he comes to stand
+            senses.heading = began + far
+            if watching.body.cancelled.wait(0.05):
+                return False
+        return True
+
+    with bus.subscribe("looked") as heard:
+        wish = client.look(pan=40, tilt=0)["wish"]
+        end = heard.get(8).data
+    assert end["ok"] and end["wish"] == wish
+    d.head.neck.pan_rests -= 2  # meanwhile somebody has told him that there they are
+    monkeypatch.setattr(watching.body, "perform", perform)
+    yield SimpleNamespace(d=d, board=watching.board, client=client, wish=wish, them=senses.heading + 36)
+    client.close()
+
+
+def test_his_eyes_stay_on_them_while_his_feet_turn_him(turning):
+    """His head begins when he does, and everybody hears how that look has ended."""
+    head, sent = turning.d.head, len(heads(turning))
+    with bus.subscribe("looked") as heard:
+        job = turning.client.act("quick_left", 2, wait=True, eyes={"heading": turning.them, "after": turning.wish})
+        end = heard.get(5).data
+    assert job["state"] == "done" and job["wish"] == end["wish"] == turning.wish + 1 and end["ok"] and end["seen"]
+    assert end["pan"] == pytest.approx(6, abs=1) and abs(end["tilt"]) < 1
+    assert head.goal["pan"] == head.neck.command["pan"] == pytest.approx(6 / GOES, abs=1)  # asked to look up he still does
+    pans = [(pulses[2] - CENTRE_US["pan"]) / US_PER_DEG for pulses in heads(turning)[sent:]]
+    assert len(pans) > 4 and pans == sorted(pans, reverse=True) and pans[0] < 40
+
+
+def test_when_he_has_to_see_his_way_he_looks_down_as_soon_as_he_faces_them(turning):
+    head = turning.d.head
+    with bus.subscribe("looked") as heard:
+        turning.client.act("quick_left", 2, wait=True, eyes={"heading": turning.them, "then_deg": -32})
+        end = heard.get(5).data
+    assert end["ok"] and abs(end["pan"]) < 1 and end["tilt"] == pytest.approx(-32 * GOES, abs=2)
+    assert head.goal == {"pan": 0.0, "tilt": -32.0}
+
+
+def test_when_nobody_is_there_he_looks_ahead_meanwhile(turning):
+    with bus.subscribe("looked") as heard:
+        job = turning.client.act("quick_left", 2, eyes={"heading": None})["id"]
+        until(lambda: abs(turning.d.head.neck.command["pan"]) < 1)
+        assert turning.client.teddyd.call("job", id=job)["job"]["state"] == "running"  # long before he has got round
+        end = heard.get(5).data
+    assert end["ok"] and end["seen"] and end["pan"] == pytest.approx(0, abs=1)
+
+
+def test_a_stop_leaves_his_head_where_it_is(turning):
+    sent = len(heads(turning))
+    with bus.subscribe("looked") as heard:
+        job = turning.client.act("quick_left", 2, eyes={"heading": turning.them})["id"]
+        until(lambda: len(heads(turning)) > sent + 3)
+        turning.client.stop()
+        end, told = heard.get(5).data, len(heads(turning))
+    assert "stop" in end["why"] and not end["ok"]
+    until(lambda: turning.client.teddyd.call("job", id=job)["job"]["state"] == "cancelled")
+    time.sleep(0.3)
+    assert len(heads(turning)) == told
+
+
+def test_his_eyes_follow_only_who_still_wants_that(turning):
+    """Somebody has asked him meanwhile to look elsewhere, or his neck is locked: his feet turn him all the same."""
+    head, client = turning.d.head, turning.client
+    job = client.act("quick_left", 2, wait=True, eyes={"heading": turning.them, "after": turning.wish - 1})
+    assert job["state"] == "done" and job["wish"] is None and head.wishes == turning.wish and head.neck.command["pan"] == 40
+    head.neck.lock("pan", "stuck")
+    assert client.act("quick_left", 2, wait=True, eyes={"heading": None})["wish"] is None
+    for wrong in {"heading": "there"}, {"them": 3}, {"heading": float("nan")}:
+        with pytest.raises(BodyError):
+            client.act("quick_left", 2, eyes=wrong)
 
 
 def test_his_head_came_back_by_itself_and_looking_up_is_straight_up(watching, monkeypatch):

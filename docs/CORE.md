@@ -283,6 +283,12 @@ No brain is needed for these and none can switch them off:
   the middle of a step he fell 12 times, in the same without it 14 times.
   `BodyClient.act` and `BodyClient.steer` do all that by themselves for more than five usual steps ahead (docs/MOVES.md,
   "Coming, and going back").
+- **His eyes in a turn**: `act` takes `eyes`, on whom they stay while his feet turn him (docs/CAMERA_HEAD.md): `{heading}`,
+  where that is, as `heading` in the feed (None: nobody is there, and he looks ahead meanwhile), and `tilt_deg`, so high he
+  looks at them, `then_deg`, so high he looks straight ahead in the end, `after`, only if nobody has asked him to look
+  elsewhere since that wish. His head begins when the turn does. The job's `wish` is the number of this look, and `looked`
+  says how it has ended, mostly within half a second of the turn. Without it his head stays as it is on his neck, and turns
+  away from them with him.
 - **Silent joints**: a servo that has not answered for 2 s is `numb` in the state, he refuses to move, and says so once
   (`warn`, kind `joints`), as he does when they are back. On 2026-12-28 all 16 fell silent at once, in the moment their motors
   got power for a high five, which he still did: the board asked each of them and heard nothing for 4 ms (`ff` in its reply),

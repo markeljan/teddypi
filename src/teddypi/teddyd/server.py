@@ -8,10 +8,10 @@ lines (`client.TeddydClient`, or `core.client.BodyClient` for a brain):
   reply    {"rid": 7, "ok": true, "job": {"id": 3, "skill": "wave", "state": "done", "said": [], ...}}
   event    {"event": "job" | "warn", ...}          (only to connections that sent {"op": "subscribe"})
 
-everyday:  act {move, count, wait}, moves, stop {latch}, unlatch, state, head {pan_deg, tilt_deg, ms}, relax, job {id},
-           snapshot, scan, burst, tether {on, max_steps, reset, seen}, ping, subscribe, aside {move} (a gesture
-           while he talks), stance {forget, own} (he stands as he stands now from now on, when he has nothing to do);
-           execute and catalog are the older names of act and moves
+everyday:  act {move, count, wait, eyes} (eyes: on whom they stay while his feet turn him), moves, stop {latch}, unlatch,
+           state, head {pan_deg, tilt_deg, ms}, relax, job {id}, snapshot, scan, burst, tether {on, max_steps, reset, seen},
+           ping, subscribe, aside {move} (a gesture while he talks), stance {forget, own} (he stands as he stands now from
+           now on, when he has nothing to do); execute and catalog are the older names of act and moves
 learning:  run, play, pose, torque, joints, skills, motions, motion_get/save/delete, skill_save/delete, calibration,
            servo_calibration, servo_calibrate
 
@@ -132,6 +132,8 @@ class Job:
     everyday: bool = False  # verified library moves with bounded recovery
     aside: bool = field(default=False, repr=False)  # a gesture by the way (Teddyd.aside): nobody is told about it
     tilt_deg: float | None = field(default=None, repr=False)  # so he looks at his way: before he begins, or further on
+    eyes: dict | None = field(default=None, repr=False)  # on whom his eyes stay while this turns him (`_eyes_stay`)
+    wish: int | None = None  # the number of that look
     in_hands: bool = field(default=False, repr=False)  # somebody was handling him when it was asked for
     in_stance: bool = field(default=False, repr=False)  # his legs carry him in his stance, or are on their way there
     step: Step = field(default=Step(), repr=False)  # how far one count usually takes him
@@ -327,11 +329,13 @@ class Teddyd:
 
     def submit(self, skill: str, count: int = 1, frames=None, hold_s: float = 0.0, guard_tilt_deg: float | None = None,
                label: str | None = None, trace: bool = False, everyday: bool = False, since: int | None = None,
-               aside: bool = False, balance: str | None = None, balance_from: int = 0, tilt_deg: float | None = None) -> Job:
+               aside: bool = False, balance: str | None = None, balance_from: int = 0, tilt_deg: float | None = None,
+               eyes: dict | None = None) -> Job:
         """Queue a job; it starts within a millisecond and takes over from a running one. ValueError = refused.
         since: the `generation` it was decided at; refused when a stop or another job came in between.
         balance: the legs whose ankles keep his balance (motion/balance.py) from frame `balance_from` on.
-        tilt_deg: his head goes there first, about a second, so that he sees where he walks, and up again when he is done."""
+        tilt_deg: his head goes there first, about a second, so that he sees where he walks, and up again when he is done.
+        eyes: on whom they stay while he turns (`_eyes_stay`)."""
         params, ms = None, 0
         if everyday:
             if frames is not None:
@@ -362,7 +366,8 @@ class Teddyd:
         job = Job(next(self.ids), skill, steps, hold_s=max(0.0, min(120.0, float(hold_s or 0))), frames=frames,
                   guard_tilt_deg=None if guard_tilt_deg is None else max(5.0, min(120.0, float(guard_tilt_deg))),
                   label=None if label is None else str(label)[:80], params=params, want_trace=bool(trace),
-                  ms=ms or None, everyday=everyday, in_hands=self.touch.held, step=step, aside=aside, tilt_deg=tilt_deg)
+                  ms=ms or None, everyday=everyday, in_hands=self.touch.held, step=step, aside=aside, tilt_deg=tilt_deg,
+                  eyes=eyes)
         with self.command_lock:
             if since not in (None, self.generation):
                 raise ValueError("overtaken by a stop or a newer command")
@@ -513,6 +518,8 @@ class Teddyd:
                 if job.tilt_deg is not None:
                     body.ready()  # else he says why not before he looks anywhere
                     self._looks_first(job.tilt_deg)
+                if job.eyes is not None:
+                    self._eyes_stay(job)
                 ok = body.perform(job.skill, job.count, job.said.append, job.aside)
                 if ok and body.lying():
                     self.upright_t = -1e9  # he lay down, that was no fall
@@ -551,11 +558,27 @@ class Teddyd:
                 return False
         return out[0].ok
 
+    def _eyes_stay(self, job: Job) -> None:
+        """On somebody while this turns him to them, as far as his neck goes: `heading` is where they are, in degrees of
+        `BodyState.heading`, None: nobody is there, and he looks ahead. tilt_deg: so high he looks at them, None: as he does
+        now. then_deg: so high he looks straight ahead in the end, down at his way; None: still at them. after: only when
+        nobody has wanted him to look anywhere since that wish."""
+        head, eyes, after = self.head, job.eyes, job.eyes.get("after")
+        if not head.pan_ok or "pan" in head.neck.locked or after not in (None, head.wishes):
+            return
+        turns = lambda: {"running": True, "done": False}.get(job.state)  # noqa: E731
+        with contextlib.suppress(HeadBusy):  # a stop came first
+            job.wish = head.along(eyes.get("heading"), eyes.get("tilt_deg"), eyes.get("then_deg"), turns, self._looked)
+
+    def _looked(self, look, **more) -> None:
+        """Everybody hears how a look has ended."""
+        self.publish("looked", **{k: v for k, v in look.public().items() if k != "steps"}, **more)
+
     def _looks_first(self, tilt_deg: float) -> None:
         """His head goes there while the rest of him keeps still: the camera cannot check a turn of it once he walks. From
         whoever stands beside him and has sent him off it turns back as well, or he would not see where he goes."""
         head = self.head
-        self._lowers(lambda: head.aim(0.0 if abs(head.goal["pan"]) > neck.EASY_DEG else None, tilt_deg)["wish"])
+        self._lowers(lambda: head.aim(0.0 if abs(head.goal["pan"]) > neck.PLAY_DEG else None, tilt_deg)["wish"])
         end = time.monotonic() + LOOKS_FIRST_S
         while head.busy and time.monotonic() < end and not self.body.cancelled.wait(0.01):
             pass
@@ -1083,7 +1106,18 @@ class Teddyd:
                 reply({"job": {"skill": name, "state": "running"} | ({"note": note} if note else {})})
             return
         self._job(self.submit(name, msg.get("count", 1), label=msg.get("label"), trace=bool(msg.get("trace")),
-                              hold_s=msg.get("hold_s", 0), everyday=True, tilt_deg=msg.get("tilt_deg")), msg, reply)
+                              hold_s=msg.get("hold_s", 0), everyday=True, tilt_deg=msg.get("tilt_deg"),
+                              eyes=self._eyes(msg.get("eyes"))), msg, reply)
+
+    @staticmethod
+    def _eyes(eyes: dict | None) -> dict | None:
+        """What `act` was told about them, in numbers. ValueError: that is none."""
+        if eyes is None:
+            return None
+        eyes = {k: float(v) for k, v in dict(eyes).items() if v is not None}
+        if not {*eyes} <= {"heading", "tilt_deg", "then_deg", "after"} or not all(map(math.isfinite, eyes.values())):
+            raise ValueError("eyes: heading, tilt_deg, then_deg and after, all of them numbers")
+        return eyes
 
     def _job(self, job: Job, msg: dict, reply) -> None:
         if not msg.get("wait"):
@@ -1194,7 +1228,7 @@ class Teddyd:
 
     def _op_head(self, msg):
         self._alive()
-        looked = lambda look, **more: self.publish("looked", **{k: v for k, v in look.public().items() if k != "steps"}, **more)  # noqa: E731
+        looked = self._looked
         if side := msg.get("explore"):
             self.head.explore(side, lambda look: looked(look, explored=side, steps=look.public()["steps"],
                                                         range_deg=self.head.neck.state()["range_deg"]))

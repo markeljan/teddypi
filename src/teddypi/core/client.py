@@ -147,16 +147,20 @@ class BodyClient:
     # ---- acting -----------------------------------------------------------------------------------------------------
 
     def act(self, move: str, count: int = 1, wait: bool = False, timeout: float = 120.0, label: str | None = None,
-            hold_s: float = 0.0, looks: bool = True) -> dict:
+            hold_s: float = 0.0, looks: bool = True, eyes: dict | None = None) -> dict:
         """Do a move by name; it takes over from a running one. BodyError says why it may not. A move he made up, which his
         body does not know, is simulated first, from where he is now (about 0.3 s). hold_s: more is to come, so he stays
         that long as he ends it before he goes back to how he stands around. The job's "ms": about how long it takes.
         "wave" is the wave that somebody has chosen as his usual one (motion/usual.py): the job's "skill".
         looks: for more than five of his usual steps ahead he looks down first, about a second, and again on the way
         (motion/going.py). What he sees in his way ends the walk before he gets there: the job has failed then, and its
-        "error" says what it is. Where he cannot see the floor he walks all the same."""
+        "error" says what it is. Where he cannot see the floor he walks all the same.
+        eyes: on whom they stay while this turns him to them, as far as his neck goes (motion/around.py): {"heading": where
+        they are, in the degrees of `now().heading`, or None: nobody is there, and he looks ahead}. With "then_deg" he looks
+        straight ahead and so high in the end, with "tilt_deg" so high at them. With "after" only when nobody has wanted him to
+        look anywhere since that wish. The job's "wish" is the number of this look (`look`)."""
         move = usual.of(move)
-        ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s)
+        ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s, eyes=eyes)
         try:
             if looks and count > BLINDLY and (went := self._along(move, lambda down: ask(timeout=5, tilt_deg=down)["job"])):
                 job, watcher = went

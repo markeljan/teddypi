@@ -554,7 +554,7 @@ def test_put_on_his_feet_by_hand_he_may_walk_again(teddy):
 def test_sent_off_by_somebody_beside_him_he_looks_where_he_goes(teddy, monkeypatch):
     asked, up = [], {"tilt": 10.0}
     monkeypatch.setattr(teddy.d.head, "aim", lambda *to, **back: asked.append(to or back) or {"wish": teddy.d.head.wishes})
-    for pan in 40.0, 5.0:
+    for pan in 40.0, 2.0:
         teddy.d.head.goal = {"pan": pan} | up
         teddy.c.act("ready", tilt_deg=-32)
         until(lambda: asked[-1] == up)

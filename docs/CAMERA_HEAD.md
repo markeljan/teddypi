@@ -72,10 +72,26 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   in which nobody asks him to look anywhere. It stands in `neck.json` (`late`) and with every picture (`late_s`;
   `Frame.taken` is when the camera really looked), and after a minute he looks again, because light changes it. The whole
   simulated Teddy found 0.037 s where it was 0.04, and 0.119 to 0.122 where it was 0.12. Nobody knows the real one's yet.
+  He needs his head up for that, a wave or a dance will do: when he looks at his way in a walk, the near floor moves past him
+  too, and he keeps to what he believed.
 - Measured in simulated walks that he feels as badly as the real one, with things beside him: 7 to 11 looks in 100 end
   without a yes from his camera, whether its pictures come 30 or 180 ms late, and most of them are there all the same. They
   begin after 0.3 s and take 2.2. When he reckoned with anything between 40 and 100 ms it was 41, after 0.8 s, and 3.7. When
   somebody pulls the picture a little on their phone: 8 instead of 42, and 1.4 s instead of 2.6.
+- **His eyes stay on somebody while his feet turn him to them** (`Neck.along`, `Turning.turn_to`, 1 January 2027). Until then
+  he saw somebody beside him, looked ahead again, and only then began to turn: that took 0.7 to 1.5 s, and he looked away from
+  them for 2 to 4. Now his feet begin at once, he feels ten times a second how far they have brought him, and as far as that
+  his head goes back. When he is broken off in the middle he still looks at them. So his camera can only say at the end
+  whether his head has come along: it compares what he saw before the turn with what he sees now, where his head has to be by
+  then, and where it would be if it had stopped on the way. Mostly it can say so at once. When it can't, a look 10 degrees
+  aside and back can, each of them checked as ever, and what is wrong with his neck comes out there. If he wants to see his
+  way in the end, he looks down as soon as he faces them and that is clear, still in the turn.
+- Measured in drawn rooms, his sense of balance as coarse as the real one and his gears with their play: in 96 turns his eyes
+  were 4 degrees off them on average, 86 were clear at once and 9 after the look aside, and he was wrong about his head by
+  less than a degree. Down at his way he looked half a second after the turn, in one of ten after 1.5. Of 77 necks that got
+  stuck in the turn 67 were locked and of 7 he said that he can't tell; 3 he took for fine, they lacked 7 degrees. Two corners
+  of a room look alike: so what he sees has to fit within 1.5 degrees of height. With 3 it happened in 5 of 1,296 pairs of
+  pictures that a neck stuck 27 to 74 degrees aside passed for a good one, with 1.5 in none of 1,548.
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
   on against that. How far the head went does not tell it: it goes 0.9 degrees for each one that the servo is told, and where
   it turns back the gears swallow 1 to 2 (measured on 2026-12-28). But a head that hangs free follows a small step back at
