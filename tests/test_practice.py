@@ -7,17 +7,19 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from conftest import until
 
 from teddypi.brain import live_dir, store
 from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.core.files import keep
-from teddypi.lab import practice
+from teddypi.lab import practice, service
 from teddypi.lab.gate import Moved
 from teddypi.lab.library import Library
 from teddypi.lab.moves import MoveError
 from teddypi.lab.practice import Practice, plan
 from teddypi.mind.loop import describe
+from teddypi.motion.around import sender
 
 STANDS = {"busy": False, "job": None, "held": False, "stop_latched": False, "lying": False, "tilt_deg": 2.0,
           "battery_mv": 11_800, "hottest": [6, "left elbow", 40], "tether": {"away_cm": 12}}
@@ -256,12 +258,51 @@ def test_an_interrupted_move_has_not_failed(lab, how):
 
 @pytest.mark.parametrize("state, why", [
     ({"stop_latched": True}, "told to stop"), ({"held": True}, "holding me"), ({"battery_mv": 11_000}, "battery"),
-    ({"busy": True, "job": {"label": "voice"}}, "something else"), ({"lying": True}, "cannot get up")])
-def test_what_ends_a_round(tmp_path, state, why):
-    lab = Lab(tmp_path, **state)
+    ({"busy": True, "job": {"id": 8}}, "something else"), ({"lying": True}, "cannot get up")])
+def test_what_ends_a_round(lab, state, why):
     lab.dreamt("crouch_4cm")
-    rows, over = lab.practise()
-    assert rows == [] and why in over["why"] and "crouch_4cm" not in lab.did
+    round_, told = Practice(lab, 1), bus.subscribe("practising")
+    lab.now |= state
+    round_.run()
+    assert [told.get(2).data["state"], (over := told.get(2).data)["state"]] == ["begins", "over"]
+    assert why in over["why"] and over["tried"] == 0 and "crouch_4cm" not in lab.did
+
+
+def test_what_he_is_doing_he_finishes_first(lab):
+    """Asked while he still bowed he had refused, because he was asked for something else (2027-01-01)."""
+    lab.dreamt("crouch_4cm")
+    lab.now |= {"busy": True, "job": {"id": 7, "label": "voice"}}
+    round_, sent = Practice(lab, 1), bus.subscribe("errand")
+    assert round_.against() is None
+    round_.start()
+    assert sent.get(2).data["by"] == round_.me  # who sent him somewhere before gives way
+    time.sleep(0.5)
+    assert round_.is_alive() and lab.did == []
+    lab.now |= {"busy": False, "job": None}
+    round_.join(5)
+    assert lab.did == ["crouch_4cm"] and round_.worked == 1
+
+
+def test_stopped_and_asked_once_more_he_begins_anew(lab, monkeypatch):
+    """The round that was stopped went on for ten seconds, until the twin might have learned from a move that nobody had
+    finished, and so long "practise" was refused, because he was practising already (2027-01-01)."""
+    monkeypatch.setattr(practice, "LEARNS_S", 10.0)
+    lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("bow", "shrug")]
+    lab.practice, lab._practice_lock, act, began = None, threading.Lock(), lab.act, time.monotonic()
+
+    def stopped(name, *args, **how):
+        lab.robot.act = act
+        bus.publish("stopped", {"latched": True})
+        time.sleep(0.2)
+        return act(name, *args, **how) | {"state": "cancelled"}
+    lab.robot.act = stopped
+    service.Lab.practise(lab, 1)
+    until(lambda: lab.did)
+    monkeypatch.setattr(practice, "LEARNS_S", 0.0)
+    first = lab.practice
+    assert service.Lab.practise(lab, 1)["moves"] == ["shrug", "bow"] and lab.practice is not first and not first.is_alive()
+    lab.practice.join(5)
+    assert lab.did == ["shrug", "shrug", "bow"] and lab.practice.worked == 2 and time.monotonic() - began < 3
 
 
 def test_he_rests_when_he_is_warm(lab, monkeypatch):
@@ -283,6 +324,21 @@ def test_who_wants_his_body_gets_it_after_the_move_that_is_running(lab):
     threading.Timer(0.1, go.set).start()
     round_.give_way()
     assert not round_.is_alive() and lab.did == ["crouch_4cm"]
+
+
+@pytest.mark.parametrize("by, did", [("somebody", 1), ("himself", 2)])
+def test_sent_somewhere_he_leaves_off_also_while_he_only_looks_where_that_is(lab, by, did):
+    """He had gone on with his next move, and "find the bottle" was lost (2027-01-01)."""
+    lab.dreamt("crouch_4cm"), lab.dreamt("lean_back_10deg")
+    run_move, sent = lab.run_move, bus.subscribe("errand")
+
+    def meanwhile(name):
+        bus.publish("errand", {"by": sender() if by == "himself" else "somebody"})
+        assert sent.get(2)
+        return run_move(name)
+    lab.run_move = meanwhile
+    _, over = lab.practise()
+    assert len(lab.did) == did and over["why"] == ("I am asked for something else" if did == 1 else "I have tried them all")
 
 
 @pytest.fixture
@@ -315,7 +371,7 @@ def test_until_he_is_stopped_he_tries_what_he_dreams_meanwhile(lab, keeps_on):
 
 
 @pytest.mark.parametrize("now, then", [({"talks": "someone needs him"}, {"talks": None}), ({"held": True}, {"held": False}),
-                                       ({"busy": True, "job": {"label": "voice"}}, {"busy": False}),
+                                       ({"busy": True, "job": {"id": 8, "label": "voice"}}, {"busy": False}),
                                        ({"battery_mv": 11_000}, {"battery_mv": 11_800})])
 def test_he_goes_on_only_when_nobody_needs_him(lab, keeps_on, now, then):
     keeps_on.start()

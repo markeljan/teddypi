@@ -205,25 +205,25 @@ def _ahead(view: View) -> tuple[float, float]:
 def _face(watch: Watch, others: list[Watch]) -> None:
     """All of him turns to it, or to the middle between it and what else he watches, where one picture can hold that too. Only the
     last few degrees are for his neck, which would not stay far to a side."""
-    eyes = things._begin()
-    if watch.at and abs(off := _off(watch.at[0])) > ASIDE_DEG:
-        eyes.to(eyes.heading + off)
-    if watch.where:
-        seen = things._find(eyes, watch.where)
-        watch.at = eyes.off(seen) - _off(0.0), seen.up
-    beside, high = [0.0], [watch.at[1]]
-    for left, up in sorted(((_wrap(w.at[0] - watch.at[0]), w.at[1]) for w in others if w.at), key=lambda at: abs(at[0])):
-        if np.ptp([*beside, left]) <= WIDE_DEG and np.ptp([*high, up]) <= HIGH_DEG:
-            beside.append(left), high.append(up)
-    middle, most = watch.at[0] + (max(beside) + min(beside)) / 2, neck.FAR_DEG - 1
-    try:
-        if abs(off := _off(middle)) > ASIDE_DEG:
+    with things.looking(stays=True) as eyes:
+        if watch.at and abs(off := _off(watch.at[0])) > ASIDE_DEG:
             eyes.to(eyes.heading + off)
-        eyes.glance(min(most, max(-most, _off(middle) / neck.GOES)) if eyes.neck_turns else None,
-                    min(things.HIGH, max(things.LEVEL, (max(high) + min(high)) / 2 + LEVEL_DEG)))
-    except (BodyError, Ended) as e:
-        if not _sees(watch, _view(BodyClient().now())):
-            raise AbilityError(f"I see {watch.where or 'it'}, but I can't turn to it: {e}") from e
+        if watch.where:
+            seen = things._find(eyes, watch.where)
+            watch.at = eyes.off(seen) - _off(0.0), seen.up
+        beside, high = [0.0], [watch.at[1]]
+        for left, up in sorted(((_wrap(w.at[0] - watch.at[0]), w.at[1]) for w in others if w.at), key=lambda at: abs(at[0])):
+            if np.ptp([*beside, left]) <= WIDE_DEG and np.ptp([*high, up]) <= HIGH_DEG:
+                beside.append(left), high.append(up)
+        middle, most = watch.at[0] + (max(beside) + min(beside)) / 2, neck.FAR_DEG - 1
+        try:
+            if abs(off := _off(middle)) > ASIDE_DEG:
+                eyes.to(eyes.heading + off)
+            eyes.glance(min(most, max(-most, _off(middle) / neck.GOES)) if eyes.neck_turns else None,
+                        min(things.HIGH, max(things.LEVEL, (max(high) + min(high)) / 2 + LEVEL_DEG)))
+        except (BodyError, Ended) as e:
+            if not _sees(watch, _view(BodyClient().now())):
+                raise AbilityError(f"I see {watch.where or 'it'}, but I can't turn to it: {e}") from e
     if not _sees(watch, view := _view(BodyClient().now())):
         watch.at = _ahead(view)  # high up, or right before his feet: as well as his neck allows
 

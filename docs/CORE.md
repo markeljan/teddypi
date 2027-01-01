@@ -74,6 +74,9 @@ Moves go by their numbers there: `newest_job` in teddyd's state is the last one 
 his own get-ups do not count), also while it still waits for the one before it to end. So a move that comes while an errand
 is only just ending the walk before it is the newer wish of the two, and does not get lost.
 What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
+"Practise" is such a wish as well: what he was sent for before is over, a move he does to its end first, and while he
+practises every errand ends the round at once (`lab/practice.py`). Until 2027-01-01 it went on with its next move while he
+still looked for the bottle that he was to find, and the bottle was forgotten.
 Sent somewhere while he lies, sits or kneels he gets up first and then looks where to go (`Turning.rise`).
 
 A `stop` ends an errand for good, also while he only thinks and nothing moves him, and so does "go to sleep" (then his voice
@@ -160,7 +163,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `fell`, `recovered` | teddyd | He lies there and neither lay down himself nor was stopped on his way down, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
 | `caught` | teddyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
 | `stopped` | teddyd | `latched` |
-| `errand` | `motion/around.py` | Somebody sends him to do something for which he looks and thinks in between, and the errand before it is over: `by` |
+| `errand` | `motion/around.py`, the lab | Somebody sends him to do something for which he looks and thinks in between, or has him practise, and the errand before it is over: `by` |
 | `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`, and `wish`, the number that `BodyClient.look` answered. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
 | `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
 | `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer froze, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |

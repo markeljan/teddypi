@@ -254,9 +254,9 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   Last comes what he has only dreamed, the gentle things first and what tipped him over before at the end. A move has
   worked when he still stands a second after it; what tips him over twice, or does not hold up any more in the worlds he
   has come to know, he gives up. Every try teaches the twin, so the next dreams fit his body and his floor better. Ask
-  with `lab_practise`, "Practise" on Teddy live or `teddypi-lab practise`. The round ends after 5 minutes, at a stop,
-  when somebody picks him up or asks for something else, on a low battery and after three falls; from 62 °C on he rests
-  in between.
+  with `lab_practise`, "Practise" on Teddy live or `teddypi-lab practise`; what he is doing then he finishes first. The
+  round ends after 5 minutes, at a stop, when somebody picks him up or asks for something else, on a low battery and after
+  three falls; from 62 °C on he rests in between.
   "Keep trying new things until I stop you" is `keep_on` ("Keep practising" on Teddy live, `--keep-on`): every ten minutes
   he goes on with what he has dreamed since, when nobody has needed him for a minute and his ears work, so that a stop
   reaches him. That ends at a stop, when he is sent to sleep, after six falls or when getting up again has taken him 30 cm

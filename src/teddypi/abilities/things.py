@@ -13,9 +13,9 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from itertools import chain
 
@@ -35,6 +35,7 @@ BESIDE_DEG = 15.0  # so far beside where his neck ends he still has it well in h
 NEAR_M = 0.27  # from the middle of his soles to where it stands: a good hand's breadth before his toes
 ARM_DEG, ASIDE_DEG = 25.0, (60.0, 120.0)  # so far to a side he points ahead, and here straight to the side
 SOON_S = 2.0  # so long his head waits for what a model says about what he has seen, and then it turns elsewhere
+LOOKS_S = 20.0  # so long he looks at what he has found
 HOLDS, HELD, BLURS_CM = "something that holds me", 0.6, 5  # when after some steps it is still as far away, but for so much of
 # them, and for so many cm more, times the square of how many metres away it is: so well he sees that while he walks
 ITSELF_CM = 12  # when the free floor ends no more than this before it, it is the thing itself that ends it,
@@ -129,12 +130,27 @@ class Eyes(Turning):
         return (seen.left - self.heading + 180) % 360 - 180
 
 
-def _begin() -> Eyes:
+@contextmanager
+def looking(stays: bool = False) -> Generator[Eyes]:
+    """With his head, and with his feet where that does not go far enough. His head comes up again whatever ends it, and when he
+    has found it some time later: looking down he would not see who comes to him. stays: he goes on looking there."""
     him = BodyClient()
     eyes = Eyes(him, lambda: him._may_go(going.TURN))
-    eyes.takes_over()
-    eyes.rise()
-    return eyes
+    try:
+        eyes.takes_over()
+        eyes.rise()
+        yield eyes
+    except AbilityError:  # he does not see it, and turns back already
+        raise
+    except Exception as e:
+        eyes.let_go()
+        if isinstance(e, Ended):
+            raise AbilityError(str(e)) from e
+        raise
+    if not stays:
+        up = threading.Timer(LOOKS_S, eyes.let_go)
+        up.daemon = True
+        up.start()
 
 
 def _looks(eyes: Eyes) -> Iterator[View | None]:
@@ -206,7 +222,7 @@ def seek(eyes: Eyes, what: str) -> Seen | None:
     try:
         for view in chain(_looks(eyes), [None]):
             if stopped():
-                raise AbilityError("I stopped looking")
+                raise Ended("I stopped looking")
             if view:
                 asked.append(pool.submit(spot, what, view))
             if got := known(0 if view else None):
@@ -223,11 +239,7 @@ def seek(eyes: Eyes, what: str) -> Seen | None:
 
 
 def _find(eyes: Eyes, what: str) -> Seen:
-    try:
-        seen = seek(eyes, what)
-    except Ended as e:
-        raise AbilityError(str(e)) from e
-    if seen is None:
+    if (seen := seek(eyes, what)) is None:
         threading.Thread(target=_back, args=(eyes,), daemon=True).start()
         raise AbilityError(f"I looked everywhere I can from here, and I don't see {what}")
     _show(seen)
@@ -278,22 +290,18 @@ def find_thing(what: str) -> dict:
     what: the thing in their words, with everything they said about it ("the small blue box next to the sofa"). You turn your
     head, and then all of you if need be, and get to know where it is and how far away. In front of you that takes some seconds,
     behind you a minute or two."""
-    eyes = _begin()
-    seen = _find(eyes, what)
-    try:
+    with looking() as eyes:
+        seen = _find(eyes, what)
         _look_at(eyes, seen, turn=True)
-    except Ended as e:
-        raise AbilityError(str(e)) from e
-    return _says(eyes, seen)
+        return _says(eyes, seen)
 
 
 @ability
 def point_at_thing(what: str) -> dict:
     """Point with your arm at something that somebody names: "point at the door", "show me where the plant is". what: the thing
     in their words. You look for it first."""
-    eyes = _begin()
-    seen = _find(eyes, what)
-    try:
+    with looking() as eyes:
+        seen = _find(eyes, what)
         off = eyes.off(seen)
         if ARM_DEG < abs(off) and not ASIDE_DEG[0] < abs(off) < ASIDE_DEG[1]:
             with suppress(BodyError):  # his cables do not let him: then as well as he can from here
@@ -302,9 +310,7 @@ def point_at_thing(what: str) -> dict:
         off = eyes.off(seen)
         side = "left" if off > 0 else "right"
         eyes.act(f"point_{side}" if abs(off) > 45 else f"point_forward_{side}")
-    except Ended as e:
-        raise AbilityError(str(e)) from e
-    return _says(eyes, seen) | {"pointed": True}
+        return _says(eyes, seen) | {"pointed": True}
 
 
 @ability
@@ -312,25 +318,21 @@ def go_to_thing(what: str) -> dict:
     """Walk up to something that somebody names and stop in front of it: "go to the red ball", "walk over to the box". what: the
     thing in their words. You look for it first, look at the floor on the way, and go around what is in between. Up to two
     minutes. (Not for a person: "come here" is one of your moves.)"""
-    eyes = _begin()
-    seen = _find(eyes, what)
-    try:
-        seen, cm = walk_to(eyes, what, seen)
+    with looking() as eyes:
+        seen, cm = walk_to(eyes, what, _find(eyes, what))
         _look_at(eyes, seen)
-    except Ended as e:
-        raise AbilityError(str(e)) from e
-    return {"right_in_front_of_me_now": seen.called, "walked_cm": round(cm)}
+        return {"right_in_front_of_me_now": seen.called, "walked_cm": round(cm)}
 
 
 def walk_to(eyes: Eyes, what: str, seen: Seen, near_m: float = NEAR_M, beside_m: float = 0.0,
             there_m: float | None = None) -> tuple[Seen, float]:
-    """Up to it in one go, past what is in between: where it is from there, and how many cm he walked. AbilityError or
-    BodyError: why he is not there. near_m, beside_m: see `Walk`. there_m: no further away than that is near enough, and after a
+    """Up to it in one go, past what is in between: where it is from there, and how many cm he walked. AbilityError, BodyError
+    or Ended: why he is not there. near_m, beside_m: see `Walk`. there_m: no further away than that is near enough, and after a
     walk he does not turn to it any more. None: he stands right before it in the end."""
     walked, free, since, there = 0.0, None, time.monotonic(), there_m or near_m + going.ABOUT_M
     for _ in going._nearer(lambda: seen.far):
         if stopped():
-            raise AbilityError("I stopped on the way")
+            raise Ended("I stopped on the way")
         if eyes.fell(since):  # he is up again, but elsewhere: he looks first where it should be
             since, free = time.monotonic(), None
             eyes.to(eyes.heading + eyes.off(seen))

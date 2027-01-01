@@ -39,7 +39,7 @@ from teddypi.core import bus, overlay
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import kept
 from teddypi.motion import usual
-from teddypi.motion.around import falls
+from teddypi.motion.around import falls, sender
 from teddypi.motion.going import standing_at
 from teddypi.teddyd.client import TeddydClient, TeddydError
 
@@ -154,9 +154,16 @@ class Practice(threading.Thread):
         self.fell = self.breaks = 0  # in this round
         self.left, self.more = "", 0  # what he could not try here and now, and why. So many he has not come to
         self.before = 0, 0  # how many had worked and how many he had tried when it began
-        self.told_to_stop, self.away = False, self._state()["tether"]["away_cm"]
+        s = self._state()
+        self.told_to_stop, self.away = False, s["tether"]["away_cm"]
+        self.doing = s["job"]["id"] if s["busy"] else None  # while somebody asks for it
         self.wanted, self.waits = threading.Event(), threading.Event()  # somebody else wants the body; he leaves it alone
         self.asked = threading.Event()  # for the next round, now
+
+    @property
+    def leaves_off(self) -> bool:
+        """He only finishes the move that he is in."""
+        return self.told_to_stop or self.wanted.is_set() and not self.keep_on
 
     def give_way(self) -> None:
         """Leave the body alone after the move that is running, and wait for that."""
@@ -172,8 +179,10 @@ class Practice(threading.Thread):
         self.asked.set()
 
     def run(self) -> None:
-        over = None
-        with closing(bus.subscribe("stopped", on_event=self._stopped)):
+        over, self.me = None, sender()
+        with closing(bus.subscribe("stopped", on_event=self._stopped)), closing(bus.subscribe("errand", on_event=self._sent)):
+            bus.publish("errand", {"by": self.me})  # the newest wish: whatever he was sent for before is over
+            self._finishes()
             why = self._round() if self.todo else "I have tried them all"
             while self.keep_on and (over := self._waits_for_dreams(why)) is None:
                 why = self._round()
@@ -185,6 +194,20 @@ class Practice(threading.Thread):
     def _stopped(self, ev) -> None:
         """Between two rounds nothing is there to stop, and the latch is off again as soon as somebody talks to him."""
         self.told_to_stop |= bool(ev.data.get("latched"))
+
+    def _sent(self, ev) -> None:
+        """Somebody sends him to them, has him look for something or shows him something. His next move would end that while he
+        only thinks about it."""
+        if ev.data["by"] != self.me:  # he has some of his own (contest.py)
+            self.wanted.set()
+
+    def _finishes(self) -> None:
+        """What he is doing when somebody asks for it he does to its end first. A walk ends with the next step."""
+        if self.doing:
+            with suppress(BodyError), closing(BodyClient()) as body:
+                body.steer(count=0, job=self.doing)
+        while (s := self._state())["busy"] and s["job"]["id"] == self.doing and not self.wanted.wait(0.2):
+            pass
 
     def _round(self) -> str:
         """Everything on the list, one after the other. Returns why it is over."""
@@ -262,7 +285,7 @@ class Practice(threading.Thread):
         s = self._state()
         return self.ends(s) or (
             "Somebody is holding me" if s["held"] else
-            "I am asked for something else" if s["busy"] or self.wanted.is_set() else
+            "I am asked for something else" if s["busy"] and s["job"]["id"] != self.doing or self.wanted.is_set() else
             "Something keeps interrupting me" if self.breaks >= BREAKS else
             "I have fallen often enough" if self.fell >= FALLS else
             "My battery is low" if _low(s) else None)
@@ -371,12 +394,12 @@ class Practice(threading.Thread):
                 # his cables do not let him go there, but all the rest he can do
                 self.left, self.more = f"I could not try {name.replace('_', ' ')} here and now: {e}", self.more + 1
                 return
+            fell = falls(job)
+            if not fell and (job["state"] != "done" or (job.get("params") or {}).get("pushed")):
+                return self._broken_off()
             if was and (now := standing_at(body)):
                 way = way_between(was, now)
             self._learned(twin, job["id"])
-        fell = falls(job)
-        if not fell and (job["state"] != "done" or (job.get("params") or {}).get("pushed")):
-            return self._broken_off()
         why = "it tipped me over" if fell else falls_short(row, job, way) if steps else None
         self._tells(name, row.get("description") or row["move"].get("description", ""), n, fell, why, first=True)
 

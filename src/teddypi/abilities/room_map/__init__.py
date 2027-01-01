@@ -26,7 +26,7 @@ from pathlib import Path
 from teddypi.abilities import AbilityError, ability, folder, on, page, say, stopped
 from teddypi.abilities.room_map.rooms import MOST, plain, shifted, which
 from teddypi.abilities.room_map.walls import LEFT, RIGHT, Look, hit, look, room
-from teddypi.abilities.things import HIGH, LEVEL, _back, _begin, _looks, _same, find_thing
+from teddypi.abilities.things import HIGH, LEVEL, _back, _looks, _same, find_thing, looking
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import keep, kept
@@ -191,33 +191,37 @@ def _still(old: list[dict], looks: list[float], at: tuple[float, float, float]) 
 
 def _look_round() -> tuple[list[dict], list[Look], str]:
     """All that he sees around him, as things of a map, and why it is not everything. LAST gets the picture of it."""
-    began, eyes = time.time(), _begin()
-    eyes.level, level = LEVEL, eyes.level
-    pool, views, looks, asked, why = ThreadPoolExecutor(6), [], [], [], ""
-    ended = False
-    try:
-        with suppress(BodyError):
-            eyes.glance(None, LEVEL)
-        for view in _looks(eyes):
-            if stopped():
-                raise AbilityError("I stopped looking around, and my map is as it was")
-            if view is not None:
-                both, at = [view], tuple(map(float, eyes.body.now().place))
-                with suppress(BodyError):  # a neck that does not go up: then only what is low
-                    both.append(eyes.glance(None, HIGH))
-                    eyes.glance(None, LEVEL)
-                views.append(view)
-                looks.append(look(both, at))
-                asked.append((pool.submit(_things_in, looks[-1]), pool.submit(_edges_in, looks[-1])))
-    except (BodyError, Ended) as e:
-        why, ended = str(e), isinstance(e, Ended)
-    finally:
-        eyes.level = level
-        pool.shutdown(wait=False, cancel_futures=stopped())
-    if not looks:
-        raise AbilityError(why or "I see nothing right now")
-    if not ended:  # nobody wants something else of him
-        _back(eyes)  # while the models still look at the pictures
+    began, pool, views, looks, asked = time.time(), ThreadPoolExecutor(6), [], [], []
+    why, ended = "", False
+    with looking() as eyes:
+        eyes.level, level = LEVEL, eyes.level
+        try:
+            with suppress(BodyError):
+                eyes.glance(None, LEVEL)
+            for view in _looks(eyes):
+                if stopped():
+                    break
+                if view is not None:
+                    both, at = [view], tuple(map(float, eyes.body.now().place))
+                    with suppress(BodyError):  # a neck that does not go up: then only what is low
+                        both.append(eyes.glance(None, HIGH))
+                        eyes.glance(None, LEVEL)
+                    views.append(view)
+                    looks.append(look(both, at))
+                    asked.append((pool.submit(_things_in, looks[-1]), pool.submit(_edges_in, looks[-1])))
+        except (BodyError, Ended) as e:
+            why, ended = str(e), isinstance(e, Ended)
+        finally:
+            eyes.level = level
+            pool.shutdown(wait=False, cancel_futures=stopped())
+        if stopped():
+            raise Ended("I stopped looking around, and my map is as it was")
+        if not looks:
+            raise AbilityError(why or "I see nothing right now")
+        if ended:  # somebody wants something else of him
+            eyes.let_go()
+        else:
+            _back(eyes)  # while the models still look at the pictures
     boxes, edges = [], []
     for view, both in zip(looks, asked, strict=True):
         for one, into in zip(both, (boxes, edges), strict=True):

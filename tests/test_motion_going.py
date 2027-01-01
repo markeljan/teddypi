@@ -947,6 +947,17 @@ def test_told_to_look_aside_meanwhile_he_does_and_looks_up_all_the_same(pan, til
     assert body.after == (LEVEL_DEG, up)  # for his daemon, which leaves it alone when that was not the newest look
 
 
+def test_a_fault_of_the_program_does_not_leave_his_head_down():
+    def ahead(turning, *args, **how):
+        turning.glance(tilt=TILT)
+        raise KeyError("free_cm")
+
+    body = Nods()
+    with pytest.raises(KeyError):
+        go_to(body, 0.5, 0.0, ahead)
+    assert body.after == (LEVEL_DEG, True)
+
+
 def test_a_look_down_that_has_only_begun_is_taken_back_as_well(monkeypatch):
     body = Body()
 

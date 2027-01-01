@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 
-from teddypi.abilities import AbilityError, ability, stopped, things
+from teddypi.abilities import ability, stopped, things
 from teddypi.motion import going, way
 from teddypi.motion.around import Ended, _now, arrived, measured, spot_from
 
@@ -34,9 +34,8 @@ def kick_ball(what: str = "the ball") -> dict:
     ball in their words. You look for it, walk up to it, step to where your foot hits it, kick it and look how far it has
     rolled. Up to two minutes. Also for a crumpled piece of paper or an empty can; never for what breaks, for a person or for
     an animal. (A kick into the air is one of your moves.)"""
-    eyes = things._begin()
-    ball = _lies(things._find(eyes, what))
-    try:
+    with things.looking() as eyes:
+        ball = _lies(things._find(eyes, what))
         for _ in range(KICKED):
             ball, foot = _before_his_foot(eyes, what, ball)
             eyes.act(KICKS[foot])
@@ -47,9 +46,7 @@ def kick_ball(what: str = "the ball") -> dict:
                 things._look_at(eyes, ball)
                 return {"kicked": ball.called, "with_my": "left foot" if foot > 0 else "right foot",
                         "it_has_rolled": f"about {5 * round(cm / 5)} cm"}
-    except Ended as e:
-        raise AbilityError(str(e)) from e
-    raise AbilityError(f"I have kicked at {what} twice, and it still lies there")
+        raise Ended(f"I have kicked at {what} twice, and it still lies there")
 
 
 def _before_his_foot(eyes: things.Eyes, what: str, ball: things.Seen) -> tuple[things.Seen, int]:
@@ -57,7 +54,7 @@ def _before_his_foot(eyes: things.Eyes, what: str, ball: things.Seen) -> tuple[t
     low = arrived(ball.view.tilt, things.LOW)  # he has looked down from where he stands
     for _ in range(LOOKS):
         if stopped():
-            raise AbilityError("I stopped before I had kicked it")
+            raise Ended("I stopped before I had kicked it")
         far, off = 100 * (ball.far or things.UNKNOWN_M), eyes.off(ball)
         ahead, left, foot = far * math.cos(math.radians(off)), far * math.sin(math.radians(off)), 1 if off > 0 else -1
         move, cm = _steps(ahead, left, 100 * measured(going.AHEAD) / 2 + going.further(eyes.body, going.AHEAD))
@@ -70,7 +67,7 @@ def _before_his_foot(eyes: things.Eyes, what: str, ball: things.Seen) -> tuple[t
         elif low:
             going._walk(eyes, move, cm)
         ball, low = _looks_down(eyes, what, ball), True
-    raise AbilityError(f"I don't get {what} before my foot")
+    raise Ended(f"I don't get {what} before my foot")
 
 
 def _looks_down(eyes: things.Eyes, what: str, ball: things.Seen) -> things.Seen:

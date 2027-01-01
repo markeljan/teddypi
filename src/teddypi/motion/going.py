@@ -143,6 +143,9 @@ def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning
         return out
     except BodyError as e:
         out.why = str(e)
+    except Exception:  # a fault of the program
+        turning.let_go()
+        raise
     with suppress(BodyError, Ended):
         high = up(turning) if out.there else max(high, turning.level)
         turning.still_mine()

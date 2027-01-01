@@ -126,6 +126,11 @@ class Ended(Exception):
     """Somebody stopped him, sent him elsewhere, or he fell: nothing more of this."""
 
 
+def sender() -> str:
+    """Who sends him on an errand, for the event `errand`: this thread of this program."""
+    return f"{os.getpid()}-{get_ident()}"
+
+
 class NoNeed(Exception):
     """He has broken off a look or a turn to where he need not look any more."""
 
@@ -182,7 +187,7 @@ class Turning:
         self._bent = 0.0  # until then he keeps his knees bent
         self.walked_cm = 0.0  # so far, as his legs say; what a turn takes him along does not count
         self.past: list[int] = []  # on which side he has just walked past something, 1 left, -1 right (`going.Floor`)
-        self._me = f"{os.getpid()}-{get_ident()}"  # who sends him on this errand
+        self._me = sender()
         self._sent: float | None = None  # when that was; None: it is none, he only looks
         self.anew()
 
@@ -539,9 +544,9 @@ class Turning:
         unless they want it higher or lower themselves. To one side is neither."""
         low = min(self.tilt, self._aimed)  # has it only begun to go down his daemon would let it go on some time
         if self._wish is not None and low < self.level - THERE_DEG:
-            head = self.body.teddyd.state()["head"]
-            aside = head["goal_deg"]["tilt"] == round(self._aimed, 1) and not self.another()
             with suppress(BodyError):
+                head = self.body.teddyd.state()["head"]
+                aside = head["goal_deg"]["tilt"] == round(self._aimed, 1) and not self.another()
                 self.body.look(tilt=self.level, after=head["wish"] if aside else self._wish)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:

@@ -52,6 +52,7 @@ IN_THE_STAND = "pose stand"  # where a simulation began
 AT_ONCE_S = 0.05  # he answers so soon when he need not get ready first
 OTHERWISE_DEG = 6  # a joint further than that from the stand: the preflight calls it moved (gate.POSE_DRIFT_COUNTS)
 LONGEST_S = 120  # of somebody's frames
+FINISHES_S = 15  # so long a new round of practice waits for the last move of the one before
 KEPT = 6  # changed moves of one name
 MEASURED = ("max_tilt_deg", "end_tilt_deg", "min_support_margin_mm", "ground_contacts", "self_collisions",
             "torque_saturation_s", "saturated_joint", "peak_joint_speed_dps", "end_tracking_error_deg", "displacement_m",
@@ -353,6 +354,8 @@ class Lab:
         """He does on his body what he has only dreamed so far (practice.py), in the background. keep_on: and then what he
         dreams meanwhile, until somebody stops him. Returns what he will try now."""
         with self._practice_lock:
+            if self.practice and self.practice.leaves_off:
+                self.practice.join(FINISHES_S)
             waiting = self.practice if self.practice and self.practice.is_alive() else None
             if waiting and not waiting.waits.is_set():
                 raise LabError("he is practising already")

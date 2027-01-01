@@ -4,6 +4,7 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- While I practise you can ask me for anything, also to look for something. I leave off at once.
 - You can teach me a move: say "I'll show you a move", move my arms, and let go. I do it after you, and keep it under the
   name that you give it.
 - When my memory card is nearly full or at its end I tell you, and I go on walking and talking without it.

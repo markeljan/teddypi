@@ -242,22 +242,22 @@ def test_his_neck_comes_back_by_itself(he, monkeypatch):
     assert things.find_thing("the plant")["found"] == "the plant"
     assert things.go_to_thing("the red ball")["right_in_front_of_me_now"] == "the red ball"
     comes_back(things.LEVEL)
-    eyes = things._begin()
-    eyes.level = things.LEVEL
-    looks = things._looks(eyes)
-    assert [round(next(looks).pan) for _ in range(2)] == [0, 60]
-    state = him.teddyd.state
+    with things.looking() as eyes:
+        eyes.level = things.LEVEL
+        looks = things._looks(eyes)
+        assert [round(next(looks).pan) for _ in range(2)] == [0, 60]
+        state = him.teddyd.state
 
-    def just_then():
-        was = state()
-        comes_back()
-        return was
-    monkeypatch.setattr(him.teddyd, "state", just_then)  # in the very moment in which he wants to know where it is
-    assert eyes.glance(-60.0).pan == -60 * neck.GOES
-    monkeypatch.setattr(him.teddyd, "state", state)
-    him.wish += 1  # but this is
-    with pytest.raises(around.Ended, match="somewhere else"):
-        next(looks)
+        def just_then():
+            was = state()
+            comes_back()
+            return was
+        monkeypatch.setattr(him.teddyd, "state", just_then)  # in the very moment in which he wants to know where it is
+        assert eyes.glance(-60.0).pan == -60 * neck.GOES
+        monkeypatch.setattr(him.teddyd, "state", state)
+        him.wish += 1  # but this is
+        with pytest.raises(around.Ended, match="somewhere else"):
+            next(looks)
 
 
 def test_a_look_that_ends_a_bit_beside_will_do(he, monkeypatch):
@@ -412,6 +412,44 @@ def test_what_nobody_can_pass_ends_it(he, monkeypatch):
     with pytest.raises(BodyError, match="a black cable is in my way"):
         things.go_to_thing("the red ball")
     assert sum(n for m, n in him.did if m == "walk_forward") <= 3  # 8 cm before it, then a bit back: he looks for a way past it
+
+
+@pytest.mark.parametrize("ability", [things.find_thing, things.point_at_thing, things.go_to_thing])
+def test_told_something_else_while_he_still_gets_ready(he, monkeypatch, ability):
+    def rises(eyes):
+        raise around.Ended("I was given something else to do")
+    he(BALL)
+    monkeypatch.setattr(things.Eyes, "rise", rises)
+    with pytest.raises(AbilityError, match="given something else"):
+        ability("the red ball")
+
+
+@pytest.mark.parametrize("how, why", [("stop", "told to stop"), ("enough", "stopped looking"), ("found", None),
+                                      ("broken", "a fault")])
+def test_his_head_comes_up_again(he, monkeypatch, how, why):
+    """It had stayed down after every search that somebody ended, and before the thing that he had found (2027-01-01)."""
+    him, low = he(("the red ball", 0.4, 0.0, 0.045)), []
+    points = him.points
+
+    def asked(prompt, jpeg):
+        if him.head["tilt"] < things.LEVEL - 5 and not low:
+            low.append(him.head["tilt"])
+            if how == "stop":
+                bus.publish("stopped", {"latched": False})
+            elif how == "broken":
+                raise ValueError("a fault of the program")
+        nothing = {"found": False, "called": "", "x": 0, "y": 0, "floor_x": -1, "floor_y": -1}
+        return points(prompt, jpeg) if how == "found" else nothing
+    monkeypatch.setattr(things, "_ask", asked)
+    monkeypatch.setattr(things, "stopped", lambda: how == "enough" and bool(low))
+    monkeypatch.setattr(things, "LOOKS_S", 0.3)
+    if why:
+        with pytest.raises(ValueError if how == "broken" else AbilityError, match=why):
+            things.find_thing("the red ball")
+    else:
+        assert things.find_thing("the red ball")["found"] == "the red ball" and him.head["tilt"] < -20
+        time.sleep(0.6)
+    assert him.head["tilt"] > -5
 
 
 def test_nobody_can_tell_and_somebody_says_stop(he, monkeypatch):

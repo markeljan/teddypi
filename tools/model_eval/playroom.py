@@ -306,7 +306,7 @@ class _Teddyd:
             case "steer":
                 return he._steered(more.get("job"), more.get("count"), more.get("heading"))
             case "head":
-                if more.get("after") is None:
+                if more.get("after") in (None, he.wish):
                     he._look(more.get("pan_deg"), more.get("tilt_deg"))
                 return {"head_deg": dict(he.goal), "wish": he.wish}
             case "state":
