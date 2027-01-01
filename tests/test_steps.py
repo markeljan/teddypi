@@ -11,7 +11,7 @@ import pytest
 from conftest import needs_model, until
 
 from teddypi.core import bus
-from teddypi.core.client import BodyError
+from teddypi.core.client import LIKE, BodyError
 from teddypi.core.files import keep, kept
 from teddypi.core.paths import user_dir
 from teddypi.lab import by_heart, contest, steps
@@ -87,6 +87,12 @@ def test_who_needs_long_to_stop_goes_far_after_a_stop():
 # ---- what becomes of it -------------------------------------------------------------------------------------------------
 
 
+def first(row):
+    """The everyday walk whose steps these are, some of them longer or shorter."""
+    names = row.get("like", {}).get("move"), row["gait"]
+    return next(name for name in names if name and (MOVES / f"{name}.json").exists())
+
+
 def made(move):
     """So many times as long as in the walk he was made to take these steps."""
     return read_file(MOVES / f"{move}.json").get("numbers", {}).get("stride", 1.0)
@@ -94,7 +100,7 @@ def made(move):
 
 def passed(path, row, longer):
     """The file of steps that have passed the check: a count goes so many times as far as with those he was made with."""
-    everyday = read_file(MOVES / f"{row['gait']}.json")["verified"]
+    everyday = read_file(MOVES / f"{first(row)}.json")["verified"]
     travel = {k: v if k == "steps" else v * longer for k, v in everyday["travel"].items()}
     keep(path, row)
     keep(path, row | {"verified": everyday | {"digest": file_digest(path), "travel": travel}})
@@ -268,7 +274,7 @@ def test_an_update_that_walks_better_than_he_does_gets_its_chance(dreams):
 def test_who_takes_the_new_steps_without_waiting_keeps_them(dreams):
     through(dreams, "walk")
     ways = next(r["options"] for r in usual.all() if r["name"] == "walk_forward")
-    assert set(ways) == {"walk_forward", "new_walk_forward"}
+    assert set(ways) == {"walk_forward", "new_walk_forward", *LIKE}
     usual.change("walk_forward", "new walk forward")
     assert not steps.waiting()
     dreams.think("walk")  # he looks for better ones again, and writes them under that name
@@ -295,7 +301,7 @@ def asks(monkeypatch):
     def check(world, files, write):
         for path in files:
             asks.checked.append(path.stem)
-            if (longer := (row := read_file(path))["numbers"]["stride"] / made(row["gait"])) <= 1.6:
+            if (longer := (row := read_file(path))["numbers"]["stride"] / made(first(row))) <= 1.6:
                 passed(path, row, min(longer, 1.0) if row["gait"] == "walk_fast" else longer)
 
     def asks(name, usually=False, **how):
@@ -318,6 +324,18 @@ def test_bigger_steps_smaller_ones_and_as_before(asks):
     assert asks("walk_forward_140", tempo=0.71)["move"] == "walk_forward"
     assert "steps 30 percent shorter than I was made to take, about 4 cm" in asks("walk_forward", tempo=0.71)["description"]
     assert asks("walk_forward", size=1.4) == big and asks.checked == ["walk_forward_140", "walk_forward_70"]
+
+
+def test_a_penguin_with_shorter_steps_is_still_a_penguin(asks):
+    small, was = asks("walk_penguin", tempo=0.71), read_file(MOVES / "walk_penguin.json")
+    assert small["move"] == "walk_penguin_70" and small["like"]["move"] == "walk_penguin"
+    says = "Walk ahead like a penguin with steps 30 percent shorter than I was made to take, about 4 cm"
+    assert small["description"].startswith(says)
+    row = read_file(HIS(small["move"]))
+    shorter = {"stride": pytest.approx(0.7 * made("walk_penguin"), abs=0.001)}
+    assert row["arms"] == was["arms"] and row["numbers"] == was["numbers"] | shorter
+    assert asks("walk_penguin_70", size=1.4)["move"] == "walk_penguin"
+    assert usual.of("walk_forward") == "walk_forward" and asks.checked == ["walk_penguin_70"]
 
 
 def test_half_as_much_when_he_cannot_do_all_of_it(asks):

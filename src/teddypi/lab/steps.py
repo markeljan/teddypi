@@ -562,10 +562,18 @@ def stretched(world: World, name: str, how: Changes, usually: bool = False) -> d
     raise MoveError(why)
 
 
+def _made(path: Path) -> Path:
+    """The everyday walk that came with him and whose steps these are, some of them longer or shorter: also that of a
+    penguin, `walk_penguin`."""
+    row = read_file(path)
+    return next(file for name in (path.stem, row.get("like", {}).get("move"), row["gait"])
+                if name and (file := MOVES / f"{name}.json").exists())
+
+
 def _goal(kind: Kind, path: Path, much: float) -> float | None:
     """How many times as long as he was made to take them such steps are, when they are to be so many times as long as those
     in this file. None: about the same."""
-    was = kind.of(path)["stride"] / kind.of(MOVES / f"{read_file(path)['gait']}.json")["stride"]
+    was = kind.of(path)["stride"] / kind.of(_made(path))["stride"]
     goal = round(min(max(was, kind.longest), max(SHORT, was * much)), 1)
     return goal if abs(goal / was - 1) >= LONGER else None
 
@@ -578,9 +586,9 @@ def _with(world: World, kind: Kind, path: Path, goal: float) -> tuple[str, dict]
 
 def _walk(kind: Kind, path: Path, goal: float) -> tuple[str, dict]:
     """The same before the check, or with `tested` when he knows already what comes of it."""
-    walk = (row := read_file(path))["gait"]
+    row, walk = read_file(path), _made(path).stem
     everyday, made = read_file(file := MOVES / f"{walk}.json"), kind.of(file)["stride"]
-    numbers = row.get("numbers", {}) | {"stride": round(goal * made, 3)}
+    numbers = row.get("numbers", {}) | {"stride": made if goal == 1 else round(goal * made, 3)}
     if numbers == everyday.get("numbers", {}) | {"stride": made}:
         return walk, everyday | {"tested": as_now(file)}
     name, more = f"{walk}_{100 * goal:.0f}", round(100 * goal) - 100
@@ -589,9 +597,11 @@ def _walk(kind: Kind, path: Path, goal: float) -> tuple[str, dict]:
         return name, known
     of = usual.file(row.get("like", {}).get("move", "")) or path
     beside = round(numbers["stride"] / kind.of(of)["stride"], 2)
-    return name, {"gait": walk, "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside},
-                  "description": f"{walk.replace('_', ' ').capitalize()} with steps {abs(more)} percent "
-                                 f"{'longer' if more > 0 else 'shorter'} than I was made to take"}
+    says = walk if walk == row["gait"] else everyday["description"].split(",")[0].rstrip(".")
+    return name, {k: row[k] for k in ("gait", "arms") if k in row} | {
+        "numbers": numbers, "like": {"move": of.stem, "tempo": beside, "size": beside},
+        "description": f"{says[0].upper()}{says[1:].replace('_', ' ')} with steps {abs(more)} percent "
+                       f"{'longer' if more > 0 else 'shorter'} than I was made to take"}
 
 
 def _strides() -> Path:

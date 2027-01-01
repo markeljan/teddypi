@@ -2,7 +2,7 @@
  "gait": "turn_right",
  "description": "Turn right on the spot, 15 degrees per count, and correct until the heading is right.",
  "verified": {
-  "digest": "da187027d1eb1036bb5d",
+  "digest": "2e471a31d76d846d54ae",
   "worlds": 64,
   "passed": 61,
   "tilt_deg": 18.0,

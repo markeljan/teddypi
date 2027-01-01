@@ -1111,6 +1111,7 @@ def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkey
     assert can["wave_right"]["why"] == "too warm" and "nod" not in can and can["salute_low"]["own"]
     assert can["walk_forward"] == {"name": "walk_forward", "description": can["walk_forward"]["description"], "tags": ["walk"],
                                    "count": 3, "own": False, "done": False, "why": None}
+    assert can["walk_zombie"]["tags"] == ["walk"] and not can["walk_zombie"]["own"]
     walk = c.post("/api/simulate", json={"name": "turn_left", "count": 3}).json()
     assert walk["passed"] and 30 < walk["metrics"]["yaw_deg"] < 60 and walk["metrics"]["max_tilt_deg"] < 25
     crane = c.post("/api/simulate", json={"name": "pose_crane", "count": 1}).json()  # on one leg: his ankle balances

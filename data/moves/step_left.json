@@ -32,7 +32,7 @@
  },
  "description": "Side-steps to the left, about 5 cm per count.",
  "verified": {
-  "digest": "00429a1a147505e2491b",
+  "digest": "3f2e7cac747bc4a714ac",
   "worlds": 64,
   "passed": 61,
   "tilt_deg": 21.1,

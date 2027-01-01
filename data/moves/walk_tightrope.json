@@ -1,0 +1,34 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "arms": 0.0,
+  "arms_out": 0.0,
+  "waddle": 4.0,
+  "period": 1.3,
+  "stride": 0.8
+ },
+ "arms": {
+  "left_shoulder_pitch": 0.0,
+  "right_shoulder_pitch": 0.0,
+  "left_shoulder_roll": 88.0,
+  "right_shoulder_roll": -88.0,
+  "left_elbow": 0.0,
+  "right_elbow": 0.0
+ },
+ "description": "Walk ahead as if on a tightrope, both arms out to the sides.",
+ "verified": {
+  "digest": "9852df54912d6c7d1e37",
+  "worlds": 64,
+  "passed": 60,
+  "tilt_deg": 14.8,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.181,
+   "left_m": -0.001,
+   "turn_deg": 2.105
+  },
+  "seconds": 7.5,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

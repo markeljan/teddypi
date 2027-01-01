@@ -1,0 +1,33 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "period": 1.2,
+  "arms": 35.0,
+  "arms_out": 2.0,
+  "lift": 26.0
+ },
+ "arms": {
+  "left_shoulder_pitch": 4.0,
+  "right_shoulder_pitch": 4.0,
+  "left_shoulder_roll": 8.0,
+  "right_shoulder_roll": -8.0,
+  "left_elbow": 0.0,
+  "right_elbow": 0.0
+ },
+ "description": "Walk ahead like a soldier on parade, the arms swinging.",
+ "verified": {
+  "digest": "4b6a1bb78c7b1b2a3c77",
+  "worlds": 64,
+  "passed": 62,
+  "tilt_deg": 19.4,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.214,
+   "left_m": 0.003,
+   "turn_deg": 0.68
+  },
+  "seconds": 7.0,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

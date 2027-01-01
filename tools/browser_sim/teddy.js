@@ -181,9 +181,11 @@ export class Balanced {
 
 export class Walk {
   // gait, spin: other numbers for his steps and for his turns on the spot, or their name
-  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null, gait = "WALK", spin = "SPIN", ...own } = {}) {
+  constructor(g, { forward = 0, side = 0, turn = null, heading = null, seconds = null, gait = "WALK", spin = "SPIN", arms = {},
+                   ...own } = {}) {
     Object.assign(this, own);
     this.g = { ...g, WALK: g[gait] || gait, SPIN: g[spin] || spin };
+    this.arms = arms;  // how he holds them while he walks, degrees, where that is not as in the stand
     this.want = [0, 0, 0]; this.now = [0, 0, 0];  // mm/s, mm/s, degrees/s
     this.heading = heading === null && turn === null ? 0 : heading;
     this.seconds = seconds;
@@ -207,7 +209,7 @@ export class Walk {
     this.placed = feet(() => [0, 0]);  // ... and further ahead and out, in a stance of its own (Firm)
     this.place = feet(() => [0, 0]);  // where the next step of each foot puts it
     this.from = feet(() => null);  // where a foot in the air comes from
-    this.sunk = 0;  // mm he stands lower
+    this.sunk = this.size = 0;  // mm he stands lower; 0 standing .. 1 the whole gait
     this.settling = this.g.SETTLE_S; this.still = this.lean = this.leanSide = 0;
     this.rock();
   }
@@ -362,6 +364,7 @@ export class Walk {
   feel(senses) {
     const { heading } = senses;
     [this.pitch, this.roll, this.dpitch, this.droll] = felt(senses);
+    this.pitch -= this.size * this.g.WALK.bent;
     const step = this.before === null ? 0 : ((heading - this.before + 540) % 360 + 360) % 360 - 180;
     this.turned = (this.turned || 0) + step; this.before = heading;
   }
@@ -371,14 +374,15 @@ export class Walk {
     const wave = clip(g.dwell * Math.sin(2 * Math.PI * (p + g.sway_lead)), 1);  // + = over the left foot
     const body = k * (g.sway * wave - this.offSide - clip(g.roll_p * this.roll + g.roll_d * this.droll, 15));
     const fix = k * clip(g.pitch_p * (this.pitch - g.upright) + g.pitch_d * this.dpitch, 12);
-    const lean = s.lean + k * g.lean_speed * this.now[0] / 100;
+    const lean = s.lean + k * (g.bent + g.lean_speed * this.now[0] / 100), tip = k * g.waddle * wave;
     const stand = 1 - g.swing, both = Math.max(0.02, 0.5 - g.swing), travel = stand * g.period;
     const forward = this.now[0], turn = clip(this.now[2], g.max_turn);
     const ahead = forward * travel / (forward > 0 ? g.slip : g.back_slip), sideways = this.now[1] * travel / g.side_slip;
     const out = s.out + k * (g.turn_wide * Math.abs(turn) / g.max_turn + g.side_wide * Math.abs(this.now[1]) / g.max_side);
     const slide = this.further * turn * g.period / 2 * RAD * out / g.turn_slip;
     const tips = this.want[0] > 0 ? this.edge : -this.edge;  // backwards the other edge does it
-    const pose = { ...STAND_ARMS };
+    const pose = { ...STAND_ARMS }, { HIP_OUT } = this.g;
+    for (const [joint, deg] of Object.entries(this.arms)) pose[joint] += k * (deg - pose[joint]);
     let swung = p > 0.25 && p < 0.75 ? 1 : -1;  // the arms: 1 the left one ahead .. -1 the right one, against the legs
     for (const [side, name, shift] of [[1, "left", 0], [-1, "right", 0.5]]) {
       const q = part(p + shift + stand / 2 - 0.25);  // 0..stand on the floor, then in the air
@@ -394,8 +398,9 @@ export class Walk {
       }
       const [further, wider] = this.placed[name];
       const j = this.leg(side, s.ahead + at * ahead + side * spin * slide + k * this.caught[name] + further,
-        out + side * (at * sideways - body) + wider, s.height - this.sunk + k * (g.push * press - up));
-      pose[`${name}_hip_roll`] = j.hip_roll - side * k * g.hip_out * press;
+        out + side * (at * sideways - body) + wider,
+        s.height - this.sunk - side * HIP_OUT * Math.sin(tip * RAD) + k * (g.push * press - up));
+      pose[`${name}_hip_roll`] = j.hip_roll - side * k * g.hip_out * press - tip;
       pose[`${name}_hip_pitch`] = j.hip_pitch + fix - lean;
       pose[`${name}_knee`] = j.knee;
       pose[`${name}_ankle_pitch`] = j.ankle_pitch + clip(fix * g.ankle_share + k * this.offLevel, this.g.ANKLE_MAX);

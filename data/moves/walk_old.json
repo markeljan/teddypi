@@ -1,0 +1,52 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "arms": 3.0,
+  "arms_out": 0.0,
+  "height": 186.1,
+  "out": 47.14,
+  "ahead": 23.44,
+  "sway": 31.28,
+  "sway_lead": -2.486e-05,
+  "rock": 0.8428,
+  "rises": 1.537,
+  "dwell": 1.492,
+  "lift": 16.19,
+  "swing": 0.3307,
+  "push": 0.4722,
+  "hip_out": 3.907,
+  "ankle_out": 2.21,
+  "level_at": -1.082,
+  "level_rate": 0.616,
+  "pitch_d": 0.03013,
+  "ankle_share": 1.583,
+  "side_level": 2.22,
+  "stride": 0.6815,
+  "period": 1.387,
+  "bent": 8.0
+ },
+ "arms": {
+  "left_shoulder_pitch": -40.0,
+  "left_shoulder_roll": 12.0,
+  "left_elbow": -25.0,
+  "right_shoulder_pitch": -34.0,
+  "right_shoulder_roll": -66.0,
+  "right_elbow": 94.0
+ },
+ "description": "Walk ahead like somebody very old, slowly, bent over a stick.",
+ "verified": {
+  "digest": "ea316278595c6e7f9542",
+  "worlds": 64,
+  "passed": 60,
+  "tilt_deg": 22.9,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.136,
+   "left_m": 0.0,
+   "turn_deg": -2.225
+  },
+  "seconds": 8.5,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

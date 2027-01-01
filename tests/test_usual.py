@@ -5,6 +5,7 @@ import json
 import pytest
 
 from teddypi.core import bus, settings
+from teddypi.core.client import LIKE
 from teddypi.core.paths import user_dir
 from teddypi.lab.moves import file_digest, read_file
 from teddypi.motion import usual
@@ -27,11 +28,12 @@ def steps(name, gait, **numbers):
 
 
 def test_the_words_and_what_can_take_their_place():
-    wave, dance = usual.all()
+    wave, dance, walk = usual.all()
     assert (wave["name"], wave["value"], wave["default"]) == ("wave", "wave_right", "wave_right")
     assert {"wave_right", "wave_left", "wave_small", "wave_big", "wave_both", "goodbye"} <= set(wave["options"])  # and whatever he learns
     assert {"dance_little", "dance_disco", "macarena", "ymca", "chicken_dance"} <= set(dance["options"])
-    assert all(row["says"] and row["options"][row["value"]] for row in (wave, dance))
+    assert (walk["name"], walk["value"], set(walk["options"])) == ("walk_forward", "walk_forward", {"walk_forward", *LIKE})
+    assert all(row["says"] and row["options"][row["value"]] for row in (wave, dance, walk))
     mine("wave_2", description="wave hello with the right hand, slower")
     assert usual.all()[0]["options"]["wave_2"].endswith("slower")
 
@@ -51,19 +53,20 @@ def test_another_wave_from_now_on_and_back(tmp_path):
 def test_the_place_of_any_other_gesture_can_be_taken_too():
     mine("bow_2", description="a deep bow")
     assert usual.change("bow", "bow_2")["was"] == "bow" and usual.of("bow") == "bow_2"
-    row = usual.all()[-1]
-    assert row["name"] == "bow" and set(row["options"]) == {"bow", "bow_2"} and row["default"] == "bow"
+    row = next(row for row in usual.all() if row["name"] == "bow")
+    assert set(row["options"]) == {"bow", "bow_2"} and row["default"] == "bow"
     assert usual.change("wave", "bow")["value"] == "bow_2"  # what he does by now when he is told to bow
     assert usual.change("bow", "bow")["value"] == "bow" and usual.chosen() == {"wave": "bow_2"}
     assert usual.change("dance", "wave")["value"] == "bow_2"
 
 
 def test_a_walk_of_his_own_is_a_setting_like_any_other():
-    with pytest.raises(ValueError, match="no gesture called my walk"):
+    with pytest.raises(ValueError, match="usual walk_forward can be .*walk_penguin"):
         settings.change("usual walk_forward", "my_walk")
     steps("my_walk", "walk_forward", lift=24)
     for name, move, now in (("usual walk_forward", "my_walk", "my_walk"), ("Usual walk forward", "default", "walk_forward"),
-                            ("usual walk_forward", "My walk", "my_walk"), ("usual walk_forward", "walk_forward", "walk_forward")):
+                            ("usual walk_forward", "Walk penguin", "walk_penguin"), ("usual walk_forward", "My walk", "my_walk"),
+                            ("usual walk_forward", "walk_forward", "walk_forward")):
         got = settings.change(name, move)
         assert got["ok"] and got["is"] == now == usual.of("walk_forward"), (name, move)
     with pytest.raises(ValueError, match="something else than turn left"):

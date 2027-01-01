@@ -1,0 +1,53 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "arms": 22.0,
+  "arms_out": 0.0,
+  "height": 180.9,
+  "out": 51.48,
+  "ahead": 24.77,
+  "sway": 25.92,
+  "sway_lead": 0.02531,
+  "rock": 0.7303,
+  "rises": 1.392,
+  "dwell": 1.186,
+  "lift": 12.58,
+  "swing": 0.3437,
+  "push": 3.755,
+  "hip_out": 2.728,
+  "ankle_out": 2.437,
+  "level_at": -2.819,
+  "level_rate": 0.3995,
+  "pitch_d": 0.0263,
+  "ankle_share": 2.179,
+  "side_level": 4.472,
+  "stride": 1.246,
+  "period": 0.9974,
+  "waddle": 6.002,
+  "bent": 7.5
+ },
+ "arms": {
+  "left_shoulder_pitch": -28.0,
+  "right_shoulder_pitch": -28.0,
+  "left_shoulder_roll": 24.0,
+  "right_shoulder_roll": -24.0,
+  "left_elbow": -10.0,
+  "right_elbow": 10.0
+ },
+ "description": "Walk ahead like a gorilla, bent, the arms hanging and swinging.",
+ "verified": {
+  "digest": "ba57bab5da9b78f0e9f2",
+  "worlds": 64,
+  "passed": 62,
+  "tilt_deg": 23.6,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.179,
+   "left_m": -0.001,
+   "turn_deg": 0.5
+  },
+  "seconds": 6.0,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from teddypi.core.client import LIKE
 from teddypi.motion import body_model, gait, grip
 from teddypi.teddyd.legs import PARTS, ankle
 
@@ -198,12 +199,12 @@ def test_he_walks_without_an_imu_too():
 
 
 @needs_model
-@pytest.mark.parametrize("name", gait.MOVES)
+@pytest.mark.parametrize("name", [p.stem for p, m in FILES.items() if "gait" in m])
 def test_everyday_walks_by_name(name):
     body = Body(gait.stand())
-    walk = gait.MOVES[name](5)
+    walk = gait.made(next(m for p, m in FILES.items() if p.stem == name), 5)
     forward, left, turned = body.walk(walk, 34.0)
-    assert walk.done and body.max_tilt < 15
+    assert walk.done and body.max_tilt < 15 + walk.walking.bent
     if name in ("step_in_place", "brace"):
         assert np.hypot(forward, left) < 60 and abs(turned) < 15
     else:  # backward is slow in this model, its servos are soft
@@ -227,6 +228,52 @@ def test_a_walk_may_have_numbers_of_its_own():
             gait.made({"gait": "turn_left", "numbers": wrong})
     with pytest.raises(ValueError, match="no such walk: moonwalk"):
         gait.made({"gait": "moonwalk"})
+
+
+def test_he_holds_his_arms_as_the_file_says():
+    """Both out ahead while he walks, and down again with the last step."""
+    row = {"gait": "walk_forward", "numbers": {"arms": 0, "arms_out": 0}, "arms": {"left_shoulder_pitch": -80, "left_elbow": 12}}
+    walk, usual, high = gait.made(row, 2), gait.stand(), []
+    assert walk.start() == pytest.approx(usual)
+    while not walk.done:
+        pose = walk.step(None, gait.FRAME_S)
+        high.append(pose["left_shoulder_pitch"])
+        assert {j: v for j, v in pose.items() if "shoulder" in j or "elbow" in j} == pytest.approx(
+            {j: v for j, v in usual.items() if "shoulder" in j or "elbow" in j} | {
+                "left_shoulder_pitch": high[-1], "left_elbow": 12 + 20 * (high[-1] + 80) / -84}), high[-1]
+    assert min(high) == pytest.approx(-80) and max(abs(a - b) for a, b in zip(high, high[1:])) / gait.FRAME_S < 250
+    assert pose == pytest.approx(usual)
+    for wrong, why in (({"tail": 3}, "no tail"), ({"left_knee": 3}, "no left_knee"), ({"left_elbow": "up"}, "no left_elbow")):
+        with pytest.raises(ValueError, match=why):
+            gait.made({"gait": "walk_forward", "arms": wrong})
+    with pytest.raises(ValueError, match="needs his arms"):
+        gait.made({"gait": "quick_left", "arms": {"left_elbow": 12}})
+
+
+def test_he_leans_over_the_foot_that_carries_him_and_keeps_his_soles_flat():
+    """Like a penguin, and with a minus like a model. His torso leans, and his feet stay where they were to be."""
+    plain, waddles = (gait.made({"gait": "walk_forward", "numbers": {"waddle": w, "hip_out": 0}}, 3) for w in (0, 8))
+    plain.start(), waddles.start()
+    leans = []
+    while not plain.done:
+        a, b = plain.step(None, gait.FRAME_S), waddles.step(None, gait.FRAME_S)
+        lean = a["left_hip_roll"] - b["left_hip_roll"]
+        assert a["right_hip_roll"] - b["right_hip_roll"] == pytest.approx(lean, abs=1.2)
+        assert [a[j] - b[j] for j in ("left_ankle_roll", "right_ankle_roll")] == pytest.approx([0, 0], abs=1.2)
+        down = [sum(x[f"{side}_{j}"] for j in ("ankle_pitch", "knee", "hip_pitch")) for x in (a, b) for side in ("left", "right")]
+        assert down == pytest.approx([down[0]] * 4, abs=0.1)
+        leans.append((lean, math.sin(2 * math.pi * waddles.phase)))
+    assert max(x for x, _ in leans) == pytest.approx(8, abs=1) and min(x for x, _ in leans) == pytest.approx(-8, abs=1)
+    assert all(x * over > 0 for x, over in leans if abs(x) > 4)  # to the left while the left foot carries him
+
+
+@needs_model
+def test_bent_on_purpose_he_does_not_hold_against_it():
+    body = Body(gait.stand())
+    walk, lean = gait.made({"gait": "walk_forward", "numbers": {"bent": 9, "ahead": 10}}, 4), []
+    forward, _, _ = body.walk(walk, 20, during=lambda t: lean.append((walk.size, math.degrees(math.asin(body.state()["up"][2])))))
+    assert walk.done and forward > 60
+    assert np.mean([deg for size, deg in lean if size > 0.99]) == pytest.approx(9, abs=3) and abs(lean[0][1]) < 3
 
 
 @pytest.mark.parametrize("name, side", [("turn_left", 1), ("turn_right", -1)])
@@ -652,7 +699,10 @@ def test_steering_and_time():
 def test_every_walk_has_its_file():
     assert {m["gait"] for m in FILES.values() if "gait" in m} == set(gait.MOVES)
     assert {m["hands"] for m in FILES.values() if "hands" in m} == set(grip.MOVES)
-    assert all(p.stem in (m.get("gait"), m.get("hands"), m.get("name")) and m["description"] for p, m in FILES.items())
+    like = {p.stem for p, m in FILES.items() if m.get("gait") == "walk_forward" and p.stem != "walk_forward"}
+    says = [m["description"] for p, m in FILES.items() if p.stem in LIKE]
+    assert like == {*LIKE} and all("like" in text or "as if" in text for text in says)
+    assert all(p.stem in (m.get("gait"), m.get("hands"), m.get("name"), *LIKE) and m["description"] for p, m in FILES.items())
 
 
 @pytest.mark.parametrize("name", ["get_up_front", "get_up_back"])

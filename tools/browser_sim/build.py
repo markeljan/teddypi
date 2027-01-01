@@ -339,7 +339,7 @@ def asked(walk: gait.Walk) -> dict:
     for which, now, usual in (("gait", walk.walking, gait.WALK), ("spin", walk.spinning, gait.SPIN)):
         if now != usual:  # under a name that the page knows, or numbers of the move's own
             row[which] = next((k for k in ("WALK", "QUICK", "FIRM") if now == getattr(gait, k)), dataclasses.asdict(now))
-    row |= {"twists": True} if isinstance(walk, gait.Pivot) else {}
+    row |= ({"twists": True} if isinstance(walk, gait.Pivot) else {}) | ({"arms": walk.arms} if walk.arms else {})
     if isinstance(walk, gait.Firm):
         row |= {"firm": {"left": walk.firm[1], "right": walk.firm[-1]}, "low": walk.low, "count": walk.count}
     return row

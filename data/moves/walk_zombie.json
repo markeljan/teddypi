@@ -1,0 +1,53 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "arms": 4.0,
+  "arms_out": 0.0,
+  "height": 175.5,
+  "out": 49.6,
+  "ahead": 21.09,
+  "sway": 26.29,
+  "sway_lead": 0.0149,
+  "rock": 0.5179,
+  "rises": 1.019,
+  "dwell": 1.341,
+  "lift": 18.65,
+  "swing": 0.3377,
+  "push": 3.82,
+  "hip_out": 3.45,
+  "ankle_out": 0.0891,
+  "level_at": -1.264,
+  "level_rate": 0.3541,
+  "pitch_d": 0.02889,
+  "ankle_share": 2.662,
+  "side_level": 4.586,
+  "stride": 0.9313,
+  "period": 1.281,
+  "waddle": 6.258,
+  "bent": 2.609
+ },
+ "arms": {
+  "left_shoulder_pitch": -86.0,
+  "right_shoulder_pitch": -76.0,
+  "left_shoulder_roll": 4.0,
+  "right_shoulder_roll": -4.0,
+  "left_elbow": 0.0,
+  "right_elbow": 0.0
+ },
+ "description": "Walk ahead like a zombie, stiff and swaying, both arms stretched out.",
+ "verified": {
+  "digest": "f9a93c8e757adc4f25cc",
+  "worlds": 64,
+  "passed": 58,
+  "tilt_deg": 21.9,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.192,
+   "left_m": 0.003,
+   "turn_deg": 0.72
+  },
+  "seconds": 6.8,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

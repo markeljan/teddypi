@@ -350,7 +350,7 @@ class MoveBook:
             legs = gait.made(row, n)
             if off:
                 legs.steer(heading=off)
-            what = {k: row[k] for k in ("gait", "numbers") if k in row} | {"count": n}
+            what = {k: row[k] for k in ("gait", "numbers", "arms") if k in row} | {"count": n}
             return Steered(row["gait"], self._follow(legs), what, legs.finish, steer if walks or turns else None,
                            twists=isinstance(legs, gait.Pivot))
 

@@ -1,0 +1,32 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "waddle": -6.0,
+  "arms": 0.0,
+  "arms_out": 0.0
+ },
+ "arms": {
+  "left_shoulder_pitch": -34.0,
+  "left_shoulder_roll": 66.0,
+  "left_elbow": -94.0,
+  "right_shoulder_pitch": -34.0,
+  "right_shoulder_roll": -66.0,
+  "right_elbow": 94.0
+ },
+ "description": "Walk ahead like a model on a catwalk, hands on the hips.",
+ "verified": {
+  "digest": "d57d151945a2c02bd9c3",
+  "worlds": 64,
+  "passed": 61,
+  "tilt_deg": 18.3,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.17,
+   "left_m": -0.002,
+   "turn_deg": 1.155
+  },
+  "seconds": 6.3,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

@@ -49,7 +49,11 @@ MOVES_S = 30.0  # the list of moves is asked again after this long, or when a mo
 BLINDLY = 5  # so many steps ahead he takes without a look at the floor: they are over before somebody has read his picture
 DESK_CM = 35.0  # so far "plenty" of free floor goes at least, as the desk camera's look counts it (home/judge.py)
 LOOKS = {"ahead": (0, 0), "up": (None, 30), "down": (None, -45), "left": (30, None), "right": (-30, None)}
-WAYS = {"walk_forward": "forward", "walk_fast": "forward", "walk_backward": "back", "step_left": "left", "step_right": "right"}
+# ahead as somebody else walks: with arms and steps of their own, and in all else a walk like any other (docs/MOVES.md)
+LIKE = ("walk_zombie", "walk_penguin", "walk_soldier", "walk_model", "walk_sneak", "walk_old", "walk_gorilla", "walk_cowboy",
+        "walk_tightrope")
+WAYS = {"walk_forward": "forward", "walk_fast": "forward", **dict.fromkeys(LIKE, "forward"), "walk_backward": "back",
+        "step_left": "left", "step_right": "right"}
 SEEN_S = 300  # a look from the desk is good for a walk so long, and for a turn six times as long
 TRIES = 8  # of all that he is about to practise a model hears so many names
 NUMB_S = 2.0  # so long without a word from any joint: the line to them hangs or is cut (teddyd/body.py, numb)

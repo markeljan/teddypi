@@ -15,6 +15,7 @@ shown and what it still has to confirm.
 | `get_up_front`, `get_up_back` | `data/moves/`, chosen by `motion/recovery.py` | Made from Hiwonder's moves, tuned in thousands of simulated falls |
 | `walk_forward`, `walk_backward`, `step_left`, `step_right`, `step_in_place`, `turn_left`, `turn_right` | `data/moves/`, steered by `motion/gait.py` `Walk` | A formula that watches the IMU 20 times a second and balances with the ankles |
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many. He speeds up and slows down over several of them |
+| `walk_zombie`, `walk_penguin`, `walk_soldier`, `walk_model`, `walk_sneak`, `walk_old`, `walk_gorilla`, `walk_cowboy`, `walk_tightrope` | `data/moves/`, the same `Walk` with other numbers and `arms` | Ahead like somebody else: a zombie, a penguin, a soldier, a model, a burglar, somebody old, a gorilla, a cowboy, somebody on a tightrope (see "Walking like somebody else") |
 | `quick_left`, `quick_right` | `data/moves/`, steered by `motion/gait.py` `Pivot` | A quarter turn in half the time: a few big twists with one long step between them |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
 | 96 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
@@ -438,6 +439,48 @@ simulator:
   "quick turns" switches the twists off.
 - **On both knees**, a twist of his thighs turned him by 15 to 31 degrees and a big one tipped him over. Getting down on
   them takes 4.6 s and getting up again 5.6 s, so that is no quicker. An arm on the floor has not been tried yet.
+
+### Walking like somebody else
+
+"Walk like a zombie", "now like a penguin" (1 January, simulated only). Nine ways to go ahead that look like somebody else
+(`core.client.LIKE`), each a file in `data/moves/` that says `"gait": "walk_forward"`. So each is his usual walk in all that keeps
+him on his feet: his steps go where he leans, his ankles balance, and he can be steered, sent further and stopped on the way. "From
+now on walk like a penguin" makes it his usual walk, and its steps can be longer or slower like those of any other. His usual walk
+holds in 63 of 64 worlds, takes him 6.3 cm a count and tips by 17 degrees at most:
+
+| walk | | holds in | a count | tips by |
+|---|---|---|---|---|
+| `walk_zombie` | stiff and swaying, both arms stretched out | 58 | 6.4 cm | 22° |
+| `walk_penguin` | waddling, short quick steps, the wings held out | 60 | 6.2 cm | 21° |
+| `walk_soldier` | upright, lifting his feet, the arms swinging by 35 degrees | 62 | 7.1 cm | 19° |
+| `walk_model` | hands on his hips, which swing to the side | 61 | 5.7 cm | 18° |
+| `walk_sneak` | slowly, on bent knees, bent forward, both hands in front | 58 | 6.1 cm | 18° |
+| `walk_old` | bent over a stick, in short slow steps | 60 | 4.5 cm | 23° |
+| `walk_gorilla` | bent, swaying, the arms hanging and swinging | 62 | 6.0 cm | 24° |
+| `walk_cowboy` | legs apart, hands at the holsters | 60 | 6.7 cm | 14° |
+| `walk_tightrope` | both arms straight out to the sides | 60 | 6.0 cm | 15° |
+
+In the whole simulated Teddy each of them took three counts, and in the middle of one he was stopped, told "that's enough", sent
+further, steered by 30 degrees (he came round by 18 to 37) or asked for something else: no fall. With one of them as his usual walk
+he walks up to somebody 1.3 m further on in 29 s (penguin) or 31 (zombie), and goes back backwards as always.
+
+What makes them look like that, beside the numbers of the walk:
+
+- **`arms`** in the file: how he holds them on the way, degrees as in a move. The number `arms` says how far they swing from there.
+- **`bent`**: so many degrees he walks bent forward on purpose. He balances around that, else his ankles would hold against it. In
+  the check a walk may tip by 25 degrees in all, so beyond 8 too little is left for the swaying.
+- **`waddle`**: so many degrees his torso leans over the foot that carries him, or away from it below zero: then his hip goes out to
+  the side. His soles stay flat, because his hips and the length of his legs make up for it.
+
+What it took:
+
+- With the numbers of his usual walk the zombie, the gorilla, somebody old and somebody who sneaks fell in 16 to 28 of 96
+  worlds, because their arms hang further ahead and they lean. The same search as for his other walks found 23 numbers for each of
+  them, and for the penguin. The other four walk with his usual numbers and three to five of their own.
+- Arms that swing by 45 degrees to each side had both shoulders at the end of their strength for a quarter of a second in 18 of 64
+  worlds. By 35 they have some to spare.
+- With a hand on his hip as in `hands_on_hips` it rubbed there in one world of three, because his torso sways as he walks. Now his
+  elbows are 8 degrees further out.
 
 ## A cable on the floor
 

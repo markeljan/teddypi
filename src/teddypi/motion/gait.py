@@ -74,6 +74,8 @@ class Gait:
     ankle_out: float = 0.0  # the same at the ankle
     arms: float = 8.0  # arm swing
     arms_out: float = 7.0  # degrees the arms are held further away from the hips than in the stand
+    bent: float = 0.0  # degrees he walks bent forward on purpose, like somebody old
+    waddle: float = 0.0  # degrees his torso leans over the foot that carries him, like a penguin
     turn_wide: float = 0.0  # feet this much further apart at full turning speed
     side_wide: float = 0.0  # ... and at full side speed
     roll_p: float = 0.0  # body shift (mm) per degree of roll away from upright
@@ -266,6 +268,7 @@ class Walk:
         self.want, self.now = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]  # forward and side in mm/s, turn in degrees/s
         self.heading = 0.0 if heading is None and turn is None else heading
         self.seconds = seconds
+        self.arms: dict[str, float] = {}  # how he holds them while he walks, degrees, where that is not as in the stand
         self.steer(forward, side, turn)
         self._begin()
 
@@ -286,6 +289,7 @@ class Walk:
         self.place = {1: [0.0, 0.0], -1: [0.0, 0.0]}  # where the next step of each foot puts it
         self._from: dict[int, list[float] | None] = {1: None, -1: None}  # where a foot in the air comes from
         self.sunk = 0.0  # mm he stands lower
+        self.size = 0.0  # 0 standing .. 1 the whole gait
         self._settling, self._still, self._lean, self._side = SETTLE_S, 0.0, 0.0, 0.0
         self._rock()
 
@@ -294,8 +298,7 @@ class Walk:
         still 5 cm beside this foot when the other one comes up: so he fell on his first walk over the real carpet."""
         self.spin = self._spins()  # 0 the walk's numbers .. 1 the ones for turning on the spot
         self.first = self._first()  # the phase of the first step, and later of the last one
-        self.phase, self.last = self.first - self.gait.rock, math.inf
-        self.size = 0.0  # 0 standing .. 1 the whole gait
+        self.phase, self.last, self.size = self.first - self.gait.rock, math.inf, 0.0
 
     def _first(self) -> float:
         """The phase he begins with. Everything begins with the right foot, but a turn to the left on the spot with the
@@ -491,6 +494,7 @@ class Walk:
     def _feel(self, state) -> None:
         self._felt = (got := felt(state)) is not None
         self.pitch, self.roll, self.dpitch, self.droll = got or (self.walking.upright, 0.0, 0.0, 0.0)
+        self.pitch -= self.size * self.walking.bent if got else 0.0
         heading = state.get("heading") if isinstance(state, dict) else getattr(state, "heading", None)
         if heading is not None:
             step = 0.0 if self._last is None else (heading - self._last + 180) % 360 - 180
@@ -503,7 +507,8 @@ class Walk:
         wave = _clip(g.dwell * math.sin(2 * math.pi * (p + g.sway_lead)), 1.0)  # + = over the left foot
         body = k * (g.sway * wave - self.off_side - _clip(g.roll_p * self.roll + g.roll_d * self.droll, 15.0))
         fix = k * _clip(g.pitch_p * (self.pitch - g.upright) + g.pitch_d * self.dpitch, 12.0)
-        lean += k * g.lean_speed * self.now[0] / 100
+        lean += k * (g.bent + g.lean_speed * self.now[0] / 100)
+        tip = k * g.waddle * wave
         stand, both = 1 - g.swing, max(0.02, 0.5 - g.swing)  # share of the period on the floor; on both feet, twice
         travel = stand * g.period
         forward, turn = self.now[0], _clip(self.now[2], g.max_turn)
@@ -512,7 +517,8 @@ class Walk:
         out_mm += k * (g.turn_wide * abs(turn) / g.max_turn + g.side_wide * abs(self.now[1]) / g.max_side)
         slide = self.further * math.radians(turn * g.period / 2) * out_mm / g.turn_slip
         tips = self.edge if self.want[0] > 0 else -self.edge  # backwards the other edge does it
-        pose, swung = dict(STAND_ARMS), 1.0 if 0.25 < p < 0.75 else -1.0  # the arms swing against the legs
+        pose = {j: deg + k * (self.arms.get(j, deg) - deg) for j, deg in STAND_ARMS.items()}
+        swung = 1.0 if 0.25 < p < 0.75 else -1.0  # the arms swing against the legs
         for side, name, shift in ((1, "left", 0.0), (-1, "right", 0.5)):
             q = (p + shift + stand / 2 - 0.25) % 1.0  # 0..stand on the floor, then in the air; left mid stance at 1/4
             if q < stand:
@@ -526,8 +532,9 @@ class Walk:
                 swung = side * (1 - 2 * _smooth(a))
             further, wider = self.placed[side]
             joints = leg(side, ahead + s * ahead_mm + side * spin * slide + k * self.caught[side] + further,
-                         out_mm + side * (s * side_mm - body) + wider, height + k * (g.push * press - up_mm))
-            joints["hip_roll"] -= side * k * g.hip_out * press
+                         out_mm + side * (s * side_mm - body) + wider,
+                         height - side * HIP_OUT * math.sin(math.radians(tip)) + k * (g.push * press - up_mm))
+            joints["hip_roll"] -= side * k * g.hip_out * press + tip
             joints["ankle_roll"] += k * (side * g.ankle_out - tips) * press
             joints["hip_pitch"] += fix - lean
             joints["ankle_pitch"] += _clip(fix * g.ankle_share + k * self.off_level, ANKLE_MAX)
@@ -790,15 +797,18 @@ MOVES = {
 
 def made(row: dict, count: int = 1) -> Walk:
     """What a move file with a "gait" makes him do. It may have numbers of its own, for a way to walk that he tries or
-    likes better: {"gait": "turn_left", "numbers": {"lift": 20, "period": 1.1}}."""
+    likes better, and say how he holds his arms: {"gait": "walk_forward", "numbers": {"lift": 20}, "arms": {"left_elbow": -60}}."""
     if (name := row["gait"]) not in MOVES:
         raise ValueError(f"no such walk: {name}. I know {', '.join(MOVES)}")
-    if not (numbers := row.get("numbers")):
-        return MOVES[name](count)
-    usual = MOVES[name].__defaults__[0]
-    if wrong := [k for k, v in numbers.items() if k not in usual.__annotations__ or type(v) not in (int, float)]:
+    usual, numbers, arms = MOVES[name].__defaults__[0], row.get("numbers") or {}, row.get("arms") or {}
+    if wrong := [k for known, given in ((usual.__annotations__, numbers), (STAND_ARMS, arms)) for k, v in given.items()
+                 if k not in known or type(v) not in (int, float)]:
         raise ValueError(f"a walk has no {', '.join(sorted(wrong))}, or that is no number")
-    return MOVES[name](count, replace(usual, **{k: float(v) for k, v in numbers.items()}))
+    walk = MOVES[name](count, replace(usual, **{k: float(v) for k, v in numbers.items()}))
+    if arms and isinstance(walk, Pivot):
+        raise ValueError("in a quick turn he needs his arms")
+    walk.arms = {joint: float(deg) for joint, deg in arms.items()}
+    return walk
 
 
 def stand() -> dict[str, float]:

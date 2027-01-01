@@ -36,7 +36,7 @@ from teddypi.companion import sight
 from teddypi.companion.attention import NAME_FIRST, commands
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
-from teddypi.core.client import BLINDLY, LOOKS, WAYS, BodyClient, BodyError
+from teddypi.core.client import BLINDLY, LIKE, LOOKS, WAYS, BodyClient, BodyError
 from teddypi.core.feed import BodyState, Eye
 from teddypi.core.paths import user_dir
 from teddypi.home import desk
@@ -114,8 +114,8 @@ SHOWS_ALL = re.compile(r"\b(?:show|do|see|give|try|perform|through)(?: (?!(?:of|
 MARCH = "step_in_place"  # two steps of it are one for his body, and nobody else counts like that
 # ... but of these so many, once down to the floor for all of them (`again` in its file)
 IN_ONE_PIECE = {"push_ups": 10, MARCH: 2 * AT_ONCE}
-# "Do push-ups": one would be a joke. "March!": two steps are over before anybody has seen them
-A_FEW, ONLY_ONE = {"push_ups": 3, MARCH: 8}, re.compile(r"\b(?:an?|one|single) (?:push|step)", re.I)
+# "Do push-ups": one would be a joke. "March!", "Walk like a penguin.": two steps are over before anybody has seen them
+A_FEW, ONLY_ONE = {"push_ups": 3, MARCH: 8, **dict.fromkeys(LIKE, 5)}, re.compile(r"\b(?:an?|one|single) (?:push|step)", re.I)
 NUMBERS = [f"{when.number(n).capitalize()}." for n in range(1, MOST + 1)]  # what he says when he counts
 AROUND, ASIDE = "looking around", "looking to your"  # his head goes to both sides and back, or to one of them
 FACE, FACING = "face_human", "turning to your human"  # a move for `act`: he turns until he looks at whoever is there
@@ -201,8 +201,8 @@ TO_SEE = "turn_", "quick_", "face_", "get_up", *EYES  # with these he comes to s
 TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
 # With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
 LEARNING = {*QUICK, *QUICK.values(), "walk_backward", "brace", "kick_left", "kick_right", "kick_left_hard", "kick_right_hard",
-            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
-TAKES = {FACE: {"turn_left", "turn_right"}, COME: QUICK.keys(), HOME: {*QUICK, *WAYS} - {"walk_fast"},  # made of these
+            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up", *LIKE}
+TAKES = {FACE: {"turn_left", "turn_right"}, COME: QUICK.keys(), HOME: {*QUICK, *WAYS} - {"walk_fast", *LIKE},  # made of these
          TO_MUSIC: {"dance_disco"}}
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning
 POINTS = {*ALL_OF_HIM, *WAYS, *HEAD_MOVES}  # after these something else is ahead of him
@@ -356,7 +356,7 @@ EVEN = re.compile(r"\b(?:even|still)\b", re.I)  # bigger than those that he has 
 THAN_THESE = re.compile(r"\b(?:bigg|larg|long|wid|high|small|short|tini|slow|fast|quick)er\b|\b(?:even|still|too|less)\b"
                         r"|(?:\bnot|n['’]t)\b.*\b(?:so|such|that|as)\b", re.I)
 SHOWS_STEPS = 3  # when nobody says how many
-MOST_STRIDE = dict.fromkeys(WAYS, 1.0) | {"walk_forward": 1.6, "walk_backward": 1.8}  # `longest` in lab/steps.py
+MOST_STRIDE = dict.fromkeys(WAYS, 1.0) | dict.fromkeys(("walk_forward", *LIKE), 1.6) | {"walk_backward": 1.8}  # lab/steps.py
 THERE_AND_BACK = {"forward", "back"}, {"left", "right"}
 ON_THE_SPOT = re.compile(r"\b(?:march\w*|on the spot|in place|knees?)\b", re.I)
 THIS_WAY = re.compile(r"\b(?:left|right|side\w*|aside|over|way|room|back\w*|forwards?|ahead|front)\b", re.I)
@@ -3149,6 +3149,8 @@ class Talk:
         if says is None or how is None or later and (row or not on) or (
                 name.startswith("step_") and STEPS_OF_HIS.search(heard)):
             return None
+        if name != doing and (name in LIKE or doing in LIKE and on and not how | says):  # "now like a penguin", "walk normally"
+            return None
         says = how | says if new and heard is not self.set_out else {}  # else he has seen to all of it already
         n, rest = int(args.get("count") or number or 0), [*then]
         way = side[1] if side else says.get("side", "") if on and not WHEN_OVER.search(heard) else ""
@@ -3177,7 +3179,7 @@ class Talk:
         if (got := (0, True) if last else self._goes_on(job, turn, straight, steps)) is None:
             return None
         total, looks = got
-        if doing == "walk_forward" and not looks and (steps or 0) > BLINDLY and Eye("head").latest():
+        if doing in ("walk_forward", *LIKE) and not looks and (steps or 0) > BLINDLY and Eye("head").latest():
             steps, more = BLINDLY, min(steps, MOST) - BLINDLY  # his head is turned aside. On the next walk he looks ahead
             total, _ = self._goes_on(job, 0, False, steps) or got
             if curve > BLINDLY:

@@ -439,15 +439,17 @@ def test_a_new_move_is_known_as_soon_as_it_was_saved(client, monkeypatch, teddy)
 def test_he_can_have_a_way_to_step_of_his_own(client, teddy):
     """A walk with other numbers is a move like any other: checked with them, and the lab hears which they are."""
     path, numbers = teddy.body.studio.user_dir / "moves" / "march.json", {"lift": 24.0, "period": 0.9}
-    verify(path, {"description": "march", "gait": "step_in_place", "numbers": numbers})
+    arms = {"left_shoulder_pitch": -80.0}
+    verify(path, {"description": "march", "gait": "step_in_place", "numbers": numbers, "arms": arms})
     assert client.act("march", wait=True)["state"] == "done"
     until(lambda: any("gait" in ev.data for ev in bus.recent("moving")))
     told = next(ev.data for ev in bus.recent("moving") if "gait" in ev.data)
-    assert (told["gait"], told["numbers"], told["count"]) == ("step_in_place", numbers, 1)
+    assert (told["gait"], told["numbers"], told["arms"], told["count"]) == ("step_in_place", numbers, arms, 1)
     row = read_file(path)
-    path.write_text(json.dumps(row | {"numbers": numbers | {"lift": 30.0}}))  # changed since
-    with pytest.raises(BodyError, match="has changed since it was checked"):
-        client.act("march")
+    for since in {"numbers": numbers | {"lift": 30.0}}, {"arms": arms | {"left_elbow": -60.0}}:
+        path.write_text(json.dumps(row | since))
+        with pytest.raises(BodyError, match="has changed since it was checked"):
+            client.act("march")
     verify(path, row | {"numbers": {"lfit": 30.0}})
     with pytest.raises(BodyError, match="no lfit"):
         client.act("march")
@@ -795,7 +797,7 @@ class Sway:
 
 
 def test_a_gait_is_steered_from_the_senses_while_it_runs(client, teddy, monkeypatch):
-    monkeypatch.setitem(gait.MOVES, "sway", Sway)
+    monkeypatch.setitem(gait.MOVES, "sway", lambda n, g=gait.WALK: Sway(n))
     verify(teddy.body.studio.user_dir / "moves" / "sway.json", {"description": "sway", "gait": "sway"})
     job = client.act("sway", count=2, wait=True)
     frames = [(goal, ms) for sid, goal, ms in teddy.moves() if sid == 8][-4:]  # what came before is the stand

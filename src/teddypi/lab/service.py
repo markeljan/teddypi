@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from teddypi.core import bus
-from teddypi.core.client import BodyClient
+from teddypi.core.client import LIKE, BodyClient
 from teddypi.core.feed import BodyFeed
 from teddypi.core.paths import user_dir
 from teddypi.mind.pictures import keep
@@ -501,7 +501,7 @@ class Lab:
                             "own": r["author"] != "basic", "done": r["trials"]["ok"] > 0, "why": None}
                 for r in self.library.list()}
         rows |= {name: {"name": name, "description": w["says"], "tags": ["walk"],
-                        "count": QUARTER if w["gait"].startswith("quick") else STEPS, "own": name not in WALKS,
+                        "count": QUARTER if w["gait"].startswith("quick") else STEPS, "own": name not in (*WALKS, *LIKE),
                         "done": name.startswith(f"{MINE}_"), "why": None}
                  for name, w in usual.walks().items()}
         if self.robot.available:

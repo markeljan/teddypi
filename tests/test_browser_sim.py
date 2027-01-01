@@ -149,7 +149,8 @@ def test_the_page_steps_as_he_does():
             assert page == pytest.approx(here, abs=1e-6), f"{asked}, frame {i}"
 
 
-@pytest.mark.parametrize("name", gait.MOVES)
+@pytest.mark.parametrize("name", [p.stem for p in sorted((PAGE.parents[1] / "data" / "moves").glob("*.json"))
+                                  if "gait" in lab_moves.read_file(p)])
 def test_the_page_does_every_walk_as_he_does(name):
     senses, build = _senses(random.Random(6), 10, 20), _build()
     walk = gait.made(lab_moves.read_file(PAGE.parents[1] / "data" / "moves" / f"{name}.json"))

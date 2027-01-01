@@ -1,0 +1,52 @@
+{
+ "gait": "walk_forward",
+ "numbers": {
+  "arms_out": 0.0,
+  "height": 182.5,
+  "out": 50.0,
+  "ahead": 17.5,
+  "sway": 29.64,
+  "sway_lead": -0.005844,
+  "rock": 0.8185,
+  "rises": 1.514,
+  "dwell": 1.59,
+  "lift": 17.04,
+  "swing": 0.3375,
+  "push": 0.2922,
+  "hip_out": 3.741,
+  "ankle_out": 1.334,
+  "level_at": -2.64,
+  "level_rate": 0.5715,
+  "pitch_d": 0.02875,
+  "ankle_share": 2.099,
+  "side_level": 2.704,
+  "stride": 0.8746,
+  "period": 1.317,
+  "bent": 4.0,
+  "arms": 11.75
+ },
+ "arms": {
+  "left_shoulder_pitch": -75.0,
+  "right_shoulder_pitch": -75.0,
+  "left_shoulder_roll": 22.0,
+  "right_shoulder_roll": -22.0,
+  "left_elbow": -58.0,
+  "right_elbow": 58.0
+ },
+ "description": "Sneak ahead like a burglar, slowly, on bent knees, both hands in front.",
+ "verified": {
+  "digest": "279fc9072c58d58fc4f7",
+  "worlds": 64,
+  "passed": 58,
+  "tilt_deg": 18.5,
+  "travel": {
+   "steps": 3,
+   "forward_m": 0.184,
+   "left_m": 0.0,
+   "turn_deg": -1.06
+  },
+  "seconds": 8.1,
+  "t": "2027-01-01",
+  "simulator": "7a761289ff"
+ }
+}

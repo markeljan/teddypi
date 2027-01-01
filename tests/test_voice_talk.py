@@ -31,7 +31,7 @@ from teddypi.brain import cli, store
 from teddypi.companion.hearing import Hearing
 from teddypi.companion.sight import Percept
 from teddypi.core import bus, settings
-from teddypi.core.client import WAYS, BodyClient, BodyError
+from teddypi.core.client import LIKE, WAYS, BodyClient, BodyError
 from teddypi.core.feed import EyeWriter
 from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
@@ -3459,6 +3459,13 @@ def test_what_he_does_for_it_without_a_stop_and_what_not(monkeypatch):
         assert says("Turn left by ninety degrees.", "turn_left 90") is None and [s["count"] for s in sent] == [8, 5]
         looks[0] = True
         assert says("Yes, like that.", "walk_forward", count=3) == ({}, [])  # he has more than that before him
+        so = {"walk": "walk_zombie"}  # he walks like somebody else, and goes on so until they want it otherwise
+        assert says("Keep going.", "walk_forward", **so) == ({"count": 40}, []) == says("Keep going.", "walk_zombie", **so)
+        assert says("A bit to the left.", "turn_left", **so) == says("A bit to the left.", "walk_forward", **so) == (
+            {"turn": 20}, [])
+        for words, move, how in (("And now like a penguin.", "walk_penguin", so), ("Walk normally.", "walk_forward", so),
+                                 ("Now walk like a zombie.", "walk_zombie", {})):
+            assert says(words, move, **how) is None and not sent, words
         assert says("That's far enough to the left.", "stand") == ({"heading": 10.0}, [])
         goes[0] = 40.0
         assert says("Left.", "turn_left") == ({"turn": 45}, [])  # and once more
@@ -5527,6 +5534,11 @@ def test_his_own_way_to_walk_is_how_he_walks(house, monkeypatch, tmp_path):
             assert got[-1]["usual walk_forward"] == "my_walk_forward" == usual.of("walk_forward")
             await ask(h, "Walk like you used to.", lambda e: e.calls("settings", to="default"))  # which one he leaves out
             assert usual.of("walk_forward") == "walk_forward"
+            await soon(lambda: not h.hub.body_now().busy, 30)
+            await ask(h, "From now on walk like a penguin.", partial(set_to, to="walk_penguin"))
+            assert got[-1]["usual walk_forward"] == "walk_penguin" == usual.of("walk_forward") and "you_show_it" in got[-1]
+            await ask(h, "Walk normally again.", partial(set_to, to="default"))
+            assert got[-1]["usual walk_forward"] == "walk_forward" == usual.of("walk_forward")
     asyncio.run(run())
 
 
@@ -5617,7 +5629,8 @@ def test_which_of_those_they_have_seen_they_mean(heard, ones):
 
 def test_he_knows_how_long_his_steps_get():
     from teddypi.lab.steps import KINDS
-    assert {m: k.longest for k in KINDS.values() for m in k.moves if m in WAYS} == MOST_STRIDE
+    longest = {m: k.longest for k in KINDS.values() for m in k.moves if m in WAYS}
+    assert longest | dict.fromkeys(LIKE, longest["walk_forward"]) == MOST_STRIDE
 
 
 def test_he_takes_bigger_steps_and_goes_on_so(walks, stretched):
