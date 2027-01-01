@@ -177,7 +177,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `practised` | the lab | One of them is through: `name`, `says`, `worked`, `why` not, `gone` (he gives it up), `n`, `of`, and `first` for an everyday move that his body had never done |
 | `setting` | whoever changed it | A setting has another value now: `name`, `was`, `is`, `text` (a sentence), `after` (programs that have it only after a new start) |
 | `built` | his workshop | What he builds into himself is there (`ok`), waits for a yes (`asks`), waits until a coding agent can work again (`waits`, not `ok`) or did not work (`why`): `name`, `what` (he calls it that), `says` (a sentence), `show` ({"ability", "given"} or {"move"}; `workshop.show(name)` does it), `undone` |
-| `did`, `broke` | his abilities | One that went on after its answer is through: `ability`, `s` (how long it took), `ok`, `says`, `why`; one that watches for something fails: `ability`, `why` |
+| `did`, `broke` | his abilities | One that went on after its answer is through: `ability`, `s` (how long it took), `ok`, `says`, `why`; one that watches for something fails: `ability`, `why`. `being_put_right`: that was a mistake in it, and his workshop is at it |
 | `heard`, `said` | voice, mind, the lab's chat | What he heard and said: `text`, `via` |
 | `seen` | voice | Something new in front of him: `text`, `what` (arrival, gesture, or what is remarkable), `people` (how many), `gesture` |
 | `home.*`, `seen.*`, `eval.desk` | home | Devices, the desk camera, and its score of a finished job (by `job` id) |
