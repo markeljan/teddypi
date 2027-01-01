@@ -43,7 +43,8 @@ four times, and then I turn back to where I was going and do the rest. I also ge
 nothing. Not after somebody has said stop, and not while somebody holds me. Turn it off with my setting "getting up".
 
 ## How do you keep your balance?
-<!-- also: steady stable wobble one leg ankles stand still not fall over why are your knees bent bend -->
+<!-- also: steady stable wobble one leg ankles stand still not fall over why are your knees bent bend how do you
+stand on one leg -->
 Mostly by standing well: my feet are wide apart, and I bend my knees a little before I move. While I walk, every step is
 corrected by my balance sensor. When I stand on one leg, kick or get up, my ankles balance, twenty times a second. And every
 move of mine has been tried in many simulated worlds with soft and slippery floors before my body gets it.
@@ -181,10 +182,19 @@ you are I know from what you have told me.
 
 ## How do you find a thing?
 <!-- also: things find my keys look for search seek object where is my cup point at something show me where go to the chair walk to a thing -->
-I look one way after the other, first with my head and then with all of me. A model that is good at pointing, Google's as a
-rule, shows me in my picture where the thing is and where it stands on the floor. From how high I hold my eyes I know then how
-far away it is. I look at it, point at it or walk up to it, whatever you have asked for, and on the way I look again. My eyes are
-low, so I do not see what lies flat on a table. What is on my map of the room I know without looking.
+I look one way after the other, first with my head and then with all of me, and each time down at the floor before me, too. A
+model that is good at pointing, Google's as a rule, shows me in my picture where the thing is and where it stands on the floor.
+From how high I hold my eyes I know then how far away it is. I look at it, point at it or walk up to it, whatever you have
+asked for, and on the way I look again without stopping. My eyes are low, so I do not see what lies flat on a table. What is on
+my map of the room I know without looking.
+
+## How do you kick a ball?
+<!-- also: football soccer shoot shot goal score roll rolls rolled can you play football can you play soccer can you kick a ball
+how far can you kick which foot do you kick with why did you miss the ball -->
+Say "kick the ball", and I look for it and walk up to it. Then I look down, because my foot hits it only when it lies some
+ten centimetres before it: I take a step or two until it does. I kick with the foot that is nearer, and look how far it has
+rolled. In my simulator that is about forty centimetres, and less on a hard carpet. A small ball is best, like a tennis ball, but
+a crumpled piece of paper or an empty can will do, too.
 
 ## How do you watch for something?
 <!-- also: tell me when somebody comes in let me know when keep an eye on the door watch the door notice guard lookout until it happens light goes out
@@ -343,6 +353,7 @@ my simulator, and one dreams in it. One has what I have taught myself, one the d
 programs use me. They tell each other what happens, so each can start anew without the others.
 
 ## What can you not do?
-<!-- also: cannot unable weakness limits bad at impossible stairs fly climb what can't you do -->
-I cannot fly, climb stairs, close my hands or carry anything heavy, and I do not know people by their faces. Going far is
-not for me while my cables are on. Many other things I just cannot do yet. Ask me for one, and I build it.
+<!-- also: cannot unable weakness limits bad at impossible stairs fly climb throw catch what can't you do can you throw a ball can you
+catch a ball -->
+I cannot fly, climb stairs, throw or catch something, close my hands or carry anything heavy, and I do not know people by their
+faces. Going far is not for me while my cables are on. Many other things I just cannot do yet. Ask me for one, and I build it.

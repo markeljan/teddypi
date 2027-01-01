@@ -47,7 +47,8 @@ small one has none.)
   you are through. Never end a program by its name (`pkill`): what runs him has the same names.
 - What uses his eyes you try in a drawn room, not with pictures of theirs: `python tools/model_eval/playroom.py 3 &`. A few seconds
   later it says what stands where, and then `BodyClient()`, `Eye("head")` and `look_around` in your shell are a Teddy who stands,
-  looks, turns and walks in that room, through his own lens, every step over at once. `ask` shows the pictures to his real models.
+  looks, turns and walks in that room, through his own lens. All of it is over at once, but a walk without `wait=True` takes its time
+  there, too, and can be steered. `ask` shows the pictures to his real models.
   Another number is another room, and with `--at X Y DEG` somebody sets him down elsewhere in it. His cables hold him there as they do
   at home: 120 degrees to each side, and with `--turned 100` he has used up most of it to the left. Hold what comes out against what
   it said: what is missing, too low, turned round? What he makes to look at (a page), look at it yourself.

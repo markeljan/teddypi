@@ -10,7 +10,7 @@ from teddypi.mind import myself
 
 SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "practise", "update yourself", "forget that",
         "a bit to the left", "straight on now", "a bit further", "ten more steps", "map this room",
-        "tell me when somebody comes in", "show me all your waves", "use that one from now on"}
+        "tell me when somebody comes in", "show me all your waves", "use that one from now on", "kick the ball"}
 
 
 @pytest.mark.parametrize("asked, of", [
@@ -27,7 +27,8 @@ SAID = {"stop", "wait", "hold on", "slower", "bigger", "with the other hand", "p
     ("Can I drive you with my phone?", "steer you"), ("Why do you interrupt yourself?", "interrupt yourself"),
     ("Why do you stop talking in the middle of a sentence?", "interrupt yourself"), ("How far can you walk in one go?", "walk"),
     ("What can't you do?", "can you not do"), ("How do you find my keys?", "find a thing"), ("How do you wave?", "wave"),
-    ("How do you know when somebody comes in?", "watch for something"), ("How do you copy my pose?", "copy somebody")])
+    ("How do you know when somebody comes in?", "watch for something"), ("How do you copy my pose?", "copy somebody"),
+    ("Can you play football?", "kick a ball"), ("Can you throw a ball?", "can you not do"), ("How do you stand on one leg?", "balance")])
 def test_a_plain_answer_comes_first(asked, of):
     first = myself.find(asked)[0]
     assert first.where.startswith(myself.PLAIN) and of in first.where
