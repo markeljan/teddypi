@@ -68,6 +68,7 @@ class Steered:
     finish: Callable[[], None] | None = None  # a walk: puts his feet together with one more step, and is done
     steer: Steer | None = None  # ... or changes it on the way, a walk ahead or back and a turn on the spot
     tells: Callable[[], str | None] | None = None  # what he has just found out, in his words, once
+    twists: bool = False  # a quick turn: whatever comes next waits until he has finished the twist he is in
 
 
 @dataclass
@@ -345,7 +346,8 @@ class MoveBook:
             nonlocal legs
             n = max(1, round(legs.left / each)) if walks else count
             legs = gait.made(row, n)
-            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks or turns else None)
+            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks or turns else None,
+                           twists=isinstance(legs, gait.Pivot))
 
         def steer(off: float | None, more: int | None, turn: float, within: Callable[[float], float]) -> tuple[int, float]:
             if legs.ending:

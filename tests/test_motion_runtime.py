@@ -20,6 +20,7 @@ from teddypi.teddyd.body import EVERYDAY_TILT, POSTURE_TILT, Body
 from teddypi.teddyd.client import TeddydError
 from teddypi.teddyd.leash import At, Leash, Step
 from teddypi.teddyd.motor import IDS
+from teddypi.teddyd.movebook import Steered
 from teddypi.teddyd.server import Teddyd
 
 
@@ -397,6 +398,34 @@ def test_a_newer_job_waits_until_he_is_down_when_he_leans_already(everyday, move
     assert robot.perform(move, 1, quiet) is ends and robot.cancelled.is_set() is not ends
     robot.cancel()  # and that was all of it
     assert robot.cancelled.is_set()
+
+
+@pytest.mark.parametrize("twists, by", [(True, "cancel"), (False, "cancel"), (True, "stop")])
+def test_a_newer_job_waits_for_the_twist_he_is_in(everyday, twists, by):
+    """Told to bow right after he had begun to turn he was cut off with a foot in the air, and fell (2026-12-31)."""
+    robot, _ = everyday
+    sent, left = [], [9]
+
+    def step(senses, dt):
+        left[0] -= 1
+        sent.append(left[0])
+        if len(sent) == 2:
+            getattr(robot, by)()
+        return {1: 500} if left[0] else None
+
+    def control(name, step):
+        while step(0.05) is not None:
+            if robot.cancelled.is_set():
+                return False
+        return True
+
+    robot.motor.control, robot.job, robot.book.near_the_floor = control, 1, lambda name: False
+    robot.strained, robot._too_low, robot._too_warm = lambda: "", lambda guard: False, lambda guard: False
+    turn = Steered("quick_left", step, {"gait": "quick_left"}, lambda: left.__setitem__(0, min(left[0], 3)), twists=twists)
+    Body._motions(robot, [turn], quiet)
+    assert robot.cancelled.is_set() and robot.abort_reason is None
+    assert sent == ([8, 7, 2, 1, 0] if twists and by == "cancel" else [8, 7])
+    assert robot.halts == ([] if twists and by == "cancel" else [by == "stop"])
 
 
 @pytest.mark.first

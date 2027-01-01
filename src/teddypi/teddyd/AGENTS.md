@@ -26,7 +26,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
   `Body.posture`). On his knees a gesture of the arms moves the arm servos alone and the legs stay off; everything else
   first gets him up. Half way down (a stop, a push) he is simply somewhere on the floor, and the usual get-ups fit.
 - The newest request takes over at once, only from a get-up it does not: half way up nothing else can begin (`Body.recover`).
-  Nor from a way down to the floor once he leans: turning back there he fell (`Body.cancel`). A stop ends both at once.
+  Nor from a way down to the floor once he leans, nor from the twist of a quick turn: cut off there he fell (`Body.cancel`).
+  A stop ends all of them at once.
 - After a fall outside a job he gets up by himself, five times in ten minutes at most (`TEDDYPI_SELF_RIGHT=0` turns this
   off): only after a fast fall with a hit that ends within 3 s, never in somebody's hands, and never after any `stop` or
   `torque` request until somebody asks for a move (`stay_down`). When he can't, `warn` says why.

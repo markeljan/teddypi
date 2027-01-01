@@ -73,6 +73,7 @@ class Guard:
     steer: Steer | None = None  # ... and changes it on the way
     ends: str = ""  # ... and this is it: his cables, his battery, a warm joint, or something in his way
     why: str = ""  # what he says of his cables, or of what is in his way: whoever watches it has seen it
+    twists: bool = False  # a quick turn, which a newer job does not cut off
 
 
 @dataclass
@@ -261,10 +262,12 @@ class Body:
     def cancel(self) -> None:
         """End the job, a newer one takes over: the servos finish the frame they are in or follow the new move. Only a
         get-up is played to its end: half way up nothing else can begin. And so is the way down to the floor as soon as he
-        leans: from there he fell in 19 of 48 simulated tries to be back in the stand (2026-12-31)."""
+        leans: from there he fell in 19 of 48 simulated tries to be back in the stand (2026-12-31). A quick turn ends with
+        the twist he is in: cut off in his first second of turning he fell in 33 of 764 simulated tries, like this in 3."""
         self.overtaken = True
         leans = max(self.senses.tilt or 0, self.senses.ahead) > UPRIGHT_DEG  # or is about to
-        if not self.rising and not (self.sinking and leans):
+        twists = (guard := self._guard) is not None and guard.twists
+        if not self.rising and not (self.sinking and leans) and not twists:
             self.cancelled.set()
             self.motor.halt(freeze=False)
 
@@ -327,6 +330,7 @@ class Body:
                             **(m.plan if isinstance(m, Steered) else {"frames": [[f.ms, f.pos] for f in m.frames]}))
                 guard.feels = isinstance(m, Steered) and m.tells is not None
                 guard.walks = isinstance(m, Steered) and m.finish is not None
+                guard.twists = isinstance(m, Steered) and m.twists
                 guard.steer = m.steer if isinstance(m, Steered) else None
                 steer = functools.partial(self._steer, m, guard, say)
                 if not (self.motor.control(m.name, steer) if isinstance(m, Steered) else self.motor.play(m)):
@@ -340,6 +344,8 @@ class Body:
         finally:
             with self._tripping:
                 self._guard = None
+            if self.overtaken and guard.twists:
+                self.cancelled.set()
         if self.abort_reason == "hot":
             say("I'm getting too hot, so I stopped and switched my motors off to cool down.")
         elif self.abort_reason == "tilt":
@@ -361,6 +367,8 @@ class Body:
         if m.finish and (ends := "cables" if (why := self.strained()) else "low_battery" if self._too_low(guard) else
                          "warm" if self._too_warm(guard) else guard.ends):
             guard.ends, guard.why = ends, why or guard.why
+            m.finish()
+        elif m.finish and m.twists and self.overtaken:
             m.finish()
         targets = m.step(self.senses, dt)
         if m.tells and (text := m.tells()):

@@ -250,7 +250,9 @@ No brain is needed for these and none can switch them off:
   interrupted part of the move once more. As soon as his feet carry him both ankles balance (docs/MOVES.md). A newer
   request ends any other move at once, but a get-up is finished first: half way up nothing else can begin. So is the way
   down, to sit, kneel or lie, as soon as he leans or is about to: turning back there he fell in 19 of 48 simulated tries,
-  going on in none of 64, and he stands about a second later (2026-12-31).
+  going on in none of 64, and he stands about a second later (2026-12-31). And so is the twist of a quick turn that he is
+  in: cut off in his first second of turning he fell in 33 of 764 simulated tries, with it in 3, and the next thing begins
+  half a second later. Out of a walk he goes straight into the stand, which threw him in none of 567.
 - **Getting up by himself**, after a fall while he had nothing to do: five times in ten minutes at most, and only after a real
   fall (fast, with a hit, then still within 3 s), also when he leans on something and is not flat on the floor. Not when he slowly sagged down, not in somebody's hands, and not after
   any `stop`, latched or not, or after joints were switched off by hand, until somebody asks him for a move. If he cannot,
