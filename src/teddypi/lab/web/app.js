@@ -46,6 +46,8 @@ function renderPills(e) {
     if (st.tether?.on) p.push(`<span class="pill">cables: ${st.tether.away_cm ?? 0} cm, ${st.tether.turned_deg ?? 0}°</span>`);
     p.push(`<span class="pill">torque ${st.torque_on ?? "?"}</span>`);
     const h = st.head || {};
+    for (const [id, ends] of [["headPan", h.range_deg?.pan], ["headTilt", h.range_deg?.tilt]])
+      if (ends) [$(id).min, $(id).max] = ends;
     p.push(h.head_pose_known && h.head_deg
       ? `<span class="pill" title="PWM head servos have no sensor: this is the last commanded angle">head ${h.head_deg.pan}°/${h.head_deg.tilt}° (commanded)</span>`
       : `<span class="pill warn" title="PWM head servos have no sensor; teddyd has not moved the head since it started">head unknown</span>`);
