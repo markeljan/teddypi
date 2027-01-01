@@ -14,7 +14,8 @@
 
 Each room is a carpet that ends somewhere, with things on it, now and then a cable across or somebody's legs, and he looks
 down at it, past his own chest and shoulders, as the lab's model has them.
-"into it" is the mistake that counts: he would walk on, although less than that is free.
+"into it" is the mistake that counts: he would walk on, although less than that is free. "unseen": what is there lies nearer to
+him than what he sees of the floor, so no model can know it.
 """
 
 from __future__ import annotations
@@ -242,6 +243,7 @@ def himself() -> tuple[np.ndarray, np.ndarray] | None:
     return np.stack([(soles.min() + soles.max()) / 2 - back, left, up], 1), np.vstack(faces)
 
 
+@cache
 def begins(tilt: float, pan: float = 0.0, off: float = 0.0, half: float = way.HALF) -> int:
     """From how many cm before his toes on he sees the whole width of the strip that leads so many degrees to his left: what is
     nearer is out of his picture, or his own body is before it."""
@@ -325,7 +327,7 @@ class He:
 def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) -> int:
     """Where something is in his way he asks about several strips on both sides of it at once, which of them leads past it
     (`way.past`)."""
-    asks, off, into, took, knew = way._read, [], 0, [], []
+    asks, off, into, unseen, took, knew = way._read, [], 0, 0, [], []
 
     def read(n: int, strips: list[tuple[View, float]], what: str, on: str | None) -> list[way.Free]:
         for view, lead in strips if out else ():
@@ -342,10 +344,11 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
             cm, what = free(room)
             if not what or cm > NEAR_CM:
                 continue
-            reads, began = [], time.monotonic()
+            reads, sees, began = [], {}, time.monotonic()
 
-            def beside(_, *asked, n=n, reads=reads) -> Future:
-                reads.append(both.submit(read, n, *asked))
+            def beside(_, strips, *asked, n=n, reads=reads, sees=sees) -> Future:
+                sees |= {lead: begins(view.tilt, view.pan, lead, way.HALF + way.MORE) for view, lead in strips}
+                reads.append(both.submit(read, n, strips, *asked))
                 return reads[-1]
 
             with mock.patch.object(way, "beside", beside):
@@ -356,16 +359,19 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
                     goes = str(e)
             knew.append(time.monotonic() - began)
             saw = [strip for one in reads if not one.exception() for strip in one.result()]  # he may not have waited for both
-            wrong = [strip.cm - min(free(room, strip.off)[0], way.LINES[-1]) for strip in saw]
-            off += wrong
-            into += (bad := sum(much > SPARE_CM for much in wrong))
-            print(f"{n:2} {cm:4} cm {what:20} " + ", ".join(f"{strip.off:+.0f}: said {strip.cm:.0f} cm, {much:+.0f}"
-                                                            for strip, much in zip(saw, wrong))
-                  + f"; {goes}, after {knew[-1]:.1f} s" + " into it" * bad)
+            says = []
+            for strip in saw:
+                much = strip.cm - min(is_free := free(room, strip.off)[0], way.LINES[-1])
+                hidden = is_free < sees[strip.off]
+                into += (bad := much > SPARE_CM and not hidden)
+                unseen += hidden
+                off += [much] * (not hidden)
+                says.append(f"{strip.off:+.0f}: said {strip.cm:.0f} cm, {much:+.0f}" + " unseen" * hidden + " into it" * bad)
+            print(f"{n:2} {cm:4} cm {what:20} {', '.join(says)}; {goes}, after {knew[-1]:.1f} s")
     if off:
         print(f"\nhalf of {len(off)} strips are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
-              f"{np.percentile(np.abs(off), 90):.0f}; into it {into}; one side takes {np.median(took):.1f} s, and after "
-              f"{np.median(knew):.1f} he knows where to go")
+              f"{np.percentile(np.abs(off), 90):.0f}; into it {into}, and of {unseen} more he sees too little; one side takes "
+              f"{np.median(took):.1f} s, and after {np.median(knew):.1f} he knows where to go")
     return 0 if off or draws else 1
 
 
@@ -519,7 +525,7 @@ def main() -> int:
     else:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
-    off, feet, into, took, drops = [], [], 0, [], 0
+    off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(tilt)
     for n, (room, he, (got, seconds)) in enumerate(zip(rooms, them, said), args.first):
         cm, what = free(room)
         if args.out:
@@ -528,19 +534,21 @@ def main() -> int:
         if isinstance(got, str):
             print(f"{n:2} {cm:4} cm {what:20} {got[:150]}")
             continue
-        off.append(got.cm - min(cm, lines[-1]))
+        unseen += (hidden := cm < sees)
+        off += [got.cm - min(cm, lines[-1])] * (not hidden)
         took.append(seconds)
         drops += got.drop
-        into += (wrong := got.cm - SPARE_CM > cm)
+        into += (wrong := got.cm - SPARE_CM > cm and not hidden)
         there = room.feet and (math.hypot(*room.feet), math.degrees(math.atan2(room.feet[1], room.feet[0])))
         if there and got.feet:
             feet.append([a - b for a, b in zip(got.feet, there)])
         print(f"{n:2} {cm:4} cm {what:20} said {got.cm:3.0f} cm {got.what + ', down' * got.drop:30} feet " + " said ".join(
-            f"{at[0]:.2f} m {at[1]:+3.0f}" if at else "none" for at in (there, got.feet)) + " into it" * wrong)
+            f"{at[0]:.2f} m {at[1]:+3.0f}" if at else "none" for at in (there, got.feet))
+              + " into it" * wrong + " unseen" * hidden)
     if off:
         print(f"\nhalf of the answers are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
-              f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}; one look takes {np.median(took):.1f} s; "
-              f"in {drops} it goes down there, it says")
+              f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}, and {unseen} more he cannot see; one look "
+              f"takes {np.median(took):.1f} s; in {drops} it goes down there, it says")
     if feet:
         far, aside = np.abs(feet).max(0)
         print(f"{len(feet)} times he saw their feet where they were, at worst {100 * far:.0f} cm and {aside:.0f} degrees off")
