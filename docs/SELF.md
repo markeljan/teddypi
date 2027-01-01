@@ -144,6 +144,9 @@ there about something that he has built would stay on GitHub when he takes it ba
 - **His page** (`workshop/page.py`, "What he built" on his dashboard, `/made/`): what he is building and has built, each with the
   button that takes it out or puts it back in, what his abilities show, and his settings. It needs neither his voice nor a coding
   agent, so it is the way back when a change has broken those.
+- **Taken back** can be whatever he has built, also months later. An update gives his commits other names, and he tells Git to keep
+  the old ones as well (`shop.catch_up`). A coding agent takes it out where his code has changed in the same places since, or where
+  Git does not have the commits, as on a new SD card. That takes it some minutes, and he says when it is out, or why it is not.
 - **When no coding agent can** (its plan is used up, a sign-in is over) the wish stays. He says what he needs, and goes on by
   himself within a minute of when one can again (`shop.go_on`), for up to eight days.
 - **Asked first** is only what is about his joints, their protection or how he stops (`teddyd/`, `hal/`, the engine of his ears): it

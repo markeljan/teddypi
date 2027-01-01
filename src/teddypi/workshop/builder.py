@@ -290,7 +290,8 @@ class Build:
             self._remove()
         git("push", "-q", "-f", "origin", self.branch, check=False)  # to be seen on GitHub while it is tried
         if not at_once:
-            self.over.wait(max(0.0, KEEP_S - (time.time() - self.b.get("live_at", 0))))
+            since = time.time() - self.b.get("live_at", 0)  # less than nothing where his clock is behind
+            self.over.wait(KEEP_S - min(KEEP_S, max(0.0, since)))
         if self._mine():
             publish(self.name)
         publish_due()
@@ -576,9 +577,13 @@ class Build:
                     shutil.copy2(at, self.tree / f)
                 else:
                     (self.tree / f).unlink(missing_ok=True)
-        elif (was := commits(shop.taken(self.b))) and (self.b.get("redo") or not self.b["live"]):
+        elif (out := shop.taken(self.b)) and (self.b.get("redo") or not self.b["live"]):
+            if not _there(out):
+                return (f"This was in him, was taken back, and is to come back: {self.b['wish']}. He said of it: "
+                        f"\"{self.b.get('says', '')}\" Git does not have it any more, so build it anew.")
             try:
-                git("cherry-pick", *was, cwd=self.tree)
+                if was := commits(out):
+                    git("cherry-pick", *was, cwd=self.tree)
             except RuntimeError as e:
                 git("cherry-pick", "--abort", cwd=self.tree, check=False)
                 return (f"This was in him, was taken back, and is to come back: {self.b['wish']}. His code has changed meanwhile in the same "
@@ -771,7 +776,18 @@ class Build:
         n = len(self.b["live"])
         self.update(live=[*self.b["live"], self.b["merging"]], merging=None, taken=None, settled=self.b.get("settled", n),
                     behind=[*self.b.get("behind", ()), n] if self.quiet else self.b.get("behind", []))
+        if (out := self.b.get("undoes")) and shop.file(out[0]).exists():
+            Build(out[0])._out(out[1])
         return ""
+
+    def _out(self, out: list[list[str]]) -> None:
+        """These changes, its last ones, are not in him any more."""
+        b = shop.load(self.name)
+        if b["live"][(n := len(b["live"]) - len(out)):] != out:
+            return  # somebody has had another word on it since
+        self.update(live=b["live"][:n], published=min(b.get("published", 0), n), settled=min(b.get("settled", n), n), taken=out,
+                    behind=[k for k in b.get("behind", ()) if k < n], undone_at=time.time(), lacks=None, leaves=None)
+        self.update(state=self._stays("undone"))
 
     def _tell(self, ok: bool, **more) -> None:
         if self.b.get("unasked"):
@@ -837,6 +853,11 @@ def new_in(changes: list[list[str]]) -> list[str]:
                     continue
             out.append(f)
     return list(dict.fromkeys(out))
+
+
+def _there(changes: list[list[str]]) -> bool:
+    """Does Git still have them? On a new card it has only what was public, and there it may have another name."""
+    return all(git("rev-parse", "-q", "--verify", f"{commit}^{{commit}}", check=False) for one in changes for commit in one)
 
 
 def commits(changes: list[list[str]]) -> list[str]:
@@ -981,43 +1002,59 @@ def undo(name: str) -> None:
     """As it was before the last change that somebody wanted, and also without what he has put right behind it."""
     if (b := shop.load(name)).get("branch"):
         return change_over(name, b["live"][-1][0], back=True)
-    it = Build(name)
+    it, back = Build(name), []
     with it._alone():
         if not (out := shop.last(it.b)):  # somebody has done it already
             return it.update(leaves=None)
-        settles = (it.b.get("default") or {}).get("simply")
-        need = {*parts.who(new_in(out[1:] if settles else out)), *(it.b["default"]["after"] if settles else ())}
-        parts.wait_until_free(who := [p for p in parts.PARTS if p in need and p in parts.pids()])
-        with shop.lock("live"):
-            with shop.lock("push"):  # is it on its way to GitHub just now? Then it goes back from there too
-                b, was, mine, back = shop.load(name), git("rev-parse", "HEAD"), commits(out), []
-                left = b["live"][:-len(out)]
-                public = commits(b["live"][len(left):b.get("published", 0)])
-                if not public and commits([[out[0][0], was]]) == mine:
-                    git("reset", "-q", "--keep", out[0][0])
-                elif mine:
-                    try:
-                        git("revert", "--no-edit", *reversed(mine))
-                    except RuntimeError:
-                        git("revert", "--abort", check=False)
-                        it.update(leaves=None)
-                        return shop.start(f"Take back what the commits {' '.join(c[:9] for c in mine)} have built ({shop.called(b)}). What "
-                                          "was built later stays") and None
-                    back = commits([[was, "HEAD"]])[len(mine) - len(public):]  # the last is about the first
-                n = len(left)
-                it.update(live=left, published=min(b.get("published", 0), n), settled=min(b.get("settled", n), n), taken=out,
-                          behind=[k for k in b.get("behind", ()) if k < n], undone_at=time.time(), lacks=None,
-                          leaves=None)
-                it.update(state=it._stays("undone"))
-            with parts.alone(who):
-                wrong = into_work(files_of(out), who, parts.pids())
-            if settles:
-                made(b, "was")
-            os.sync()
-            git("push", "-q", "origin", "--delete", it.branch, check=False)
-        it._tell(not wrong, undone=True, says=f"I have taken {shop.called(b)} back.", show=None, why=wrong[:600])
+        try:
+            back = _take_out(it, out)
+        except Exception as e:  # he has said that he does it
+            log.exception("%s", name)
+            it.update(leaves=None)
+            it._tell(False, undone=False, says=f"I could not take {shop.called(it.b)} back.", show=None,
+                     why=str(e).partition("\n")[0][:300].rstrip(" :"))
     if back:
         push(back)
+
+
+def _take_out(it: Build, out: list[list[str]]) -> list[str]:
+    """These changes, its last ones, out of his running code. The commits that do the same on GitHub."""
+    def by_an_agent(what: str) -> list[str]:
+        it.update(leaves=None)
+        which = f"the last change of {shop.called(it.b)}" if len(out) < len(it.b["live"]) else shop.called(it.b)
+        shop.start(f"Take {which} out again: {what}. What was built later stays", undoes=[it.name, out], yes=True)
+        return []
+
+    if not _there(out):
+        word = f", and the last word on it was \"{it.b['words'][-1]}\"" if it.b["words"] else ""
+        return by_an_agent(f"he had built it for the wish \"{it.b['wish']}\"{word}. He says of it: \"{it.b.get('says', '')}\" It is "
+                           "among his commits (`git log --author=Teddy --stat`)")
+    settles = (it.b.get("default") or {}).get("simply")
+    need = {*parts.who(new_in(out[1:] if settles else out)), *(it.b["default"]["after"] if settles else ())}
+    parts.wait_until_free(who := [p for p in parts.PARTS if p in need and p in parts.pids()])
+    with shop.lock("live"):
+        with shop.lock("push"):  # is it on its way to GitHub just now? Then it goes back from there too
+            b, was, mine, back = shop.load(it.name), git("rev-parse", "HEAD"), commits(out), []
+            public = commits(b["live"][-len(out):b.get("published", 0)])
+            if not public and commits([[out[0][0], was]]) == mine:
+                git("reset", "-q", "--keep", out[0][0])
+            elif mine:
+                try:
+                    git("revert", "--no-edit", *reversed(mine))
+                except RuntimeError:
+                    git("revert", "--abort", check=False)
+                    return by_an_agent(f"that is what the commits {' '.join(c[:9] for c in mine)} have built, and his code has changed "
+                                       "in the same places since")
+                back = commits([[was, "HEAD"]])[len(mine) - len(public):]  # the last is about the first
+            it._out(out)
+        with parts.alone(who):
+            wrong = into_work(files_of(out), who, parts.pids())
+        if settles:
+            made(b, "was")
+        os.sync()
+        git("push", "-q", "origin", "--delete", it.branch, check=False)
+    it._tell(not wrong, undone=True, says=f"I have taken {shop.called(b)} back.", show=None, why=wrong[:600])
+    return back
 
 
 # ---- another version of all of him ----------------------------------------------------------------------------------
@@ -1211,7 +1248,8 @@ def publish_due() -> None:
 
 def publish(name: str) -> None:
     b = shop.load(name)
-    if not (why := push(commits(b["live"][b.get("published", 0):]), b)):
+    new = b["live"][b.get("published", 0):]
+    if not (why := push(commits(new), b) if _there(new) else "Git does not have it any more"):
         if (now := shop.update(name, unpublished=""))["state"] == "live" and shop.public(now):
             shop.update(name, state="kept")
         git("push", "-q", "origin", "--delete", f"teddy/{name}", check=False)

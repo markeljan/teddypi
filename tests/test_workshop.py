@@ -511,6 +511,57 @@ def test_undo_at_once_and_when_everybody_has_it(teddy, monkeypatch):
     until(lambda: teddy.public("src/teddypi/abilities/whistle.py") is None)
 
 
+def test_what_keeps_him_from_taking_it_back_he_says(teddy, monkeypatch):
+    def no_quiet_moment(*_):
+        raise parts.NotNow("I did not have a quiet moment for it")
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    teddy.built.get(20)
+    monkeypatch.setattr(parts, "wait_until_free", no_quiet_moment)
+    assert workshop.undo() == "I take it back."
+    ev = teddy.built.get(20).data
+    assert not ev["ok"] and not ev["undone"] and ev["says"] == "I could not take my whistle back." and "a quiet moment" in ev["why"]
+    assert teddy.has("src/teddypi/abilities/whistle.py") and not shop.load("whistle")["leaves"]
+
+
+@pytest.fixture
+def renamed(teddy, tmp_path):
+    """He has built a whistle while main went on, so its commit has another name on GitHub, and since an update he runs that one."""
+    subprocess.run(["git", "clone", "-q", str(teddy.github), str(other := tmp_path / "other")], check=True)
+    teddy.commit("somebody else", cwd=other, README="hello")
+    teddy.git("push", "-q", "origin", "main", cwd=other)
+    teddy.agent(({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS),
+                (lambda folder, how: (folder / "src/teddypi/abilities/whistle.py").unlink(), SAYS | {"says": "I no longer whistle."}),
+                ({"src/teddypi/abilities/whistle.py": WHISTLE}, SAYS))
+    workshop.start("whistle")
+    assert teddy.built.get(20).data["ok"]
+    until(lambda: shop.load("whistle")["state"] == "kept" and not shop.alive(shop.load("whistle") | {"spawned": 0}))
+    teddy.git("fetch", "-q")
+    teddy.git("reset", "-q", "--hard", "origin/main")
+    return teddy
+
+
+def test_half_a_year_later_he_still_takes_it_back(renamed):
+    shop.catch_up()
+    for log in filter(Path.is_file, (renamed.his / ".git/logs").rglob("*")):
+        log.write_text(re.sub(r"> \d+ ", f"> {time.time() - 180 * 86400:.0f} ", log.read_text()))
+    renamed.git("gc", "-q", "--prune=now")
+    workshop.undo("whistle")
+    assert renamed.built.get(20).data["undone"] and not renamed.has("src/teddypi/abilities/whistle.py") and len(renamed.told) == 1
+    until(lambda: renamed.public("src/teddypi/abilities/whistle.py") is None)
+
+
+def test_on_a_new_card_git_does_not_have_what_he_built(renamed):
+    renamed.git("reflog", "expire", "--expire=now", "--all")
+    renamed.git("gc", "-q", "--prune=now")
+    assert workshop.undo("whistle") == "I take it back."
+    assert renamed.built.get(20).data["says"] == "I no longer whistle." and not renamed.has("src/teddypi/abilities/whistle.py")
+    assert "Take my whistle out again: he had built it for the wish \"whistle\"" in renamed.told[1][0]
+    assert shop.load("whistle")["state"] == "undone" and not shop.load("whistle")["leaves"]
+    workshop.redo("whistle")
+    assert renamed.built.get(20).data["ok"] and renamed.has("src/teddypi/abilities/whistle.py") and "build it anew" in renamed.told[2][0]
+
+
 def test_a_change_of_what_everybody_has_gets_there_too(teddy):
     where, state = "src/teddypi/abilities/whistle.py", lambda: shop.file("whistle").exists() and shop.load("whistle")["state"]
     teddy.agent(({where: WHISTLE}, SAYS), ({where: WHISTLE.replace("happy", "sad")}, SAYS), ({}, {"ok": False, "why": "I have one mouth"}))
@@ -1339,6 +1390,8 @@ def test_what_breaks_later_he_puts_right_by_himself(teddy):
     name = workshop.start("Whistle when I come in")["name"]
     assert teddy.built.get(20).data["ok"]
     until(lambda: shop.load(name)["state"] == "kept" and not shop.alive(shop.load(name) | {"spawned": 0}))
+    shop.write(shop.file("gone"), shop.load(name) | {"name": "gone", "t": time.time(), "state": "live", "published": 0, "spawned": 0,
+                                                     "live": [["1" * 40, "2" * 40]]})  # Git does not have it: this card is a new one
     (teddy.his / path).write_text(f"{broken}\n")
     shop.mend("whistle", "KeyError: 'happy'")  # somebody is still writing it
     assert len(teddy.told) == 1
@@ -1356,7 +1409,8 @@ def test_what_breaks_later_he_puts_right_by_himself(teddy):
     for _ in range(3):  # and no more than twice a day
         shop.mend("whistle", "KeyError: 'happy'")
     assert shop.mends("hum") and not shop.mends("whistle")
-    assert len([b for b in shop.builds()]) == 2 and len(shop.load(name)["words"]) == 2
+    assert len([b for b in shop.builds()]) == 3 and len(shop.load(name)["words"]) == 2
+    assert shop.load("gone")["unpublished"] == "Git does not have it any more"
 
 
 def test_he_says_which_branches_there_are(teddy):

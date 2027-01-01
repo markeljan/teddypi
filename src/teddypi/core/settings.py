@@ -353,9 +353,9 @@ def _asked() -> Path:
 def _allowed(s: Setting) -> float:
     """So far beyond the usual somebody has let him go, by answering his question."""
     asked = kept(_asked(), {}).get(s.name)
-    if not asked or not 0 <= (since := time.time() - asked["t"]) < SURE_S:
+    if not asked or not 0 <= (since := time.monotonic() - asked["t"]) < SURE_S:
         return 0.0
-    heard = [ev for ev in bus.recent("heard", n=5, max_age_s=since) if ev.t > asked["t"] + READ_S and ev.data.get("to_me", True)]
+    heard = [ev for ev in bus.recent("heard", n=5, max_age_s=since) if ev.age() < since - READ_S and ev.data.get("to_me", True)]
     return asked["off"] if heard else 0.0
 
 
@@ -375,7 +375,7 @@ def change(name: str, value, why: str = "", by: str = "", sure: bool = False, de
         return {"ok": True, **told, "note": "it was that already"} | ({"default": "That is how I am made already."} if default else {})
     off = s.off(new, made)
     if off > max(s.off(was, made), 0.0 if sure else _allowed(s)) and not sure:
-        keep(_asked(), kept(_asked(), {}) | {s.name: {"t": time.time(), "off": off if math.isfinite(off) else 1.0}})
+        keep(_asked(), kept(_asked(), {}) | {s.name: {"t": time.monotonic(), "off": off if math.isfinite(off) else 1.0}})
         return {"ok": False, "ask": f"{s.risk} Do you really want {s.name} to be {spoken(new, s.unit)}?"}
     done = _carry_out(s, was, new, made, why, by)
     return {"ok": True, **told, **({"show": s.show} if s.show else {}), **done,

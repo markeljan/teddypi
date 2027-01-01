@@ -330,6 +330,10 @@ def tell(b: dict, ok: bool = True, **more) -> None:
 def catch_up() -> None:
     """After he was switched off in the middle of it: what he was building goes on, what he was to take back goes, what is live finds
     its way to GitHub, and he begins once more to change to another version of him. A question that nobody has answered he asks again."""
+    # an update gives the commits of what he has built new names, and a month later Git would throw away those by which he takes it back
+    for what in ("gc.reflogExpire", "gc.reflogExpireUnreachable"):
+        if run("git", "config", what, check=False) != "never":
+            run("git", "config", what, "never", check=False)
     for b in reversed(builds()):
         if alive(b):
             continue
@@ -397,9 +401,14 @@ def mend(ability: str, why: str) -> None:
             return
         write(told, kept(told, {}) | {ability: [*_mended(ability), time.time()]})
     log.warning("%s breaks, and he puts it right: %s", ability, why.strip().rpartition("\n")[2])
+
+    def is_from(b: dict) -> bool:
+        with contextlib.suppress(RuntimeError):  # on a new card Git does not have all of them
+            return any(f.startswith(tuple(paths)) for one in b["live"] for f in run("git", "diff", "--name-only", *one).splitlines())
+        return False
+
     for b in builds():
-        if b["state"] in ("live", "kept") and not b.get("branch") and any(
-                f.startswith(tuple(paths)) for one in b["live"] for f in run("git", "diff", "--name-only", *one).splitlines()):
+        if b["state"] in ("live", "kept") and not b.get("branch") and is_from(b):
             more(f"(Nobody has said this. He has noticed it himself, while he used it.) There is a mistake in it, put that right: {why[-1500:]}",
                  b["name"])
             return
