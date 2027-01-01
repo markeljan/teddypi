@@ -352,7 +352,7 @@ def test_a_request_goes_straight_to_the_body(client, monkeypatch):
 
 def test_he_knows_how_long_a_walk_will_take(teddy):
     """He sways before the first step and after the last, once, however many there are: five steps take no 10 s."""
-    for name, n, sim in (("walk_forward", 1, 3.4), ("walk_forward", 3, 5.5), ("walk_forward", 5, 7.6), ("turn_left", 4, 9.6)):
+    for name, n, sim in (("walk_forward", 1, 4.0), ("walk_forward", 3, 6.1), ("walk_forward", 5, 8.2), ("turn_left", 4, 9.6)):
         told = sum(m.duration_ms for m in teddy.body.book.resolve(name, n)) / 1000
         assert told == pytest.approx(sim, abs=0.7), (name, n)
 

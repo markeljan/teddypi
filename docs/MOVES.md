@@ -252,6 +252,9 @@ still knows how the move will end.
   back as well. So he also keeps his weight further forward over his feet than he did on 24 December. A pull that is
   like having his weight 8 mm further back throws him no more often than none (9 of 1086 walks and turns, and 10 of
   1146); one like 14 mm is too much (46 of 1044).
+- **After the last step he comes up slowly** (`rises`, 1.4 s instead of 0.8, since 31 December). In the moment in which he
+  straightened up he tipped over on his back now and then, in worlds like the real carpet after 14 counts 5 of 282 times
+  ahead and 12 of 473 times back. Now it was once in 755.
 - **The whole sole carries him.** On 24 December he was to walk four steps forward and fell, twice: the foot that should
   have been in the air was told to come up by 8 mm and came up by 1, he turned on it by 16 degrees, and the steering
   answered by sliding both feet apart in the middle of walking. Since then his feet come up by 14 mm, really. What was
@@ -1020,13 +1023,26 @@ that he means to keep before a shoe that left 2. He learns it from the carpet th
 too (docs/CORE.md, "Where he stands"), and counts his steps by it (`going.further`).
 
 `go_back(BodyClient())` is "go back to your place": to where his cables were laid out or somebody set him down, looking
-the way he did there. He walks back or ahead, then sideways, and turns last, because walking turns him a little, too; only
-when he faces more than 25 degrees another way he turns first. From further away than 60 cm, which no cable allows, he
-turns to his place and walks there as to any other spot, with a look at the floor, and turns round there. teddyd says
-where he is (`ahead_cm` and `left_cm` in `tether`): it counts his steps and turns, and when he stands still he looks at
-the carpet and puts that right (docs/CORE.md, "Where he stands"). With drawn carpets in front of the simulated Teddy he
-ended 1 to 6 cm from his place. Where he recognizes nothing it goes by his steps alone: 1 to 7 cm in three rehearsals,
-after coming to somebody.
+the way he did there. **The way he has just come he goes backwards** (`going.Backwards`, since 31 December) and in one go,
+up to 1.6 m: as far as his legs say that it is by then, steered twice a second, and in a curve that ends on his place with
+his face ahead. When he comes from further aside than 30 cm he goes straight and turns there. Before, he turned round twice,
+which took longer than the way itself, and each half turn carried him off by a hand's breadth that he made good with side
+steps. In a drawn room, in seconds (the last column on a carpet as hard as the real one):
+
+| from | before | now | hard carpet |
+|---|---|---|---|
+| 65 cm straight ahead of his place | 49 | 18 | 20 |
+| 1.0 m ahead and 50 cm to the left | 58 | 34 | 36 |
+| 1.5 m ahead and 30 cm to the right | 58 | 42 | 45 |
+| 40 cm ahead and 80 to the right | 35 | 27 | 32 |
+
+He stands within 7 cm of his place then, as at any spot he goes to. What is further away than 60 cm, and he has not just come
+straight from there (`going._came_straight`), he cannot know to be free: then he turns to his place and walks there as to
+any other spot, with a look at the floor, and turns round there. The last bit he walks back or ahead, then sideways, and
+turns last, because walking turns him a little, too; only when he faces more than 25 degrees another way he turns first.
+teddyd says where he is (`ahead_cm` and `left_cm` in `tether`): it counts his steps and turns, and when he stands still he
+looks at the carpet and puts that right (docs/CORE.md, "Where he stands"). Where he recognizes nothing it goes by his steps
+alone: 1 to 7 cm off in three rehearsals, after coming to somebody.
 
 `BodyClient().come()` and the tool `go` (docs/MOTION_LAYER.md) ask the desk camera only where he cannot see the floor
 himself, because his neck is locked or his camera is out, say, and before a turn only what it saw a while ago: that he

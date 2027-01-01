@@ -15,8 +15,12 @@ He does not stop for the next look (`Floor`). What throws him is beginning and s
 such a picture. So he takes the next one in passing, early enough, keeps to the strip of floor that has been read, and turns
 to where they are by now step by step. His legs are never told to go further than somebody has seen: should nobody read the
 next picture in time, or nobody be there any more to tell them to go on, they stop by themselves. Then he stands and looks.
-Where he only reckons, back, to the side and close to his place, he takes a few steps at a time. His cable, the stop and his
-balance watch over each step, as always. Whoever sends him somewhere else meanwhile ends it.
+Where he only reckons, to the side and close to a spot, he takes a few steps at a time. His cable, the stop and his balance
+watch over each step, as always. Whoever sends him somewhere else meanwhile ends it.
+
+Back to his place he does not turn round when it is near or when he has just come straight from there (`Backwards`): he goes
+backwards in one go and in a curve, so that he stands on it in the end and looks the way he did there. Turning round twice
+took him longer than the way itself, and each turn carried him off by a hand's breadth.
 
 Something stands in his way, and the spot or the person is behind it: he stops some way before it, looks for a strip of floor
 that leads past it (`way.past`), and goes on from the end of that. Not while he is on his cables, they would catch on it.
@@ -64,6 +68,9 @@ SPOT_CM = 7  # so near to a spot on the floor he is there
 AWRY_DEG = 25.0  # so far round he turns back before he walks to his place, and else when he is there: steps turn him, too
 BEHIND_CM = 20  # what is no further behind him or beside him he reaches without turning round
 FAR_CM = 60  # from further away, which no cable allows, he turns to his place and walks there, and turns again
+CAME_CM = 160  # ... or from further than that, when he has just come straight from there: then nothing stands behind him
+BESIDE_CM = 30  # so far beside the line ahead of his place he bends into it on the way, a quarter as far off the straight one
+BENDS_CM = 20  # and over some such way he does that, or over half of what is left
 CABLE_DEG = 110  # so far to each side he may turn on his cables, with a little to spare. Beyond that he goes backwards
 SPARE_CM = 8  # he stops so far before what is in his way: he reads that off his picture within some 5 cm
 ROUND_CM, CLOSER_CM = 38, 22  # so far before what he walks round: he has to see past it. Is he nearer than that he steps back
@@ -88,6 +95,7 @@ FELL_DEG = 45.0  # tipped further than that he lies, or will
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
 SOON = 5  # times 50 ms, until everybody has heard what that has shown
 MOVES = 20  # so many of his last moves he goes through for the one that took him where he stands
+JUST_S = 600  # whoever came there longer ago does not know any more what stands behind him
 PLACE = "ahead_cm", "left_cm", "turned_deg"
 SAME = 2  # cm or degrees: the same place, in the whole numbers that his legs tell
 AHEAD, BACK, LEFT, RIGHT = "walk_forward", "walk_backward", "step_left", "step_right"
@@ -207,27 +215,37 @@ def _guess(person: dict, out: Went) -> float:
 def go_back(body: BodyClient, may_go: Callable[[str], None] = lambda move: None, quick: bool | None = None,
             walks: dict[str, str] = {}, ahead: Callable[..., Free] = _blindly) -> Went:
     """Back to where his cables were laid out or somebody set him down, looking the way he did there. He knows that from
-    the carpet he sees (teddyd/place.py), within a step; where he does not recognize it only from the steps and turns he
-    made, so about. quick, walks and, from further away, ahead: see `come`."""
+    the carpet he sees (teddyd/place.py), and comes as near as to any spot; where he does not recognize it only from the
+    steps and turns he made, so about. When it is close behind him, or he has just come straight from there, he does not
+    turn round (`Backwards`). quick, walks and, from further away, ahead: see `come`."""
     from_afar, there = None, _to(0.0, 0.0, ahead)
 
     def step(at: dict, turning: Turning, walk: Callable[..., None]) -> bool:
         nonlocal from_afar
+        x, y, home = at["ahead_cm"], at["left_cm"], Backwards(turning, at)
+        far, turned = math.hypot(x, y), at["turned_deg"] if at["on"] else _wrap(at["turned_deg"])
+        behind = x > 0 and abs(y) <= x or far > BEHIND_CM and abs(home.off) < AWRY_DEG
         if from_afar is None:
-            from_afar = not at["on"] and math.hypot(at["ahead_cm"], at["left_cm"]) > FAR_CM
+            from_afar = not at["on"] and far > FAR_CM and not (behind and far <= CAME_CM and _came_straight(at))
         if from_afar and not there(at, turning, walk):
             return False
         from_afar = False
         ahead, left = _from_him(at, 0.0, 0.0)
-        if abs(at["turned_deg"]) >= AWRY_DEG or max(abs(ahead), abs(left)) <= CLOSE_CM and (
-                abs(at["turned_deg"]) >= turning.near):
-            turning.to(turning.heading - at["turned_deg"])
+        if far <= SPOT_CM:
+            if abs(turned) < turning.near:
+                return True
+            turning.to(turning.heading - turned)
+        elif behind:
+            if abs(home.off) < AWRY_DEG:
+                walk(BACK, far, home)
+            else:
+                turning.to(turning.heading + home.off)
+        elif abs(turned) >= AWRY_DEG:
+            turning.to(turning.heading - turned)
         elif abs(ahead) > CLOSE_CM:
             walk(AHEAD if ahead > 0 else BACK, ahead)
-        elif abs(left) > CLOSE_CM:
-            walk(LEFT if left > 0 else RIGHT, left)
         else:
-            return True
+            walk(LEFT if left > 0 else RIGHT, left)
         return False
 
     return _on_his_way(body, step, lambda at: math.hypot(at["ahead_cm"], at["left_cm"]) / 100, may_go, quick, walks)
@@ -347,6 +365,26 @@ def standing_at(body: BodyClient) -> tuple[float, float, float] | None:
             return there if max(abs(at[k] - there[n]) for n, k in enumerate(PLACE)) < SAME else None
         time.sleep(0.05)
     return None
+
+
+def _came_straight(at: dict) -> bool:
+    """He has just come here straight from his place, so nothing stands in between."""
+    here = at["ahead_cm"], at["left_cm"]
+    (x, y), turned = here, at["turned_deg"]
+    for moved in (ev.data for ev in reversed(bus.recent("moved", n=MOVES, max_age_s=JUST_S))):
+        if not _took_him(moved):
+            continue
+        (ahead, left), turn = moved.get("went_cm") or (0.0, 0.0), moved.get("turn_deg") or 0.0
+        if moved.get("recoveries") or abs(turn) >= AWRY_DEG and max(abs(ahead), abs(left)) > BEHIND_CM:  # a fall, or a curve
+            return False
+        turned -= turn  # so he stood before that
+        a = math.radians(turned)
+        x, y = x - ahead * math.cos(a) + left * math.sin(a), y - ahead * math.sin(a) - left * math.cos(a)
+        if math.hypot(x, y) <= BEHIND_CM:
+            return True
+        if abs(x * here[1] - y * here[0]) > OFF_CM * math.hypot(*here):
+            return False
+    return False
 
 
 def _took_him(moved: dict) -> bool:
@@ -590,6 +628,53 @@ class Told(Floor):
 
     def _way(self, place: tuple) -> float:
         return self.goes - 100 * math.dist(place[:2], self.began)
+
+
+class Backwards:
+    """Backwards to his place without a stop, as far as his legs say that it is by then. Where it lies nearly straight behind
+    him, seen from how he looks there, he goes in a curve that ends like that; else straight, and turns when he is there. He
+    does not look where he goes.
+
+    at: where he is now, as the daemon's `tether` has it. off: so many degrees he has to turn for it before he walks."""
+
+    def __init__(self, turning: Turning, at: dict) -> None:
+        self.turning, self.move, self.each, self.told = turning, BACK, 0.0, 0.0
+        x, y = at["ahead_cm"], at["left_cm"]
+        self.ends = 0.0 if abs(y) <= min(x, BESIDE_CM) else math.degrees(math.atan2(y, x))  # so he faces when he is there
+        off = self._aim(x, y)[1] - at["turned_deg"]
+        self.off = off if at["on"] else _wrap(off)  # his cables are wound up one way
+        self.step = math.inf, math.inf  # when he had come a step further, and how many cm were left then
+
+    def walk(self, walks: dict[str, str]) -> float:
+        """Until he is there. Says how many cm that was, as his legs tell."""
+        place, more = _now(self.turning.body).place, further(self.turning.body, BACK)
+        far = 100 * math.hypot(*place[:2])
+        for self.move in walks.get(BACK, BACK), BACK:  # his usual steps, where there is no room for one of the others
+            self.each = self.turning.per_count.setdefault(self.move, 100 * measured(self.move))
+            if more + self.each <= far:
+                break
+        return _steps(self.turning, self.move, max(1, min(FAR, math.ceil((far - more) / self.each))), more, self)
+
+    def __call__(self, now: BodyState, job: int) -> bool:
+        x, y, turned = 100 * now.place[0], 100 * now.place[1], now.place[2]
+        (left, aim), t = self._aim(x, y), time.monotonic()
+        if left < self.step[1] - 100 * ABOUT_M:
+            self.step = t, left
+        if now.tilt > FELL_DEG or left <= STOPS_CM or t > self.step[0] + STUCK_S:
+            return True
+        if t >= self.told + TELL_S:
+            self.told = t
+            with suppress(BodyError):  # he does not walk yet, or puts his feet down already
+                self.turning.body.steer(now.heading + _wrap(aim - turned), min(FAR, math.ceil(math.hypot(x, y) / self.each)),
+                                        job, looks=False)
+        return False
+
+    def _aim(self, x: float, y: float) -> tuple[float, float]:
+        """From there: so many cm it is still along the line that he comes in on, and so many degrees to the left he has to
+        face, so that he comes back onto it."""
+        a = math.radians(self.ends)
+        left, beside = x * math.cos(a) + y * math.sin(a), y * math.cos(a) - x * math.sin(a)
+        return left, self.ends + math.degrees(math.atan2(beside, max(BENDS_CM, left / 2)))
 
 
 def by_sight(move: str) -> bool:

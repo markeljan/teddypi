@@ -317,7 +317,7 @@ def test_he_comes_and_stops_in_front_of_them(ahead, left, guess):
 def test_he_counts_his_steps_with_what_each_walk_adds():
     body = Body(further={"ahead": 6.0, "back": -1.0}, steps=1.0, cable_m=CABLE)
     assert go_to(body, 0.26, 0.0).there and [move for move, _ in body.did] == [AHEAD] and abs(body.x - 0.26) < 0.02
-    assert go_back(body).there and len(body.did) == 3 and abs(body.x) < 0.045
+    assert go_back(body).there and len(body.did) == 2 and abs(body.x) < 0.045
     got = go_to(body, 0.6, 0.0, ahead=sees(lambda: Free(100 * (0.3 - body.x), "a box")))
     assert not got.there and "a box" in got.why and 0.12 < body.x <= 0.31 - SPARE_CM / 100
 
@@ -911,7 +911,39 @@ def test_he_finds_his_way_back(ahead, left, turned):
     body = Body(ahead, left, turned)
     got = go_back(body)
     assert got.there and got.why is None and abs(body.turned) < 12
-    assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+    assert 100 * math.hypot(body.x, body.y) <= SPOT_CM + 1
+
+
+@pytest.mark.parametrize("ahead, left, turned, turns", [
+    (0.47, 0.04, 8, None), (0.3, -0.09, -20, None), (0.55, 0.2, 24, None), (0.12, 0.0, -14, None),
+    (0.2, 0.4, 60, "quick_right"), (-0.3, -0.35, -140, "quick_left"), (-0.5, 0.0, 185, "quick_left")])
+def test_the_way_he_has_come_he_goes_backwards_without_a_stop(ahead, left, turned, turns):
+    for steps in 1.1, 0.7:  # longer or shorter than he thinks: he goes as far as his legs say by then
+        got = go_back(body := Body(ahead, left, turned, steps=steps))
+        assert got.there and got.walked_cm < 100 * math.hypot(ahead, left) + 5
+        (first, _), *then = body.did  # from further aside he turns when he is there
+        assert first == BACK and {move for move, _ in then} == ({turns} if turns else set())
+        assert abs(100 * body.x) <= CLOSE_CM and abs(100 * body.y) <= CLOSE_CM and abs((body.turned + 180) % 360 - 180) < 12
+
+
+def test_from_a_metre_away_he_goes_backwards_where_he_has_just_come_from(monkeypatch):
+    heard = []
+    monkeypatch.setattr(going, "bus", SimpleNamespace(recent=lambda topic, n, max_age_s: heard, publish=bus.publish))
+
+    def stands(*moves):
+        heard[:] = [SimpleNamespace(data={"move": move, "went_cm": went, "turn_deg": turn} | dict(more))
+                    for move, went, turn, *more in moves]
+        body = Body(1.0, 0.2, 12)
+        assert go_back(body).there and abs(100 * body.y) <= CLOSE_CM and abs((body.turned + 180) % 360 - 180) < 12
+        return {*walks(body)}
+
+    came, wave, turned = (AHEAD, [101.0, 10.0], 6.0), ("wave", [0.0, 0.2], 0.3), ("quick_right", [2.0, 1.0], -40.0)
+    assert stands(came) == stands(("quick_left", [3.0, 1.0], 8.0), came, wave) == {BACK}
+    assert stands((AHEAD, [50.0, 3.0], 2.0), (AHEAD, [49.0, 1.0], 1.0)) == {BACK}  # in two walks
+    assert AHEAD in stands((AHEAD, [100.0, 9.0], 46.0), turned)  # he has come in a curve
+    assert AHEAD in stands() and AHEAD in stands((AHEAD, [40.0, 2.0], 1.0))  # where from, nobody knows
+    assert AHEAD in stands((AHEAD, [60.0, 2.0], 0.0), (LEFT, [0.0, 25.0], 0.0), (AHEAD, [40.0, -5.0], 12.0))  # round something
+    assert AHEAD in stands((*came, ("recoveries", 1)))
 
 
 @pytest.mark.parametrize("ahead, left, turned", [(3.0, -1.5, 120), (-0.4, 2.5, 0), (3.5, 0.0, -10)])
@@ -924,7 +956,7 @@ def test_from_afar_he_turns_to_his_place_and_walks_there(ahead, left, turned):
 
     got = go_back(body, ahead=floor)
     assert got.there and got.why is None and abs(body.turned) < 12 and looks
-    assert abs(100 * body.x) <= CLOSE_CM + 1 and abs(100 * body.y) <= CLOSE_CM + 1
+    assert 100 * math.hypot(body.x, body.y) <= SPOT_CM + 1
     assert sum(n for move, n in body.did if move in (BACK, LEFT, RIGHT)) <= 8 and walks(body).count(AHEAD) <= 3
 
 
@@ -976,8 +1008,8 @@ def test_in_a_hurry_he_walks_fast_where_he_need_not_look_at_the_floor():
 
 
 def test_he_does_not_turn_to_and_fro_for_what_nobody_sees():
-    assert go_back(body := Body(0.3, 0.0, 15)).there and [move for move, _ in body.did][-1] == "quick_right"
-    assert [move[:4] for move, _ in body.did].count("quic") == 1  # when he is there, because walking turns him, too
+    assert go_back(body := Body(0.3, 0.0, 15)).there and {move for move, _ in body.did} == {BACK}  # on the way he turns, too
+    assert go_back(body := Body(0.03, 0.0, 15)).there and [move for move, _ in body.did] == ["quick_right"]
     assert go_to(body := Body(0.0, 0.0, 16), 0.2, 0.0).there and {move for move, _ in body.did} <= {AHEAD, RIGHT}
     assert go_to(body := Body(), 0.02, -0.15).there and {move for move, _ in body.did} == {RIGHT}
 
@@ -993,21 +1025,22 @@ def test_with_long_strides_but_the_last_bit_as_always():
     for move, long in LONG.items():
         travel = {"forward_m": 3 * WAY[long][0], "left_m": 0.0, "turn_deg": 0.0, "steps": 3}
         keep(user_dir() / "moves" / f"{long}.json", {"gait": move, "verified": {"travel": travel}})
-    there, back, spot = Body(), Body(0.3, 0.1), Body()
+    there, back, spot = Body(), Body(0.3, 0.06), Body()
     who = Somebody(there, 2.0, 0.0)
     assert come(there, who, ahead=sees_their_feet(who), walks=LONG).there and walks(there) == [LONG[AHEAD]]
     assert go_back(back, walks=LONG).there
-    assert back.did[0] == (LONG[BACK], 5) and {move for move, _ in back.did[1:]} <= {LONG[BACK], BACK, RIGHT}
+    assert walks(back) == [LONG[BACK]]
     assert go_to(spot, 0.13, 0.0, walks=LONG).there and walks(spot) == [LONG[AHEAD]]
     going.Floor(around.Turning(near := Body()), sees(lambda: Free()), (0.4, 0.0), Free(13.5, "a shoe")).walk(LONG)
     assert walks(near) == [AHEAD] and near.x < 0.06  # there is room for one of his usual steps only
 
 
 def test_on_a_floor_that_eats_half_of_every_step_he_takes_more_of_them():
-    body = Body(0.13, steps=0.5)
-    got = go_back(body)
-    (_, few), (_, more) = body.did
-    assert got.there and more >= few and got.walked_cm == pytest.approx(100 * (0.13 - body.x)) and abs(body.x) < 0.035
+    for errand, body in (go_back, Body(0.25, steps=0.5)), (lambda body: go_to(body, 0.0, -0.13), Body(steps=0.5)):
+        got = errand(body)
+        assert got.there and abs(body.x) < 0.035 and abs(body.y) < 0.14
+    (_, few), (_, more) = body.did  # to the side he takes so many, and looks where he is then; backwards he sees it at once
+    assert more >= few
 
 
 def test_on_his_place_he_stays_and_without_room_he_says_so():

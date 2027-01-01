@@ -310,7 +310,7 @@ def test_bigger_steps_smaller_ones_and_as_before(asks):
         big = asks("walk_forward", size=1.4)
         assert told.get(2).data["name"] == "walk_forward_140" == big["move"]
     assert big["description"] == "Walk forward with steps 40 percent longer than I was made to take, about 9 cm per count."
-    assert big["seconds"] == 1.9
+    assert big["seconds"] == 2.1
     assert big["like"] == {"move": "walk_forward", "tempo": 1.4, "size": 1.4}
     assert measured("walk_forward_140") == pytest.approx(1.4 * measured("walk_forward"))
     assert usual.of("walk_forward") == "walk_forward"  # that was for once
