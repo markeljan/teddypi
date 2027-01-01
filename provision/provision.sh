@@ -182,8 +182,9 @@ for b in teddy teddypi-chat; do ln -sf "$REPO/.venv/bin/$b" /usr/local/bin/$b; d
 amixer -c 0 -q cset name='Mic Capture Volume' 496 && alsactl store || log "  could not set mic gain"
 log "homebridge and teddypi-home (the desk camera and the home's devices)"
 "$REPO/provision/homebridge.sh" || log "  not finished (network?); re-run: sudo $REPO/provision/homebridge.sh"
+# teddypi-net, the keeper of his network, stays as it is: whether it runs is up to the owner (docs/CORE.md)
 for u in teddypi-teddyd.service teddypi-mcp.service teddypi-bootcheck.service teddypi-lab.service teddypi-dream.service \
-         teddypi-abilities.service teddypi-net.service; do
+         teddypi-abilities.service; do
   [[ -f /etc/systemd/system/$u ]] && systemctl enable --now "$u" || true
 done
 # local models (owner, 2026-12-09): off by default, so llama-server (~3 GB) runs only when they are allowed
