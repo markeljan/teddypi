@@ -204,7 +204,8 @@ def test_told_to_end_in_the_middle_of_a_move_he_goes_limp(teddy, caplog):
     until(lambda: teddy.torque() == 0)
     assert teddy.d.recent[-1]["state"] == "cancelled"
     assert not [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
-    assert not {"servo-reader", "worker", "housekeeping", "postman", "neck"} & {t.name for t in threading.enumerate()}
+    his = (*teddy.d.threads, teddy.d.head._thread, teddy.body.senses._reader)
+    assert not [t.name for t in his if t.is_alive()]
 
 
 def answers(c: TeddydClient) -> bool:

@@ -66,6 +66,7 @@ def watching(teddy, monkeypatch):
     cam.start()
     until(lambda: cam.newest() is not None)
     yield teddy
+    d.head.close()  # before the camera: his neck waits for its next picture
     cam.stop()
 
 
