@@ -501,10 +501,10 @@ class Turning:
             time.sleep(TICK_S)
         return True
 
-    def passing(self) -> View:
+    def passing(self, tilt: float) -> View:
         """What he sees in the middle of a walk, at the calmest moment of a whole step: his head turns and tips by up to 60
-        degrees a second, then by 10 to 20, and that blurs his picture by 3 to 5 pixels. While his neck moves his head he waits
-        for that first. BodyError: he sees nothing clearly."""
+        degrees a second, then by 10 to 20, and that blurs his picture by 3 to 5 pixels. But first he waits until his head has
+        got down to `tilt`, and his body knows that. BodyError: he sees nothing clearly."""
         eye, seq, began, calm, best = Eye("head"), 0, time.monotonic(), SHAKY_DPS, None
         end = began + PASSING_S
         while (frame := eye.next(seq, max(0.0, end - time.monotonic()))) is not None:
@@ -515,6 +515,9 @@ class Turning:
             if not len(rows):
                 continue
             at = int(np.abs(rows["mono"] - frame.taken).argmin())
+            if frame.meta.get("head_moving") or not arrived(float(rows["head"][at][1]), tilt):
+                end = min(began + PICTURE_S, time.monotonic()) + PASSING_S
+                continue
             # over some samples: a single one of its coarse axis says little
             turns = float(np.linalg.norm(rows["gyro"][max(0, at - 2):at + 3].mean(0)))
             if turns < calm and abs(rows["mono"][at] - frame.taken) < SAME_S:

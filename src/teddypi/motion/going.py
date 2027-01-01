@@ -614,7 +614,7 @@ class Told(Floor):
         self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
         self.before = before
         self.known: tuple | None = None  # how many steps, and in which direction, as he was told last
-        self.heard = 0.0  # when he asked for that
+        self.heard = self.tries = 0.0  # when he asked for that; from when on he looks again after he saw nothing
 
     def __call__(self, now: BodyState, job: int) -> bool:
         if (t := time.monotonic()) >= self.heard + TELL_S:
@@ -642,7 +642,13 @@ class Told(Floor):
             self.free = Free(AGAIN_CM, at=place, off=_clip(off := towards(place, self.to)[1], ASIDE_DEG))
             if abs(off) > ASIDE_DEG:
                 return  # so far aside he does not see: when he has come round
-        super()._looks_again(place)
+        if time.monotonic() >= self.tries:
+            super()._looks_again(place)
+
+    def _take(self) -> None:
+        super()._take()
+        if self.missed:  # he goes on all the same, and looks again with the next step
+            self.missed, self.tries = 0, time.monotonic() + STEP_S
 
     def _way(self, place: tuple) -> float:
         return self.goes - 100 * math.dist(place[:2], self.began)

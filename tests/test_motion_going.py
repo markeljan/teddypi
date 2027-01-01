@@ -68,12 +68,14 @@ class Body:
         self.bent = 0.0  # until then he keeps his knees bent
         self.wish, self.after = 0, None  # so many looks he was asked for; where his head goes when all is over, after which look
         self.sent = []  # on another errand, and whoever lets him walk has not heard of it yet
+        self.posture = "standing"
         Body.here = self
 
     def now(self):
         Body.here = self
         return SimpleNamespace(heading=300.0 + self.turned, up=(-1.0, 0.0, 0.0), head=(0.0, self.head), mono=0.0,
-                               tilt=80.0 if self.walks and self.walks.fell else 1.0,
+                               tilt=80.0 if self.posture == "lying" or self.walks and self.walks.fell else 1.0,
+                               sitting=self.posture == "sitting", kneeling=self.posture == "kneeling",
                                place=(self.x, self.y, self.turned), job=self.walks.id if self.walks else 0,
                                busy=bool(self.walks))
 
@@ -94,7 +96,7 @@ class Body:
                 "goal_deg": {"pan": 0.0, "tilt": self.head}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
-                "posture": "standing", "newest_job": self.jobs}
+                "posture": self.posture, "newest_job": self.jobs, "stays_down": False}
 
     def act(self, move, count, wait=False, hold_s=0.0, looks=True, eyes=None):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
@@ -103,7 +105,7 @@ class Body:
         x, y = self.x + ahead * math.cos(a) - left * math.sin(a), self.y + ahead * math.sin(a) + left * math.cos(a)
         if self._too_far(x, y):
             raise BodyError("too far for my cables")
-        self.jobs += 1
+        self.jobs, self.posture = self.jobs + 1, "standing"
         self.did.append((move, count))
         if not wait:  # he walks while somebody watches his way
             sways, self.holds = SWAYS_S + BENDS_S * (CLOCK.t > self.bent), hold_s
@@ -230,6 +232,7 @@ class Reading(Look):
             self._says.set_result(ahead(turning, seen=lambda: None, to=to, passing=passing))
         except (BodyError, around.Ended) as e:
             self._says.set_exception(e)
+            self.until = CLOCK.t if passing else self.until  # without a good picture no model is asked
 
     def wait(self, s):
         CLOCK.t += max(0.0, min(s, self.until - CLOCK.t))
@@ -642,15 +645,20 @@ def test_told_how_many_steps_to_take_he_stops_before_what_he_sees():
     left = lambda: 120.0 - 100 * body.x - last  # noqa: E731
     what, looks = told(body := Body(), lambda: Free(left() + last, "a box") if left() < 80 else Free(80.0), 40)
     assert what == "a box" and SPARE_CM - 1 < left() < SPARE_CM + 1 and 3 <= len(looks) <= 5
+    # and a picture or two that show nothing do not leave him blind for the rest of the way
+    seen = iter([BodyError("I see nothing clearly while I walk")] * 2)
+    what, looks = told(body := Body(), lambda: next(seen, None) or Free(left() + last, "a box"), 40)
+    assert what == "a box" and SPARE_CM - 1 < left() < SPARE_CM + 1 and len(looks) == 6
     # and what was only a shadow does not stop him
     what, looks = told(body := Body(), lambda: Free(75.0, "a black cable") if body.x < 0.1 else Free(80.0))
     assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02)
 
 
-@pytest.mark.parametrize("floor, looks", [(Free(80.0), 3), (BodyError("I can't see the floor clearly while I walk"), 2)])
-def test_told_how_many_steps_to_take_he_takes_them_also_where_he_sees_nothing(floor, looks):
+@pytest.mark.parametrize("floor, fewest, most", [(Free(80.0), 2, 3),
+                                                 (BodyError("I can't see the floor clearly while I walk"), 15, 24)])
+def test_told_how_many_steps_to_take_he_takes_them_also_where_he_sees_nothing(floor, fewest, most):
     what, where = told(body := Body(), lambda: floor)
-    assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02) and 2 <= len(where) <= looks
+    assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02) and fewest <= len(where) <= most
 
 
 @pytest.mark.parametrize("turn", [5.0, 20.0, -60.0])

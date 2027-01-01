@@ -105,8 +105,8 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     from teddypi.home import settings
 
     if passing:
-        view = turning.passing()
-        if not arrived(view.tilt, TILT) or _light(view) < BRIGHT:
+        view = turning.passing(TILT)
+        if _light(view) < BRIGHT:
             raise BodyError("I can't see the floor clearly while I walk")
     else:
         if seen is None:

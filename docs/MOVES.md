@@ -989,9 +989,11 @@ he sways before the first step. He is about 20 cm on by the time somebody has re
 begins he does not see, and for up to five steps he does not look at all, because they are over by then. What he sees in his
 way ends the walk 8 cm before it, "I stopped in front of a black cable", and after what he saw from afar he looks once more
 when he is nearer. Nothing else stops him: he was told how many steps, so he takes them also where it is too dark to see or no
-model answers. The whole simulated Teddy, with stand-ins for his camera and the model, stopped 5 to 11 cm before cables that
-lay 55 to 110 cm ahead of his toes, and 7 and 10 cm on a carpet as hard as the real one. His fast walk is too quick for that,
-and behind him and beside him he sees nothing.
+model answers, and looks again with every step. The whole simulated Teddy, with stand-ins for his camera and the model, stopped
+5 to 11 cm before cables that lay 55 to 110 cm ahead of his toes, and 7 and 10 cm on a carpet as hard as the real one. His fast
+walk is too quick for that, and behind him and beside him he sees nothing. Until 2027-01-01 two looks in a row that showed
+nothing left him blind for the rest of the way. In 2 of 32 such walks he looked twice at the same picture, which was older than
+the news that his head had got down, and walked past the bottle that stood before him.
 
 **"A bit to the left" and "ten more steps" do not stop him** (`BodyClient.steer(turn=20)`, `steer(count=10)`). In the
 simulator he has done four fifths of 20 degrees after 1.8 s, of 45 after 3.3 and of 90 after 6.6, and falls no more often

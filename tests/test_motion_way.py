@@ -193,16 +193,15 @@ def test_the_strip_leads_to_where_he_wants_to_go():
 
 
 def test_in_passing_he_neither_stops_nor_moves_his_head():
-    def walks(light=150, tilt=TILT):
+    def walks(light=150):
         him = Him(light)
-        him.passing = lambda: him.did.append("walks on") or replace(him._seen(), tilt=tilt, place=(0.4, 0.1, 5.0))
+        him.passing = lambda tilt: him.did.append("walks on") or replace(him._seen(), tilt=tilt, place=(0.4, 0.1, 5.0))
         return him
 
     free = ahead(him := walks(), ask=lambda *_: SAID, passing=True)
     assert him.did == ["walks on"] and (free.cm, free.what, free.at) == (42, "a black cable", (0.4, 0.1, 5.0))
-    for dim in (walks(light=25), walks(tilt=0.0)):  # one picture is not enough, or shows him the wall
-        with pytest.raises(BodyError, match="clearly while I walk"):
-            ahead(dim, ask=lambda *_: SAID, passing=True)
+    with pytest.raises(BodyError, match="clearly while I walk"):  # one picture is not enough
+        ahead(walks(light=25), ask=lambda *_: SAID, passing=True)
 
 
 def test_he_goes_only_by_floor_that_is_in_his_picture():
@@ -217,7 +216,7 @@ def test_he_goes_only_by_floor_that_is_in_his_picture():
         him.pan = pan
         return him._seen()
 
-    him.pan, him.looks, him.passing = 50.0, looks, him._seen
+    him.pan, him.looks, him.passing = 50.0, looks, lambda tilt: him._seen()
     with pytest.raises(BodyError, match="turned to the side"):
         ahead(him, ask=ask, passing=True)
     assert not asked and ahead(him, ask=ask).cm == 42 and him.pan == 0 and len(asked) == 1
