@@ -75,8 +75,10 @@ FALLS = """
 SINKS = """
 ({ leans }) => leans.map(([lean, doing, wish]) => {
   const is = (value) => ({ value }), said = [], tags = { kneel: ["legs", "rest"], bow: ["body"], wave: ["arms"] };
-  const he = Object.create(page.Teddy.prototype, { tilt: { get() { return this.lean; } }, ahead: { get() { return this.lean; } },
-    posture: { get() { return this.lean ? "standing" : "kneeling"; } }, onHisFeet: { get() { return this.lean < 20 && this.lean > 0; } },
+  const leaning = { get() { return this.lean; } };
+  const he = Object.create(page.Teddy.prototype, { tilt: leaning, ahead: leaning,
+    posture: { get() { return this.lean ? "standing" : "kneeling"; } },
+    onHisFeet: { get() { return this.lean < 20 && this.lean > 0; } },
     handsOnly: is((row) => row.tags.includes("arms")), onHisKnees: is(() => []), interrupted: is(false), motors: is(() => 0),
     segments: is(() => []), moves: is(new Map(Object.entries(tags).map(([name, tags]) => [name, { name, tags }]))),
     on: is((what, about) => said.push([what, about?.name || about])) });
@@ -85,6 +87,22 @@ SINKS = """
   he.lean = 0;  // he is on his knees by now
   if (he.state === "moving") he.finished();
   return [said, he.state];
+})"""
+
+TWIST = """
+({ wishes }) => wishes.map((wish) => {
+  const is = (value) => ({ value }), said = [], rows = ["quick_left", "wave", "bow"].map((name) => [name, { name, tags: [] }]);
+  const turn = Object.create(page.Pivot.prototype, { start: is(() => 0), finish: is(() => said.push("finishes his twist")) });
+  const he = Object.create(page.Teddy.prototype, { tilt: is(3), ahead: is(3), posture: is("standing"), onHisFeet: is(true),
+    interrupted: is(false), motors: is(() => 0), feeling: is(() => ({ now: () => 0 })), facts: is({ walk: { FRAME_S: 0.02 } }),
+    segments: is(() => []), moves: is(new Map(rows)), on: is((what, about) => said.push([what, about?.name])) });
+  he.start({ name: "quick_left" }, { queue: [() => he.steered(turn), () => said.push("and then a wave")] });
+  he.program = he.queue.shift()();
+  if (wish === "go") he.goTo(1, 0); else he.play(wish);
+  he.program = null;
+  he.queue.forEach((next) => next());
+  he.finished();
+  return said;
 })"""
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -283,6 +301,12 @@ def test_asked_for_something_on_his_way_down_the_page_goes_down_first():
     assert there[1] == [[begins, knees, ["done", "kneel"]], "down"] == there[2]  # and for a bow or a walk he gets up again
     assert there[3][0][:2] == [begins, ["moves", "bow"]] and there[4][0][:2] == [["moves", "bow"], ["falls", "bow"]]
     assert there[5][0][1:3] == [knees, ["done", "kneel"]]
+
+
+def test_asked_for_something_in_a_quick_turn_the_page_finishes_the_twist_he_is_in():
+    """Cut off there he fell. What would have come after it is left out."""
+    for wish, said in zip(("bow", "go"), _in_the_page(TWIST, {"wishes": ["bow", "go"]}), strict=True):
+        assert said == [["moves", "quick_left"], "finishes his twist", ["done", "quick_left"], ["moves", wish]]
 
 
 def test_the_page_gets_the_frames_of_a_move_that_flows():

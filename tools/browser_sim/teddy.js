@@ -723,7 +723,7 @@ export class Teddy {
     const row = this.moves.get(name), now = this.posture, wish = { name, count };
     const there = row.to === now && row.tags.includes("rest");  // push-ups end on the floor too, but he does them again
     this.again = this.wish = null;
-    if (this.sinks) this.later(wish);
+    if (this.endsFirst) this.later(wish);
     else if (now === "kneeling" && !this.pulled && (there || this.handsOnly(row))) {
       this.start(wish, { queue: this.onHisKnees(row) });
       if (there) this.on("already", now);
@@ -732,15 +732,21 @@ export class Teddy {
     else this.start(wish);
   }
 
-  // On his way down to the floor he leans already, or is about to: turning back from there he would tip over (Body.cancel in
-  // teddyd/body.py).
-  get sinks() {
-    return this.state === "moving" && Math.max(this.tilt, this.ahead) > UPRIGHT && !!this.moves.get(this.doing?.name)?.tags.includes("rest");
+  // Broken off here he would tip over, so what comes next waits (Body.cancel in teddyd/body.py): in the twist of a quick turn,
+  // and on his way down to the floor as soon as he leans, or is about to.
+  get endsFirst() {
+    if (this.state !== "moving") return false;
+    return !!this.program?.twist || Math.max(this.tilt, this.ahead) > UPRIGHT && !!this.moves.get(this.doing?.name)?.tags.includes("rest");
   }
-  later(wish) { this.wish = wish; this.on("later", this.doing); }
+  later(wish) {
+    this.wish = wish;
+    if (!this.program?.twist) return this.on("later", this.doing);
+    this.program.twist();
+    this.queue = [];
+  }
 
   upFirst(wish) {
-    if (this.sinks) return this.later(wish);
+    if (this.endsFirst) return this.later(wish);
     this.wish = wish;
     if (this.state === "standing" || this.state === "resting" || this.state === "moving") this.down();
   }
@@ -880,7 +886,8 @@ export class Teddy {
   steered(walk, steer = () => {}, sense = this.feeling()) {
     const steps = round(this.facts.walk.FRAME_S / this.dt);
     walk.start(sense.now());
-    return { guard: GUARD_TILT, stepped: sense.stepped, next: () => {
+    const twist = walk instanceof Pivot && (() => walk.finish());
+    return { guard: GUARD_TILT, stepped: sense.stepped, twist, next: () => {
       const feel = sense.now();
       if (walk.done) return null;
       steer(walk);
@@ -892,7 +899,7 @@ export class Teddy {
   // Walks to a point on the floor (metres): turns towards it, walks on, and turns once more when he has come off his way.
   goTo(x, y, again = false) {
     if (this.pulled) return;
-    if (this.sinks || !this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
+    if (this.endsFirst || !this.onHisFeet) return this.upFirst({ name: "go", go: () => this.goTo(x, y) });
     const course = () => {
       const [px, py] = this.place, dx = x - px, dy = y - py, far = Math.hypot(dx, dy);
       const off = around(Math.atan2(dx, -dy) / RAD - this.senses.heading);
@@ -917,7 +924,7 @@ export class Teddy {
   // Steered from outside: wish() says { forward, side, turn } for now, or nothing to stop.
   drive(wish) {
     if (this.pulled) return;
-    if (this.sinks || !this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
+    if (this.endsFirst || !this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
     const { walk, gaits } = this.facts, { ahead } = gaits.walk_backward.gait;
     let back = 0;  // 1: his weight is as far back as `walk_backward` has it. Ahead it is too far in front for a step back
     const steer = (w) => {
