@@ -265,5 +265,7 @@ def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     monkeypatch.syspath_prepend("tools")
     from way_eval import free
 
-    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), things=[], cables=[])
+    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[])
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
+    room.askew = 0.5  # nearer to his right: there the strip reaches it first
+    assert free(room) == (39, "edge")

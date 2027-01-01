@@ -5,8 +5,10 @@
     uv run python tools/way_eval.py --first 24      # 24 others, to see that a change was not made for the first ones
     uv run python tools/way_eval.py --light 0.15    # in the evening, with the lamp off
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
+    uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
+    uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
     TEDDYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
 
 Each room is a carpet that ends somewhere, with things on it, now and then a cable across or somebody's legs, and he looks
@@ -45,6 +47,8 @@ FAR_M, HEADS = (0.5, 0.7, 0.9, 1.2, 1.6, 2.2, 3.0), (0.0, 20.0, 30.0, way.TILT) 
 class Room:
     """x ahead of the middle of his soles, y to his left, metres."""
 
+    on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
+
     def __init__(self, seed: int) -> None:
         dice = random.Random(seed)
         self.edge = dice.uniform(0.25, 1.3), dice.uniform(0.4, 1.1), dice.uniform(0.4, 1.1)  # ahead, left, right
@@ -66,6 +70,24 @@ class Room:
                 self.things += [(x + 0.13, y + side, 0.13, 0.045, 0.08, shoes), (x + 0.19, y + side, 0.055, 0.055, 0.8, jeans)]
 
 
+class Edge(Room):
+    """Somebody has set him down on a table, or he stands at the top of a stair: behind the edge it goes down."""
+
+    def __init__(self, seed: int) -> None:
+        dice, self.seed, self.stair = random.Random(seed), seed, seed % 2 == 1
+        self.things, self.cables, self.feet = [], [], None
+        self.askew = dice.choice((0.0, 0.0, dice.uniform(-0.4, 0.4)))
+        side = (lambda: 0.5) if self.stair else lambda: dice.uniform(0.35, 1.2)
+        self.edge = way.TOES + dice.uniform(0.15, 0.6), side(), side()
+        woods = [("wood", ink) for ink in ((168, 128, 88), (112, 80, 52), (205, 178, 140), (225, 223, 218))]
+        wools = [("wool", ink) for ink in ((150, 143, 134), (95, 100, 110), (190, 180, 160))]
+        self.top = dice.choice(woods[:3] + wools if self.stair else woods)
+        self.low = self.top if self.stair or dice.random() < 0.3 else dice.choice(woods[:3] + wools)
+        self.on = None if self.top[0] == "wool" and dice.random() < 0.5 else "the floor"  # as on his cables, and without
+        self.chair = dice.random() < 0.3 and dice.uniform(-0.25, 0.25)  # before the table, a little to one side
+        self.light = dice.uniform(-0.6, 1.2), dice.uniform(-0.4, 0.4)
+
+
 def free(room, off: float = 0.0) -> tuple[int, str]:
     """How many cm from the tips of his feet on the strip is free that leads so many degrees to his left, and what ends it."""
     c, s = math.cos(math.radians(off)), math.sin(math.radians(off))
@@ -73,7 +95,7 @@ def free(room, off: float = 0.0) -> tuple[int, str]:
         for side in np.linspace(-way.HALF, way.HALF, 9):
             along = way.TOES + cm / 100
             x, y = c * along - s * side, s * along + c * side
-            if x > room.edge[0] or not -room.edge[2] < y < room.edge[1]:
+            if x > room.edge[0] + room.askew * y or not -room.edge[2] < y < room.edge[1]:
                 return cm, "edge"
             for ahead, left, long, wide, tall, _ in room.things:
                 if abs(x - ahead) < long and abs(y - left) < wide:
@@ -89,6 +111,8 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
     """What he sees of it."""
     import mujoco as mj
 
+    if isinstance(room, Edge):
+        return draw_edge(room, tilt, pan)
     spec, box, solid = mj.MjSpec(), mj.mjtGeom.mjGEOM_BOX, {"contype": 0, "conaffinity": 0}
     world, noise = spec.worldbody, np.random.default_rng(1)
     for name, colour, grain in (("carpet", (150, 143, 134), 16), ("wood", (112, 80, 52), 5)):
@@ -108,6 +132,63 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
                            rgba=[*room.ink, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
+    return his_view(spec, tilt, pan)
+
+
+def draw_edge(room: Edge, tilt: float, pan: float) -> np.ndarray:
+    """What he sees where he stands on a table, 74 cm high, or at the top of a stair between two walls."""
+    import mujoco as mj
+
+    spec, solid, noise = mj.MjSpec(), {"contype": 0, "conaffinity": 0}, np.random.default_rng(room.seed)
+    world, turn = spec.worldbody, -math.atan(room.askew)
+    c, s, (ahead, left, right) = math.cos(turn), math.sin(turn), room.edge
+
+    def stuff(name: str, kind: str, ink: tuple, planks: bool) -> None:
+        picture = np.tile(np.array(ink, float), (512, 512, 1))
+        if kind == "wool":
+            picture += noise.normal(0, 16, (512, 512, 1))
+        else:
+            grain = cv2.GaussianBlur(noise.normal(0, 1, (512, 512)), (0, 0), sigmaX=40, sigmaY=1.2)
+            picture += (7 * grain / grain.std())[..., None]
+            picture[:2] *= 0.6 if planks else 1
+            picture[256:258] *= 0.6 if planks else 1
+        spec.add_texture(name=name, type=mj.mjtTexture.mjTEXTURE_2D, width=512, height=512, nchannel=3,
+                         data=np.clip(picture, 0, 255).astype(np.uint8).ravel().tolist())
+        spec.add_material(name=name, texrepeat=[2.5, 2.5], texuniform=True).textures[mj.mjtTextureRole.mjTEXROLE_RGB] = name
+
+    def block(x: tuple, y: tuple, z: tuple, **how) -> None:
+        """From here to there: behind the edge, to the left along it, above what he stands on."""
+        (a, long), (b, wide) = ((sum(span) / 2, (span[1] - span[0]) / 2) for span in (x, y))
+        world.add_geom(type=mj.mjtGeom.mjGEOM_BOX, size=[long, wide, (z[1] - z[0]) / 2], **how, **solid,
+                       pos=[ahead + c * a - s * b, s * a + c * b, sum(z) / 2], quat=[math.cos(turn / 2), 0, 0, math.sin(turn / 2)])
+
+    white, across = {"rgba": [0.85, 0.84, 0.8, 1]}, (-right, left)
+    stuff("top", *room.top, room.stair)
+    stuff("low", *room.low, True)
+    block((-1.5, 0), across, (-0.03, 0), material="top")
+    if room.stair:
+        ends, rise, deep = 12, 0.18, 0.27
+        for n in range(ends):
+            block((n * deep - 0.02, (n + 1) * deep), across, (-(n + 1) * rise - 0.03, -(n + 1) * rise), material="low")
+            block((n * deep - 0.03, n * deep - 0.02), across, (-(n + 1) * rise, -n * rise - 0.03), **white)
+        for y in (-right - 0.02, -right), (left, left + 0.02):
+            block((-1.5, 7), y, (-3, 2), **white)
+        block((7, 7.02), across, (-3, 2), **white)
+        deepest = ends * rise + 0.031
+    else:
+        deepest = 0.74
+        for y in -right + 0.08, left - 0.08:
+            block((-0.1, -0.05), (y - 0.025, y + 0.025), (-deepest, -0.03), material="top")
+        if room.chair:
+            y, dark = room.chair, {"rgba": [0.2, 0.17, 0.15, 1]}
+            block((-0.25, 0.17), (y - 0.21, y + 0.21), (-0.31, -0.27), **dark)  # its seat
+            block((0.16, 0.18), (y - 0.2, y + 0.2), (-0.27, 0.12), **dark)  # its back
+            for a in -0.22, 0.15:
+                for b in -0.18, 0.18:
+                    block((a - 0.015, a + 0.015), (y + b - 0.015, y + b + 0.015), (-deepest, -0.31), **dark)
+        world.add_geom(type=mj.mjtGeom.mjGEOM_BOX, size=[0.02, 5, 2], pos=[2.6, 0, 1.2], **white, **solid)
+    world.add_geom(type=mj.mjtGeom.mjGEOM_PLANE, size=[9, 9, 0.1], material="low", pos=[0, 0, -deepest])
+    world.add_light(pos=[*room.light, 1.9], dir=[0, 0, -1], diffuse=[0.5] * 3, cutoff=90, exponent=0)
     return his_view(spec, tilt, pan)
 
 
@@ -192,7 +273,8 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
 
             with mock.patch.object(way, "beside", beside):
                 try:
-                    goes = f"goes {way.past(He(room, light), 'a ' + what, cm, (2.0, 0.0)).off:+.0f}"
+                    named = f"the edge of the {'stair' if room.stair else 'table'}" if isinstance(room, Edge) else f"a {what}"
+                    goes = f"goes {way.past(He(room, light), named, cm, (2.0, 0.0), on=room.on).off:+.0f}"
                 except BodyError as e:
                     goes = str(e)
             knew.append(time.monotonic() - began)
@@ -327,13 +409,17 @@ def main() -> int:
     p.add_argument("--light", type=float, default=1.0)
     p.add_argument("--draw", action="store_true")
     p.add_argument("--past", action="store_true")
+    p.add_argument("--edge", action="store_true")
+    p.add_argument("--also", default="")
     p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
     args = p.parse_args()
     ensure_gl()
     if args.people:
         return people(args.out, args.draw)
-    rooms = [Room(args.first + n) for n in range(args.rooms)]
+    if args.also:  # before what comes last in the question
+        way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
+    rooms = [(Edge if args.edge else Room)(args.first + n) for n in range(args.rooms)]
     if args.past:
         return past(dict(enumerate(rooms, args.first)), args.light, args.out, args.draw)
     them = [He(room, args.light) for room in rooms]
@@ -341,7 +427,7 @@ def main() -> int:
     def look(he: He) -> tuple[way.Free | str, float]:
         began = time.monotonic()
         try:
-            return way.ahead(he, ask=he.asked), time.monotonic() - began
+            return way.ahead(he, ask=he.asked, on=he.room.on), time.monotonic() - began
         except BodyError as e:
             return str(e), 0.0
 
