@@ -992,6 +992,30 @@ def test_he_stays_down_when_he_lay_down(library, monkeypatch):
         assert [told.get(1).topic for _ in range(2)] == ["moving", "moving"]  # no fall: he lay there because he wanted to
 
 
+@pytest.mark.parametrize("tips_over", [False, True])
+def test_told_to_stop_half_way_down_he_has_not_fallen(library, monkeypatch, tips_over):
+    """He sat propped on his hands, stopped there by somebody, and later he said "I fell backward during sit down"."""
+    teddy = library
+    teddy.lib["sit_down"] = [move("sit_down", 630, 640, ms=900)]
+    with bus.subscribe("fell") as told:
+        teddy.c.call("execute", skill="sit_down")
+        until(lambda: 630 in teddy.arm())
+        teddy.puppet.hit = 2.5
+        teddy.puppet.tip(45, 0.3)  # he drops back onto his hands
+        until(lambda: teddy.body.senses.tilt > 40 and teddy.body.senses.still_for() > 0.1)
+        teddy.puppet.hit = 1.0
+        teddy.c.stop()
+        if tips_over:
+            knock_over(teddy, monkeypatch)
+            assert told.get(6).data["text"] == "I stopped on my way down and tipped over."
+        time.sleep(1.5)
+        teddy.c.call("execute", skill="wave")
+        until(lambda: 620 in teddy.arm(), 5)
+        teddy.puppet.tip(0, 0.25)
+        until(lambda: 700 in teddy.arm(), 5)
+        assert told.get(0.1) is None
+
+
 @pytest.mark.parametrize("then", ["wave", "stop"])
 def test_what_he_is_asked_while_he_gets_up_comes_after_it(library, then):
     teddy = library

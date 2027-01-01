@@ -528,6 +528,10 @@ class Teddyd:
                 ok = body.perform(job.skill, job.count, job.said.append, job.aside)
                 if ok and body.lying():
                     self.upright_t = -1e9  # he lay down, that was no fall
+                elif (not ok and body.abort_reason != "tilt" and (s.tilt or 0) >= UPRIGHT_DEG
+                        and body.book.near_the_floor(job.skill)):  # nor was this, but he may tip over from there
+                    self.tips = Tips(says="I stopped on my way down and tipped over.")
+                    self.fall_rate, self.fall_hit = 0.0, 1.0  # 1 g: he feels nothing but his own weight
             elif job.frames is not None:
                 ok = body.play_frames(job.frames, job.said.append, job.guard_tilt_deg, job.move,
                                       **{k: job.params[k] for k in ("balance", "balance_from") if k in job.params})
