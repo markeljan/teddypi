@@ -248,6 +248,12 @@ def test_a_pose_that_somebody_gave_him_is_left_alone():
     assert talk(0.3, show=("👋",), posed=True) == []
 
 
+def test_while_he_says_that_he_stands_still_he_does():
+    """"Simon did not say it.", and both his arms moved (2027-01-01)."""
+    assert not talk(0.3, text="Simon did not say it.") and not talk(0.3, text="I will stand still until you say green light.")
+    assert talk(0.3, text="Simon said it, and I still like it.")
+
+
 def test_turned_off_he_keeps_still(monkeypatch):
     monkeypatch.setattr(hands, "ON", False)
     assert talk(0.2, show=("👋",)) == []

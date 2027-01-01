@@ -5,12 +5,12 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from test_voice_talk import ask, house, said, soon  # noqa: F401
+from test_voice_talk import ask, camera, house, said, soon  # noqa: F401
 
 from teddypi.mind import accounts, models, soul
 from teddypi.mind.memory import memory
 from teddypi.mind.models import Route
-from teddypi.voice import eleven, whom
+from teddypi.voice import eleven, games, whom
 from teddypi.voice.audio import NEVER
 
 OPUS, QUICK = Route("claude", "claude-opus-5-6", "low"), Route("gemini", "gemini-decision-2")
@@ -591,6 +591,31 @@ def test_what_is_said_to_somebody_else_he_neither_answers_nor_does(house, judge,
             assert h.teddy.moves() and not memory().events(("heard",))[-1]["data"]
             waited, = [float(x[1]) for m in caplog.messages if (x := re.match(r"he waited ([\d.]+) s to know", m))]
             assert 0.2 < waited < 1
+    asyncio.run(run())
+
+
+def test_when_two_others_play_he_does_not_join_in(house, judge, monkeypatch):  # noqa: F811
+    """Rock, paper, scissors: what he has his program says, before his voice has begun to answer (games.py)."""
+    looked = []
+    monkeypatch.setattr("teddypi.voice.talk.models.ask", lambda *_, **__: looked.append(1) or {"sign": "rock"})
+    monkeypatch.setattr(games, "drawn", lambda: "paper")
+    judge.says = {"Rock, paper, scissors": 4}
+
+    async def run():
+        async with house() as h:
+            def won():
+                return [m for m in h.eleven.got if "They have rock, and you have paper." in m.get("text", "")]
+            eyes = asyncio.create_task(camera())
+            await hello(h)
+            await ask(h, "Rock, paper, scissors!", lambda e: e.speaks("Scissors.", 0.3))
+            await soon(lambda: looked)
+            await asyncio.sleep(1)  # whoever talks with him does not wait, and a moment later he knows better
+            assert not {"Paper.", "Scissors."} & set(said()) and not won()
+            judge.says = {}
+            await ask(h, "And with you. Rock, paper, scissors!", lambda e: e.speaks("Scissors.", 0.3))
+            await soon(lambda: "Paper." in said() and won())
+            assert "Scissors." not in said()
+            eyes.cancel()
     asyncio.run(run())
 
 

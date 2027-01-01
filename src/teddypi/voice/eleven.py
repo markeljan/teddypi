@@ -36,11 +36,12 @@ from teddypi.core.files import jot, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
 from teddypi.teddyd.pulse import LOOSE, STUCK, ports
-from teddypi.voice import countdown
+from teddypi.voice import countdown, games
 from teddypi.voice.audio import MIC_RATE, NEVER, Audio, Closer, Speaker
+from teddypi.voice.changes import PARTS
 from teddypi.voice.hands import SIGNS, about_signs
 from teddypi.voice.line import port_of
-from teddypi.voice.talk import A_QUESTION, LONG, TO_SAY, TOOLS, Talk, part_of, stems
+from teddypi.voice.talk import A_QUESTION, COUNT_FIRST, COUNTING_NOW, LONG, TO_SAY, TOOLS, Talk, part_of, stems
 from teddypi.voice.whom import LATE_S, Line, Whom, meant
 
 log = logging.getLogger("teddypi.voice.eleven")
@@ -56,7 +57,8 @@ HUSH_S = 3  # so long after he was interrupted the rest of what he wanted to say
 QUIET_S = 7  # so long the agent waits at most for more after a single word
 HELD_S = 1.5  # ... and mostly after a whole sentence
 CANNOT = "I can't reach my mind right now."
-ALWAYS = CANNOT, LOOSE, STUCK  # sentences that he has recorded, for when nothing can be reached
+BY_HAND = "My arms are loose. Move them, and let go when that was all.", "My turn."  # abilities/teaching.py says them
+ALWAYS = CANNOT, LOOSE, STUCK, *games.ALOUD, *BY_HAND  # recorded, for when nothing can be reached, or not soon enough
 SILENT = "Stay silent. Use it whenever nothing needs saying: the words were not meant for you (a television, people talking " \
          "to each other), or silence is the better answer."
 UNSAID = re.compile(r"\W*skip(_|\s?turn\b|\W*$)", re.I)  # now and then he writes that tool's name and does not call it
@@ -121,7 +123,8 @@ def recorded(text: str) -> bytes:
 def asks_for_it(text: str) -> bool:
     """Is an answer wanted, or that he does something? To "stand still" and "say nothing" silence is the answer."""
     still = STOP_ANY.search(text) or WAIT_WORDS.match(text) or NOT_A_MOVE.search(text) or SAY_NOTHING.search(text)
-    return bool(A_QUESTION.search(text) or FINISHED.search(text) and commands(NAME_FIRST.sub("", text)) and not still)
+    parts = [NAME_FIRST.sub("", text), *re.split(PARTS, text)]  # "Now close your eyes, and then look for me."
+    return bool(A_QUESTION.search(text) or FINISHED.search(text) and any(map(commands, parts)) and not still)
 
 
 def tool_configs() -> dict[str, dict]:
@@ -341,6 +344,7 @@ class ElevenTalk(Talk):
         self.came = False  # has he begun to answer the words that he has?
         self.took_it = False  # ... or has anything come at all, heard or not?
         self.copied: str | None = None  # the words that he had only a copy of such a line for
+        self.played = ""  # ... and the last ones with which a round of a game could have begun
 
     async def _open(self, prompt: str) -> None:
         self.go(self.whom.open())
@@ -405,6 +409,28 @@ class ElevenTalk(Talk):
             raise
         self.go(self._until_heard(text))
         await self._tell(f"<said>You just said aloud: {text}</said>", answer=False)
+
+    def _begins_a_round(self) -> None:
+        """Rock, paper, scissors, and it was said to him: what he has comes from his program (games.py), and at once."""
+        if self.whom.mine and self.played is not self.request:
+            self.played = self.request
+            if games.ROUND.search(self.request) and not self.round:
+                self.round = self.request
+                self.their_hand = self.request, ""  # a look that he asks for himself is the same one
+                self.took_it = self.came = True
+                self._answers()
+                self.go(self._plays_a_round())
+
+    async def _plays_a_round(self) -> None:
+        FOR.set(self.whom.turn)
+        self.has_sign = games.drawn()
+        await self.say(f"{self.has_sign.capitalize()}.")
+        self.n_said += 1
+        await self._sees_their_hand()
+
+    def _in_a_round(self) -> bool:
+        """Until he is told who has won nobody hears what he makes of it himself: "You first.", "Ready." or another sign."""
+        return bool(self.round) and (self.request is self.round or bool(games.SHOWS.search(self.request)))
 
     async def word(self, text: str) -> None:
         await self.account.speak(text, self.audio.speaker)
@@ -484,11 +510,15 @@ class ElevenTalk(Talk):
         never held back."""
         number, wrote = int(ev.get("event_id", self.last)), EMOJI.sub("", ev.get("agent_response", ""))
         text, self.took_it = wrote.partition(TAG)[0], True
+        self._begins_a_round()
         if kind == "audio" and number > self.last:
             self.last, self.begins = number, self.audio.voice_until
-        if kind != "client_tool_call" and time.monotonic() < self.hub.counts_until:
+        ours = self._in_a_round() or time.monotonic() < self.first_word_t
+        if kind != "client_tool_call" and (ours or time.monotonic() < self.hub.counts_until):
             # "Counting on my own. Nearly there.", heard when the new year was a second old (2026-12-31)
             self.dead = max(self.dead, number + 1)
+            if ours:
+                return
         over = number < self.dead or number < self.fresh and time.monotonic() - self.hush_t <= HUSH_S
         if kind == "audio" and over:  # somebody has talked over it
             if self.broken[0] < number:
@@ -567,9 +597,14 @@ class ElevenTalk(Talk):
         """What they want to hear when his body is through he said at once, in a paragraph of its own, and then once more:
         "Sitting down.", an empty line, and "Done. I am sitting now.", 5 of 30 times. When he was to look in the end he said
         "I've taken the steps. Looking now." as he began, beside "Two steps.", 2 of 45 times (2026-12-25)."""
-        if self.counts_later and (n := countdown.begins(words := EMOJI.sub(" ", text).split())) is not None:
+        if (n := self._not_yet(words := EMOJI.sub(" ", text).split())) is not None:
             self.enough = n
             self._no_further()
+            if not self.counts_later:
+                self._begins_to_spy()
+                if not (n or self.n_said):
+                    self.n_said, self.unsaid = 1, self.newest
+                    self.go(self.say(games.LET_ME_LOOK))
             return " ".join(words[:n])
         first, _, rest = EMOJI.sub(" ", text).strip().partition("\n")
         yet = self.will_see and not self.tells
@@ -580,6 +615,9 @@ class ElevenTalk(Talk):
         again = not rest and (self._repeats(self.has_said, first, 0) if not self.has_news else not self.unheard and (
             # "My whistle works again.", the whistle, and "My whistle works again." (2027-01-01)
             self.called and time.monotonic() - self.called_t < AFTER_CALL_S and part_of(first, self.has_said)))
+        # "Close your eyes, count to eight, and then look for me": he counted, called for the walk, and counted once more
+        again = again or self.called and bool(COUNTING_NOW.search(text)) and self._has_counted() and (
+            len(re.findall(r"\bcount\b", self.request, re.I)) == 1 and bool(COUNT_FIRST.search(self.request)))
         if THOUGHT.search(text) or yet and self.n_said and LOOKS.search(text) or ahead or again:
             first = ""
         elif yet and (seen := SEEN.search(first)):  # "Waving. I can only see somebody in a grey coat.", and nobody was there
@@ -589,6 +627,14 @@ class ElevenTalk(Talk):
         self.enough = len(first.split())
         self._no_further()
         return first
+
+    def _not_yet(self, words: list[str]) -> int | None:
+        """From which of these words on it is too early. He counts by the clock later. Or "I spy, with my little eye, something
+        beginning with... let me have a proper look first.", 4 of 4 times (2027-01-01)."""
+        if self.counts_later:
+            return countdown.begins(words)
+        n = games.spies(" ".join(words)) if self.has_spied is not self.request else None
+        return n if n is not None and self._is_to_spy(begins=True) else None
 
     def _repeats(self, said: str, rest: str, n: int) -> bool:
         """ "Five to the right.", an empty line, and "Five to the right. I am moving now.": 4 of 51 answers (2026-12-29). The
@@ -628,7 +674,7 @@ class ElevenTalk(Talk):
             else:
                 self.words[-1][0] += c
         # "Hold it up. Three. Two. One.", and a moment later he counted by the clock, 2 of 6 times (2026-12-31)
-        n = countdown.begins([word for word, _ in self.words]) if self.counts_later else None
+        n = self._not_yet([word for word, _ in self.words])
         if self.enough and THOUGHT.search(" ".join(word for word, _ in self.words)):
             n = 0
         if n is not None and n < self.enough:
@@ -664,6 +710,7 @@ class ElevenTalk(Talk):
             self.came = self.took_it = False
             self.held = [x for x in self.held if x[0] == "client_tool_call"]  # what he would have said, they have talked over
             self.whom.heard(text)
+            self._begins_a_round()
             if asks_for_it(text):
                 self.go(self._not_a_word(text))
 
@@ -715,9 +762,11 @@ class ElevenTalk(Talk):
                 self.unsaid, self.saying = self.last, ""
                 self.audio.speaker.cut()
                 self.hands.end()
+            self.their_hand, self.round = ("", ""), ""
             self.brain.on_overheard()
         elif held:
             log.info("he waited %.2f s to know that he was meant", time.monotonic() - self.whom.turn_t)
+        self._begins_a_round()
         for kind, ev in held:
             self._makes(kind, ev)
         self.came = self.came and mine  # else nobody has heard it, and it may turn out that he was meant after all

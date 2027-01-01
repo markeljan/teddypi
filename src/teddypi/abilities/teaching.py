@@ -14,32 +14,40 @@ from teddypi.motion.around import Ended, Turning
 from teddypi.motion.taught import does, felt, shown
 
 BEGIN = "My arms are loose. Move them, and let go when that was all."
+MINE = "My turn."  # he has noticed that they have let go, and before his arms move they should be out of his way
 ARTICLES = re.compile(r"^(?:(?:the|a|an|my|your|his|her|our|this|that)_)+")
+# "Can you learn a new wave from me?" That is what it is to be, and no name yet: the next lesson would take its place
+ANY_ONE = re.compile(r"(?:(?:new|other|another|different|nice|little|own|one|move|moves|wave|gesture|greeting|dance)(?:_|$))+")
 LAST = "last.json"  # the move that he has been shown last
+SEEN = "you have just done it after them, and they have seen it"
 
 
 @ability
 def learn_move(name: str = "") -> dict:
     """Learn a move from somebody who moves his arms with their own hands: "I'll show you a move", "let me teach you a wave",
-    "learn this", "I move your arms and you remember it". He lets them go loose and says so himself, feels where they are
-    moved, and when they let go he does it himself and keeps it. name: what they call it, if they have said so. Otherwise ask
-    them afterwards and tell `name_move`. Only his arms, 18 seconds at most. To take the pose of somebody who stands in front
-    of him is `copy_pose`.
+    "learn this", "I move your arms and you remember it". At once and without a word: his arms hold on until he says himself
+    that they are loose. He feels where they are moved, and when they let go he does it after them and keeps it. name: what
+    they call it, if they have said so. Otherwise ask them afterwards and tell `name_move`. Only his arms, 18 seconds at most.
+    To take the pose of somebody who stands in front of him is `copy_pose`.
     """
-    him, last = Turning(BodyClient()), kept(folder() / LAST, {}).get("name")
-    called = _free(_spelled(name), last) if _spelled(name) else _free("shown_1")
-    says = f"they call it \"{name}\"; " if name.strip() and not _spelled(name) else ""
+    him, last, spelled = Turning(BodyClient()), kept(folder() / LAST, {}).get("name"), _spelled(name)
+    if nameless := not name.strip() or bool(ANY_ONE.fullmatch(spelled)):
+        called = _free(next(iter(usual.kinds(spelled)), "shown_1"))
+    else:
+        called = _free(spelled, last) if spelled else _free("shown_1")
+    says = f"they call it \"{name}\"; " if name.strip() and not spelled else ""
     says += "somebody has shown it to you by moving your "
     try:
         him.takes_over()
         way = felt(him, stopped, lambda: _says(BEGIN))
+        _says(MINE)
         sides = {joint.split("_")[0] for joint in way.joints}
         move = does(him, shown(way, called, says + ("arms" if len(sides) > 1 else f"{min(sides)} arm")))
         him.body.lab.save(move, f"shown by hand, {way.t[-1]:.1f} s")
     except (BodyError, Ended) as e:
         raise AbilityError(str(e)) from e
     keep(folder() / LAST, {"name": called, "t": int(time.time())})
-    return {"learned": called} | ({} if name.strip() else {"but": "What do you call that?"})
+    return {"learned": called, "seen": SEEN} | ({"but": "What do you call that?"} if nameless else {})
 
 
 @ability

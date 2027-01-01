@@ -13,6 +13,7 @@ from teddypi.lab.moves import MoveError
 from teddypi.motion import usual
 from teddypi.motion.around import Ended
 from teddypi.motion.taught import Alone, Way
+from teddypi.voice import eleven
 
 
 @pytest.fixture
@@ -53,9 +54,15 @@ def names(he):
     return sorted(m["name"] for m in he.library.own())
 
 
+def learned(name, **more):
+    return {"learned": name, "seen": teaching.SEEN} | more
+
+
 def test_he_is_shown_a_move_and_then_told_its_name(he):
     got = teaching.learn_move()
-    assert got["learned"] == "shown_1" and got["but"] == "What do you call that?" and he.said == [teaching.BEGIN]
+    assert got["learned"] == "shown_1" and got["but"] == "What do you call that?"
+    assert he.said == [teaching.BEGIN, teaching.MINE]  # they know when to let go, and when his arms will move ...
+    assert {*he.said} <= {*eleven.ALWAYS}  # ... and it comes at once: recorded
     assert teaching.name_move("the royal wave!") == "It is called royal_wave now."
     assert names(he) == ["royal_wave"] and he.did == ["shown_1"]
     assert teaching.learn_move()["learned"] == "shown_1"  # another one
@@ -73,6 +80,14 @@ def test_it_is_one_of_his_waves_when_they_call_it_that(he):
     assert usual.change("wave", "royal_wave") and "robot_dance" in usual.all()[1]["options"]
 
 
+def test_what_it_is_to_be_is_no_name_yet(he):
+    """ "Can you learn a new wave from me?" The next one took its place, and he had never asked (2027-01-01)."""
+    for n, words in enumerate(("a new wave", "another wave", "wave"), 2):
+        assert teaching.learn_move(words) == learned(f"wave_{n}", but="What do you call that?")
+    assert teaching.learn_move("my own move") == learned("shown_1", but="What do you call that?")
+    assert "wave" in he.library.get("wave_3")["move"]["tags"]
+
+
 def test_he_learns_it_by_heart(he):
     teaching.learn_move()
     teaching.name_move("helicopter")
@@ -80,15 +95,15 @@ def test_he_learns_it_by_heart(he):
 
 
 def test_told_its_name_at_once_he_asks_no_more(he):
-    assert teaching.learn_move("Helicopter") == {"learned": "helicopter"}
+    assert teaching.learn_move("Helicopter") == learned("helicopter")
     assert he.library.get("helicopter")["move"]["description"] == "somebody has shown it to you by moving your left arm"
-    assert teaching.learn_move("helicopter") == {"learned": "helicopter"}  # not like that, once more
+    assert teaching.learn_move("helicopter") == learned("helicopter")  # not like that, once more
     assert names(he) == ["helicopter"] and len(kept(user_dir() / "lab" / "moves" / "helicopter.json")["history"]) == 2
 
 
 def test_a_name_that_another_move_has_gets_a_number(he):
-    assert teaching.learn_move("wave") == {"learned": "wave_2"}  # he came with one, and it stays
-    assert teaching.learn_move("bow") == {"learned": "bow_2"}
+    assert teaching.learn_move("wave") == learned("wave_2", but="What do you call that?")  # he came with one, and it stays
+    assert teaching.learn_move("bow") == learned("bow_2")
     teaching.learn_move()
     assert teaching.name_move("bow") == "It is called bow_3 now."
     assert teaching.name_move("bow 3") == "It is called bow_3 now."  # that it is already
@@ -102,7 +117,7 @@ def test_any_name_becomes_one_that_he_can_write(he, name, spelled):
 
 
 def test_a_name_that_he_cannot_write_he_keeps_beside_it(he):
-    assert teaching.learn_move("こんにちは") == {"learned": "shown_1"}
+    assert teaching.learn_move("こんにちは") == learned("shown_1")
     assert he.library.get("shown_1")["move"]["description"].startswith('they call it "こんにちは"; somebody has shown')
 
 

@@ -20,7 +20,7 @@ import os
 import re
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Container, Coroutine, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, wait
 from contextlib import contextmanager, nullcontext, suppress
@@ -33,6 +33,7 @@ import numpy as np
 
 from teddypi import abilities, workshop
 from teddypi.companion import sight
+from teddypi.companion.attention import NAME_FIRST, commands
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
 from teddypi.core.client import BLINDLY, LOOKS, WAYS, BodyClient, BodyError
@@ -60,7 +61,7 @@ from teddypi.motion.around import (
 from teddypi.motion.grip import TOLD, Numbers
 from teddypi.motion.tunes import TUNES
 from teddypi.teddyd.pulse import ports
-from teddypi.voice import countdown
+from teddypi.voice import countdown, games
 from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
 from teddypi.voice.changes import (
     ANGLE,
@@ -226,7 +227,8 @@ HANDS = {"take": "Your open hands come up in front of you, and there is nothing 
                  "hands.",
          "pick_up": "You reach for what stands right before your toes, and you have nothing yet. If it stands anywhere else, "
                     "tell them to put it there."}
-TO_DO = {"take": "to take things", "pick_up": "to pick things up", TO_MUSIC: "to dance to music"} | dict.fromkeys(
+TO_DO = {"take": "to take things", "pick_up": "to pick things up", TO_MUSIC: "to dance to music",
+         COME: "to walk to your human"} | dict.fromkeys(
     QUICK_TURNS, "to turn that quickly")
 HANDS_DEG = -46  # his head goes down so far to see what he holds: ahead there is only the top of it
 IT = re.compile(r"\b(?:it|this|that|these|those|hands?|hold(?:ing)?)\b", re.I)  # ... when they ask about that
@@ -297,6 +299,10 @@ LEFT = re.compile(r"\b(?:credits?|plans?|subscriptions?|quota|usage|tokens?|allo
 LEFT_S = 4.0  # so long he waits for the newest of it, and then he tells what he knew before
 TALK_LINES = 12  # so much of what was said last goes with a wish into his workshop
 BUILDS = "Say in a few words that you are building it, and go on with them. When it is there you notice it by yourself."
+# "Teach yourself to juggle.": his call of `build` had nothing in it, and he was told how far he is (2027-01-01)
+TO_BUILD = re.compile(r"\b(?:teach yourself|learn (?:to|how)|(?:build|write|make|program) yourself|build (?:me|us|it|that|an?"
+                      r"|something))\b", re.I)
+ASKS_HOW_FAR = re.compile(r"\b(?:how (?:far|is|are|long)|have|has|had|did|already|so far|yet|ready|done)\b|\bhow['’]s\b", re.I)
 CHANGES_OVER = ("Tell them so in a few words. You begin when nobody has said anything for some seconds, and you are back a "
                 "minute after that.")
 # Of a new turn he said that it was quicker, 4 of 4 times, and nobody had told him that (2026-12-29)
@@ -417,7 +423,18 @@ PROMISE = re.compile(r"(?:\b(?:let me|i(?:'ll| will| am going to|'m going to)) (
                      r"|^(?:just )?(?:a|one) (?:moment|second)$"
                      # "Nothing new came of it. I will try more", and that was all he did (2026-12-28)
                      r"|\bi(?:['’]ll| will| am going to|['’]m going to) (?:keep (?:on )?|go on )?(?:try|dream)(?:ing)? (?:more"
-                     r"|on|again|others?|another|something else)\b(?!.*\b(?:if|when\w*|once|after|unless|later)\b)", re.I)
+                     r"|on|again|others?|another|something else)\b(?!.*\b(?:if|when\w*|once|after|unless|later)\b)"
+                     # "What would you call it?" "The sideways one. I will call it that.", and it kept its number (2027-01-01)
+                     r"|\bi(?:['’]ll| will| am going to|['’]m going to) call (?:it|that)\b(?! (?:an?|even|quits)\b)", re.I)
+# Hide and seek: "Five. Ready or not, here I come.", and he stayed where he was. Told so he took five steps ahead and looked all
+# around. So his body sets out by itself (2027-01-01)
+HERE_I_COME = re.compile(r"^(?:(?:yes|okay|all right|ready(?: or not)?|and|now)\b\W*)*(?:here i come|(?:i(?:['’]m| am) )?coming"
+                         r"(?: (?:to (?:you|(?:find|get) you)|over|now|closer))*)$", re.I)
+ASKS_TO_TURN = re.compile(r"\b(?:turn|spin|face|left|right|around|back to)\b", re.I)
+TO_SEEK = re.compile(r"(?<!n['’]t )(?<!not )(?<!never )\b(?:find|look for|search for|seek|catch|come (?:and )?get) (?:me|us)"
+                     r"(?=\W*$|[.,!?;]| (?:and|then|when|after|once|if|while|as|now|again|please|in|behind|every\w*)\b)", re.I)
+# "Who can stand on one leg longer?" "I can try, but not for long.", and that was all, 2 of 3 times (2027-01-01)
+TRIES = re.compile(r"\bi(?: can| could|['’]ll| will) (?:only )?try\b", re.I)
 UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b|\bsay (?:so|the word)\b",
                         re.I)  # "Tell me, and I'll look."
 WILL_BUILD = re.compile(r"\bi(?:['’]ll| will|(?:['’]m| am) going to) (?:build|work on|teach myself|put that in)\b", re.I)
@@ -439,7 +456,7 @@ RATHER_NOT = re.compile(r"^\W*no\b|\bcan(?:['’]?t|not| not)\b|\brather not\b" 
 BY_NATURE = re.compile(r"\bhands (?:that )?(?:do not|don['’]t) close\b|\bno (?:wings|nose|mouth|stomach|fingers)\b"
                        r"|\btoo (?:heavy|small|hot)\b|\bcan(?:['’]?t|not) (?:lift|carry)\b", re.I)
 # ... unless it is in work: "Not yet. I am still building it."
-IN_WORK = re.compile(r"\b(?:still|already|building|working on)\b", re.I)
+IN_WORK = re.compile(r"\b(?:still(?! learning)|already|building|working on)\b", re.I)
 NOT_NO = ("<senses>You have said that you cannot do that. If it is only a limit that is set for you, change it now with "
           "`settings`. If a program could do it, `build` it now, and say so in a few words. If neither is so, end your turn "
           "without a word.</senses>")
@@ -454,7 +471,9 @@ THEY_FIRST = re.compile(r"\b(?:if|when|once|after|as soon as|unless) you\b(?!(?:
                         r"|say (?:so|the word)|tell me to|(?:do not|don['’]t) mind)\b)|\bneed you to\b", re.I)
 SOUGHT = re.compile(r"\bwhere(?:['’]s| is| are)\b|\b(?:do|can) you see\b(?! (?:in the dark|at night|well|far|without)\b)"
                     r"|\bfind\b", re.I)
-A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:you|we|i)\b)|\bfind (?!out\b)|\blook for\b"
+A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:you|we|i)\b)"
+                     r"|\b(?:find(?! out\b)|look for)\b(?! (?:(?:me|us)\b(?! (?:an?|the|my|our|your|some\w*|another)\b)|him\b"
+                     r"|her(?= and\b|[.,!?]|$)|(?:some|any)(?:one|body)\b))"  # "... and then look for me": hide and seek
                      r"|(?<!what )(?<!who )(?<!which )\b(?:do|can) you see (?!(?:any|some)(?:body|one|thing)\b|(?:me|us|it"
                      r"|that|this|now|well|from|in|what|who|how|if|whether)\b)", re.I)
 # "Tell me when somebody comes in" went to his workshop, 3 of 4 times in one of 4 talks, although he has `watch_for`. And for a
@@ -476,6 +495,31 @@ OFFERED = ("<senses>You have asked whether you shall do it, but they have asked 
            "for it, and say so in a few words. If they have asked you for nothing, end your turn without a word.</senses>")
 PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so nothing has begun. Do it now. If there is "
             "nothing to do, end your turn without a word.</senses>")
+# "I'll show you a move." "Alright. Go ahead.", and his arms were as stiff as before, 1 of 5 times (2027-01-01)
+TEACHES = re.compile(r"\b(?:(?:let me|i|i['’](?:ll|m going to|d like to)|(?:can|may|could|shall) i)"
+                     r"(?: (?!not\b|never\b)\w+){0,3}? (?:(?:show|teach) you(?: \w+){0,3}? (?:move|wave|gesture|greeting"
+                     r"|salute)|teach you (?:another|one more))|i(?:['’]ll| will)? move your arms?\b.*\b(?:remember|learn"
+                     r"|repeat))\b", re.I)
+# ... or "Learn this." "I'll be still. Move my arms as you like.", 1 of 2 times
+ARMS_FREE = re.compile(r"\bmy arms? (?:are|is) (?:all )?(?:loose|limp|free|ready|yours)\b"
+                       r"|(?:^|[.!?,;:]\s*|\b(?:now|just|and|then|you (?:can|may))\s+)move my arms?\b", re.I)
+LET_THEM = ("<senses>You do not notice yet where anybody moves your arms. If they want to show you a move with their hands, "
+            "that is `ability` with `learn_move`, now and without a word. If not, end your turn without a word.</senses>")
+HE_SAYS = re.compile(r"\bhe says himself\b")  # in what he has written about an ability: it tells them what to do
+HE_TELLS_THEM = "End your turn without a word. What they have to know now you tell them by yourself, in a moment."
+# "Go ahead. My arms are yours." he said all the same, 2 to 5 s before they were loose, 6 of 6 times, and with the sign for a
+# handshake in front of it, his motors on. And behind the program's own words he said it once more, 7 of 7 times. So nobody
+# hears or sees what he makes of it until they say something, or it is over (eleven.py, 2027-01-01)
+FIRST_WORD_S = 12
+# "Count to eight, and then look for me": he counted, and that was all, 3 of 14 times (2027-01-01)
+COUNT_FIRST = re.compile(r"\bcount\b(?:(?!\bcount\b).)*?\b(?:and|then)\b(?! (?:then )?(?:back|down|up|out|again)\b)",
+                         re.I | re.S)
+COUNT_TO = re.compile(r"\bcount\b[^.!?]*?\b(?:to|till|until)\b\D{0,12}(\d+)", re.I)
+_NUMBER = f"(?:{'|'.join(n.rstrip('.') for n in NUMBERS)})"
+FOUND = "You stand in front of your human: you have found them, and that is done. Say so in a few words."
+COUNTED, COUNTING_NOW = (re.compile(p.format(_NUMBER), re.I) for p in (r"(?:^|\b{0}\W+){0}$", r"\b{0}\W+{0}\b"))
+THEN_DO = ("<senses>They have heard you count. They had said: \"", "\". What comes after the counting you have not done yet: "
+           "do it now, without another word. If there is nothing more to do, end your turn without a word.</senses>")
 # "I'm off on Friday." "I'll leave Friday out of it, then." And the alarm stayed as it was, 2 of 3 times (2026-12-29)
 STILL_SET = ("<senses>You have said \"{}\", but nothing has changed, and it still comes that day.", " If they do not want it "
              "then, do that now, and say no more than a word. If they do, end your turn without a word.</senses>")
@@ -486,6 +530,10 @@ PLAYS_ON = ("<senses>You have said \"{}\", but what you play goes on: only `stop
             "without a word. If they do not, end your turn without a word.</senses>")
 # "Looking straight. Now the turn." And there was no turn: he had called for the look alone (2026-12-28)
 ANNOUNCED = re.compile(r"^(?:and |but )?(?:now|then|next)\b\W*(?!.*\b(?:you|he|she|they|we)\b)((?:[\w'’-]+\W*){1,5})$", re.I)
+# "Simon says wave." "Waving.", and that was all, all three times in 1 of 7 talks. Or "I would fall." (2027-01-01)
+SAYS_DOING = re.compile(r"^(?:(?:and|now|then|i(?:['’]m| am))\b\W*)*(?!.*\b(?:still|is|was|would|could"
+                        r"|listening)\b)([a-z]+ing\b(?:[^\w.!?]+[\w'’-]+){0,7})[.!…]*$", re.I)
+WOULD_FALL = re.compile(r"\bi(?:['’]d| would| might|['’]ll| will) (?:(?:only|just|probably) )*(?:fall|tip|topple)\b", re.I)
 SMALL_WORDS = frozenset("a an and as at do for i in it just like my of on one or please so some that the then this to up with"
                         " you your left right".split())
 # After a look, when he has said hardly anything yet: asked what he saw and for a story, 6 of 12 times he told no story
@@ -1386,6 +1434,18 @@ class Talk:
         self.rest = ""  # ... and that was still to come
         self.cut = NEVER, ""  # when he was talked over last, and the end of that sentence, which nobody has heard
         self.heard_t = NEVER  # when they had last said something to him
+        self.has_sign = ""  # rock, paper, scissors: his own
+        self.their_hand = "", ""  # ... for which words of theirs he has looked at it, and what came of it
+        self.round = ""  # ... and the words with which a round has begun that his program plays for him
+        self.tally: Counter[str] = Counter()  # ... who has won how many rounds of this game ...
+        self.tallied = ""  # ... and the words of the last one
+        self.first_word_t = NEVER  # until then an ability tells them by itself what they have to know, and he keeps quiet
+        self.ended_t = NEVER  # when one of them was through
+        self.spied: list[str] = []  # I spy: everything that he has had in this talk ...
+        self.riddle = ""  # ... what they are guessing at ...
+        self.to_spy: str | None = None  # ... the words of theirs for which he looks for the next one ...
+        self.has_spied: str | None = None  # ... and those since which he may say it ...
+        self.plays_spy = False  # ... and they have turned to nothing else since then
         self.only_a_word = False  # ... and it was to stop him: more than a word nobody is to hear
         self.at_it: dict[str, dict] = {}  # calls that will take a while, since he last got words to answer
         self.again: dict[str, int] = {}  # how often he has asked for one of them again
@@ -1544,7 +1604,7 @@ class Talk:
                                 if not to_come & {name, ALL_OF_HIM.get(name)})
             if not text.startswith("<senses>"):
                 self.they_said.append(text)
-                self.n_said, self.times, self.unfinished, self.astray = 0, [], False, False
+                self.n_said, self.times, self.unfinished, self.astray, self.heard_t = 0, [], False, False, time.monotonic()
                 self.called = self.promised = self.has_seen = False
                 self.used.clear()
                 self._begin_anew()
@@ -1669,12 +1729,13 @@ class Talk:
 
     def _begin_anew(self) -> None:
         """Somebody has said something: what he has done, seen and said before that does not count any more."""
+        self.has_sign = self.has_sign or games.sign(self.has_said)
         self.by_itself.clear()
         self.gestures.clear()
         self.eyes.clear()
         self.views.clear()
         self.view = self.has_said = self.side = ""
-        self.unasked = ""
+        self.unasked, self.first_word_t = "", NEVER
         self.unheard = self.has_news = False
         self.n_changed = 0
 
@@ -1701,6 +1762,8 @@ class Talk:
                 self.go(self._goes_as_they_say(self.request, text))
             self.n_said += len(text.split())
             self.has_said += f" {text}"
+            if stems(self.riddle) & stems(f"{self.request} {text}"):
+                self.riddle = ""  # they have guessed it, or he has told them
             self.unfinished = text.endswith(("...", "…"))
             self.go(self._until_heard(text))
 
@@ -1815,11 +1878,45 @@ class Talk:
                 await asyncio.sleep(0.2)
                 if not (self.saying or self.hub.talks()):  # nobody asks him what happened then
                     await self.tell(FROM_THERE.format(" ".join(text.rstrip(". …").split()[-8:])))
-            elif self._leaves_it(text):
+            elif games.ROUND.search(self.request) and games.sign(text) and self.their_hand[0] is not self.request:
+                await self._sees_their_hand()  # he forgot it, 8 of 29 times
+            elif self.to_spy is self.request or not self.has_seen and (
+                    games.spies(text) is not None and self._is_to_spy(begins=True) or games.invites(self.request) and (
+                        self._is_to_spy() and not (A_QUESTION.search(self.request) or games.THEY_BEGIN.search(text)))):
+                self._begins_to_spy()  # "Look around first.", and nothing came of it, 1 of 5 times
+            elif self._is_to_come(text) or self._leaves_it(text):
                 await asyncio.sleep(PROMISE_S)
-                if (told := self._leaves_it(text)) and not (self.saying or self.hub.talks()):
+                if self.saying or self.hub.talks():
+                    return
+                if self._is_to_come(text):
+                    self.row = None, COME, []
+                    await self._next()
+                elif told := self._leaves_it(text):
                     self.promised = told
                     await self.tell(told.replace("{}", text))
+
+    def _is_to_come(self, text: str) -> bool:
+        """He says that he comes, or has counted and is to look for them then, and has not asked his body for it."""
+        last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
+        if self.only_a_word or self.tells or self.row[1] or self.at_work or self._stopped_since(self.heard_t):
+            return False  # "Here I come!" can be the end of a story
+        return not any(n.startswith("walk") or n in (FACE, HOME) for n in self.gestures | self.by_itself) and bool(
+            HERE_I_COME.search(last) or COUNTED.search(last) and self._is_to_seek())
+
+    def _is_to_seek(self) -> bool:
+        """They want to be found, and he has neither gone to them nor looked for them."""
+        asks = TO_SEEK.search(self.request) and (WISH.search(self.request) or not A_QUESTION.search(self.request))
+        return bool(asks) and not (self.used & {"see", "ability"} or (self.gestures | self.by_itself) & {FACE, COME})
+
+    def _seeks_after_a_count(self) -> bool:
+        return bool(COUNT_FIRST.search(self.request)) and (self._is_to_seek() or COME in map(move_of, self.row[2]))
+
+    def _has_counted(self) -> bool:
+        """He has counted aloud, and as far as they have said. "You count to ten": "One. Two. Three.", and he set out, and what
+        he counted on his way was not heard (2027-01-01)."""
+        numbers = [int(n) for n in re.findall(r"\d+", when.digits(self.has_said))]
+        on, goal = [b for a, b in itertools.pairwise(numbers) if abs(a - b) == 1], COUNT_TO.search(when.digits(self.request))
+        return bool(on) and (not goal or int(goal[1]) in (*on, numbers[-1]))
 
     def _leaves_it(self, text: str) -> str:
         """He says that he looks, that he builds it, that it is quiet now, or that his hands are ready to take it, and does
@@ -1835,13 +1932,23 @@ class Talk:
             return ""
         if not self.used - {"recall", "feel", "settings"} and (sets := self._sets_it_further()):
             return f"<senses>{sets}</senses>"
+        if "learn_move" in self.taught and not self.used & {"act", "ability"} and self.ended_t < self.heard_t and (
+                TEACHES.search(self.request) or ARMS_FREE.search(text)):
+            return LET_THEM
         last = re.split(r"(?<=[.!?…])\s+", text)[-1].rstrip(".!…")
         if builds or not self.called and (
                 PROMISE.search(last) and not UNTIL_THEN.search(last) or GIVEN.search(self.request) and READY.search(text)
                 or orders and TO_DANCE.search(self.request) and WILL_DANCE.search(last)):
             return PROMISED
-        if self._only_announced(last):
-            return PROMISED.format(last)
+        doing = not self.called and (wish or orders) and SAYS_DOING.match((sentences(text) or [""])[0])
+        for says in (doing, ANNOUNCED.match(last)):
+            if says and self._only_announced(says[1]):
+                return PROMISED.format(says[0].rstrip(".!…"))
+        if not self.called and (wish or orders) and COUNTED.search(last) and COUNT_FIRST.search(self.request):
+            return self.request.join(THEN_DO)
+        if not self.called and orders and len(text.split()) > 3 and part_of(text, self.request) and not TO_SAY.search(
+                self.request) and (self._seeks_after_a_count() or self._named()):
+            return PROMISED  # "Close your eyes, count to eight, and then look for me.", and that was all
         if not (text.rstrip().endswith("?") or self.used & {"remember", "forget"}) and (
                 left := memory_tools.day_off(self.request)):
             return left.join(STILL_SET)
@@ -1856,6 +1963,11 @@ class Talk:
             return "" if no[0].lower().endswith("try") and not self.hears_beat else HE_CAN.format(f"`{TO_MUSIC}`")
         if CANNOT.search(text) and self._such_steps(text):
             return HE_CAN.format(THAT_WALK)
+        # "Wave." "The sideways one.", and no more (2027-01-01)
+        only_says = orders and self._is_a_move() and not (RATHER_NOT.search(text) or text.rstrip().endswith("?"))
+        if (only_says or (TRIES.search(text) or WOULD_FALL.search(text)) and (wish or orders) and self._named()) and not (
+                self.called or THEY_FIRST.search(text)):
+            return HE_CAN.format("the move that they have named")
         if (TOO_SLOW.search(self.request) or CANNOT.search(text)) and (steps := self._wants_better()):
             dream = self.hub.dream  # is he looking for just that already?
             return "" if steps == dream.about and time.monotonic() < dream.until else IN_YOUR_HEAD.format(steps)
@@ -1883,15 +1995,26 @@ class Talk:
         """Is there music, a metronome or rain?"""
         return time.monotonic() < self.audio.speaker.tune_until
 
-    def _only_announced(self, last: str) -> bool:
-        """They have asked for a move, he says that it comes now, and he has not asked his body for it."""
-        if not (m := ANNOUNCED.match(last)) or self._stopped_since(self.heard_t) or "remember" in self.used:
+    def _only_announced(self, what: str) -> bool:
+        """They have asked for a move, he says that it comes now, or that he is doing it, and has not asked his body for it."""
+        if self._stopped_since(self.heard_t) or "remember" in self.used:
             return False  # "And then I dance.": after the countdown, as he has just noted
-        done = self.gestures | self.by_itself
-        named = stems(m[1]) & stems(self.request) & stems(" ".join(m["name"] for m in self.body.moves()))
+        its = stems(what)
+        done, named = self.gestures | self.by_itself, {n for n in self._named() if any(s.startswith(n) for s in its)}
         did = stems(" ".join([*done, *self.used, *(ALSO_CALLED.get(name, "") for name in done), *map(str, self.others)]))
         # "Then two big ones.", "Then back.": he had taken bigger steps, and gone backward (2026-12-29)
         return bool(named) and not any(d.startswith(n) for n in named for d in did)
+
+    def _named(self) -> set[str]:
+        """The words in their request that are names of moves."""
+        return stems(self.request) & stems(" ".join(m["name"] for m in self.body.moves()))
+
+    def _is_a_move(self) -> bool:
+        """ "Wave.", and nothing else, and Simon has nothing to say here. "Thank you." and "Listen." are names of moves, too,
+        and no orders to move."""
+        said, names = NAME_FIRST.sub("", self.request), {m["name"] for m in self.body.moves()} - {"listen"}
+        return commands(said) and stems(said) in map(stems, names) and not any(
+            "simon" in line.lower() for line in self.they_said)
 
     def _was_said(self) -> None:
         text, self.saying = self.saying, ""
@@ -1910,6 +2033,7 @@ class Talk:
         self.calls += 1
         self.called, self.called_t, self.will_see = True, t0, self.will_see or name == "see"
         self.used.add("set" if name == "settings" and (args.get("undo") or args.get("to") not in (None, "")) else name)
+        self.plays_spy = self.plays_spy and name in ("see", "recall", "act")
         try:
             if name == "act" and args.get("after") and not self.row[1]:  # after what? That may be yet to come
                 await asyncio.sleep(SHORTLY_S)
@@ -2061,6 +2185,12 @@ class Talk:
                                             "somewhere else. Do it only when your human asks for it again", "now": SAID}
             if RISKY.search(self.request) and HANDS.keys() & map(move_of, (move, *then)):
                 return NOT_IN_HANDS
+            if self._seeks_after_a_count() and (move in (COME, FACE, LOOK_AT) or move in TURNS and not ASKS_TO_TURN.search(
+                    self.request)):
+                move, then, args["count"] = COME, [s for s in then if s != COME], 0  # he had turned half round, and stood there
+                args["after"] = args.get("after") or not self._has_counted()
+            if move in (FACE, COME, HOME) and self.row[1] == SAYING and move in map(move_of, self.row[2]):
+                return begun(SAYING, then=self.row[2], now=SAID_IT if self._has_counted() else SAY_IT)
             if goes := self._on_the_way(move, then, args):
                 return goes
             if not then and not args.get("after") and (then := self._round_it(move, int(args.get("count") or 0))):
@@ -2098,6 +2228,8 @@ class Talk:
             if IN_STEPS.get(move, move) in WAYS and self.strided[:2] == (self.request, self.row[1]):
                 return begun(self.row[1], self.row[2])  # he is just trying that in his head
             (move, *then), how = self._at_their_stride([move, *then], how, int(args.get("count") or 0), bool(always))
+            if changes(how).keys() == {"swings"} and self._was_shown(move):  # all of it twice, and not two of its three swings
+                how, args["count"] = "", args.get("count") or changes(how)["swings"]
             if move_of(move) == ANOTHER:
                 move, args["count"] = ANOTHER, int(move.partition(" ")[2])
             elif how and not AS_EVER.search(how) and not (as_ever := move not in {*usual.WORDS, *usual.gestures()}):
@@ -2161,10 +2293,10 @@ class Talk:
                 self._has_asked_for(move, *then)
             if got["ok"] and waits and got["now"] == SAY_IT:
                 got["now"] = JUST_COUNT
-            if got["ok"] and new:
+            # Else "I am still learning to walk to you" stood between "Ten" and "Ready or not" (2027-01-01)
+            if got["ok"] and new and got["now"] != SAY_IT and not (after and doing == SAYING):
                 self.owned_up, self.owned_t = self.owned_up | new, time.monotonic()
-                own_up = {SAID_IT: THEN_YOU_DO, SAY_IT: f"{SAY_IT} {OWN_UP}, too.", LISTENS_FIRST: LISTENS_STILL}.get(
-                    got["now"], STILL_LEARNING)
+                own_up = {SAID_IT: THEN_YOU_DO, LISTENS_FIRST: LISTENS_STILL}.get(got["now"], STILL_LEARNING)
                 if waits and got["doing"] == SAYING:
                     own_up = THEN_YOU_COUNT
                 elif any(not move_of(s) for s in got.get("then", ())):  # or he says that now, too
@@ -2191,6 +2323,18 @@ class Talk:
             return self._do("remember", {**at, "text": "Take the picture that they have asked for."})
         question, keep = (str(args.pop("question", "")), args.pop("keep", False)) if name == "see" else ("", False)
         self.has_seen = self.has_seen or name == "see"
+        if name == "see" and not (keep or args.get("film") or args.get("eye") == "desk"):
+            asked, outcome = self.their_hand
+            if games.ROUND.search(self.request) or outcome == games.NO_HAND and games.SHOWS.search(self.request):
+                if asked is not self.request:
+                    self.later(self._sees_their_hand())
+                return {"ok": True, "finished": True, "what_came_of_it": outcome} if (
+                    asked is self.request and outcome) else begun("looking", now=SEEN_LATER)
+            if games.only_named(self.request) and not SIGHT.search(self.request):
+                return {"ok": True, "finished": True, "what_came_of_it": games.NOT_YET}
+            if self._is_to_spy(asks=question or "see"):
+                self._begins_to_spy()
+                return begun("looking", now=SEEN_LATER)
         if name == "see" and args.get("eye") == "desk" and SIGHT.search(self.request) and (
                 OF_THEIRS.search(self.request) and not FROM_OUTSIDE.search(self.request)):
             args["eye"] = "head"
@@ -2531,6 +2675,8 @@ class Talk:
             if about_it in ("", "more", "keep") and (AS_DEFAULT.search(self.request) or KEEP_IT.search(self.request) and len(
                     self.request.split()) <= 12):
                 return await asyncio.to_thread(self._settings, self.last_set, None, False, True)
+        if not (what or about_it) and TO_BUILD.search(self.request) and not ASKS_HOW_FAR.search(self.request):
+            what = self.request
         try:
             if about_it == "how_far" or not (what or about_it):
                 return {"ok": True, "you_work_on": await asyncio.to_thread(workshop.status),
@@ -2635,14 +2781,16 @@ class Talk:
                 stems(str(given.get("of"))) & stems(self.request)):
             return self._do("stop", {})
         beside, began = self.row[1] and not then, time.monotonic()
-        self.at_work[name], self.led_by[name] = began, given
+        himself = bool(HE_SAYS.search(str((self.taught.get(name) or {}).get("says"))))
+        self.at_work[name], self.led_by[name], self.first_word_t = began, given, began + FIRST_WORD_S if himself else NEVER
         job = None if beside else self._whole(name, then)  # before it begins, or it could be over before that
         try:
             got = abilities.do(name, given, wait_s=ABILITY_S)
         except abilities.AbilityError as e:
             got = {"ok": False, "why": str(e)}
         if got["ok"] and got.get("still"):
-            return begun(name.replace("_", " "), then)
+            return begun(name.replace("_", " "), then, HE_TELLS_THEM if himself else SAID)
+        self.first_word_t = NEVER
         self.at_work.pop(name, None)
         if job and self.row[0] == job:
             then = self.row[2]
@@ -2674,6 +2822,7 @@ class Talk:
             job = None
         else:
             self.at_work.pop(name, None)
+            self.first_word_t, self.ended_t = NEVER, time.monotonic()
         if mine and (self._stopped_since(began) or OVERTAKEN in f"{ev.data.get('why')} {says}"):
             ok, mine, result = True, False, "cancelled"  # nothing more comes after it, and he is quiet
         else:
@@ -2781,6 +2930,11 @@ class Talk:
         eye = "around" if ROOM.search(wish) else side[0].lower() if side else ""
         told = self.view and self.has_told and (not eye or eye in self.views)
         return bool(SIGHT.search(wish) and (told or (self.looking == eye if eye else self.looking)))
+
+    def _has_told(self, wish: str) -> bool:
+        """Is it word for word what he has just said?"""
+        words = re.sub(r"^\W*(?:say|tell (?:them|him|her))\b\W*", "", wish, flags=re.I)
+        return len(words.split()) > 2 and part_of(words, self.has_said)
 
     def _is_to_look(self, eye: str) -> bool:
         """He is looking there already, or will when his row has come to it, and from the same place."""
@@ -3365,6 +3519,8 @@ class Talk:
 
     def _can_already(self, name: str, args: dict) -> dict:
         """What `act` is to do instead of building, dreaming of or looking up something that he can do already."""
+        if name == "see" and args.get("eye") == "around" and self._seeks_after_a_count():
+            return {"move": COME, "after": True}  # he had looked for them while he counted
         his = str(args.get("what") or args.get("about") or args.get("task") or "")
         if any(map(args.get, ("about_it", "undo", "to"))) or name not in ("build", "daydream", "settings", "think") or (
                 name == "think" and len(self.request.split()) > 8):
@@ -3432,6 +3588,11 @@ class Talk:
         it, 1 of 3 times (2026-12-29)."""
         noise = self.hub.noises.get(move, ("",))[0]
         return stems(how) <= stems(f"{move} {usual.gestures().get(usual.stands_for(move), {}).get('says', '')} {noise}")
+
+    def _was_shown(self, move: str) -> bool:
+        """Has somebody shown it to him with their hands (abilities/teaching.py)?"""
+        its = usual.stands_for(move)
+        return any(m["name"] == its and "shown" in (m.get("tags") or ()) for m in self.body.moves())
 
     def _lately(self, move: str) -> tuple[str, str]:
         """What he has just made out of that move, for "even slower", and what it looks like. Else the move itself."""
@@ -3508,6 +3669,8 @@ class Talk:
         """He has written so much before he asked for a move that so many words of his are to be heard first: a joke and then a
         bow, or "Three. Two. One." and a clap, which came with the first number, 3 of 3 times (2026-12-25). "Down with the
         right one, then. Left arm going up." he says while he does it, unless he has asked for it `after` that."""
+        if after and COUNT_FIRST.search(self.request) and not self._has_counted():
+            return 0  # "I'll count, and then I'll come looking." He set out after these words, and counted on his way
         words, now = max(self.n_said, len(self.times)), time.monotonic()
         left, lines = words - sum(t < now for t in self.times), len(re.findall(r"[.!?…]+(?=\s|$)", self.saying))
         return words if self.TELLS_TIMES and not self.beside and (
@@ -3527,6 +3690,8 @@ class Talk:
             end = times[words - 1] + WORD_S if len(times) >= words else max(end, times[-1] + SOUND_S) if times else end
         if self.audio.speaker.cuts != cuts:
             await self.hub.pause()  # they may want something else
+        # He had counted to ten before he came, and in front of them he did it once more (2027-01-01)
+        self.row = *self.row[:2], [s for s in self.row[2] if move_of(s) or not self._has_told(s)]
         self.moved(None, SAYING, "cancelled" if self.hub.last_stop_t > began else "done")
 
     @property
@@ -4047,6 +4212,8 @@ class Talk:
         elif wrong:
             self.went_wrong(text, wrong, left)
         else:
+            if there and doing == COMING and TO_SEEK.search(self.request):
+                text = FOUND  # "I'm coming to find you", he said in front of them, or he came once more
             await self.news(text, AND_THEN if doing in (COMING, GOING) else "")
 
     def went_wrong(self, news: str, wrong: str = "", steps: Iterable[str] = ()) -> None:
@@ -4117,8 +4284,8 @@ class Talk:
             t, left = self.undone
             left = left if time.monotonic() - t < 0.5 else [name] if " " not in name and name != SEES else []
             self.undone = time.monotonic(), [s for s in (*left, *then) if move_of(s) != SEES]
-        if not then and result != "cancelled":
-            then = self._forgotten()
+        if not then and result != "cancelled":  # "Eyes closed. One. Two. Three.", and then his hands before them
+            then = [COME] if result == "done" and self._is_to_seek() else self._forgotten()
         if self.turning:
             self.whole_t = time.monotonic()
         self.row = None, "", []
@@ -4298,6 +4465,77 @@ class Talk:
             news = f"You could not look: {e}"
         await self._tells_what_he_saw(eye, news)
         self.of_desk = eye == "desk"
+
+    def _asks_his_eyes(self, question: str, schema: dict) -> dict:
+        got = self.body.call_tool("see", {"eye": "head"})
+        if not got["ok"]:
+            raise BodyError(got["why"])
+        return models.ask(question, [got["jpeg"]], schema=schema, job="look", timeout=LOOK_S)
+
+    async def _sees_their_hand(self) -> None:
+        """Rock, paper, scissors: he has said what he has, or is about to, and who has won he is told. Is no hand held out to
+        him he asks for it, and looks again."""
+        self.their_hand = asked, _ = self.request, ""
+        if games.ROUND.search(asked) and not self.round:  # else his program has said it for him
+            self.has_sign = ""
+        for n in range(games.LOOKS):
+            if n:  # when he has asked for it, and they have had the time to hold it up
+                await asyncio.sleep(games.HOLDS_UP_S)
+                await self.hub.pause()
+                await asyncio.sleep(games.HOLDS_UP_S)
+            try:
+                theirs = (await asyncio.to_thread(self._asks_his_eyes, games.LOOK, games.SIGNS))["sign"]
+            except (models.NoModel, BodyError, OSError):
+                self.round = ""
+                return await self.news("You could not make out their hand. Ask them what they have.")
+            if self.their_hand[0] is not asked:
+                return  # they are at the next round already
+            new, seen = asked is not self.request, theirs in games.BEATS
+            if new and (games.ROUND.search(self.request) and not self.round or (
+                    n or not seen) and not games.SHOWS.search(self.request)):
+                break  # ... or at something else
+            if not seen and (word := games.sign(self.request)):  # "I have rock", and it is where he cannot see it
+                if n:
+                    break  # that he has answered himself
+                theirs, seen = word, True
+            if n and not seen:
+                continue
+            if seen:
+                since = itertools.takewhile(lambda said: said is not self.tallied, reversed(self.they_said))
+                if any(map(games.begins_anew, since)):
+                    self.tally.clear()
+                self.tallied = asked
+            outcome = games.outcome(self.has_sign or games.sign(self.has_said), theirs, self.tally)
+            self.their_hand, self.round = (asked, outcome), ""
+            await self.news(outcome, still=lambda: self.their_hand[0] is asked)
+            if seen:
+                return
+        self.their_hand, self.round = ("", ""), ""  # whatever he is to look at from now on, it is no hand any more
+
+    def _is_to_spy(self, asks: str = "", begins: bool = False) -> bool:
+        return games.his_riddle(list(self.they_said), bool(self.riddle), self.plays_spy, asks, begins)
+
+    def _begins_to_spy(self) -> None:
+        """Once for the same words, whatever comes first: "I spy, with my little eye", or the look."""
+        if self.to_spy is not self.request:
+            self.to_spy = self.request
+            self.later(self._spies())
+
+    async def _spies(self) -> None:
+        """He takes something that he sees, and that he has not had yet."""
+        self.has_seen = True
+        question = games.SPY + (f" Not one of these: {', '.join(self.spied)}." if self.spied else "")
+        try:
+            it = await asyncio.to_thread(self._asks_his_eyes, question, games.THING)
+            thing, says = it["thing"], games.says_so(**it)
+        except (models.NoModel, BodyError, OSError):
+            thing, says = "", "You could not make out what is there. Let them begin."
+        self.spied += filter(None, [thing])
+
+        def may_say_it() -> bool:
+            self.has_spied, self.riddle, self.plays_spy = self.request, games.its_name(thing), True
+            return True
+        await self.news(says, still=may_say_it)
 
     async def _tells_what_he_saw(self, eye: str, news: str) -> None:
         """He is told, and it is kept for as long as they talk about nothing else."""

@@ -4,6 +4,8 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- I know games: Simon says, hide and seek, red light and green light, I spy, or rock, paper, scissors. For that one I look
+  at your hand. Just say which.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.
 - "Lie down. No, come here." I no longer lie down first: I get up at once and come.
 - While I practise you can ask me for anything, also to look for something. I leave off at once.

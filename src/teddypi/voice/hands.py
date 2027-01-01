@@ -47,6 +47,9 @@ FITS = [{kind: re.compile(rf"\W*(?:{words})\b", re.I) for kind, words in kinds.i
     "lean_in": "listen|secret|careful|sorry|sad|afraid|quiet",
     "beat": "must|very|really|because|then",
 })]  # talk_<kind>, or that with a side, and the words that it goes with
+# "Simon did not say it.", and both his arms moved (2027-01-01)
+STANDS_STILL = re.compile(r"\bsimon (?:did|has) ?n[o'’]t\b|\b(?:stand|stay|hold|keep)(?:ing)? (?:(?:very|quite|perfectly) )?"
+                          r"still\b|\b(?:not|n['’]t) (?:move|moving|budge)\b", re.I)
 SIGNS = {  # what he writes in front of a sentence, when to, and the moves it stands for
     "👋": ("hello, goodbye, goodnight", "wave_small", "wave_right", "wave_left"),
     "🙏": ("thank you, or please", "thank_you"),
@@ -170,6 +173,8 @@ class Hands:
         await asyncio.sleep(after_s)
         while (left := self.left()) > 0:
             took = 0.0
+            if STANDS_STILL.search(" ".join(word for word, _ in self._said)):
+                return
             if left > ENOUGH_S and (not self._chosen or self._chosen.done()):
                 with contextlib.suppress(BodyError, OSError, IndexError):  # out of reach, or he knows no gestures
                     name, in_s = await asyncio.to_thread(self._next)
