@@ -137,13 +137,10 @@ class Head:
                 if todo is None and not self.blocked and (pan := self.neck.easier()) is not None:
                     todo = (self.epoch, self.neck.rest, None)  # nothing asked: a head that stayed far to one side comes back
                     self.goal = self.goal | {"pan": pan}  # else the next look up would turn it aside again
-                if todo is not None:
-                    self._running = todo[0]
-            for done in never:
-                self._tell(done, "overruled by a stop or a newer head command")
-            if todo is None:
-                continue
-            epoch, fn, done = todo
+                epoch, fn, done = todo or (self.epoch, self.neck.dates, None)
+                self._running = epoch
+            for over in never:
+                self._tell(over, "overruled by a stop or a newer head command")
             try:
                 look = fn(lambda: self.epoch != epoch)
             except HeadBusy as e:
@@ -151,6 +148,8 @@ class Head:
             except Exception as e:
                 log.exception("neck")
                 look = f"{type(e).__name__}: {e}"
+            if todo is None:
+                continue
             with self._cond:
                 if self.epoch == epoch:
                     self._aims = False

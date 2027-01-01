@@ -149,6 +149,7 @@ class Camera:
                         "head_pose_basis": "commanded target; not encoder feedback",
                         "head_revision": after.get("head_revision"),
                         "timestamp_basis": "UVC dequeue UTC; exposure precedes dequeue",
+                        "late_s": after.get("late_s", 0.0),  # by so much, as he has found out himself
                         "capture_uncertainty_s": round(captured - started + 2 / self.fps, 4)}
             keep = not self._past or captured - self._past[-1].mono >= KEPT_S
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if keep else None

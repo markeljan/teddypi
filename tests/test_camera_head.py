@@ -503,6 +503,33 @@ def test_asked_to_look_further_he_says_where_his_neck_ends(narrow, watching):
     assert ask()["note"] == "my head is there already, 30 degrees aside"
 
 
+def test_while_nobody_asks_he_finds_out_how_late_his_pictures_come(watching, monkeypatch):
+    """Each of them says it, and whoever wants him to look somewhere doesn't wait for that. What is wrong with his neck he
+    says when somebody does, not before."""
+    head, runs, ended, said = watching.d.head, [], [], []
+    head.on_stuck = said.append
+
+    def dates(cancelled):
+        runs.append(list(said))
+        if len(runs) != 2:
+            return
+        until(cancelled, 5)
+        head.neck.late = 0.123
+        ended.append(time.monotonic())
+
+    until(lambda: watching.d.camera.newest().meta["late_s"] == head.neck.late)
+    monkeypatch.setattr(head.neck, "dates", dates)
+    monkeypatch.setitem(head.neck.locked, "pan", "stuck")
+    until(lambda: len(runs) == 2)
+    assert runs[1] == [] and not head.busy
+    head.aim(tilt=-10)
+    began = time.monotonic()
+    until(lambda: ended and abs(head.neck.command["tilt"] + 10) < 0.5)
+    assert ended[0] - began < 0.2
+    until(lambda: watching.d.camera.newest().meta["late_s"] == 0.123)
+    until(lambda: said == ["pan: stuck"])
+
+
 def test_his_head_came_back_by_itself_and_looking_up_is_straight_up(watching, monkeypatch):
     """The state says where it went, and the next look does not turn it aside again."""
     monkeypatch.setattr("teddypi.motion.neck.FAR_HOLD_S", 0.2)

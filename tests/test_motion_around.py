@@ -13,7 +13,7 @@ from conftest import at_once, until
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import BODY_DTYPE, UNKNOWN
+from teddypi.core.feed import BODY_DTYPE, UNKNOWN, Frame
 from teddypi.motion import around, neck
 from teddypi.motion.around import (
     LEVEL_DEG, NEAR_DEG, NEAR_QUICK, STOPS, View, bearing, face, look_around, pixels, turn_by, wide)
@@ -332,13 +332,13 @@ def test_in_the_middle_of_a_walk_he_takes_the_calmest_picture_of_a_step(monkeypa
             pass
 
         def next(self, after, timeout):
-            return SimpleNamespace(bgr=BLANK, seq=after + 1, mono=frames[after][0], meta=frames[after][1]) if frames[after:] else None
+            return Frame(BLANK, 0.0, frames[after][0], after + 1, "head", frames[after][1]) if frames[after:] else None
 
     monkeypatch.setattr(around, "Eye", Eye)
     with pytest.raises(BodyError, match="nothing clearly while I walk"):
         around.Turning(body).passing()
     frames[:0] = [(0.7, {})]
-    frames += [(0.75, {}), (0.8, {})]
+    frames += [(0.8, {"late_s": 0.05}), (0.85, {"late_s": 0.05})]  # the camera took them a little earlier
     view = around.Turning(body).passing()
     assert (view.heading, view.tilt, view.pan, view.place) == (pytest.approx(15), -32, 0, pytest.approx((0.075, 0, 0)))
     assert len(view.joints) == 16 and 40 < abs(view.joints["left_knee"] - view.joints["right_knee"]) + 90

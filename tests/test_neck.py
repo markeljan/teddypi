@@ -73,15 +73,15 @@ class Head:
 
 
 class Walking(Head):
-    """On a body that sways from side to side and never keeps quite to its way, and his pictures come 50 ms late."""
-    walks = 1  # how much of that
+    """On a body that sways from side to side and never keeps quite to its way, and his pictures come late."""
+    walks, late = 1, 0.05  # how much of that, and by so many seconds
 
     def torso(self, t):
         lean, turn = math.radians(5 * self.walks * math.sin(6 * t)), 4 * self.walks * math.sin(2 * t)
         return neck.attitude((-math.cos(lean), math.sin(lean), 0), turn)
 
     def sees_at(self, t):
-        return view(self.pan, self.tilt, self.world, self.torso(t - 0.05))
+        return view(self.pan, self.tilt, self.world, self.torso(t - self.late))
 
     def eye(self):
         return SimpleNamespace(bgr=self.sees_at(self.t), mono=self.t)
@@ -946,6 +946,42 @@ def test_in_a_walk_nothing_locks_his_neck_but_the_next_look_does(tmp_path, fault
         assert abs(head.told["pan"]) < 10  # and does not push on against what holds it
     head.walks, head.t = 0, head.t + 5  # he stands
     assert not n.aim(30, 0).ok and says in n.locked["pan"]
+
+
+@pytest.mark.parametrize("late, pan, tilt", [(0.03, 0, 0), (0.05, -40, -30), (0.14, 20, 10)])
+def test_in_a_walk_he_finds_out_how_late_his_pictures_come(tmp_path, late, pan, tilt):
+    head = Walking()
+    head.late, head.pan, head.tilt = late, 0.9 * pan, 0.9 * tilt
+    n = make(head, tmp_path, body=head.torso, past=head.past, at=(pan, tilt))
+    for _ in range(4):
+        head.t += 1
+        n.dates()
+    assert n.late == pytest.approx(late, abs=0.01) and n.state()["late_s"] == pytest.approx(n.late, abs=0.001)
+    assert make(head, tmp_path).late == pytest.approx(n.late, abs=0.001)  # also when he has been switched off
+
+
+def test_he_compares_no_pictures_for_that_when_it_would_tell_him_nothing(monkeypatch):
+    head, seen = Walking(), []
+    n = make(head, body=head.torso, past=head.past)
+    turned = neck.turned
+    monkeypatch.setattr(neck, "turned", lambda *a: (seen.append(head.t), turned(*a))[1])
+    head.walks = 0  # he stands
+    head.t = 2.0
+    n.dates()
+    head.walks, n.rests = 1, 2.5  # his head has turned until just now
+    n.dates()
+    n.rests = 0.0
+    n.dates(lambda: True)  # somebody wants him to look somewhere
+    assert not seen and n.late == neck.LATE_S
+    for _ in range(12):
+        head.t += 1
+        n.dates()
+    assert neck.TIPS <= len(seen) < neck.TIPS + 6 and n.late == pytest.approx(0.05, abs=0.005)  # that is enough
+    head.late, head.t = 0.1, head.t + neck.AGAIN_S  # until later: in the evening his camera takes longer for a picture
+    for _ in range(8):
+        head.t += 1
+        n.dates()
+    assert n.late == pytest.approx(0.1, abs=0.01)
 
 
 def test_his_camera_may_come_back_while_he_looks_up(tmp_path):

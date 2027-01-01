@@ -61,14 +61,21 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   that got stuck were all noticed. While all of him sways by more than 6 degrees, in a walk, he keeps to one after the
   other, that is surer there.
 - While he walks, waves or dances all of him sways: 5 degrees to each side and as much forward and back, once and twice a
-  second. He knows how from his sense of balance, but not to a hundredth of a second how old a picture is. So he compares
-  pictures from moments when he leaned the same way (`neck._swing`): before the turn with one from the last second, after it
-  he waits up to a second for one. Near things pass by meanwhile, so the camera only says that the head went there, and how
-  far the servo knows better (the camera was up to 11 degrees wrong about that, once in 70 looks). While he sways nothing
-  locks his neck; what is wrong with it the next look will find when he stands. When somebody pulls the picture on their
-  phone while he walks, 10 looks in 100 end without a yes from his camera, and most of them are there all the same. Until 31
-  December it was 73, and his head mostly stayed where it was. It begins to turn after 0.3 s instead of 1 (300 looks on the
-  simulated walk, pictures 70 ms late, body leaning a fifth further than he feels).
+  second. So he compares pictures from moments when he leaned the same way (`neck._swing`): before the turn with one from
+  the last second, after it he waits up to a second for one. Near things pass by meanwhile, so the camera only says that the
+  head went there, and how far the servo knows better (the camera was up to 12 degrees wrong about that, once in 70 looks).
+  While he sways nothing locks his neck or ends its way; what is wrong with it the next look will find when he stands.
+- How he leaned in a picture his sense of balance tells him, if he knows when it was taken: it comes later, by exposure and
+  cable, and 30 ms of doubt about that were enough to spoil a fifth of his looks in a walk. He finds it out himself
+  (`Neck.dates`, 31 December 2026): in a sway the horizon tips in his pictures, and he has felt that so much earlier. Near
+  things that pass by seem to go to and fro as well, but they don't tip. 18 pairs of pictures tell him, six seconds of a walk
+  in which nobody asks him to look anywhere. It stands in `neck.json` (`late`) and with every picture (`late_s`;
+  `Frame.taken` is when the camera really looked), and after a minute he looks again, because light changes it. The whole
+  simulated Teddy found 0.037 s where it was 0.04, and 0.119 to 0.122 where it was 0.12. Nobody knows the real one's yet.
+- Measured in simulated walks that he feels as badly as the real one, with things beside him: 7 to 11 looks in 100 end
+  without a yes from his camera, whether its pictures come 30 or 180 ms late, and most of them are there all the same. They
+  begin after 0.3 s and take 2.2. When he reckoned with anything between 40 and 100 ms it was 41, after 0.8 s, and 3.7. When
+  somebody pulls the picture a little on their phone: 8 instead of 42, and 1.4 s instead of 2.6.
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
   on against that. How far the head went does not tell it: it goes 0.9 degrees for each one that the servo is told, and where
   it turns back the gears swallow 1 to 2 (measured on 2026-12-28). But a head that hangs free follows a small step back at

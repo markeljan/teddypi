@@ -337,6 +337,11 @@ class Frame:
     def age(self) -> float:
         return time.monotonic() - self.mono
 
+    @property
+    def taken(self) -> float:
+        """When the camera really looked, on the clock of `mono`: a picture comes late, and in a walk he sways meanwhile."""
+        return self.mono - self.meta.get("late_s", 0.0)
+
     def jpeg(self, quality: int = 85, max_side: int | None = None) -> bytes:
         import cv2
 

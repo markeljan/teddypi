@@ -427,10 +427,10 @@ class Turning:
                 continue
             if not len(rows):
                 continue
-            at = int(np.abs(rows["mono"] - frame.mono).argmin())
+            at = int(np.abs(rows["mono"] - frame.taken).argmin())
             # over some samples: a single one of its coarse axis says little
             turns = float(np.linalg.norm(rows["gyro"][max(0, at - 2):at + 3].mean(0)))
-            if turns < calm and abs(rows["mono"][at] - frame.mono) < SAME_S:
+            if turns < calm and abs(rows["mono"][at] - frame.taken) < SAME_S:
                 calm, best = turns, (frame.bgr, rows[at])
                 if calm < CALM_DPS:
                     break

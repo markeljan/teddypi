@@ -13,10 +13,11 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   of its goal, and the first time that he looks further to that side than the head has ever gone (`SURE`, and what `neck.json`
   knows). Where something was in its way he goes no further from then on, until he starts anew or somebody sets another limit;
 - he starts only while the view holds still: somebody who carries him or stands up in front of him would make every
-  step look wrong. In a walk all of him sways, and nobody knows to a hundredth of a second how old a picture is. So he
-  compares two from moments when he leaned the same way (`_swing`), and waits up to a second for the second one. Near things
-  pass by meanwhile, so then the camera says that the head went there, and the servo how far. And nothing locks his neck
-  while he sways: the next look will find, too, what is wrong with it;
+  step look wrong. In a walk all of him sways, and a picture shows how he stood when it was taken, not when it came. How
+  late it comes he finds out himself, by that sway (`dates`). And he compares two from moments when he leaned the same way
+  (`_swing`), and waits up to a second for the second one. Near things pass by meanwhile, so then the camera says that the
+  head went there, and the servo how far. And while he sways nothing locks his neck or ends its way: the next look will
+  find, too, what is wrong with it;
 - after every turn the camera says how far the head really went, from how the background moved in the picture
   (`turned`), and the estimate of where the head points follows that measurement, not the command. After a turn so wide that
   the pictures before and after it have nothing in common, the camera finds the place again from the last ones that he kept
@@ -85,9 +86,12 @@ WENT, CAME = 0.7, 0.6  # of a step: less, and something may be in the way; of th
 FREE_DEG, CAME_DEG = 1.2, 1.6  # a step back of SPARE_DEG a free head follows so far; so far back, and it has come off that
 NEAR = 0.1  # a look that misses by less than this share of its way has arrived
 PICTURE_S, OLD_S = 0.4, 0.1  # wait this long for a fresh picture; one that is older shows no view that holds still now
-EYE_S, LATE_S = 0.04, 0.06  # at least so old is a picture when it comes (exposure, cable), and perhaps so much older
+LATE_S = 0.07  # so old is a picture when it comes (exposure, cable), as far as he knows before he has found it out (`dates`)
+LAGS_S = np.arange(0.0, 0.301, 0.01)  # it may be anything of this
+TIPS, TIP_DEG, TIP_S = 18, 2.0, 0.28  # by so many pairs of pictures he finds it out, in which he tips so far in such a time
+SURE_S, AGAIN_S = 0.01, 60.0  # as exactly as this he wants to know it. Light changes it, so after such a time he looks again
 BODY_MOVED_DEG, BODY_TURNED_DEG = 3.0, 10.0  # the body tipped or turned more than this during a step: no verdict on the servo
-LATE_DEG, SWAYS = 1.5, 0.2  # nor when it matters so much how old the pictures are. From such a share on he sways
+SWAYS = 0.2  # from such a share of that on he sways
 ONE_WAY_DEG, REST_S = 20.0, 1.5  # so far to one side before a rest
 FAR_DEG, FAR_HOLD_S = 12.0, 8.0  # don't stay turned further than this for longer than this
 ASKED_HOLD_S, EASY_DEG = 60.0, 10.0  # longer where somebody asked him to look, then back to where his neck may stay
@@ -368,22 +372,25 @@ def limits(state_file: Path | None = None) -> dict[str, tuple[float, float]]:
 class Glance:
     image: np.ndarray
     body: np.ndarray | None  # the torso's `attitude` when it was taken
-    late: np.ndarray | None = None  # and LATE_S before, in case it is older than he thinks
 
 
 def _angle(turn: np.ndarray) -> float:
     return math.degrees(math.acos(min(1.0, max(-1.0, (float(np.trace(turn)) - 1) / 2))))
 
 
+def _tips(turn: np.ndarray) -> float:
+    """So much of a camera's turn, in degrees, goes round its own line of sight: the horizon tips."""
+    angle = math.radians(_angle(turn))
+    return math.degrees((turn[1, 0] - turn[0, 1]) * (0.5 if angle < 1e-6 else angle / (2 * math.sin(angle))))
+
+
 def _swing(a: Glance | None, b: Glance | None, step: float = 0.0) -> float:
-    """How far has his body tipped or turned between the two, as a share of what he can reckon with? With more than 1 they say
-    nothing about that step of the head: he leans another way, or the pictures come late and he sways too quickly."""
+    """How far has his body tipped or turned between the two, as a share of what he can reckon with? With more than 1 he leans
+    another way, and they say nothing about that step of the head."""
     if a is None or b is None or a.body is None or b.body is None:
         return 0.0
-    turn = b.body.T @ a.body
-    late = 0.0 if a.late is None or b.late is None else _angle(turn.T @ b.late.T @ a.late)
     lean = math.degrees(math.acos(min(1.0, float(a.body[2] @ b.body[2]))))
-    return max(lean / max(BODY_MOVED_DEG, abs(step) / 4), late / LATE_DEG, _angle(turn) / BODY_TURNED_DEG)
+    return max(lean / max(BODY_MOVED_DEG, abs(step) / 4), _angle(b.body.T @ a.body) / BODY_TURNED_DEG)
 
 
 def _emptier(before: Glance | None, after: Glance | None) -> bool:
@@ -465,6 +472,8 @@ class Neck:
         self.least = {"pan": GOES, "tilt": GOES}  # so much of a turn the camera sees at least, when nothing is in the way
         self.views: list[tuple[dict[str, float], dict[str, float], Glance]] = []  # what was told, where it pointed, the picture
         self.doubts: list[float] = []  # when his camera could not confirm a look in one turn, since the last that it could
+        self.late = float(state.get("late", LATE_S))  # so many seconds after it was taken a picture comes
+        self.tips: list[tuple[float, float, np.ndarray]] = []  # when, so far he saw himself tip, and felt it for all LAGS_S
         self._limit()
         overlay.when_changed("motion.neck:RANGE", self._limit)
 
@@ -475,7 +484,8 @@ class Neck:
         angles = lambda d: {k: round(v, 1) for k, v in d.items()}  # noqa: E731
         return {"head_deg": angles(self.command), "seen_deg": angles(self.angle) if self.seen else None,
                 "range_deg": {k: [round(low), round(high)] for k, (low, high) in self.range.items()},
-                "moving": self.moving, "stuck": next(iter(self.locked), None), "locked": self.off | self.locked}
+                "moving": self.moving, "stuck": next(iter(self.locked), None), "locked": self.off | self.locked,
+                "late_s": round(self.late, 3)}
 
     # ---- locks ------------------------------------------------------------------------------------------------------
 
@@ -502,7 +512,8 @@ class Neck:
     def _save(self) -> None:
         if self.state_file:
             keep(self.state_file, {"locked": self.locked, "range": self.found, "found_t": self.found_t, "clear": self.clear,
-                                   "centre_us": CENTRE_US, "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
+                                   "centre_us": CENTRE_US, "late": round(self.late, 3),
+                                   "t": time.strftime("%Y-%m-%dT%H:%M:%S")})
 
     # ---- looking ----------------------------------------------------------------------------------------------------
 
@@ -599,7 +610,7 @@ class Neck:
                ) -> dict[str, float] | None:
         """The head pointed `at` there in the first glance. Is it `to` there in the second one, and not where it would be if
         one of its servos, or both, had stayed where it `was`? Then where exactly."""
-        way, sways = {k: abs(to[k] - was[k]) for k in to}, _swing(a, b) > SWAYS
+        way, sways = {k: abs(to[k] - was[k]) for k in to}, self._sways() or _swing(a, b) > SWAYS
         if _swing(a, b, max(way.values())) > 1:
             return None
         swung = None if a.body is None or b.body is None else b.body.T @ a.body
@@ -773,8 +784,44 @@ class Neck:
         return None if image is None else self._from(image, self._seen_at)
 
     def _from(self, image: np.ndarray, t: float) -> Glance:
-        """That picture, which came at `t`, and how his body stood then."""
-        return Glance(image, self._body(t - EYE_S), self._body(t - EYE_S - LATE_S))
+        """That picture, which came at `t`, and how his body stood when it was taken."""
+        return Glance(image, self._body(t - self.late))
+
+    def dates(self, cancelled: Callable[[], bool] = lambda: False) -> None:
+        """When was a picture taken? Call this now and then while nothing is asked of the head. While all of him sways, in a
+        walk or a dance, his camera sees the horizon tip, and he feels it: so much earlier as its pictures come late. (Near
+        things that pass by seem to go to and fro as well, but they don't tip.)"""
+        known = len(self.tips) >= TIPS and self.tips[0][0] > self._clock() - AGAIN_S
+        if known or not self._sways(TIP_DEG):
+            return
+        past, head, new = self._past(max([self.rests, *(t for t, *_ in self.tips)])), axes(**self.angle), False
+        while past and not cancelled():
+            first, past = past[0], [p for p in past if p.mono >= past[0].mono + TIP_S]
+            if not past or self._body(first.mono - LAGS_S[-1]) is None:
+                break
+            ends = first.mono, past[0].mono
+            *ways, about = ((self._body(ends[0] - late) @ head).T @ self._body(ends[1] - late) @ head
+                            for late in (*LAGS_S, self.late))
+            felt = np.array([_tips(way) for way in ways])
+            if np.ptp(felt) >= TIP_DEG and (turn := turned(first.gray, past[0].gray, self.lens, about)):
+                self.tips, new = [*self.tips[1 - TIPS:], (ends[1], _tips(turn.rotation), felt)], True
+        if new and len(self.tips) >= TIPS // 2 and (late := self._lateness()) is not None:
+            self.late = late
+            self._save()
+
+    def _lateness(self) -> float | None:
+        """For which of LAGS_S does he see best what he has felt? None: that is not clear yet."""
+        saw, felt = np.array([t[1] for t in self.tips]), np.array([t[2] for t in self.tips])
+        like = saw @ felt / np.sqrt((saw @ saw) * (felt**2).sum(0) + 1e-9)
+        if not 0 < (k := int(like.argmax())) < len(LAGS_S) - 1:
+            return None
+        part = float(LAGS_S[1])
+        share, quick = saw @ felt[:, k] / (felt[:, k] @ felt[:, k]), (felt[:, k + 1] - felt[:, k - 1]) / (2 * part)
+        off = saw - share * felt[:, k]
+        if math.sqrt(off @ off / (len(saw) - 2) / max(1e-9, quick @ quick)) > SURE_S * share:
+            return None
+        before, best, after = like[k - 1:k + 2]
+        return float(LAGS_S[k]) + part / 2 * (before - after) / (before - 2 * best + after)
 
     def _sees_nothing(self) -> bool:
         return (now := self._glance(self._clock() - 0.2)) is None or plain(now.image)
@@ -784,7 +831,7 @@ class Neck:
         now, told = self._glance(self._clock() - 0.2), dict(self.command)
         if now is not None and not plain(now.image):
             others = [v for v in self.views if max(abs(v[0][k] - told[k]) for k in told) > SPARE_DEG]
-            self.views = [*others[1 - VIEWS:], (told, dict(self.angle), Glance(_gray(now.image), now.body, now.late))]
+            self.views = [*others[1 - VIEWS:], (told, dict(self.angle), Glance(_gray(now.image), now.body))]
 
     def _measure(self, before: Glance | None, after: Glance | None, axis: str, step: float
                  ) -> tuple[str, dict[str, float] | None]:
@@ -1036,7 +1083,7 @@ class Neck:
                 return UNSURE if short else ""
             if tries == 1 and came >= (CAME * back if far else FREE_DEG):  # nothing was in its way
                 goes = came / back if far else abs(got / step)  # so far this servo goes, or the camera was mistaken
-                if short:
+                if short and not self._sways():
                     self.least[axis] = max(0.5, min(self.least[axis], goes))
                 self.angle[axis] += goes * (to - start) - got if far else -side * came
                 if told * side > self.clear[axis][side > 0] * side:
@@ -1044,6 +1091,8 @@ class Neck:
                     self._save()
                 return ""
             self.angle[axis] -= side * came
+            if self._sways():
+                return UNSURE
             if came >= CAME_DEG and not caught:
                 self._ends(self.clear, axis, side, to)
                 if told * side > sure and to * side > sure - 2 * SPARE_DEG:  # else it is no end, but something that goes away
@@ -1108,7 +1157,8 @@ class Neck:
             return got, "stuck"
         if got is not None and not _odd(got, step):
             told = self.least[axis] * step
-            if timed and _swing(before, after) > SWAYS and abs(got) >= abs(told) - max(SPARE_DEG, abs(step) / 4):
+            sways = self._sways() or _swing(before, after) > SWAYS  # also when he leans the same way just then
+            if timed and sways and abs(got) >= abs(told) - max(SPARE_DEG, abs(step) / 4):
                 got = told  # near things pass by in a walk: they show that it went there, but the servo knows better how far
             return got, ""
         return got, self._judge(axis, good, step, before, cancelled)

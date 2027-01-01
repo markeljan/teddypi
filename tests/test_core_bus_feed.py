@@ -4,6 +4,7 @@ import multiprocessing
 import os
 import struct
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -235,6 +236,7 @@ def test_eye_frames():
     e = Eye("desk")
     f = e.latest()
     assert (f.bgr == img).all() and f.t == t and 0.4 < f.age() < 2 and f.meta == {"live": True} and f.eye == "desk"
+    assert f.taken == f.mono and replace(f, meta={"late_s": 0.25}).taken == f.mono - 0.25
     f.bgr[0, 0] = 0  # the reader's own copy
     assert (e.latest().bgr == img).all()
     assert e.latest(max_age=0.1) is None and e.next(f.seq, timeout=0.02) is None
