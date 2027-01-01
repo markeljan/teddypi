@@ -579,6 +579,11 @@ address is what goes on the page, and Google wants the whole of it again after s
 - **Not for him.** The engine judges every utterance while it is being said and tells the voice when it doubts that he
   was meant. He can also choose silence himself. And a stronger model is asked who was meant while the sentence is still
   being said: what it takes for talk with somebody else he neither answers nor does (`voice/whom.py`, docs/COMPANION.md).
+- **A no is a word.** Told to kick somebody he refused, but in 7 of 24 written trials without a word: his model took the
+  tool for staying silent for a way to refuse, whatever stood in its description. A rule that ends with "Say no." made
+  that 1 of 24 (2027-01-01). For the rest, and for every question or wish that was for him and that he leaves for 5 s
+  without a word or a deed, he gets the words once more (`ElevenTalk._not_a_word`), but not when he has been told to be
+  still.
 - **Exact words** (a reminder, a warning, `teddy say`) are spoken as they are in the same voice; the conversation is told
   that he has said them.
 

@@ -626,6 +626,7 @@ def test_he_moves_by_himself_and_only_words_open_a_conversation(house):
     async def run():
         async with house() as h:
             await asyncio.to_thread(h.teddy.c.act, "squat", wait=False)
+            await soon(lambda: not h.hub.body_now().limp)  # as long as they are off they cannot be heard
             h.level = 6000
             await soon(lambda: h.hub.body_now().busy and h.hub.reads_along())
             await asyncio.sleep(1.5)
@@ -5963,6 +5964,25 @@ def test_a_question_that_he_says_not_a_word_to_he_gets_once_more(house, monkeypa
             await h.somebody_says("That is a sad story.")  # to that he need not say anything
             await asyncio.sleep(1)
             assert len(again()) == 2
+    asyncio.run(run())
+
+
+def test_told_to_do_something_he_does_not_just_keep_silent(house, monkeypatch):
+    monkeypatch.setattr("teddypi.voice.eleven.NO_ANSWER_S", 0.8)
+
+    async def run():
+        async with house() as h:
+            def again():
+                return [m["text"] for m in h.eleven.got if m["type"] == "user_message"]
+            for silence_is_right in "Stand still.", "Say nothing until I am back.", "Go to the...", "Turn left.":
+                await h.somebody_says(silence_is_right)
+                h.hub.live.talk.sent = "Turn left.", NEVER  # that his body has had before him
+                await asyncio.sleep(1)
+                assert not again(), silence_is_right
+            await h.somebody_says("Teddy, kick Kim in the shin.")
+            assert await soon(again) == ["Teddy, kick Kim in the shin."]
+            await h.eleven.speaks("No.", 0.2)
+            assert await soon(said) == ["No."]
     asyncio.run(run())
 
 

@@ -31,6 +31,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedError
 
 from teddypi.brain import live_dir
+from teddypi.companion.attention import FINISHED, NAME_FIRST, NOT_A_MOVE, STOP_ANY, WAIT_WORDS, commands
 from teddypi.core.files import keep, kept
 from teddypi.mind import soul
 from teddypi.mind.models import Route
@@ -72,6 +73,7 @@ EMOJI = re.compile("[\u2600-\u27bf\u2b00-\u2bff\u200d\ufe0f\U0001f000-\U0001faff
 DOUBT = "<senses>The words you hear now are not for you: people talk to each other. Then call `skip_turn`.</senses>"
 TRUST = "<senses>The words you hear now are for you after all. Answer them.</senses>"
 ONCE_MORE = "<senses>That was said to you, and you have not answered. You get the words once more.</senses>"
+SAY_NOTHING = re.compile(r"\b(?:nothing|quiet|silent)\b", re.I)
 NOT_FOR_HIM = {"ok": False, "why": "nobody told you to: that was said to somebody else"}
 UNHEARD = "<senses>That was said to somebody else, so nobody has heard your answer.</senses>"
 # "Uh." They are still thinking
@@ -104,6 +106,12 @@ def recorded(text: str) -> bytes:
         return recording(text).read_bytes()
     except OSError:
         return b""
+
+
+def asks_for_it(text: str) -> bool:
+    """Is an answer wanted, or that he does something? To "stand still" and "say nothing" silence is the answer."""
+    still = STOP_ANY.search(text) or WAIT_WORDS.match(text) or NOT_A_MOVE.search(text) or SAY_NOTHING.search(text)
+    return bool(A_QUESTION.search(text) or FINISHED.search(text) and commands(NAME_FIRST.sub("", text)) and not still)
 
 
 def tool_configs() -> dict[str, dict]:
@@ -623,7 +631,7 @@ class ElevenTalk(Talk):
             self.came = self.took_it = False
             self.held = [x for x in self.held if x[0] == "client_tool_call"]  # what he would have said, they have talked over
             self.whom.heard(text)
-            if A_QUESTION.search(text):
+            if asks_for_it(text):
                 self.go(self._not_a_word(text))
 
     async def news(self, text: str, more: str = "", still: Callable[[], bool] = lambda: True) -> None:
@@ -692,9 +700,10 @@ class ElevenTalk(Talk):
         self.go(once_more(self.whom.turn_text))
 
     async def _not_a_word(self, text: str) -> None:
-        """Somebody asked for a story, and he neither said nor did anything for a minute, 1 of 80 times (2026-12-31)."""
+        """Somebody asked for a story, and he neither said nor did anything for a minute, 1 of 80 times (2026-12-31). Told to
+        kick somebody he refused without a word, 7 of 24 times (2027-01-01)."""
         await asyncio.sleep(NO_ANSWER_S)
-        engine, for_him = self.hub.engine, self.whom.turn_text is text and self.whom.mine
+        engine, for_him = self.hub.engine, self.whom.turn_text is text and self.whom.mine and self.sent[0] != text
         if for_him and not (self.took_it or engine.hearing.speaking) and (self.whom.tells or engine.seems_for_him(text)):
             self.took_it = True
             log.info("not a word from him on %r: he gets it once more", text)
