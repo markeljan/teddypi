@@ -918,7 +918,15 @@ export class Teddy {
   drive(wish) {
     if (this.pulled) return;
     if (this.sinks || !this.onHisFeet) return this.upFirst({ name: "drive", go: () => this.drive(wish) });
-    const steer = (walk) => { const w = wish(walk); if (w) walk.steer(w); else walk.finish(); };
+    const { walk, gaits } = this.facts, { ahead } = gaits.walk_backward.gait;
+    let back = 0;  // 1: his weight is as far back as `walk_backward` has it. Ahead it is too far in front for a step back
+    const steer = (w) => {
+      const to = wish(w);
+      if (!to) return w.finish();
+      back += clip((to.forward < 0) - back, 0.05);
+      w.g.WALK = { ...walk.WALK, ahead: walk.WALK.ahead + back * (ahead - walk.WALK.ahead) };
+      w.steer(to);
+    };
     this.start({ name: "drive", count: 1 }, { queue: [() => this.toStand(), () => this.steered(new Walk(this.facts.walk, { turn: 0 }), steer)] });
   }
 
