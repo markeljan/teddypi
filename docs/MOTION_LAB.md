@@ -7,7 +7,7 @@ text/image/voice, move runner, learning, calibration, console).
 
 Code: `src/teddypi/lab/`. CLI: `teddypi-lab`. Services: `teddypi-lab.service` (the simulator for everybody, port 8770 and
 `/run/teddypi/lab.sock`) and `teddypi-dream.service` (docs/CORE.md, "Imagination"). Data: `~/.local/share/teddypi/lab/`
-(`calibration.json`, `moves/`, `reports/`, `trials.jsonl`, `poses.json`, `worlds.json`, `dreams.json`, `token`).
+(`calibration.json`, `moves/`, `reports/`, `trials.jsonl`, `poses.json`, `worlds.json`, `dreams.json`, `token`, `own_key`).
 
 ## Quick start
 
@@ -34,7 +34,8 @@ stands within two seconds. A pull on the picture turns his head, Stop works for 
 keys lead him. "Pictures and clips" (`/desk/`, docs/HOME.md) has that one too, and what the desk
 camera saw of his moves. **The dashboard**
 (`/`) is the workshop: chat, editor, learning, calibration, console. Both need the key: the link carries it once, then the
-browser remembers it. "On your phone" shows the code to scan. The key is in `~/.local/share/teddypi/lab/token`.
+browser remembers it. "On your phone" shows the code to scan. Its key opens everything but a copy of him, which takes the one
+that `teddypi-lab link` prints (`token` and `own_key` in `~/.local/share/teddypi/lab/`).
 
 On a Mac without the robot: `uv run teddypi-lab --no-robot serve`.
 

@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import socket
 import sys
 import threading
@@ -213,28 +212,28 @@ def main(argv=None) -> None:
         import segno
 
         from .calibration import LAB_DIR
-        from .server import lab_token
+        from .server import lab_keys
 
-        url = f"http://{socket.gethostname()}.local:8770/live?token={lab_token(LAB_DIR)}"
+        url = f"http://{socket.gethostname()}.local:8770/live?token={lab_keys(LAB_DIR)[0]}"
         print(url)
         segno.make(url, error="m").terminal(compact=True)
         return
     if args.cmd == "serve":
         from .agent import MODEL, LabAgent
         from .robot import RobotLink
-        from .server import lab_token, serve
+        from .server import lab_keys, serve
 
         lab = build(no_robot=True, live=True)
         if not args.no_robot:
             meets_his_body(lab, RobotLink(args.teddyd))
         agent = LabAgent(lab, model=args.model or MODEL, effort=args.effort)
         loopback = args.host in ("127.0.0.1", "localhost", "::1")
-        token = os.environ.get("TEDDYPI_LAB_TOKEN") or (None if loopback else lab_token(lab.library.root))
+        keys = None if loopback else lab_keys(lab.library.root)
         where = f"http://{'127.0.0.1' if loopback else args.host}:{args.port}/"
-        key = "; the address with its key: teddypi-lab link" if token else ""  # never here: this goes into the system's log
+        key = "; the address with its key: teddypi-lab link" if keys else ""  # never here: this goes into the system's log
         print(f"Motion Lab: {where}  (robot: {'connected' if lab.robot.available else 'not there yet'}{key})", flush=True)
         overlay.follow("lab")
-        serve(lab, agent, args.host, args.port, token)
+        serve(lab, agent, args.host, args.port, keys)
         return
     lab = build(args.no_robot or args.cmd in ("joints", "moves", "calibration", "mirror", "save", "refine"),
                 args.teddyd)

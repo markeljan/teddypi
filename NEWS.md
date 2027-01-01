@@ -13,7 +13,8 @@ first, in the same commit. He tells only what has come to him in the last week (
 - You can teach me a move: say "I'll show you a move", move my arms, and let go. I do it after you and keep it under the
   name you give it, or forget it again.
 - When my memory card is nearly full or at its end I tell you, and I go on walking and talking without it.
-- On a computer my page at home has "Save a copy of him": one file with all that I remember and have learned, if my card breaks.
+- My page at home has "Save a copy of him": one file with all that I remember, if my card breaks. It takes my own link, not
+  the code for guests.
 - When my card loses a part of what I remember, I put it together again by myself. I make a copy every three hours.
 - I turn round on the spot now, and fall less often in it. Before, half a turn carried me off by a hand's breadth.
 - I see how far away the things at my feet are, to half a centimeter.

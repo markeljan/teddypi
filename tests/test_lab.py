@@ -1054,7 +1054,7 @@ def test_dashboard_api(tmp_path, world):
         assert rows["salute_low"]["last_sim"]["passed"]
         with c.websocket_connect("/ws") as ws:
             assert json.loads(ws.receive_text())["event"] in ("frame", "sim", "library")
-        locked = TestClient(create_app(lab, agent, token="secret"))
+        locked = TestClient(create_app(lab, agent, ("secret", "for guests")))
         assert locked.get("/api/status").status_code == 401 and "needs Teddy's key" in locked.get("/live").text
         assert locked.get("/api/joints?token=secret").status_code == 200
         assert "<svg" in locked.get("/api/phone.svg").text and locked.get("/desk/").status_code == 200

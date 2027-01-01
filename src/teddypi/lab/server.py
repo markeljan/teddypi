@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hmac
 import io
 import itertools
 import json
@@ -35,7 +34,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from teddypi.core import backup, bus
 from teddypi.core.client import BodyClient
 from teddypi.core.feed import Eye
-from teddypi.core.files import keep
+from teddypi.core.files import jot
 from teddypi.home.album import app as album
 from teddypi.mind.accounts_page import app as accounts
 from teddypi.motion import usual
@@ -59,10 +58,9 @@ NOT_SO = """<!doctype html><meta name=viewport content="width=device-width"><tit
 <p>{}</p><p>On the robot, <code>teddypi-lab link</code> prints the link.</p>"""
 NO_KEY = NOT_SO.format("This page needs Teddy's key", "Open it with the link that carries the key. On a computer that already "
                        "shows Teddy, press &ldquo;On your phone&rdquo; and scan the code.")
-NO_COPY = NOT_SO.format("A copy of Teddy goes to a computer, with his own link", "It holds all that he has ever heard, "
-                        "and guests scan the code on his page with their phones. So no phone gets it, and that code opens "
-                        "everything else. Open his own link once in a browser on your computer.")
-PHONE = re.compile("Mobi|Android")  # as browsers call themselves. Until January 1, 2027 that code had his own key in it
+NO_COPY = NOT_SO.format("A copy of Teddy comes only with his own link", "It holds all that he has ever heard, and guests scan "
+                        "the code on his page with their phones, so that code opens everything but this. Open his own link "
+                        "once in this browser, and then this page again.")
 
 
 class Hub:
@@ -86,17 +84,18 @@ def _put(q: asyncio.Queue, event: dict) -> None:
         q.put_nowait(event)
 
 
-def create_app(lab, agent, token: str | None = None) -> Starlette:
+def create_app(lab, agent, keys: tuple[str, str] | None = None) -> Starlette:
+    """keys: his own and the one in the code on his page, as `lab_keys` has them. Without any his page asks nobody for one."""
     hub = Hub()
     lab.listeners.append(hub.publish)
     meshes = {"payload": None}
     learn_state = {"refiner": None}
-    keys = (token, code_key(token)) if token else ()
+    own, code = keys or (None, None)
 
     def key_of(asked: HTTPConnection) -> str | None:
         """The better of his two keys that somebody has shown."""
         shown = asked.query_params.get("token"), asked.cookies.get("lab_token"), asked.headers.get("x-lab-token")
-        return next((k for k in keys for s in shown if s and secrets.compare_digest(s.encode(), k.encode())), None)
+        return next((k for k in keys or () for s in shown if s and secrets.compare_digest(s.encode(), k.encode())), None)
 
     async def body(request: Request) -> dict:
         try:
@@ -125,7 +124,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         """This server's live page as a code to scan, with a key."""
         import segno
 
-        url, out = f"{request.url.scheme}://{request.url.netloc}/live" + (f"?token={keys[1]}" if token else ""), io.BytesIO()
+        url, out = f"{request.url.scheme}://{request.url.netloc}/live" + (f"?token={code}" if code else ""), io.BytesIO()
         segno.make(url, error="m").save(out, kind="svg", scale=6, border=2)
         return Response(out.getvalue(), media_type="image/svg+xml", headers={"cache-control": "no-store"})
 
@@ -428,7 +427,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def admits(websocket: WebSocket) -> bool:
         """The key, which `Auth` below only asks of plain requests."""
-        if token and not key_of(websocket):
+        if keys and not key_of(websocket):
             await websocket.close(code=4401)
             return False
         await websocket.accept()
@@ -474,7 +473,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def copy(request: Request) -> Response:
         """All that he remembers and has learned, as one file."""
-        if key_of(request) != token or PHONE.search(request.headers.get("user-agent", "")):
+        if key_of(request) != own:
             return HTMLResponse(NO_COPY, status_code=403)
         return StreamingResponse(backup.pack(), media_type="application/zip", headers={
             "Content-Disposition": f'attachment; filename="{backup.name()}"', "Cache-Control": "no-store"})
@@ -559,19 +558,22 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
         Mount("/desk", album()), Mount("/accounts", accounts()), Mount("/made", made()), Route("/copy", copy),
         Mount("/static", StaticFiles(directory=WEB), name="static"),
     ]
-    return Starlette(routes=routes, middleware=[Middleware(Auth)] if token else [])
+    return Starlette(routes=routes, middleware=[Middleware(Auth)] if keys else [])
 
 
-def lab_token(root: Path) -> str:
-    p = root / "token"
-    if not (p.exists() and re.fullmatch(r"[\w-]{16,}", p.read_text().strip())):  # with an empty one it would let everybody in
-        keep(p, secrets.token_urlsafe(18), mode=0o600)
-    return p.read_text().strip()
+def lab_keys(root: Path) -> tuple[str, str]:
+    """His own key, which `teddypi-lab link` prints, and the one in the code on his page. That one opens everything but a copy
+    of him: guests scan it too, and their phones keep it. Until January 1, 2027 it was the only one he had."""
+    return _key(root / "own_key"), _key(root / "token")
 
 
-def code_key(token: str) -> str:
-    """The key in the code on his page. It opens everything but a copy of him: guests scan it too, and their phones keep it."""
-    return hmac.new(token.encode(), b"to be scanned", "sha256").hexdigest()[:24]
+def _key(p: Path) -> str:
+    key = ""
+    with contextlib.suppress(OSError, ValueError):
+        key = p.read_text().strip()
+    if not re.fullmatch(r"[\w-]{16,}", key):  # an empty one would let everybody in
+        jot(p, key := secrets.token_urlsafe(18), mode=0o600)  # on a full card it is good until he is switched off
+    return key
 
 
 # ---- for Teddy's brains ------------------------------------------------------------------------------------------------
@@ -633,10 +635,10 @@ def open_door(lab):
     return brains
 
 
-def serve(lab, agent, host: str, port: int, token: str | None) -> None:
+def serve(lab, agent, host: str, port: int, keys: tuple[str, str] | None) -> None:
     """The dashboard on the network and the brains' door, until the process is told to stop."""
     import uvicorn
 
     brains = open_door(lab)
-    uvicorn.run(create_app(lab, agent, token), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(lab, agent, keys), host=host, port=port, log_level="warning")
     brains.should_exit = True

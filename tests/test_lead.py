@@ -220,7 +220,7 @@ def test_led_from_the_page_he_walks_and_stops_when_the_line_is_silent(tmp_path):
         until(lambda: c.state()["posture"] == "standing")
         c.call("tether", on=False)
         lab = Lab(World(threads=1), RobotLink(), Calibration(), root=tmp_path, live=False)
-        page, him = TestClient(create_app(lab, agent=None, token="secret")), BodyClient()
+        page, him = TestClient(create_app(lab, None, ("secret", "for guests"))), BodyClient()
         with pytest.raises(Exception), page.websocket_connect("/lead") as line:
             line.receive_text()
         with page.websocket_connect("/lead?token=secret") as line:

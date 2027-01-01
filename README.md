@@ -54,7 +54,7 @@ ChatGPT comes through a Codex sign-in instead of a key, made on his page `/accou
 
 A newer version later: tell him "update yourself", or run `tools/update.sh` on the robot. It checks every part of him at the end and says how to go back.
 
-All that he remembers and has learned lies on his SD card alone. "Save a copy of him" at the bottom of his page, opened on a computer with the address that `teddypi-lab link` prints, gives it to you as one file, without passwords, keys and sign-ins (its `READ ME.txt` says which these were). After the steps above on a new card, `tools/put_back.sh FILE` gives it back to him.
+All that he remembers and has learned lies on his SD card alone. "Save a copy of him" at the bottom of his page, opened with the address that `teddypi-lab link` prints, gives it to you as one file, without passwords, keys and sign-ins (its `READ ME.txt` says which these were). After the steps above on a new card, `tools/put_back.sh FILE` gives it back to him.
 
 ### RoboHarness Streamable HTTP MCP
 

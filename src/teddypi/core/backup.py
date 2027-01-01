@@ -1,7 +1,7 @@
 """Everything he remembers and has learned, as one file to keep somewhere else. All of it lies on one SD card, in a robot that
 is switched off by cutting its power, and it is gone with that card.
 
-His page at home gives it to a computer with his own key ("Save a copy of him": /copy), not with the one that guests scan.
+His page at home gives it to whoever has his own key ("Save a copy of him": /copy), not to who has scanned the code there.
 tools/put_back.sh puts it back, also onto a new card. It is an ordinary ZIP file: everything lies in it as in his own folder
 (core.paths.user_dir), and `code.bundle` has the branches of his code that are not on GitHub.
 """

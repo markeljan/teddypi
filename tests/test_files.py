@@ -14,7 +14,7 @@ from teddypi.lab.calibration import Calibration
 from teddypi.lab.dream import moves_he_knows
 from teddypi.lab.library import Library
 from teddypi.lab.moves import standing
-from teddypi.lab.server import lab_token
+from teddypi.lab.server import lab_keys
 from teddypi.teddyd import server
 
 
@@ -99,8 +99,16 @@ def test_he_starts_and_moves_although_everything_he_kept_is_damaged(tmp_path, re
 
 def test_a_damaged_key_is_made_anew_and_lets_nobody_in(tmp_path):
     """An empty one meant until 2026-12-23 that his page asked nobody in the house for a key."""
-    key = lab_token(tmp_path)
-    assert len(key) == 24 and lab_token(tmp_path) == key and stat.S_IMODE((tmp_path / "token").stat().st_mode) == 0o600
-    for damaged in ("", key[:9], "\0" * 24):
-        (tmp_path / "token").write_text(damaged)
-        assert len(new := lab_token(tmp_path)) == 24 and new != key and lab_token(tmp_path) == new
+    own, code = keys = lab_keys(tmp_path)
+    assert len(own) == len(code) == 24 and own != code and lab_keys(tmp_path) == keys
+    for name, key in (("own_key", own), ("token", code)):
+        assert stat.S_IMODE((tmp_path / name).stat().st_mode) == 0o600
+        for damaged in ("", key[:9], "\0" * 24):
+            (tmp_path / name).write_text(damaged)
+            assert len(new := lab_keys(tmp_path)) == 2 and key not in new and {own, code} & {*new} and lab_keys(tmp_path) == new
+        own, code = new
+
+
+def test_on_a_full_card_his_page_has_its_keys_all_the_same(full_card, tmp_path):
+    own, code = lab_keys(tmp_path)
+    assert len(own) == len(code) == 24 and own != code and not any(tmp_path.iterdir())

@@ -123,27 +123,25 @@ def test_anything_else_changes_nothing(his, tmp_path):
 
 
 def test_his_page_gives_it_to_whoever_has_his_own_key(his):
-    """The code on the page is there for a guest's phone too, which keeps the key that it has read there. Before, that was his
-    own."""
+    """The code on the page is there for a guest's phone too, which keeps the key that it has read there."""
     from types import SimpleNamespace
 
     import segno
     from starlette.testclient import TestClient
 
-    from teddypi.lab.server import WEB, code_key, create_app
+    from teddypi.lab.server import WEB, create_app
 
-    page = TestClient(create_app(SimpleNamespace(listeners=[], live=None), None, token="secret"))
+    page = TestClient(create_app(SimpleNamespace(listeners=[], live=None), None, ("secret", "for-guests")))
     assert page.get("/copy").status_code == 401
     got = page.get("/copy?token=secret")
     assert got.headers["content-disposition"] == f'attachment; filename="teddy-{time.strftime("%Y-%m-%d")}.zip"'
     assert "brain/memory.sqlite" in zipfile.ZipFile(io.BytesIO(got.content)).namelist()
     assert 'href="/copy"' in (WEB / "live.html").read_text()
-    guest, code, drawn, html = TestClient(page.app), f"/live?token={code_key('secret')}", io.BytesIO(), {"accept": "text/html"}
+    guest, code, drawn, html = TestClient(page.app), "/live?token=for-guests", io.BytesIO(), {"accept": "text/html"}
     segno.make(f"http://testserver{code}", error="m").save(drawn, kind="svg", scale=6, border=2)
     assert page.get("/api/phone.svg").content == drawn.getvalue()
     assert guest.get(code).status_code == guest.get("/made/", headers=html).status_code == 200
     refused = guest.get("/copy", headers=html)
     assert refused.status_code == 403 and "with his own link" in refused.text and "secret" not in str(guest.cookies)
-    for phone in ("iPhone; CPU iPhone OS 20_1 like Mac OS X) Mobile/15E148 Safari/604.1", "Linux; Android 16; K) Chrome/144.0"):
-        assert page.get("/copy", headers={"user-agent": f"Mozilla/5.0 ({phone}"}).status_code == 403
     assert page.get(code).status_code == page.get("/copy").status_code == 200  # whoever had his own key keeps it
+    assert guest.get("/live?token=secret").status_code == guest.get("/copy").status_code == 200  # as does who gets his link
