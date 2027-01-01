@@ -56,21 +56,21 @@ def names(he):
 def test_he_is_shown_a_move_and_then_told_its_name(he):
     got = teaching.learn_move()
     assert got["learned"] == "shown_1" and got["but"] == "What do you call that?" and he.said == [teaching.BEGIN]
-    assert teaching.name_move("the Mark wave!") == "It is called mark_wave now."
-    assert names(he) == ["mark_wave"] and he.did == ["shown_1"]
+    assert teaching.name_move("the royal wave!") == "It is called royal_wave now."
+    assert names(he) == ["royal_wave"] and he.did == ["shown_1"]
     assert teaching.learn_move()["learned"] == "shown_1"  # another one
-    assert names(he) == ["mark_wave", "shown_1"]
-    teaching.name_move("helicopter", "mark wave")  # the older one
+    assert names(he) == ["royal_wave", "shown_1"]
+    teaching.name_move("helicopter", "royal wave")  # the older one
     assert names(he) == ["helicopter", "shown_1"]
 
 
 def test_it_is_one_of_his_waves_when_they_call_it_that(he):
-    teaching.learn_move("Mark wave")
+    teaching.learn_move("Royal wave")
     teaching.learn_move()
     teaching.name_move("robot dance")
     tags = {name: set(he.library.get(name)["move"]["tags"]) for name in names(he)}
-    assert tags == {"mark_wave": {"shown", "wave"}, "robot_dance": {"shown", "dance"}}
-    assert usual.change("wave", "mark_wave") and "robot_dance" in usual.all()[1]["options"]
+    assert tags == {"royal_wave": {"shown", "wave"}, "robot_dance": {"shown", "dance"}}
+    assert usual.change("wave", "royal_wave") and "robot_dance" in usual.all()[1]["options"]
 
 
 def test_he_learns_it_by_heart(he):
@@ -94,7 +94,7 @@ def test_a_name_that_another_move_has_gets_a_number(he):
     assert teaching.name_move("bow 3") == "It is called bow_3 now."  # that it is already
 
 
-@pytest.mark.parametrize("name, spelled", [("the Mark wave!", "mark_wave"), ("Opas Größe", "opas_grosse"),
+@pytest.mark.parametrize("name, spelled", [("the royal wave!", "royal_wave"), ("Opas Größe", "opas_grosse"),
                                            ("My 2nd one", "move_2nd_one"), ("こんにちは", ""), ("  ", "")])
 def test_any_name_becomes_one_that_he_can_write(he, name, spelled):
     assert teaching._spelled(name) == spelled

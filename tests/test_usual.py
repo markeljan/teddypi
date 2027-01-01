@@ -84,10 +84,10 @@ def test_to_the_left_and_to_the_right_change_together():
 def test_his_usual_one_may_get_another_name():
     mine("shown_1")
     usual.change("wave", "shown_1")
-    mine("mark_wave")
-    usual.renamed("shown_1", "mark_wave")
+    mine("royal_wave")
+    usual.renamed("shown_1", "royal_wave")
     usual.renamed("bow_2", "deeper_bow")  # nobody has chosen that one
-    assert usual.of("wave") == "mark_wave" and usual.of("bow") == "bow"
+    assert usual.of("wave") == "royal_wave" and usual.of("bow") == "bow"
 
 
 def test_an_update_does_not_undo_a_choice():

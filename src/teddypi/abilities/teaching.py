@@ -44,7 +44,7 @@ def learn_move(name: str = "") -> dict:
 
 @ability
 def name_move(name: str, move: str = "") -> str:
-    """Give one of his own moves a name: "call it the Mark wave", "that one is called helicopter". name: in their words. move:
+    """Give one of his own moves a name: "call it the royal wave", "that one is called helicopter". name: in their words. move:
     which one, as it is called now, when it is not the one that somebody has just shown him with `learn_move`.
     """
     body, last = BodyClient(), kept(folder() / LAST, {}).get("name")
@@ -73,7 +73,7 @@ def _says(text: str) -> None:
 
 
 def _spelled(name: str) -> str:
-    """"The Mark wave!" is mark_wave."""
+    """"The royal wave!" is royal_wave."""
     plain = unicodedata.normalize("NFKD", name.replace("ß", "ss")).encode("ascii", "ignore").decode().lower()
     plain = ARTICLES.sub("", re.sub(r"[^a-z0-9]+", "_", plain).strip("_"))
     return plain if not plain or plain[0].isalpha() else f"move_{plain}"
