@@ -53,6 +53,7 @@ def he(monkeypatch, tmp_path):
     monkeypatch.setattr(room_map, "BodyClient", lambda: SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0))))
     monkeypatch.setattr(room_map, "_look_round", sees)
     monkeypatch.setattr(room_map, "say", he.said.append)
+    monkeypatch.setattr(room_map, "find_thing", lambda what: {"found": what, "how_far": "about 1.5 m"})
     monkeypatch.setattr(rooms, "ask", ask)
     he.stands = stands
     return he
@@ -64,8 +65,10 @@ def where(what, **more):
 
 def test_he_knows_each_room_again_wherever_he_is_put_down(he):
     he.stands(LIVING)
-    with pytest.raises(AbilityError, match="no map of any room yet"):
-        room_map.where_in_room("the sofa")
+    for asks in ({"what": "behind you"}, {"room": "the kitchen"}, {"what": "the stove", "room": "the kitchen"}, {}):
+        with pytest.raises(AbilityError, match="no map of any room yet"):
+            room_map.where_in_room(**asks)
+    assert room_map.where_in_room("the sofa")["how_far"] == "about 1.5 m" and not he.looked, "one thing he just looks for"
     assert room_map.name_room("the living room")["room"] == "the living room"  # the first word of all
     assert where("the ball") == [("the ball", "37 degrees to my right")] and he.looked == 1
     he.stands(KITCHEN)

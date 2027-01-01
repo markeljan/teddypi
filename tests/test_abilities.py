@@ -83,7 +83,14 @@ def test_what_goes_wrong_is_told_and_harms_nothing_else(his):
             """Say why not."""
             raise AbilityError("I see nobody")
     ''')
-    assert abilities.do("fall_over") == {"ok": False, "why": "ZeroDivisionError: division by zero (bad.py, line 7)"}
+    broke = {"ok": False, "why": "ZeroDivisionError: division by zero (bad.py, line 7)"}
+    assert abilities.do("fall_over") == broke
+    for at_it in (False, True):  # his workshop puts it right, if it can, and each version of it once
+        told = []
+        his.mended.clear()
+        his.mend, his.mends = lambda *it, told=told: told.append(it), lambda name, at_it=at_it: name == "bad" and at_it
+        assert [abilities.do("fall_over") for _ in range(2)] == [broke | ({"being_put_right": True} if at_it else {})] * 2
+        assert [name for name, why in told if "by zero" in why] == ["bad"]
     assert abilities.do("give_up")["why"] == "I see nobody"
     assert "to: " in abilities.do("count")["why"] and "to: " in abilities.do("count", to="many")["why"]
     his.write("counting", COUNT + "\n    oh no\n")

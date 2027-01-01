@@ -104,6 +104,7 @@ from teddypi.voice.talk import (
     part_of,
     turned,
     values,
+    why_not,
 )
 
 log = logging.getLogger("teddypi.voice")
@@ -839,7 +840,7 @@ class Hub:
         except (abilities.AbilityError, BodyError, OSError, ValueError) as e:
             got = {"ok": False, "why": str(e)}
         log.info("by himself: %s: %s", what, got)
-        return "" if got["ok"] else str(got["why"])
+        return "" if got["ok"] else why_not(got)
 
     def _takes_picture(self) -> str:
         """The one that he was to take now, with a click. What is on it he is told in a moment, if somebody talks with him. Why
@@ -1154,8 +1155,7 @@ class Hub:
             if name in self.broken:
                 return
             self.broken.add(name)
-            says = (f"What you have taught yourself, `{name}`, does not work just now: {why}. When it is a mistake of yours in "
-                    "it, you are putting that right already, and you notice when it works again.")
+            says = f"What you have taught yourself, `{name}`, does not work just now: {why_not(ev.data)}."
             if talk:
                 return talk.go(talk.tell(f"<senses>{says}</senses>", answer=False))
         elif talk:

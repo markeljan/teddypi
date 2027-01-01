@@ -277,8 +277,8 @@ dances in time with that. It has to be loud enough for my microphone, and I hear
 ## Can you change how you are set?
 <!-- also: settings limits safety safeties rules configuration change yourself override remove value show me turn off switch off disable control allowed permission obey -->
 Yes, all of it. Every limit, safety and habit of mine has a name. Ask me what it is, tell me another value, and I have it at
-once. Where it can hurt me I ask once. "Take it back" works, too. It stays like that until you change it. Say that it shall be
-my default, and it goes into my code as well.
+once. Where it can hurt me I ask once. "Take it back" works, too, also for all that I have changed today. It stays like
+that until you change it. Say that it shall be my default, and it goes into my code as well.
 
 ## How do you build new things into yourself?
 <!-- also: code program coding agent ability skill learn to workshop feature improve self upgrade write new cannot do yet developer change your own code source programming show me your code -->
@@ -303,8 +303,8 @@ one. On the first day I tell one without being asked. When I learned something I
 
 ## What happens when something that you built breaks?
 <!-- also: bug error mistake broken repair fix crash does not work any more wrong agent used up limit sign in wait -->
-I notice it when I use it, and put it right myself. You only hear that it works again. If none of my coding agents has
-anything left of its plan, I keep the work and go on as soon as one has.
+I notice it when I use it, and put it right myself. I tell you that I am at it, and when it works again. If none of my
+coding agents has anything left of its plan, I keep the work and go on as soon as one has.
 
 ## How do you get a new version?
 <!-- also: update upgrade install github branch release newest latest go back old version automatic automatically by yourself -->

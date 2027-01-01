@@ -59,7 +59,7 @@ from teddypi.voice.talk import (
     FEET_TOGETHER, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG, HANDS_FULL, HEARD, HIS_WAY, HOLDS_IT, IF_SILENT, IF_SO,
     IN_HIS_WORDS, IS_QUIET, IS_SET, JUST_COUNT, KEEP_IT, LEARNING, LISTENING, LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE,
     NOT_HIS_HEAD, NOT_IN_A_DREAM, NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, ONE_WAY, PLAYS_ON, PROMISE, PROMISED,
-    READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S,
+    PUTS_RIGHT, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES, SENTENCE_S,
     SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE, THERE, TOOLS,
     UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows, learning, moves_text, sentences,
     spelled, stems, turned, turned_on, values,
@@ -2276,6 +2276,51 @@ def test_a_neck_that_does_not_turn_shows_no_limit(house, monkeypatch):
     asyncio.run(run())
 
 
+def test_which_of_his_changes_undo_that_is_about(monkeypatch):
+    noon = time.mktime((2027, 1, 1, 12, 0, 0, 0, 0, -1))
+    log = [{"name": name, "t": noon - ago, "why": why} for name, ago, why in (  # the newest first
+        ("neck down (degrees)", 100, "Move your head less."), ("neck up (degrees)", 101, "Move your head less."),
+        ("usual wave", 600, "Use the small one."), ("neck sideways (degrees)", 3000, "Fifty."), ("volume", 86400, "Louder."))]
+    monkeypatch.setattr(talk.time, "localtime", lambda *_: time.struct_time((2027, 1, 1, 12, 0, 0, 4, 1, 0)))
+    monkeypatch.setattr(talk.settings, "lately", lambda n: log)
+    down, up, wave, side, _ = (e["name"] for e in log)
+    for asks, about, done, back in (
+            ("All right, undo that.", "", None, [down, up]), ("Undo that.", "", {down, up}, []),
+            ("Undo what you have changed today.", "", None, [down, up, wave, side]), ("Undo both.", "", None, [down, up]),
+            ("Take back the wave.", wave, None, [wave]),
+            ("That's all I wanted. Undo it.", "", None, [down, up]), ("Undo the last three.", "", None, [down, up, wave]),
+            ("Undo everything you've changed about your neck.", side, None, [down, up, side]),
+            ("Undo everything.", wave, {down}, [up, wave, side])):
+        assert Talk._to_take_back(SimpleNamespace(request=asks), about, done) == back, asks
+
+
+def test_what_he_has_changed_today_he_takes_back_at_once(house):
+    """It was only the last of two changes, and he did not say that the other one had stayed (2027-01-01)."""
+    async def run():
+        async with house() as h:
+            async def sets(text, **args):
+                return (await ask(h, text, lambda e: e.calls("settings", **args)))["result"]
+            await sets("Use your small wave from now on.", about="usual wave", to="wave_small")
+            await sets("Turn your head by fifty degrees at most.", about="neck sideways (degrees)", to="50")
+            assert usual.of("wave") == "wave_small"
+            got, again = await ask(h, "Undo what you have changed today.", lambda e: asyncio.gather(*(
+                e.calls("settings", undo=True) for _ in range(2))))
+            got, again = sorted((got["result"], again["result"]), key=len, reverse=True)
+            assert (got["neck sideways"], got["it_was"]) == ("80 degrees", "50 degrees") and again["now"] == TAKEN_BACK
+            assert got["also_taken_back"] == {"usual wave": "wave_right"} and usual.stands_for("wave") == "wave_right"
+            # three limits at once are one wish
+            limits = [("neck sideways", 60), ("neck up", 20), ("neck down", 30)]
+            await ask(h, "Move your head less.", lambda e: asyncio.gather(*(
+                e.calls("settings", about=name, to=str(to)) for name, to in limits)))
+            await sets("And take the small wave.", about="usual wave", to="wave_small")
+            got = await sets("The wave was better before. Take it back.", about="usual wave", undo=True)
+            assert got["usual wave"] == "wave_right" and "also_taken_back" not in got
+            got = await sets("Take that back, too.", undo=True)
+            assert len(got["also_taken_back"]) == 2 and not [e for e in settings.lately(9) if not e.get("undone")]
+            assert "nothing to take back" in (await sets("Undo that.", undo=True))["why"]
+    asyncio.run(run())
+
+
 def test_what_he_sets_stays_and_can_become_his_default(house, monkeypatch):
     """"Make it permanent" sent him into his workshop, and so did "make 80 degrees your default", for 18 minutes."""
     for words in ("Make that your default.", "Set the default to sixty.", "Can you make that the default?",
@@ -3905,6 +3950,13 @@ def fail():
     """Never works."""
     time.sleep(1.2)
     raise RuntimeError("no string")
+
+
+@ability
+def whistle(tune="", slowly: bool = False):
+    """Whistle a tune."""
+    time.sleep(1.2 * slowly)
+    return {}[tune]
 '''
 
 
@@ -4044,6 +4096,15 @@ def test_what_he_has_taught_himself(house, monkeypatch, tmp_path):
             await soon(lambda: not (h.hub.body_now().busy or t.row[1]), 12)
             await ask(h, "Now the other one.", does("fail"))
             assert "no string" in (await soon(lambda: told("fail did not work")))[0]["text"]
+
+            # a mistake of his own his workshop puts right, and he says so (2027-01-01)
+            async def whistles(e, **more):
+                return (await e.calls("ability", name="whistle", **more))["result"]
+            assert "KeyError" in (await ask(h, "Whistle.", whistles))["why"]  # nobody is there to put it right
+            host.mend = lambda name, why: None
+            assert (await ask(h, "Please whistle something.", whistles))["why"] == PUTS_RIGHT
+            await ask(h, "Whistle slowly, then.", partial(whistles, given="slowly=yes"))
+            assert await soon(lambda: told(f"whistle did not work: {PUTS_RIGHT}"))
             bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
             bus.publish("broke", {"ability": "watch", "why": "KeyError"}, src="abilities")
             await soon(lambda: told("`watch`, does not work just now"))
@@ -4120,7 +4181,8 @@ def test_enough_of_following_somebody(house, monkeypatch, tmp_path):
             await soon(lambda: not (h.hub.body_now().busy or t.row[1]), 12)
             await ask(h, "Follow me.", partial(follows, tool="ability", name="follow_human", given="7"))
             await soon(lambda: h.hub.body_now().move == "walk_forward", 5)
-            got = await ask(h, "A bit to the left.", partial(follows, move="turn_left", count=15))
+            got = await ask(h, "A bit to the left.", partial(
+                follows, move="turn_left", count=15, how="a bit to the left, while still following my human"))
             assert got["doing"] == "turning left" and got["then"] == ["walk_forward 4", "follow_human"]
             await soon(lambda: t.at_work and h.hub.body_now().move == "walk_forward", 15)
             assert t.led_by["follow_human"] == "7" and len(host.calls) == 1
@@ -4169,13 +4231,13 @@ def test_all_your_waves_are_all_of_them(house, monkeypatch):
         async with house() as h:
             monkeypatch.setattr(h.teddy.d.touch, "feed", lambda *a: [])
 
-            async def shows(e, move="wave_right", then=("wave_small", "wave_both", "bow"), **more):
+            async def shows(e, move="wave", then=("wave_small", "wave_both", "wave_right", "bow"), **more):
                 got = [(await e.calls("act", move=move, then=[*then], **more))["result"]]
                 if "then" in got[0] and not more:  # and what he had left out he asks for now
                     got.append((await e.calls("act", move="wave_big", then=["wave_left"], after=True))["result"])
                 return got
             asked, again = await ask(h, "Show me all your waves, and then take a bow.", shows)
-            five = ["wave_right", "wave_small", "wave_both", "wave_big", "wave_left", "bow"]
+            five = ["wave_small", "wave_both", "wave_right", "wave_big", "wave_left", "bow"]  # and "wave" is the third
             assert [asked["doing"], *asked["then"]] == [again["doing"], *again["then"]] == five
             await ask(h, "Now every wave but the small one, please.", lambda e: e.calls(
                 "act", move="wave_left", then=["wave_big", "wave_both"]))
@@ -4306,7 +4368,8 @@ def test_he_says_how_he_is_set_and_changes_it(house, monkeypatch):
         return {"ok": True, "name": name, "was": 20, "is": 50, "unit": "degrees", "show": "shrug", "after": ["teddyd"]}
     monkeypatch.setattr(talk, "settings", SimpleNamespace(
         find=lambda words: [row] if "neck" in words.lower() else [], change=change, spoken=settings.spoken,
-        undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}, lately=lambda n: []))
+        undo=lambda: {"ok": True, "name": "neck sideways", "was": 50, "is": 20, "unit": "degrees"}, lately=lambda n: [],
+        KEEP=9))
     monkeypatch.setattr(talk, "accounts", SimpleNamespace(look=lambda: None, says=lambda: "Claude has half of the week left."))
 
     async def run():
@@ -6073,6 +6136,28 @@ def test_a_question_that_begins_with_wait_gets_an_answer(house):
             await h.somebody_says("Wait, why?", lambda e: e.speaks("The sea was too loud."))
             await soon(lambda: said()[1:] == ["The sea was too loud."])
             assert {"type": "user_message", "text": "Wait, why?"} in h.eleven.got
+    asyncio.run(run())
+
+
+def test_told_to_stop_he_does_not_end_his_sentence(house):
+    """ "The picture is on my page, under" "Stop." "Under Pictures and clips.", twice (2027-01-01)."""
+    async def run():
+        async with house() as h:
+            for asks, says, ends, heard in (
+                    ("Where is the picture?", "The picture is on my page, under Pictures and clips.",
+                     "Under Pictures and clips.", []),
+                    ("How late is it?", "It is a quarter past nine already, in the evening.", "...the evening. Stopped.", []),
+                    ("What is next to you?", "Beside me stands a tall lamp with a yellow shade.", "Stopped.", ["Stopped."])):
+                n, ahead = len(said()), 0
+                await h.somebody_says(asks, lambda e, says=says: e.speaks(says, 5))
+                await soon(lambda: h.hub.audio.talking)
+                await asyncio.sleep(2.6)
+                await h.somebody_says("Teddy, stop.", lambda e, ends=ends: e.speaks(ends, 0.6))
+                await soon(lambda: len(said()) > n and said()[n].endswith("..."))
+                for _ in range(40):
+                    await asyncio.sleep(0.05)
+                    ahead = max(ahead, h.hub.audio.speaker.until - time.monotonic())
+                assert said()[n + 1:] == heard and (ahead > 0.3) == bool(heard), (said(), ahead)
     asyncio.run(run())
 
 

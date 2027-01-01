@@ -26,7 +26,7 @@ from pathlib import Path
 from teddypi.abilities import AbilityError, ability, folder, on, page, say, stopped
 from teddypi.abilities.room_map.rooms import MOST, plain, shifted, which
 from teddypi.abilities.room_map.walls import LEFT, RIGHT, Look, hit, look, room
-from teddypi.abilities.things import HIGH, LEVEL, _back, _begin, _looks, _same
+from teddypi.abilities.things import HIGH, LEVEL, _back, _begin, _looks, _same, find_thing
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import keep, kept
@@ -40,6 +40,7 @@ BESIDE_M, TOUCHES_M = 1.2, 0.03  # what is no further from a thing than this tel
 AGAIN_M = 0.5  # a thing of the same name so near to where it was is the same one
 CUT_DEG = 1.5  # so near to the upper end of what he sees a thing goes on above it
 KINDS = ["door", "window", "furniture", "thing"]
+NO_THING = re.compile(r"\b(?:you|me|us|here|there|everything|all|room)\b", re.I)  # "what is behind you?"
 
 TALL = """This is what Teddy, a robot 35 cm tall who stands on the floor, sees one way, from the floor before him up to the ceiling: \
 two pictures of the camera in his head on top of each other, black where he sees nothing. """
@@ -480,6 +481,8 @@ def where_in_room(what: str = "", room: str = "") -> dict:
     kitchen?". what: the thing in their words, or "" for all of it. room: only when they name one. Once somebody has carried you, you
     look around first, a minute or two. For furniture, doors and whatever stays in its place; what is small and moves about, or is not
     on the map, you look for with `find_thing`."""
+    if what.strip() and not (room.strip() or NO_THING.search(what) or _book()["rooms"]):
+        return find_thing(what)  # "how far is the door?" He need not have a map for that (2027-01-01)
     book, at = _known()
     one, found = _called(book, room), {}
     if room.strip() and not one:

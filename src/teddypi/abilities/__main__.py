@@ -10,6 +10,7 @@ import importlib.util
 import inspect
 import json
 import logging
+import math
 import os
 import signal
 import socket
@@ -30,6 +31,7 @@ from teddypi.core.paths import run_dir
 log = logging.getLogger("teddypi.abilities")
 LOOKS_S = 1.0  # so often he looks whether a file has changed
 WAITS_S = 60.0  # after he was switched on: until then the network is there, and his other programs run
+MENDING_S = 900.0  # so long his workshop may be at a mistake of his
 MISTAKES = (TypeError, AttributeError, NameError, LookupError, ValueError, ArithmeticError, ImportError, SyntaxError, AssertionError)
 FOLDER = Path(abilities.__file__).parent
 
@@ -44,7 +46,8 @@ class Host:
         self.calls: set[abilities.Call] = set()
         self.lock = threading.RLock()
         self.mend: Callable[[str, str], None] | None = None  # what to do about a mistake in one: (file, what it said)
-        self.mended: set[tuple] = set()  # each version of a file once
+        self.mends: Callable[[str], bool] = lambda name: True  # ... and whether that is done for this file once more
+        self.mended: dict[tuple, float] = {}  # each version of a file once, and when that began
         self.stops = bus.subscribe("stopped", on_event=lambda ev: [c.stop.set() for c in list(self.calls) if c.began < ev.mono])
         self.server: socket.socket | None = None
 
@@ -130,11 +133,15 @@ class Host:
         return {"says": inspect.cleandoc(fn.__doc__), "takes": takes, "about": name, "run": validate_call(fn),
                 "first": next(iter(inspect.signature(fn).parameters), None)}
 
-    def _mistake(self, name: str, e: BaseException) -> None:
-        """Is it a mistake in what he has written, and not the world that did not play along? Then his workshop hears of it."""
-        if self.mend and isinstance(e, MISTAKES) and (it := (name, self.stamps.get(name))) not in self.mended:
-            self.mended.add(it)
+    def _mistake(self, name: str, e: BaseException) -> dict:
+        """Is it a mistake in what he has written, and not the world that did not play along? Then his workshop hears of it, and
+        so does whoever wanted it: "The whistle refused to start. I will have a look at it.", and he was at it (2027-01-01)."""
+        if not (self.mend and isinstance(e, MISTAKES)):
+            return {}
+        if (it := (name, self.stamps.get(name))) not in self.mended:
+            self.mended[it] = time.monotonic() if self.mends(name) else -math.inf
             threading.Thread(target=self.mend, args=(name, "".join(traceback.format_exception(e))), daemon=True).start()
+        return {"being_put_right": True} if time.monotonic() - self.mended[it] < MENDING_S else {}
 
     def _watch(self, name: str, what: str, by, fn: Callable) -> Callable[[], None]:
         def safely(*given) -> None:
@@ -146,8 +153,8 @@ class Host:
                 log.info("%s.%s: %s", name, fn.__name__, e)
             except Exception as e:
                 log.exception("%s.%s broke", name, fn.__name__)
-                bus.publish("broke", {"ability": name, "why": f"{type(e).__name__}: {e}"}, src="abilities")
-                self._mistake(name, e)
+                bus.publish("broke", {"ability": name, "why": f"{type(e).__name__}: {e}"} | self._mistake(name, e),
+                            src="abilities")
             finally:
                 abilities._call.reset(before)
                 self.calls.discard(call)
@@ -192,8 +199,7 @@ class Host:
                 log.exception("%s broke", name)
                 mine = [f for f in traceback.extract_tb(e.__traceback__) if self.folder.name in f.filename]
                 where = f" ({Path(mine[-1].filename).name}, line {mine[-1].lineno})" if mine else ""
-                out.update({"ok": False, "why": f"{type(e).__name__}: {e}{where}"})
-                self._mistake(it["about"], e)
+                out.update({"ok": False, "why": f"{type(e).__name__}: {e}{where}"} | self._mistake(it["about"], e))
             self.calls.discard(call)
             done.set()
             if late:
@@ -277,7 +283,7 @@ def main() -> None:
     from teddypi.workshop import shop
 
     host = Host()
-    host.mend = shop.mend
+    host.mend, host.mends = shop.mend, shop.mends
     host.load()
     threading.Thread(target=host.look, name="files", daemon=True).start()
     overlay.follow("abilities")

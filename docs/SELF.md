@@ -82,7 +82,8 @@ abilities.do("whistle", {"tune": "sad"})   # {"ok": True, "says": "I whistled th
 
 - **What there is to look at** (a map, a gallery) an ability puts into `page()`. It is on his page at once.
 - **What breaks later** he puts right by himself: a mistake in one (not a refusal of his body, not a network that is away) goes back
-  to his workshop with the end of the log, twice a day at most, and he only tells that it works again.
+  to his workshop with the end of the log, twice a day at most, and he tells when it works again. Whoever asked for it
+  hears that he is at it (`being_put_right` in the answer).
 
 ## His workshop (`workshop/`)
 

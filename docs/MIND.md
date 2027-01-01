@@ -372,27 +372,29 @@ address is what goes on the page, and Google wants the whole of it again after s
 - **Not yet, never no.** "Can you whistle?" was a plain no, 10 of 14 times, although a program can. "Teach yourself" sent
   him daydreaming about ways to move, and a new limit for his neck he refused, 4 of 4 times (2026-12-28). So two tools of
   his change himself. `settings` (docs/SELF.md) finds how he is set by a few words, sets it at once and shows the
-  difference in the same breath, and `undo` takes it back. Where it could hurt him the code asks first, and his next call
-  counts as their yes only when somebody has spoken since. The answer to the call names that next call word for word
-  (`ASK_THEM`): without that he only turned his head to the side, 1 of 2 times. The names with their units stand in the
-  tool, so he picks the right one himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`). A
-  sentence that breaks off sets nothing and builds nothing: from the first sound of a number he had made a number
-  (`BROKEN_OFF`). Every value stays until somebody changes it, so "keep it like that" needs nothing (`KEEP_IT`). "Make
-  that your default" writes it into his code as well, within seconds (`AS_DEFAULT`), and so does "make it permanent"
-  (`LASTS`): that had sent him to his workshop, and when he was only told that it stays anyway, he said that it was in his
-  code now, 9 of 9 times. `build` hands what he cannot do yet to his workshop, with the last lines of the talk. When it is
-  there (event `built`) he says so and shows it, after what he is doing and after his words, and asks first where the
-  workshop wants a yes. When it has to wait, because a plan is used up or a sign-in is over, he says that and why, and
-  offers to begin the sign-in. While nobody talks to him he says it to whoever is still near, and tells it again at the
-  next talk (`Hub.about_himself`). When he has only said no to something they wish for, the code tells him once to build
-  it, if a program could do it (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of
-  24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker
-  after a fall" he only looked up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now
-  the answer to such a look names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`):
-  built 4 of 4 times. "Map this room and remember it" begins a map and not only a look around, 3 of 3 times. What he has
-  built he takes out again and puts back in, by its name, and `build` also runs any other branch of his ("run the branch
-  with the new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are,
-  he names the newest and what is new in them (`workshop.branches`).
+  difference in the same breath, and `undo` takes it back: all that he had set for that wish, and for "undo what you have
+  changed today" all of today's (`_to_take_back`). It had been the last of two changes, and he had not said that the other
+  one stayed (2027-01-01). Where it could hurt him the code asks first, and his next call counts as their yes only when
+  somebody has spoken since. The answer to the call names that next call word for word (`ASK_THEM`): without that he only
+  turned his head to the side, 1 of 2 times. The names with their units stand in the tool, so he picks the right one
+  himself, 11 of 15 times. The rest he is shown what there is and calls again (`WHICH`). A sentence that breaks off sets
+  nothing and builds nothing: from the first sound of a number he had made a number (`BROKEN_OFF`). Every value stays
+  until somebody changes it, so "keep it like that" needs nothing (`KEEP_IT`). "Make that your default" writes it into his
+  code as well, within seconds (`AS_DEFAULT`), and so does "make it permanent" (`LASTS`): that had sent him to his
+  workshop, and when he was only told that it stays anyway, he said that it was in his code now, 9 of 9 times. `build`
+  hands what he cannot do yet to his workshop, with the last lines of the talk. When it is there (event `built`) he says
+  so and shows it, after what he is doing and after his words, and asks first where the workshop wants a yes. When it has
+  to wait, because a plan is used up or a sign-in is over, he says that and why, and offers to begin the sign-in. While
+  nobody talks to him he says it to whoever is still near, and tells it again at the next talk (`Hub.about_himself`). When
+  he has only said no to something they wish for, the code tells him once to build it, if a program could do it
+  (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of 24 wishes he then began 18
+  himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker after a fall" he only looked
+  up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now the answer to such a look
+  names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`): built 4 of 4 times. "Map this
+  room and remember it" begins a map and not only a look around, 3 of 3 times. What he has built he takes out again and
+  puts back in, by its name, and `build` also runs any other branch of his ("run the branch with the new walk", "go back
+  to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are, he names the newest and what
+  is new in them (`workshop.branches`).
 - **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
   his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
   `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,
@@ -404,9 +406,10 @@ address is what goes on the page, and Google wants the whole of it again after s
   built, and for a red ball he looked all around, 12 s, where `find_thing` takes 4: now the code sends him to what he has
   already (`HAS_THAT`). And when he had turned to the door to watch it, he said that somebody had come in, 4 of 12 times.
   An ability that has only begun says so (`goes_on`), and then he does not speak of it a second time: 0 of 20. Only what
-  is under `but` he adds then, that he can't see the door from there for example: 5 of 5. In the end he did 32 of 32
-  wishes to watch for something and 18 of 18 to find it, point at it or go there, each with the ability made for it, and
-  the first word came after 0.6 s.
+  is under `but` he adds then, that he can't see the door from there for example: 5 of 5. When one breaks because of a
+  mistake in it, his workshop is at it already, and he is told so (`PUTS_RIGHT`): he had only promised to have a look at
+  it, and had not known more (2027-01-01). In the end he did 32 of 32 wishes to watch for something and 18 of 18 to find
+  it, point at it or go there, each with the ability made for it, and the first word came after 0.6 s.
 - **Any sound.** "What does a lion sound like?" was a whistle, or a wish for the workshop and there in some minutes. Now
   ElevenLabs makes whatever it is, `sound` in `abilities/sounds.py`: there after 0.6 to 1.8 s, for 10 to 220 credits, and
   kept for the next time. Rain, or the sea while somebody reads, goes on for ten minutes or until "stop". He understood 21
@@ -570,7 +573,9 @@ address is what goes on the page, and Google wants the whole of it again after s
   done yet, "squat 4" (`UNDONE`): asked to go on he had gone on with his story, and left his squats (2026-12-25). What was
   left of an older story he is not told any more once a newer one has been cut off. And once in six times he said
   "Waiting." and told on for 40 s, all in one answer (2026-12-25): of such an answer only the first sentence is heard, and
-  the rest is kept for "go on" (`ElevenTalk._a_word`).
+  the rest is kept for "go on" (`ElevenTalk._a_word`). Of one that only ends the sentence in which they have stopped him
+  nothing is heard: after "The picture is on my page, under" and "Stop." it was "Under Pictures and clips.", twice
+  (2027-01-01).
 - **The time.** His instructions say what time it was when the conversation began, and that may be two hours ago. When
   somebody talks to him and he last heard it more than a minute ago, he is told it in passing (`Talk._keep_time`), as a
   `<clock>` that is only for when he is asked: as one of the `<senses>`, which he may remark on, "it is three in the morning"

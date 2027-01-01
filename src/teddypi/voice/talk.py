@@ -319,6 +319,9 @@ GOES_ALONG = "`{}` goes on by itself from now on, and nothing has happened yet: 
 # ... but where he looks now he does not see what he watches for them already: he has not said that yet
 GOES_BUT = "`{}` goes on by itself from now on, and nothing has happened yet. Tell them only this, and all of it: {}"
 GAVE_UP = "`{}`, which you have taught yourself, can't go on, so tell them: {}"
+# "The whistle refused to start. I will have a look at it.", and his workshop was at it already (2027-01-01)
+PUTS_RIGHT = ("there is a mistake in what you have written for it, and you are putting that right already, in your workshop. "
+              "You notice when it works again")
 NOT_TAUGHT = "you have not taught yourself that. What there is: {}. If it is something new, `build` it"
 SAYS_IT = "Tell them what has come of it."
 NO_DREAM = "that is not something you can dream about, only ways to move. If you cannot do it yet, `build` it"
@@ -354,7 +357,14 @@ HE_CAN = "<senses>You can do that: call `act` now with {}. Say so in a few words
 THAT_WALK = "that walk, and with how big they want your steps as `how`"
 NOT_TAKEN = re.compile(r"\b(?:build|program|code|settings?|how (?!about\b)\w+)\b", re.I)  # "Tell me how big your steps are"
 FAST_WALK = re.compile(r"\b(?:fast|quick) (?:walk|steps?|one)\b|\bwhen you (?:walk|go) (?:fast|quick)", re.I)
-TWO_OF_THEM = re.compile(r"\b(?:both|all|two|every\w*)\b", re.I)
+# "Undo what you have changed today", "take all of it back". But not "all right, undo that", and not "that's all I wanted"
+ALL_HE_SET = re.compile(
+    r"\b(?:(?<!that['’]s )(?<!that is )everything|whatever|every (?:change|setting)|all of (?:it|them|that|those|these|this"
+    r"|your|the|what)|all (?:your|the|those|these|my|our) (?:changes|settings|limits)|all that(?! (?:you|I|we)\b)"
+    r"|(?:what|all)(?: that)? (?:you|I|we)(?:['’]ve| have)?(?: just| all)? (?:changed?|set|did|done))\b", re.I)
+SO_MANY = re.compile(r"\bboth\b|\b(two|three|four|five) (?:changes|settings|things|limits|of them|ones)\b"
+                     r"|\blast (two|three|four|five)\b", re.I)
+ONE_BREATH_S = 5.0  # what he sets for one wish comes within this time
 ONE_WAY = "this one you can do only as you always do. Tell them so"
 AS_IT_PLAYS = "how quick you dance is up to the music. Tell them so"
 LONGEST = "longer steps than these you do not have. Tell them so"
@@ -1076,6 +1086,11 @@ def values(text: str, can: dict | None = None) -> dict[str, str] | str:
     return {name.strip(): value.strip(" \"'`") for name, _, value in pairs}
 
 
+def why_not(got: dict) -> str:
+    """Why something that he has taught himself has not worked, and whether he is putting it right."""
+    return PUTS_RIGHT if got.get("being_put_right") else str(got.get("why"))
+
+
 def taught_text(can: Iterable[dict]) -> str:
     """What he has taught himself, as he reads it."""
     def briefly(says: str) -> str:
@@ -1328,7 +1343,8 @@ class Talk:
         self.strided: tuple[str, str, str, dict] = "", "", "", {}
         self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
         self.back_m = 0.0  # so far that has brought him, when they want him back from there
-        self.took_back = ""  # with which words they wanted that
+        self.took_back: tuple[str, set[str]] = "", set()  # with which words they wanted that, and what
+        self.undoing = threading.Lock()
         self.shown = ""  # ... and one of his walks to be another one from now on. He has shown it
         self.ahead = NEVER, 0.0  # when he last looked aside, and which way he faced before
         # at the latest: he practises, and will tell how it went. Until then the conversation is not closed for quiet
@@ -1357,6 +1373,7 @@ class Talk:
         self.was_cut = False  # somebody has talked over him in this conversation
         self.cut_t = NEVER  # ... for the last time
         self.rest = ""  # ... and that was still to come
+        self.cut = NEVER, ""  # when he was talked over last, and the end of that sentence, which nobody has heard
         self.heard_t = NEVER  # when they had last said something to him
         self.only_a_word = False  # ... and it was to stop him: more than a word nobody is to hear
         self.at_it: dict[str, dict] = {}  # calls that will take a while, since he last got words to answer
@@ -1712,7 +1729,9 @@ class Talk:
         broken = len(words) > 7 and words[-1].endswith(("...", "…"))
         if broken or len(words) >= LONG:
             self.rest = ""  # of an older story, which he may just be about to be told
-        if len(rest := words[heard:]) >= LONG or broken:
+        if rest := words[heard:]:
+            self.cut = time.monotonic(), " ".join(words[max(0, heard - 2):])
+        if len(rest) >= LONG or broken:
             self.go(self._keep_the_rest(" ".join(rest), " ".join(words[:heard][-8:])))
 
     async def _keep_the_rest(self, rest: str, heard: str) -> None:
@@ -2030,8 +2049,8 @@ class Talk:
                 return NOT_IN_HANDS
             if goes := self._on_the_way(move, then, args):
                 return goes
-            if not then and not args.get("after"):
-                then = self._round_it(move, int(args.get("count") or 0))
+            if not then and not args.get("after") and (then := self._round_it(move, int(args.get("count") or 0))):
+                args.pop("how", None)  # "while still walking to them": that it does anyway
             if not (steps := [move, *then] if args.get("how") else self._all_of_them([move, *then])):
                 return begun(*self.row[1:])
             move, *then = steps
@@ -2310,15 +2329,24 @@ class Talk:
             about = "usual walk_forward"  # there he walks as always. Told that he has no such setting he wanted to build one
         elif its and its not in WAYS and "size" in strides("", self.request) and not stems(its) & stems(self.request):
             about, to = "usual walk_forward", "default"  # for "always take small steps" he made his usual dance smaller
-        if undo and self.took_back is self.request and not TWO_OF_THEM.search(self.request):
-            return {"ok": True, "now": TAKEN_BACK}  # "Undo that." The second time would be something else of theirs
-        seen = False  # what they want from now on he has just done
+        with self.undoing:  # two such calls come in one breath
+            done = self.took_back[1] if self.took_back[0] is self.request else None
+            back = self._to_take_back(about, done) if undo else []
+            if undo and not back and done is not None:
+                return {"ok": True, "now": TAKEN_BACK}  # "Undo that." The second time would be something else of theirs
+            self.took_back = (self.request, {*back, *(done or ())}) if undo else self.took_back
+        seen, too = False, {}  # seen: what they want from now on he has just done
         try:
             if undo:
-                last, before = [*(e for e in settings.lately(5) if not e.get("undone")), {}, {}][:2]
-                got, self.took_back = settings.undo(), self.request
-                if last.get("why") and last["why"] == before.get("why") and last["name"] != before["name"]:
-                    settings.undo(before["name"])  # "always take small steps" was about two of his walks
+                got = settings.undo(*back[:1])
+                for name in back[1:]:
+                    one = settings.undo(name)
+                    if name == got["name"]:
+                        got["is"] = one["is"]
+                    else:
+                        too[name] = settings.spoken(one["is"], one.get("unit", ""))
+                if any(name.partition("usual ")[2] in WAYS for name in too):
+                    self.strides, self.pace = {}, Pace()
             else:
                 found = settings.find(about) or about and settings.find(self.request)
                 rows = [{"name": s["name"], "is": settings.spoken(s["value"], s.get("unit", "")), "what": s["says"]}
@@ -2383,11 +2411,32 @@ class Talk:
             shows = self._do("act", {"move": show})
             self.by_itself.add(show)  # "Walk like before." He walked, and then he asked for it himself, 1 of 4 times
         made_so = {"about_your_default": got["default"]} if got.get("default") else {}
-        return {"ok": True, got["name"]: now, "it_was": was, **made_so, "now": MADE_SO if made_so else STAYS if KEEP_IT.search(
-            self.request) else NOW_SET if now != was or walked else AS_BEFORE} | (
+        return {"ok": True, got["name"]: now, "it_was": was, **({"also_taken_back": too} if too else {}), **made_so,
+                "now": MADE_SO if made_so else STAYS if KEEP_IT.search(
+                    self.request) else NOW_SET if now != was or walked or too else AS_BEFORE} | (
             {"you_show_it": ", ".join(filter(None, map(shows.get, ("doing", "how_far"))))} if shows.get("doing") else
             {"you_cannot_show_it": shows["not"]} if "not" in shows else {}) | (
             {"but_only_after_a_new_start_of": got["after"]} if got.get("after") else {})
+
+    def _to_take_back(self, about: str, done: set[str] | None) -> list[str]:
+        """Which of his changes "undo that" is about, the newest first: all that he has set in one breath, be it three limits.
+        "Undo what you have changed today" had taken back the last one, and he never said that the other had stayed
+        (2027-01-01). done: what he has taken back already for these words of theirs. Nothing when there is no more of it."""
+        log = [e for e in settings.lately(settings.KEEP) if not e.get("undone") and e["name"] not in (done or ())]
+        its, asks = [e for e in log if e["name"].lower() == about.lower()], self.request
+        if not log or done is not None and not its:
+            return []
+        first, today = (its or log)[0], time.mktime((*time.localtime()[:3], 0, 0, 0, 0, 0, -1))
+        named = stems(first["name"]) & stems(asks) if its else set()  # "all that you have changed about your neck"
+        log = [e for e in log if named <= stems(e["name"])]
+        if ALL_HE_SET.search(asks):
+            back = [e for e in log if e["t"] >= today]
+        elif m := SO_MANY.search(asks):
+            back = log[:int(when.digits(m[1] or m[2] or "two"))]
+        else:
+            back = [e for e in log if not named and e.get("why") and e["why"] == first.get("why") and (
+                abs(e["t"] - first["t"]) < ONE_BREATH_S)]
+        return [e["name"] for e in back or [first]]
 
     def _walks_fast(self) -> bool:
         return self.pace.quick and not self.pace.turns and time.monotonic() - self.pace.t < LATELY_S
@@ -2581,7 +2630,7 @@ class Talk:
             if goes_on:
                 self.later(self._next())
         if not got["ok"]:
-            return {"ok": False, "why": str(got.get("why"))}
+            return {"ok": False, "why": why_not(got)}
         says = json.loads(when.metres(json.dumps(got.get("says"))))
         return {"ok": True, "you_did": name.replace("_", " "), **({"then": together(then)} if then else {}),
                 **({"came_of_it": says, "now": SAYS_IT} if says else {"now": SAID})}
@@ -2610,7 +2659,7 @@ class Talk:
             result = "done" if ok else "failed"
         wrong, left = self.moved(job, "", result) if job and doing == name else ("", [])
         if mine and not ok:
-            self.went_wrong(f"{name.replace('_', ' ')} did not work: {ev.data.get('why')}", wrong or name, left)
+            self.went_wrong(f"{name.replace('_', ' ')} did not work: {why_not(ev.data)}", wrong or name, left)
         elif ok and says:
             only_begun = isinstance(got := ev.data["says"], dict) and got.get("goes_on")
             but = only_begun and self.n_said and got.get("but")  # all the rest he has told them himself
@@ -3207,16 +3256,18 @@ class Talk:
 
     def _all_of_them(self, steps: list[str]) -> list[str]:
         """"Show me all your waves": he had left one of the five out, 1 of 3 times, and whoever is to choose one of them never
-        learns of it (2027-01-01). It comes behind his last one, and not once more when he asks for it in a second call."""
+        learns of it (2027-01-01). It comes behind his last one, and not once more when he asks for it in a second call. And
+        `wave` is one of the others."""
         named, his = stems(m[1]) if (m := ALL_OF.search(self.request)) else set(), [usual.stands_for(move_of(s)) for s in steps]
         kin = [n for n in usual.gestures() if named and stems(n.partition("_")[0]) == named and not n[-1].isdigit()]
         if self.all_there is self.request:
             return [s for s, name in zip(steps, his) if name not in kin]
-        if BUT_ONE.search(self.request) or 2 * len(there := [i for i, name in enumerate(his, 1) if name in kin]) < len(kin):
+        mine = [s for s, name in zip(steps, his) if move_of(s) == name or name not in map(move_of, steps)]
+        there = [i for i, s in enumerate(mine, 1) if usual.stands_for(move_of(s)) in kin]
+        if BUT_ONE.search(self.request) or 2 * len(there) < len(kin):
             return steps
-        self.all_there = self.request if kin else None
-        last = max(there, default=len(steps))
-        return [*steps[:last], *(n for n in kin if n not in his), *steps[last:]]
+        self.all_there, last = self.request if kin else None, max(there, default=len(mine))
+        return [*mine[:last], *(n for n in kin if n not in his), *mine[last:]]
 
     def _as_many(self, move: str, count: int, then: list[str]) -> tuple[int, list[str]]:
         """As many steps as they have named: "two big steps" were ten to him, "three" six and "one" two, 3 of 22 times

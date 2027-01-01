@@ -1352,8 +1352,10 @@ def test_what_breaks_later_he_puts_right_by_himself(teddy):
     teddy.agent(({"src/teddypi/abilities/hum.py": WHISTLE.replace("whistle", "hum")}, SAYS))
     shop.mend("hum", "KeyError: 'happy'")
     assert teddy.built.get(20).data["ok"] and "the ability hum" in teddy.told[2][0]
+    assert shop.mends("whistle")
     for _ in range(3):  # and no more than twice a day
         shop.mend("whistle", "KeyError: 'happy'")
+    assert shop.mends("hum") and not shop.mends("whistle")
     assert len([b for b in shop.builds()]) == 2 and len(shop.load(name)["words"]) == 2
 
 

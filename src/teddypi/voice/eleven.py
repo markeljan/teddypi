@@ -67,6 +67,7 @@ THOUGHT = re.compile(rf"`(?:{'|'.join([*TOOLS, 'then', 'after', 'skip_turn'])})`
 LOOKS = re.compile(r"\b(?:look(?:s|ing|ed)?|moment|still|waiting|turning|I (?:can )?see)\b", re.I)
 SEEN = re.compile(r"[^.!?…]*\bI (?:(?:can|could|only|still|now) )*see\b", re.I)  # a sentence of what he sees, up to there
 AFTER_CALL_S = 3.0  # so soon after a call he may say once more what he has said before it
+ENDS_IT_S = 8  # so long after he was told to stop in the middle of a sentence he may still end it
 STILL_AT_IT = stems("now still am was say go on begin start move take try do done here there under way will can t m s re ll ve "
                     "nothing add more else")
 # "Bowing. Deeper.", an empty line, and "I am back up. That was a rather low one.", when he was still on his way down. In 277
@@ -527,8 +528,13 @@ class ElevenTalk(Talk):
 
     def _a_word(self, text: str) -> str:
         """Told to wait in the middle of a story he said "Waiting." and told the rest of it, 40 s long, 1 of 6 times
-        (2026-12-25). That is not to be heard, but he is told where he has stopped."""
+        (2026-12-25). That is not to be heard, but he is told where he has stopped. And "Stop." after "The picture is on my
+        page, under" got "Under Pictures and clips.", twice (2027-01-01)."""
         first, rest = FIRST.match(text).groups()
+        if (ends := stems(first)) and ends <= stems(self.cut[1]) and time.monotonic() - self.cut[0] < ENDS_IT_S:
+            self.enough = 0
+            self._no_further()
+            return ""
         if self.n_said or len(first.split()) >= LONG:
             first, rest = "", text
         if len(rest.split()) < LONG:

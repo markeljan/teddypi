@@ -370,6 +370,16 @@ def go_on() -> None:
         spawn("run", waits[-1]["name"])  # the oldest, and the next one a minute later
 
 
+def mends(ability: str) -> bool:
+    """Does he put a mistake in it right once more, without being asked? Not the third time in a day."""
+    return len(_mended(ability)) < MENDS
+
+
+def _mended(ability: str) -> list[float]:
+    mended = kept(run_dir() / "workshop" / "mended.json", {})
+    return [t for t in mended.get(ability, []) if time.time() - t < 86400]
+
+
 def mend(ability: str, why: str) -> None:
     """There is a mistake in something that he has taught himself, and it shows only now, while he uses it. He puts it right
     without being asked. Not while somebody is writing it: then it is not committed yet."""
@@ -383,10 +393,9 @@ def mend(ability: str, why: str) -> None:
         if version() != was or run("git", "status", "--porcelain", "--", *paths):
             return
     with lock("files"):
-        mended = kept(told, {})
-        if len(lately := [t for t in mended.get(ability, []) if time.time() - t < 86400]) >= MENDS:
+        if not mends(ability):
             return
-        write(told, mended | {ability: [*lately, time.time()]})
+        write(told, kept(told, {}) | {ability: [*_mended(ability), time.time()]})
     log.warning("%s breaks, and he puts it right: %s", ability, why.strip().rpartition("\n")[2])
     for b in builds():
         if b["state"] in ("live", "kept") and not b.get("branch") and any(
