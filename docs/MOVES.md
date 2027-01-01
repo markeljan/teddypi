@@ -1035,8 +1035,14 @@ turns and walks in a row that brought him no nearer, because they walk ahead of 
 
 On a simulated Teddy in a drawn room, with a stand-in for the model that reads the marks correctly, he saw somebody 1.6 m
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
-cable. How well a real model reads the marks `tools/way_eval.py` says: 24 drawn rooms with cables, boxes, edges and legs.
-Whoever answers his looks now (docs/MIND.md, `look`) was off by 1 cm at most in nine of ten and overlooked nothing.
+cable. How well a real model reads the marks `tools/way_eval.py` says, in drawn rooms with cables, boxes, edges and legs.
+Whoever reads the floor now (docs/MIND.md, `floor`) was off by 2 cm at most in nine of ten, and overlooked one thing in 96
+rooms, which reached 2 mm into the strip.
+
+**Where it goes down**, at the edge of a table that somebody has set him on, or at the top of a stair, the strip ends, too, since
+1 January, and `Free.drop` says so. Of 96 drawn edges (`--edge`) the model saw 87. The others were a table of the same wood
+as the floor below it, and stairs with one even carpet, where only the walls beside them show the steps. An edge nearer to his toes
+than 18 cm is not in his picture at all.
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing
@@ -1071,15 +1077,15 @@ On his charging cable he goes round nothing, because it would catch on the thing
 ahead.
 
 In a drawn room, with everything he sees drawn as well and a stand-in for the model that knows where things are, the whole
-simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it for the bottle, round a box of 34 cm to somebody
-1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. The real model
-reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 39 drawn rooms with boxes, cables and
-edges in his way): half of 222 were off by less than 1 cm, nine of ten by less than 5, and it called none free that was not. At
-first he asked about the narrowest ways past it on both sides, and then about the wider ones. In 21 of 24 rooms he needed both
-answers, one after the other, and stood there for some 15 s. Now each side is a question of its own, both are asked at the same
-time, and after 8 s he knows. Where his picture cuts off a line of the strip, the marks and their numbers stand inside: without
-them the model took the lowest mark that it saw for the first one, and half of the strips 30 degrees to his right came out 10 cm
-too short.
+simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it for the bottle, round a box of 34 cm to
+somebody 1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. The
+real model reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 39 drawn rooms with boxes,
+cables and edges in his way): half of 222 were off by less than 1 cm, nine of ten by less than 5, and it called none free
+that was not. (Since 1 January Opus reads them, and called none free in 178 that was not.) At first he asked about the
+narrowest ways past it on both sides, and then about the wider ones. In 21 of 24 rooms he needed both answers, one after the
+other, and stood there for some 15 s. Now each side is a question of its own, both are asked at the same time, and after 8 s
+he knows. Where his picture cuts off a line of the strip, the marks and their numbers stand inside: without them the model
+took the lowest mark that it saw for the first one, and half of the strips 30 degrees to his right came out 10 cm too short.
 
 The strips are 24 cm wide since then, not 20: his arms are 19 cm apart, and walking he sways by 2 to 3 cm to each side. With 20
 his arm would have brushed a bottle that he had seen beside the strip.

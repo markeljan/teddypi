@@ -10,8 +10,8 @@ a model says how far it shows nothing but carpet. It need not guess any distance
 points at somebody's feet: how far away a point of the floor is follows from how high he holds his eyes, so that is no guess
 either. What lies less than 15 cm from his toes he does not see. tools/way_eval.py tries both in drawn rooms.
 
-Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). A stair with one even
-carpet on it is the one that he may not see, and he sees no edge that is nearer to his toes than 18 cm.
+Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). He may miss it where it
+looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
 toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.

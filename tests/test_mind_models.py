@@ -235,6 +235,45 @@ sys.stdin.read()  # it stays until it is sent away
     models._Next.waiting[other].left_alone(other)
 
 
+def test_when_one_is_late_the_next_one_is_asked_too(tools, monkeypatch):
+    opus, sol, said, took = *models._routes("claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low"), {}, []
+
+    def answers(r, prompt, system, schema, images, timeout, tools):
+        took.append(r)
+        seconds, answer = said[r]
+        time.sleep(min(seconds, timeout))
+        if seconds > timeout or answer == "":
+            raise TimeoutError(f"{r.via} knows nothing")
+        return answer
+
+    monkeypatch.setenv("TEDDYPI_MODEL_FLOOR", f"{opus}, {sol}")
+    monkeypatch.setattr(models, "_at_once", lambda job, *a: answers(*a))
+    monkeypatch.setitem(models.RUNNERS, "codex", answers)
+
+    def asks(opus_says, sol_says, timeout=1.0):
+        said.update({opus: opus_says, sol: sol_says})
+        took.clear()
+        models.health.bad.clear()
+        t0 = time.monotonic()
+        try:
+            return models.ask("How far is it free?", job="floor", timeout=timeout), time.monotonic() - t0
+        except models.NoModel as e:
+            return str(e), time.monotonic() - t0
+
+    assert asks((0.1, "42"), (0.1, "80"))[0] == "42" and took == [opus]
+    answer, seconds = asks((9, "42"), (0.1, "80"))  # it thinks and thinks
+    assert answer == "80" and took == [opus, sol] and 0.4 < seconds < 0.8
+    answer, seconds = asks((0.6, "42"), (9, "80"))  # a little late, and the other one later still
+    assert answer == "42" and took == [opus, sol] and 0.55 < seconds < 0.9
+    assert asks((0.6, "42"), (0.0, ""))[0] == "42"  # the other one knows nothing
+    answer, seconds = asks((0.0, ""), (0.1, "80"))
+    assert answer == "80" and seconds < 0.3  # nobody waits for who has given up
+    answer, seconds = asks((9, "42"), (9, "80"))
+    assert "nothing" in answer and 0.9 < seconds < 1.5
+    monkeypatch.setenv("TEDDYPI_MODEL_FLOOR", str(opus))  # nobody else is there
+    assert asks((0.6, "42"), (0.1, "80"))[0] == "42" and took == [opus]
+
+
 def test_a_job_can_be_left_undone(monkeypatch):
     assert [str(r) for r in models.JOBS["whom"]] == ["claude:claude-opus-5-6:low"]
     monkeypatch.setenv("TEDDYPI_MODEL_WHOM", "none")

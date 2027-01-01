@@ -10,12 +10,13 @@ about something else, the small models that run on the robot itself.
 | What he does | Best | Why not another one |
 |---|---|---|
 | finds a thing in his picture (`point`) | `gemini-robotics-er-2-preview` without thinking | as often right as the big ones, in 1 s instead of 2 to 5 |
-| looks at the floor before he walks, looks at people (`look`) | `claude-sonnet-5-6` low | right every time and the quickest of those that are. The robotics model overlooks a cable in one picture of three |
+| looks at people, and at whatever else he is asked about (`look`) | `claude-sonnet-5-6` low | right every time and the quickest of those that are |
+| looks at the floor before he walks (`floor`) | `claude-opus-5-6` low | asked about more rooms, `claude-sonnet-5-6` overlooked something in one of 12, Opus in one of 96 (below). The robotics model overlooks a cable in one picture of three |
 | watches for something ("tell me when the light goes on", `decide`) | `gemini-decision-2` | right every time in 0.6 s, and 30 times cheaper than a model that writes |
 | knows whom somebody talks to (`whom`) | `gemini-decision-2`, and `claude-opus-5-6` where that one is in doubt | right as often as the big ones, in 0.1 s instead of 1.2. On its own it settles five lines of six ([COMPANION.md](COMPANION.md)) |
 | tells whether a move has worked (`judge`) | `claude-opus-5-6`, `gpt-6.2-sol` or `gemini-4-neon` | nearly the same; more thinking did not help any of them |
 | goes to a thing, turns to it, says what is around him (a whole job, with his tools) | Claude Code with `claude-sonnet-5-6` | 9 of 9 like Opus and Codex, in half the time and fewer steps |
-| walks up to a thing with his own ability, `go_to_thing` | the robotics model points, `claude-sonnet-5-6` reads the floor | 12 of 12, like `gemini-helium` and `claude-opus-5-6`, which take longer for each look |
+| walks up to a thing with his own ability, `go_to_thing` | the robotics model points, `claude-sonnet-5-6` read the floor | 12 of 12, like `gemini-helium` and `claude-opus-5-6`, which take longer for each look |
 | looks something up in the web while somebody waits (`search`) | `gemini-helium` low with Google's key | right every time and there in 3 s, for a fifth of a cent; in a talk the answer begins 3.4 s after the question. On the plans all take 7 to 8 s, `claude-sonnet-5-6` was never wrong and comes next |
 | builds something small into himself while somebody waits (`small`) | Claude Code with `claude-sonnet-5-6` | everybody got everything right. `gemini-helium` is as quick, but left a test broken, and `gpt-6.2-sol` took three times as long |
 
@@ -46,6 +47,28 @@ walks on where a cable lies, goes to the wrong thing, or raises a false alarm.
   about something that is not there.
 - **alike**: what he looks for is somewhere else, and in the picture is another thing of its colour or another one of its kind.
 - **photo**: like *find*, with 15 kinds of things in photographs of real rooms.
+
+**Where the floor ends** they were asked once more on 1 January 2027, with more rooms, and with the edges of tables and the tops of
+stairs, 12 to 60 cm before his toes (`tools/way_eval.py`, and the same with `--edge`). Wrong is whoever calls 8 cm more free than
+there is, because so much he keeps away from everything. Half of the answers took no longer than the seconds here:
+
+| | wrong in rooms | wrong at edges | one look |
+|---|---|---|---|
+| `claude-sonnet-5-6` low, as he was asked before | 6 of 72 | 13 of 36 | 3 s, at an edge 4 s |
+| `claude-opus-5-6` low, as he was asked before | 0 of 36 | 11 of 36 | 2.2 s, 3.6 s |
+| `claude-opus-5-6` low, as he is asked now | 1 of 96 | 9 of 96 | 2.5 s, 4.2 s |
+| `gpt-6.2-sol` low, as he is asked now | 0 of 36 | 6 of 36 | 4.5 s, 5.6 s |
+| `claude-sonnet-5-6` medium, as he is asked now | 2 of 36 | 4 of 36 | 3.7 s, 6.2 s |
+
+- In rooms Sonnet's mistakes come from haste: at low effort it chooses by itself whether to think. Asked three times about the same
+  cable it was right twice, after 120 and 140 tokens of thinking, and said "free" once after none, in 1.3 s. Asked once about each of the
+  20 rooms of December it had made no mistake. Asked six times more it made 13, nine of them in the 17 answers that came within 1.7 s.
+- At edges one sentence helped: that the floor ends "where it goes down, at the edge of a table or a step of a stair, also when it looks
+  just the same below". What they still miss is a table of the same wood as the floor below it, and a stair with one even carpet, where
+  only the walls beside it show the steps.
+- Opus's one mistake in a room was a thing that reached 2 mm into his way.
+- At edges Opus now and then thinks for a long time: 5 of 97 answers were not there after 20 s, and once all that were open at OpenAI
+  stood still at the same moment. So after 8 s the next model is asked as well (`models.LATE`).
 
 **How far away somebody is** the same model (`claude-sonnet-5-6` low) guesses like this, in metres (31 December, a drawn person of
 1.7 m, `tools/way_eval.py --people`). It saw them in each of the 52 pictures that show anything of them, to the degree where they are,
@@ -108,8 +131,9 @@ one errand costs four times as much as with `gemini-helium` and more than a hund
 he does. It turned to and fro, was still 41 and 56 cm away from the red cube when its two tries ended, and often stopped without a word until
 it was asked to go on.
 
-**Walks** (12): his own ability `go_to_thing` does the same without an app. A model only points, `claude-sonnet-5-6` reads the
-floor, and the code does the rest. (Since 1 January he walks on while they look. These times are from when he stood still for that.)
+**Walks** (12): his own ability `go_to_thing` does the same without an app. A model only points, `claude-sonnet-5-6` read the
+floor, and the code does the rest. (Since 1 January he walks on while they look, and Opus reads the floor. These times are from when he
+stood still for that.)
 
 | Points | right | thinks | moves |
 |---|---|---|---|
@@ -161,7 +185,8 @@ which kind a wish is (`builder.SMALL`): within 0.1 s, and of 58 it took no big o
 
 ## How far to trust this
 
-- The sets are small: one question is 2 to 8 percent. Models that are less than 5 percent apart are equally good here.
+- The sets are small: one question is 2 to 8 percent. Models that are less than 5 percent apart are equally good here, and a mistake
+  that one makes every twelfth time may not show at all, as with Sonnet and the floor.
 - Most pictures are drawn. They are like his own in size, height and light, but a real room is fuller, and they show 1.28 times more
   to each side than he really sees: his lens was measured anew the same night, after the questions had been asked. The photographs come
   from [COCO](https://cocodataset.org), which every one of these models may have seen when it was trained.

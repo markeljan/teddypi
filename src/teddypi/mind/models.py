@@ -24,6 +24,7 @@ import contextlib
 import json
 import logging
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -100,9 +101,9 @@ JOBS: dict[str, list[Route]] = {job: _routes(text) for job, text in {
     "look": "claude:claude-sonnet-5-6:low, gemini:gemini-helium:low, codex:gpt-6.2-sol:low, "
             "anthropic:claude-haiku-5-5:low",
     # how far is the floor before his feet free (motion/way.py)? A mistake makes him walk over a cable, or off a table. Now and then
-    # sonnet says "free" without a thought, in one of 14 drawn rooms; opus never did, and is as quick. Luna said so in 6 rooms of 20,
-    # the robotics model in 4 (docs/MODEL_TEST.md)
-    "floor": "claude:claude-opus-5-6:low, claude:claude-sonnet-5-6:medium, codex:gpt-6.2-sol:low, gemini:gemini-helium:low, "
+    # sonnet says "free" without a thought, in one of 12 drawn rooms. Opus did in one of 96, and is as quick; luna in 6 of 20, the
+    # robotics model in 4 (docs/MODEL_TEST.md)
+    "floor": "claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low, claude:claude-sonnet-5-6:medium, gemini:gemini-helium:low, "
              "anthropic:claude-opus-5-6:low",
     # how does somebody hold their arms (motion/copying.py)? They stand there and hold them like that. Of 32 drawn arms opus read
     # half within 13 degrees, in 2.4 s, sonnet within 16 in 4.4 s, haiku within 20 (tools/pose_eval.py)
@@ -132,6 +133,7 @@ PUBLIC = ("hard", "code", "small", "search")  # his code and questions for the w
 GOOGLE_SEES = False  # Antigravity gets that too. Google may use it, unless Telemetry is off in the settings of Antigravity
 AT_ONCE = ("look", "floor", "arms")  # somebody waits for these short answers: the `claude` for the next one is running already (`ready`)
 READY_S = 600  # so long it waits for a question. It takes 160 MB of memory
+LATE = 0.4  # of the time that such an answer may take: whoever has not given it by then is thinking, and the next one is asked, too
 DECIDES = "gemini-decision"  # Google's models that write nothing and only say how likely
 SHARP = "medium"  # how closely `decide` looks at a picture: low (266 tokens), medium (540), high (1064), ultra_high
 HEAD_START = 0.25  # that much more of a plan has to be to spare before it goes ahead of the one before it in the list
@@ -314,7 +316,7 @@ def ask(prompt: str, images: Iterable[bytes] = (), schema: dict | None = None, j
         if schema is not None and not isinstance(answer, dict):
             raise ValueError("the answer is not a JSON object")
         return answer
-    return _first(job, timeout, one)
+    return (_soon if job in AT_ONCE else _first)(job, timeout, one)
 
 
 def decide(about: str, questions: dict[str, str | dict[str, str]], images: Iterable[bytes] = (), job: str = "decide",
@@ -354,6 +356,37 @@ def _first(job: str, timeout: float, one: Callable[[Route, float], object], rout
             health.failed(r, text)
             why.append(f"{r}: {text}")
     raise NoModel(f"no model for {job}: " + "; ".join(why))
+
+
+def _soon(job: str, timeout: float, one: Callable[[Route, float], object]):
+    """`_first`, for short answers that somebody waits for. Now and then a model thinks for 20 s about what it mostly knows in 4
+    (docs/MODEL_TEST.md). So when the first one is late the next one is asked as well, and whoever knows it first is heard."""
+    asked, said, until = [], queue.SimpleQueue(), time.monotonic() + timeout
+
+    def begin(routes: list[Route] | None = None) -> None:
+        def noted(r: Route, left: float):
+            asked.append(r)
+            return one(r, left)
+
+        def run() -> None:
+            try:
+                said.put((_first(job, until - time.monotonic(), noted, routes), None))
+            except Exception as e:
+                said.put((None, e))
+        threading.Thread(target=run, daemon=True).start()
+
+    begin()
+    try:
+        answer, wrong = said.get(timeout=LATE * timeout)
+    except queue.Empty:
+        if others := [r for r in order(job) if r not in asked]:
+            begin(others)
+        answer, wrong = said.get()
+        if wrong and others:
+            answer, wrong = said.get()
+    if wrong:
+        raise wrong
+    return answer
 
 
 def search(question: str, timeout: float = 30) -> str:
