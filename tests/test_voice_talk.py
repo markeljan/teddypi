@@ -3562,10 +3562,11 @@ def test_he_does_not_only_say_that_he_looks(house):
                  "I am looking at you", "You are looking good", "I will try", "I will try again when you ask me to"):
         assert not PROMISE.search(text), text
     for text in ("I can go and look for it, if you like.", "If you want, I can look for it.",
-                 "I could build that, if you tell me to."):
+                 "I could build that, if you tell me to.", "No, not yet. I can try it, once you say so. It may take a while."):
         assert talk.offer(text), text
     for text in ("I could look, if you turned the lights off.", "I can go there once you put me down.",
-                 "I can try, if you hold me."):
+                 "I can try, if you hold me.", "I can find it, walk to it and kick it. I'd need you to put one down for me.",
+                 "A little. I can find a ball on the floor and kick it. If you put a ball down, I will go and try."):
         assert not talk.offer(text), text  # they would have to do something first
     for text in ("Put it between my hands.", "My hands are up. Put it between them.", "What is it? My hands are ready."):
         assert READY.search(text), text

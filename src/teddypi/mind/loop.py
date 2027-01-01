@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 from teddypi.brain import store
 from teddypi.core import bus
-from teddypi.mind import observer, when
+from teddypi.mind import observer, since, when
 from teddypi.mind.legacy import import_old
 from teddypi.mind.memory import Memory, memory
 from teddypi.mind.models import NoModel, ask
@@ -83,10 +83,11 @@ class Mind(threading.Thread):
         self.not_before = 0.0  # no model call until then
 
     def run(self) -> None:
-        try:
-            import_old(self.mem)
-        except Exception:  # an old file that cannot be read must not keep him from remembering; next start tries again
-            log.exception("the old logs")
+        for first in (import_old, since.look):
+            try:
+                first(self.mem)
+            except Exception:  # an old file that cannot be read must not keep him from remembering; next start tries again
+                log.exception("the old logs, or what is new")
         with bus.subscribe(*KEEP, on_event=self.notice):
             while not (self.mem.promised.wait(TICK_S) and self.done.is_set()):
                 self.mem.promised.clear()

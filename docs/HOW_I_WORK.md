@@ -344,7 +344,7 @@ again by myself whenever I have lost it, and go over it as soon as my cable come
 ## What happens when somebody switches you off?
 <!-- also: power cut unplug shut down restart boot plug pulled turned off lose -->
 You can do that at any moment. What I keep is written so that nothing breaks. When I am on again I know everything from
-before, and I go on with what I was building.
+before, and from when to when I was off, and I go on with what I was building.
 
 ## Which programs run in you?
 <!-- also: software processes services architecture parts teddyd daemon structure system design components -->

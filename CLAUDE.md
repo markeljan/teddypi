@@ -346,4 +346,6 @@ part of him and only looks.
 - `uv sync` then `uv run pytest`. Python package lives in `src/teddypi`.
 - `uv run python tools/bench.py` — read-only hardware check (`sudo systemctl stop teddypi-teddyd` first).
 - He is switched off without warning: whatever has to last is written with `keep` and read with `kept` (`core/files.py`).
+- Whatever somebody who lives with him will notice gets a line at the top of `NEWS.md`, in his words, in the same commit:
+  asked what is new he tells that, and his small model would make something up (`mind/since.py`).
 - Use absolute paths in shell commands.

@@ -152,6 +152,17 @@ def test_the_time_is_what_a_clock_shows():
     assert when.spoken(t + 7200, t) == "at two eighteen in the morning"
 
 
+def test_what_still_holds_when_its_time_changes():
+    assert when.timeless("It is noon. Call the bank. Your ten minutes are over.") == "Call the bank."
+    assert when.timeless("Happy New Year.") == "Happy New Year."  # said for midnight once more, the wish was lost (2027-01-01)
+
+
+@pytest.mark.parametrize(("s", "says"), [
+    (1500, "less than an hour"), (5400, "2 hours"), (3600, "1 hour"), (86400, "1 day"), (237_600, "2 days and 18 hours")])
+def test_how_long_that_was(s, says):
+    assert when.hours(s) == says
+
+
 def test_how_long_is_left():
     for s, said in ((2, "5 seconds"), (41, "40 seconds"), (59, "1 minute"), (90, "1 minute and 30 seconds"),
                     (152, "2 minutes and 30 seconds"), (350, "5 minutes and 50 seconds"), (596, "10 minutes"),

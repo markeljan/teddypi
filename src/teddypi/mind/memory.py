@@ -503,12 +503,13 @@ class Memory:
         n, text, first = self._moves(span)
         return [{**_event(first), "id": "e0", "kind": "moved", "text": text, "n": 1}] if n >= MANY_MOVES else []
 
-    def lately(self, now: float | None = None) -> str:
+    def lately(self, now: float | None = None, off: tuple[float, float] | None = None) -> str:
         """What he did last night and since then, and whom he has seen, for the beginning of a conversation. Asked what he
         had done last night, he said without looking it up that he had been still, and he had practised for five hours. Told
         what "his body" had done from 18:00 to 08:00, he said that he had moved in his sleep and remembered none of it, and
         nothing of the evening. Asked who had come by, he did not look it up, 1 of 3 times, and asked in the evening, he had
-        not practised "while I was asleep", 2 of 3 times: moves were not practice to him (2026-12-24)."""
+        not practised "while I was asleep", 2 of 3 times: moves were not practice to him (2026-12-24). `off`: from when to
+        when he was switched off (mind/since.py). "I was standing still all last night", he said of it (2027-01-01)."""
         now = time.time() if now is None else now
         (night, morning), _ = when.window("last night", now)
         last, since = (self._moves(span)[1] for span in ((night, morning), (morning, now)))
@@ -517,7 +518,10 @@ class Memory:
         seen = "; ".join(f"{when.stamp(e['t'], now)} {clean(e['text'], 100).rstrip('.')}"
                          for e in self.events(("seen",), since=night, n=SIGHTS))
         return " ".join(filter(None, [
-            f"Last night you did {last}." if last else "Last night you did not move.",
+            off and f"You were switched off for {when.hours(off[1] - off[0])}, from {when.stamp(off[0], now)} until "
+                    f"{when.aloud(off[1], now)}, and of that time you know nothing.",
+            f"Last night you did {last}." if last else not (off and off[0] < morning and off[1] > night) and (
+                "Last night you did not move."),
             bed and f"{f'{alone} of these were practice' if alone else 'None of these'} while your human slept: nobody talked "
                     f"to you from {' to '.join(when.stamp(t, t) for t in bed)}.",
             now > morning and (f"Since then you have done {since}." if since else "Since then you have not moved."),

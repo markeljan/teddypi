@@ -469,6 +469,12 @@ def ago(t: float, now: float | None = None) -> str:
     return ""
 
 
+def hours(s: float) -> str:
+    """How long that was, roughly: "2 days and 16 hours". Small models reckon it wrong."""
+    both = zip(divmod(round(s / 3600), 24), ("day", "hour"))
+    return " and ".join(f"{n} {what}{'s' * (n != 1)}" for n, what in both if n) or "less than an hour"
+
+
 def left(t: float, now: float) -> str:
     """How long it still is until then, less than two hours: "5 minutes and 50 seconds". Of rounder words, "almost six minutes",
     his model took something off once more, 13 of 39 times, and of these 3 of 42 times (2026-12-25)."""
@@ -510,6 +516,12 @@ def clock(t: float, now: float) -> str:
     return f"{which_day(date(t), now)} at {words}"
 
 
+def aloud(t: float, now: float) -> str:
+    """A time of today that is over, as he says it: "today at ten fifty-six in the morning". Of 10:56 he made "quarter to
+    eleven", 3 of 3 times (2027-01-01). Of any other day the date."""
+    return f"today {clock(t, now).removeprefix('today ')}" if date(t) == date(now) else stamp(t, now)
+
+
 def which_day(day: str, now: float) -> str:
     """A date as he says it: "tomorrow", "on Friday", "on Friday 8 January"."""
     d = datetime.fromisoformat(day)
@@ -541,10 +553,10 @@ def only_when(text: str, besides: Collection[str] = ()) -> bool:
 
 
 def timeless(text: str) -> str:
-    """Of these sentences the ones that hold at any other time, too: "Call the bank.", but not "It is noon." or "Your ten
-    minutes are over."."""
+    """Of these sentences the ones that hold at any other time, too: "Call the bank." or "Happy New Year.", but not "It is
+    noon." or "Your ten minutes are over."."""
     return " ".join(s for s in re.split(r"(?<=[.!?])\s+", text.strip())
-                    if not (re.search(r"\d", s) or _DATED & set(re.findall(r"[a-z]+", s.lower()))))
+                    if not (re.search(r"\d", s) or _DATED & set(re.findall(r"[a-z]+", s.lower().replace("new year", "")))))
 
 
 def calendar(now: float | None = None) -> str:

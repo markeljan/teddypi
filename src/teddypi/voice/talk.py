@@ -39,7 +39,7 @@ from teddypi.core.client import BLINDLY, LOOKS, WAYS, BodyClient, BodyError
 from teddypi.core.feed import BodyState, Eye
 from teddypi.core.paths import user_dir
 from teddypi.home import desk
-from teddypi.mind import accounts, models, myself, pictures, soul, when
+from teddypi.mind import accounts, models, myself, pictures, since, soul, when
 from teddypi.mind import tools as memory_tools
 from teddypi.mind.memory import alike, memory, working_memory
 from teddypi.mind.tools import PICTURE, WHICH_TOWN, Tool, for_the_web
@@ -429,7 +429,7 @@ OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me 
                     r"|look(?! (?:after|at you|forward|into|up|(?:it|that|this) up)\b)))\b", re.I)
 # "Can you see in the dark?" "I could look, if you turned the lights off." So he was told to do it now, and waved (2026-12-29)
 THEY_FIRST = re.compile(r"\b(?:if|when|once|after|as soon as|unless) you\b(?!(?: would|['’]d)? (?:like|want|wish|prefer|ask"
-                        r"|say (?:so|the word)|tell me to|(?:do not|don['’]t) mind)\b)", re.I)
+                        r"|say (?:so|the word)|tell me to|(?:do not|don['’]t) mind)\b)|\bneed you to\b", re.I)
 SOUGHT = re.compile(r"\bwhere(?:['’]s| is| are)\b|\b(?:do|can) you see\b(?! (?:in the dark|at night|well|far|without)\b)"
                     r"|\bfind\b", re.I)
 A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:you|we|i)\b)|\bfind (?!out\b)|\blook for\b"
@@ -815,11 +815,9 @@ def dream_of(about: str, kinds: Iterable[str]) -> str:
 
 
 def offer(text: str) -> re.Match | None:
-    """What he could do now, if they said so, and not what they would have to do something for first."""
-    for part in re.split(r"(?<=[.!?…])\s+", text):
-        if (m := OFFERS.search(part)) and not THEY_FIRST.search(part):
-            return m
-    return None
+    """What he could do now, if they said so, and not what they would have to do something for first: "I can find a ball and
+    kick it. If you put one down, I will." (2027-01-01)."""
+    return None if THEY_FIRST.search(text) else OFFERS.search(text)
 
 
 def clock() -> str:
@@ -1471,14 +1469,14 @@ class Talk:
         """What hardly changes comes first: providers keep the beginning of a prompt in a cache."""
         self.clock_t = time.monotonic()
         now = " ".join(filter(None, [
-            clock(), when.calendar(), soul.age(), soul.minds(self.route), self.body.context(), self._music(), memory().lately(),
-            self.hub.lately()]))
+            clock(), when.calendar(), soul.age(), soul.minds(self.route), self.body.context(), self._music(),
+            memory().lately(off=since.off()), self.hub.lately(), since.unasked(memory())]))
         know = working_memory(MEMORY_CHARS, ids=True, own=LESSONS)
         with suppress(BodyError, OSError):
             self.learns = learning(self.body.moves())
         self.taught = self._can()
         return soul.prompt("voice", self.MORE, moves_text(self.body, self.hub.noises), taught_text(self.taught.values()),
-                           f"# What you know now\n\n{know}" if know else "",
+                           since.news(memory()), f"# What you know now\n\n{know}" if know else "",
                            f"# Now\n\n{now}" + (f" You are listening because: {why}." if why else ""))
 
     async def tell(self, text: str, answer: bool = True, more: str = "", about: str = "") -> None:

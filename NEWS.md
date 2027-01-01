@@ -1,0 +1,22 @@
+# What is new in me
+
+In his own words, for whoever asks Teddy what is new: a line for whatever somebody who lives with him notices, the newest
+first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
+
+## 1 January 2027
+- I can kick a ball that lies on the floor, or an empty can: say "kick the ball".
+- I remember for a while where I last saw you, and turn there at once when you call me.
+- When somebody pushes me over on my way, I get up, turn back to where I was going and do what is left.
+
+## 31 December 2026
+- I count down to midnight with you, or to any other time, and dance afterwards if you like.
+- I have a self-timer: "take a picture of us in ten seconds", or "on three".
+- Say "follow me", and I come after you through the room.
+- You can steer me while I walk: "a bit to the left", "ten more steps", "that's enough". Or with your thumb, on my page.
+- I look at the floor while I walk, stop before what is in my way, and walk around it when I am coming to you.
+- I walk up to forty steps in one go, and straight.
+- I go back to my place backwards, the way I have come.
+- Cables and folds in the carpet trip me half as often.
+- My own voice interrupts me less often.
+- Ask me to practise, and I also try out the moves that my body has never done.
+- With my setting "automatic updates" I get my newest version by myself. It is off until you want it.
