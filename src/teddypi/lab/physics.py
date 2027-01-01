@@ -58,6 +58,7 @@ class Variant:
     offsets: tuple[float, ...] = (0.0,) * 16  # true joint angle minus what we think it is, degrees (servo id order)
     ahead: float = 0.0  # mm that all of his weight together sits further in front than the model's
     frame: float = 1.0  # how firm what bends beside his servos is (body_model.GIVES)
+    uneven: bool = False  # low ridges lie on its floor, where they can (uneven.py)
 
 
 def lean(spec):
@@ -268,7 +269,7 @@ class Physics:
         low = math.inf
         kinds = self.mj.mjtGeom
         for g in range(m.ngeom):
-            if g == self.floor or not (m.geom_contype[g] or m.geom_conaffinity[g]):
+            if not m.geom_bodyid[g] or not (m.geom_contype[g] or m.geom_conaffinity[g]):  # 0 is the world
                 continue
             z, R, size, kind = d.geom_xpos[g, 2], d.geom_xmat[g].reshape(3, 3)[2], m.geom_size[g], m.geom_type[g]
             if kind == kinds.mjGEOM_BOX:

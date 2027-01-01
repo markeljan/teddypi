@@ -277,3 +277,26 @@ def test_while_he_is_steered_he_feels_what_his_real_sensor_would_say():
         off = level[10:, 0] - now[10:]  # his chest swings to and fro, and the accelerometer feels that as well
         assert abs(off - off.mean()).max() < 7 < 1.6 * np.ptp(now) and abs(off.mean()) < (2 if seed is None else 4)
         assert np.mean(hill[10:, 0] - level[10:, 0]) == pytest.approx(-3, abs=1.5 if seed is None else 4)
+
+
+def test_on_a_floor_that_is_not_flat_he_stands_as_ever_and_steps_on_something():
+    from dataclasses import replace
+
+    from teddypi.lab.moves import standing
+    from teddypi.lab.sim import controller, model_path
+    from teddypi.lab.uneven import Uneven
+    from teddypi.lab.worlds import sample
+    from teddypi.motion import gait
+
+    p, flat, stand = Uneven(model_path(), threads=2), sample(4, 1), np.radians([standing()[s] for s in HOME])
+    lies = lambda w: p.variant(w).geom_pos[p.ridges]  # noqa: E731
+    one, other = (replace(w, uneven=True) for w in flat[:2])
+    assert (lies(one) == lies(one)).all() and not np.isclose(lies(one), lies(other)).any() and (lies(flat[0])[..., 2] < -0.5).all()
+    went = []
+    for worlds in (flat, [replace(w, uneven=True) for w in flat]):
+        models = [p.variant(w) for w in worlds]
+        start = p.settle(stand, worlds, models)
+        walks = [controller(gait.made({"gait": "walk_forward"}, 3)) for _ in worlds]
+        went.append((start, p.steer(start, walks, worlds, models, gait.FRAME_S)["com"]))
+    assert np.allclose(went[0][0], went[1][0])  # nothing lies under his soles yet
+    assert (np.abs(went[0][1] - went[1][1]).max((1, 2)) > 0.002).all()

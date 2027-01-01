@@ -360,6 +360,8 @@ No brain is needed for these and none can switch them off:
   steps, a little off and a little late. Whatever steers by it is tried with that.
 - **Something for his hands** (`lab/things.py`): a can before his toes, or a carton that somebody holds out to him and
   takes back. That is how `pick_up` and `take` are checked.
+- **A floor that is not flat** (`lab/uneven.py`): low ridges on all sides of where he stands, up to 4.5 mm high and in
+  every world somewhere else, as cables and folds in a carpet lie. His usual walk was found on it (docs/MOVES.md).
 - **Twin** (`lab/twin.py`): at every `moving` it plays the same frames ahead of him in the 32 likeliest worlds (not when
   he picks something up: nobody knows here what there is). It knows
   0.25 to 0.5 s after a move starts how it will probably end. It only tells (`foreseen`, `compared`); it stops nothing.
