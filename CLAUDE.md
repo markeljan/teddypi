@@ -180,8 +180,8 @@ before `tools/bench.py`** or anything else that opens the board.
 **docs/MIND.md** has the picture, the reasons and the measurements.
 - **Soul**: `soul.md` comes first in every prompt except GPT-Live's and is read again for each conversation. The character
   is there and nowhere else; `mind/roles/*.md` and `voice/prompts/*.md` only add what each role does.
-- **Models** (`src/teddypi/mind/models.py`): one list per job (`voice deep hard code small ask judge whom look arms search
-  point decide note sleep`), best first (measured: docs/MODEL_TEST.md). Subscriptions first (`claude -p`, `codex exec`), API keys
+- **Models** (`src/teddypi/mind/models.py`): one list per job (`voice deep hard code small ask judge whom look floor arms
+  search point decide note sleep`), best first (measured: docs/MODEL_TEST.md). Subscriptions first (`claude -p`, `codex exec`), API keys
   for what has no plan. A route that fails rests and the next one answers. Any part of Teddy: `from teddypi.mind.models import
   ask, search, decide`; a whole task for a coding agent: `mind/agents.py`. `TEDDYPI_MODEL_<JOB>` replaces a list, `teddy models`
   shows what works. With an API key in its environment `claude -p` or `codex` bills the key, not the plan:

@@ -36,7 +36,7 @@ Status markers: [x] done · [~] in progress · [ ] todo
   it (2026-12-25 to 31), up to 40 steps in one go, steered while he goes, by voice or with a thumb on `/live`: simulated only
 - [~] His eyes on whom he turns to, looks aside and up in one turn, and no neck locked because somebody moves in front of him
   (2026-12-31, `docs/CAMERA_HEAD.md`): simulated only
-- [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `look`), `tools/latency.py --him` open
+- [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `floor`), `tools/latency.py --him` open
 
 ## 3. Senses
 - [x] Camera service in teddyd: continuous capture, latest frame, ~30 ms JPEG snapshot (M1)

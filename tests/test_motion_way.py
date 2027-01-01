@@ -16,7 +16,7 @@ from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
 PIXELS = np.stack(np.meshgrid(np.arange(640.0), np.arange(480.0)), -1).reshape(-1, 2)
-SAID = {"clear": True, "what": "a black cable.", "free_cm": 42, "somebody": False, "feet_x": -1, "feet_y": 0}
+SAID = {"clear": True, "what": "a black cable.", "free_cm": 42, "somebody": False, "drop": False, "feet_x": -1, "feet_y": 0}
 
 
 def looks(lean=0.0, tilt=TILT, pan=0.0, light=150):
@@ -173,6 +173,8 @@ def test_he_looks_down_and_says_how_far_the_floor_is_free():
     assert np.abs(picture.astype(int) - drawn(looks()[0])).mean() < 3  # the strip is on it
     far = ahead(him, ask=lambda *_: SAID | {"free_cm": 900, "what": ""})
     assert (far.cm, far.what) == (LINES[-1], "")  # no further than he has seen
+    edge = ahead(him, ask=lambda *_: SAID | {"what": "the edge of the table", "drop": True})
+    assert edge.drop and not ahead(him, ask=lambda *_: SAID | {"free_cm": 80, "what": "", "drop": True}).drop  # down where?
     assert set(SAID) == set(FREE["required"]) == set(FREE["properties"])
     ahead(him, "lie down on his front", 0.36, ask)
     assert "He wants to lie down on his front and" in asked[-1][0]
@@ -253,7 +255,8 @@ def test_he_says_why_he_does_not_know():
 def test_without_a_model_he_says_so(monkeypatch):
     from teddypi.mind import models
 
-    def nobody_answers(*args, **kwargs):
+    def nobody_answers(*args, job, **kwargs):
+        assert job == "floor"  # the best eyes, not the quickest
         raise models.NoModel("claude: not signed in")
 
     monkeypatch.setattr(models, "ask", nobody_answers)

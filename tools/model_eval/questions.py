@@ -441,7 +441,7 @@ def search(n: int = 20) -> Iterator[Question]:
         yield Question(text, None, [], {"answer": answer}, SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")))
 
 
-SETS = {"floor": (floor, "look"), "people": (people, "look"), "find": (find, "point"), "alike": (alike, "point"), "native": (native, "point"),
+SETS = {"floor": (floor, "floor"), "people": (people, "look"), "find": (find, "point"), "alike": (alike, "point"), "native": (native, "point"),
         "photo": (photo, "point"), "watch": (watch, "decide"), "desk": (desk, "ask"), "move": (move, "judge"), "whom": (whom, "whom"),
         "note": (note, "note"), "search": (search, "search")}
 

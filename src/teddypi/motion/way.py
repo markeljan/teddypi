@@ -6,9 +6,12 @@
     free.feet                                # (1.31, -4.0): metres to them, degrees to his left; None = not in the picture
 
 The edges of a strip as wide as he is are drawn over his picture, from the tips of his feet on, with a mark every 10 cm, and
-a quick model says how far it shows nothing but carpet. It need not guess any distance for that, it reads it off. It also
+a model says how far it shows nothing but carpet. It need not guess any distance for that, it reads it off. It also
 points at somebody's feet: how far away a point of the floor is follows from how high he holds his eyes, so that is no guess
 either. What lies less than 15 cm from his toes he does not see. tools/way_eval.py tries both in drawn rooms.
+
+Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). A stair with one even
+carpet on it is the one that he may not see, and he sees no edge that is nearer to his toes than 18 cm.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
 toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.
@@ -48,10 +51,11 @@ ASK = """This is what Teddy, a robot 37 cm tall, sees when he looks down at the 
 {wants} and has to stay on {place}. The two yellow lines were drawn over his picture afterwards. Between them is the strip \
 of floor that he needs for that. The marks beside it say how many cm it is from the tips of his feet to that height of the \
 picture. Follow the strip from its lower end up: how far does it show nothing but {place}, flat and free? It ends at the \
-first thing that lies or stands in it or reaches into it, however flat, a cable too, and where {place} ends."""
+first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, and where it goes \
+down, at the edge of a table or a step of a stair, also when it looks just the same below."""
 FREE = {
     "type": "object", "additionalProperties": False,
-    "required": ["clear", "what", "free_cm", "somebody", "feet_x", "feet_y"],
+    "required": ["clear", "what", "free_cm", "somebody", "drop", "feet_x", "feet_y"],
     "properties": {
         "clear": {"type": "boolean", "description": "the floor in the strip can be made out"},
         "what": {"type": "string", "description": "what ends it, in two to five words with the article: \"a black cable\", "
@@ -59,6 +63,7 @@ FREE = {
         "free_cm": {"type": "integer", "description": f"how far it is free, read off the marks: {LINES[-1]} when all of it "
                                                       "is, 0 when not even its lower end is"},
         "somebody": {"type": "boolean", "description": "what ends it is a person or an animal, or a part of one"},
+        "drop": {"type": "boolean", "description": "it goes down where it ends: at the edge of a table, at a step of a stair"},
         "feet_x": {"type": "integer", "description": "where the nearest person stands, no matter whether in the strip: the "
                                                      "point of the floor between the tips of their feet. How far that is from "
                                                      "the left edge of the picture, in thousandths of its width. -1 when no "
@@ -69,8 +74,9 @@ WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he 
 way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
 of his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
-free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, and where {place} \
-ends. Answer for each of the {many} pictures, in their order."""
+free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, \
+and where it goes down, at the edge of a table or a step of a stair, also when it looks just the same below. Answer for each of \
+the {many} pictures, in their order."""
 STRIPS = {
     "type": "object", "additionalProperties": False, "required": ["strips"],
     "properties": {"strips": {"type": "array", "items": {
@@ -91,6 +97,7 @@ class Free:
     feet: tuple[float, float] | None = None  # of whoever is there: metres from the middle of his soles, degrees to his left
     at: tuple[float, float, float] | None = None  # where he stood when he saw that, as `now().place` counts
     off: float = 0.0  # so many degrees to his left the strip leads
+    drop: bool = False  # there it goes down: he stands on a table, or at the top of a stair
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
@@ -123,7 +130,8 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
     return Free(float(min(LINES[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
-                place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off)
+                place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off,
+                bool(said["what"]) and said.get("drop", False))
 
 
 def _leads(view: View, to: tuple[float, float] | None) -> float:
@@ -189,7 +197,7 @@ def _ask(prompt: str, *jpegs: bytes, schema: dict = FREE) -> dict:
     from teddypi.mind.models import NoModel, ask
 
     try:
-        return ask(prompt, jpegs, schema, job="look", timeout=WAIT_S)
+        return ask(prompt, jpegs, schema, job="floor", timeout=WAIT_S)
     except NoModel as e:
         raise BodyError(f"I can't make out the floor in front of me: {e}") from e
 

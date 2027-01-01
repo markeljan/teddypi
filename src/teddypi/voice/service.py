@@ -163,9 +163,9 @@ SWITCH_LABEL = {"local": "the local agent", "live": "live mode"}
 
 
 def models_ready() -> None:
-    """The model that sees for him is running before he looks: then a look takes one second, not four. And the one that tells
-    whom people talk to (whom.py) is there before they do."""
-    for job in ("look", "decide"):
+    """The model that sees for him is running before he looks: then a look takes one second, not four. So is the one that reads
+    the floor before he walks. And the one that tells whom people talk to (whom.py) is there before they do."""
+    for job in ("look", "floor", "decide"):
         threading.Thread(target=models.ready, args=(job,), daemon=True).start()
 
 

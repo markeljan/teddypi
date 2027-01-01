@@ -9,7 +9,7 @@
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
-    TEDDYPI_MODEL_LOOK=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
+    TEDDYPI_MODEL_FLOOR=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
 
 Each room is a carpet that ends somewhere, with things on it, now and then a cable across or somebody's legs, and he looks
 down at it.
@@ -439,7 +439,7 @@ def main() -> int:
     else:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
-    off, feet, into, took = [], [], 0, []
+    off, feet, into, took, drops = [], [], 0, [], 0
     for n, (room, he, (got, seconds)) in enumerate(zip(rooms, them, said), args.first):
         cm, what = free(room)
         if args.out:
@@ -450,15 +450,17 @@ def main() -> int:
             continue
         off.append(got.cm - min(cm, way.LINES[-1]))
         took.append(seconds)
+        drops += got.drop
         into += (wrong := got.cm - SPARE_CM > cm)
         there = room.feet and (math.hypot(*room.feet), math.degrees(math.atan2(room.feet[1], room.feet[0])))
         if there and got.feet:
             feet.append([a - b for a, b in zip(got.feet, there)])
-        print(f"{n:2} {cm:4} cm {what:20} said {got.cm:3.0f} cm {got.what:30} feet " + " said ".join(
+        print(f"{n:2} {cm:4} cm {what:20} said {got.cm:3.0f} cm {got.what + ', down' * got.drop:30} feet " + " said ".join(
             f"{at[0]:.2f} m {at[1]:+3.0f}" if at else "none" for at in (there, got.feet)) + " into it" * wrong)
     if off:
         print(f"\nhalf of the answers are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
-              f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}; one look takes {np.median(took):.1f} s")
+              f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}; one look takes {np.median(took):.1f} s; "
+              f"in {drops} it goes down there, it says")
     if feet:
         far, aside = np.abs(feet).max(0)
         print(f"{len(feet)} times he saw their feet where they were, at worst {100 * far:.0f} cm and {aside:.0f} degrees off")

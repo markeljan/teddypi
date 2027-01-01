@@ -8,6 +8,7 @@ first, in the same commit. He tells only what has come to him in the last week (
   at your hand. Just say which.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.
 - "Lie down. No, come here." I no longer lie down first: I get up at once and come.
+- Before I walk I look out for the edge of a table and the top of a stair, too. I don't see every one, so stay near me up there.
 - While I practise you can ask me for anything, also to look for something. I leave off at once.
 - You can teach me a move: say "I'll show you a move", move my arms, and let go. I do it after you, and keep it under the
   name that you give it.
