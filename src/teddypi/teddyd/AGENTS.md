@@ -18,7 +18,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
   the last job (broken off with his legs away from the stand he holds on, `_holds_on`: letting go he would tip over); the 20 s idle watchdog; how far his cables let him go (`leash.py`), before a move and in
   the middle of it; a silent IMU ends a guarded move.
 - Falling: when the tilt is heading past the guard the move is given up and the servos let go. One recovery per
-  everyday job (up to four tries of the get-up that fits how he lies), then the interrupted part once more. Never after a
+  everyday job (up to four tries of the get-up that fits how he lies), then the interrupted part once more, of steps what was
+  left of them, and before that he turns to where he was going (`MoveBook.again`). Never after a
   cancellation, a latch, heat, an empty battery or while somebody moves him. Still and leaning 20 to 60 degrees counts as
   lying, unless his own pose bends him that far on a flat foot (a bow) or somebody holds him. Raw learning jobs have the
   opt-in `guard_tilt_deg` and no recovery.
@@ -63,7 +64,8 @@ first, straight ahead, and up again afterwards), `steer {heading, turn, count, w
 another direction, so many degrees further to the left, so many steps from now on, or he stops for this reason; in the middle
 of a turn a count is 15 degrees more; no further round than his cables allow; `looks` in the answer: somebody watches where
 he goes, and with `tilt_deg` whoever asks will, so his head goes down now), `moves, stop {latch}, unlatch, state`
-(`newest_job`: the number of the last move he was asked for, also while it waits for the one before it), `job {id},
+(`newest_job`: the number of the last move he was asked for, also while it waits for the one before it; `stays_down`: should
+he fall now he lies there until somebody asks him for a move), `job {id},
 head {pan_deg, tilt_deg, after}` (answers the number of this `wish`, which `looked` tells, too; `after` such a number: once
 nothing moves him, and only when nobody has had another wish for his head since), `snapshot, scan, burst, relax, tether,
 ping, subscribe, aside {move}` (a gesture of the arms while he talks: no job, no event, and only when nothing else is going

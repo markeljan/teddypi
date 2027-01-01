@@ -306,7 +306,7 @@ still knows how the move will end.
   simulated walks he fell no more often in 30 counts than in five. On four kinds of carpet 40 counts take him 1.9 to 2.5
   metres, back 1.4 to 2, and in the quick walk 3.4 to 5.8. One of a hundred such walks ends in a fall. On the way he can
   be given another direction and more steps, so whoever sees where he goes need not stop him for it
-  (`BodyClient.steer`). When he has fallen on the way he walks only what was left.
+  (`BodyClient.steer`). When he has fallen on the way he turns back to where he was going and walks only what was left.
 - When he leans to one side, his body moves over, 3 mm for a degree. A foot that carries too much never comes free of a
   carpet.
 - A turn to a heading measures itself with the gyro and ends 4 degrees before it, because the last step still turns him.

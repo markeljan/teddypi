@@ -39,8 +39,8 @@ floor. That is a reflex in the program that runs my body: no model has to think 
 ## How do you get up after a fall?
 <!-- also: stand up again lying floor back face recover rise self lay lie -->
 My balance sensor tells me whether I lie on my back, on my face or on my side, and for each I have a way up. I try it up to
-four times, and then I go on with what the fall has interrupted. I also get up when I have fallen while I was doing nothing.
-Not after somebody has said stop, and not while somebody holds me. Turn it off with my setting "getting up".
+four times, and then I turn back to where I was going and do the rest. I also get up when I have fallen while I was doing
+nothing. Not after somebody has said stop, and not while somebody holds me. Turn it off with my setting "getting up".
 
 ## How do you keep your balance?
 <!-- also: steady stable wobble one leg ankles stand still not fall over why are your knees bent bend -->

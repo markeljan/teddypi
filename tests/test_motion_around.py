@@ -110,6 +110,7 @@ class Body:
     def __init__(self, per_count=11.0, refuse=(), stop_at=None, tilt=1.0, cable_deg=1000, rug=None):
         self.heading, self.per_count, self.refuse, self.stop_at, self.did = 100.0, per_count, refuse, stop_at, []
         self.cable_deg, self.rug = cable_deg, rug
+        self.stays_down = False  # as after a stop: fallen he waits until somebody asks for a move
         self.tilt, self.jobs, self.teddyd = tilt, 6, self
         self.pan, self.high, self.why, self.looks, self.goal, self.wish = 0.0, LOW, "", [], {"pan": 0.0, "tilt": LOW}, 0
 
@@ -119,7 +120,7 @@ class Body:
 
     def state(self):
         return {"head": {"locked": self.locked, "wish": self.wish, "range_deg": {"pan": [-self.goes, self.goes]}},
-                "newest_job": self.jobs}
+                "newest_job": self.jobs, "stays_down": self.stays_down}
 
     def look(self, pan=None, tilt=None):
         self.looks.append((pan, tilt))
@@ -136,7 +137,7 @@ class Body:
         if move in self.refuse or abs(self.heading + goes - 100) > self.cable_deg:
             raise BodyError("the cable is too short")
         self.jobs += 1
-        if move in ("stand", "ready"):
+        if move in ("stand", "ready", "get_up"):
             self.tilt = 1.0
             return {"id": self.jobs, "state": "done"}
         self.did.append((move, count))
@@ -201,9 +202,10 @@ def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
         turning.glance(tilt=0.0)
 
 
-@pytest.mark.parametrize("stopped", [False, True])
-def test_thrown_over_while_he_thinks_he_goes_on_when_he_is_up_again(monkeypatch, stopped):
-    """His body gets up by itself. Until 2027 that was "something else to do", and nobody was looked for any more."""
+@pytest.mark.parametrize("then", ["he gets up", "he waits to be asked", "he keeps falling", "he was laid down"])
+def test_thrown_over_while_he_thinks_he_goes_on_when_he_is_up_again(monkeypatch, then):
+    """His body gets up by itself. Until 2027 that was "something else to do", and nobody was looked for any more. But not when
+    he was told to stop before this, and he still has not moved: then he lay there, and that was the end of it, too."""
     monkeypatch.setattr(around, "FALLS_S", 0.3)
     monkeypatch.setattr(around, "QUIET_S", 0.0)
     frame = lambda: SimpleNamespace(bgr=BLANK, mono=time.monotonic() + 1, meta={})  # noqa: E731
@@ -218,19 +220,23 @@ def test_thrown_over_while_he_thinks_he_goes_on_when_he_is_up_again(monkeypatch,
     def look(jpeg):
         if not body.looks:  # there is nobody ahead of him, and somebody behind him, who pushes him
             body.tilt = 85.0
-            if not stopped:
+            if then == "he gets up":
                 threading.Timer(0.1, rises).start()
+            if then != "he was laid down":
+                threading.Timer(0.1, bus.publish, ("fell", {})).start()
             return SimpleNamespace(people=[])
         return SimpleNamespace(people=[{"x": 0.5}])
 
     body.high = body.goal["tilt"] = LEVEL_DEG
+    body.stays_down = then in ("he waits to be asked", "he was laid down")
     turning.anew()
-    if stopped:
+    if then in ("he keeps falling", "he was laid down"):
         with pytest.raises(around.Ended, match="fell over"):
             around.find(turning, look)
         return
-    assert around.find(turning, look).found and not body.did and body.jobs == 6
-    assert turning.goal == pytest.approx(30 + 60, abs=6)  # there he saw them
+    asked = then == "he waits to be asked"
+    assert around.find(turning, look).found and not body.did and body.jobs == 6 + asked
+    assert turning.goal == pytest.approx(60 if asked else 30 + 60, abs=6)  # there he saw them
 
 
 def test_told_to_stop_while_he_thinks_he_does_not_go_on_later(views):
@@ -251,6 +257,7 @@ def test_when_he_fell_on_the_way_round_he_looks_for_them_anew(views, lies, past,
     spot, and looked 62 degrees past them. lies: his heading when he is up again. past: so far beside where they were they are."""
     body, seen = Nodding(goes=80), []
     turns, them = body.act, [160.0]
+    off = lambda deg: (deg + 180) % 360 - 180  # noqa: E731
 
     def act(move, count, **how):
         job = turns(move, count, **how)
@@ -261,13 +268,13 @@ def test_when_he_fell_on_the_way_round_he_looks_for_them_anew(views, lies, past,
         return job
 
     def look(jpeg):
-        seen.append(round(body.heading + body.pan - 100))
-        return SimpleNamespace(people=[{"x": 0.5}] if abs(them[0] - body.heading - body.pan) < 20 else [])
+        seen.append(round(off(body.heading + body.pan - 100)))
+        return SimpleNamespace(people=[{"x": 0.5}] if abs(off(them[0] - body.heading - body.pan)) < 20 else [])
 
     body.act = act
     got = face(body, look)
     assert got.found and got.why is None and seen == pytest.approx([0, 60, *looks], abs=12)
-    assert body.heading + body.pan == pytest.approx(them[0], abs=15) and got.turned_deg == round(body.heading - 100, 1)
+    assert abs(off(body.heading + body.pan - them[0])) < 15 and got.turned_deg == pytest.approx(off(body.heading - 100), abs=0.1)
 
 
 def test_his_head_alone_looks_around_and_no_foot_moves(views):
@@ -562,6 +569,20 @@ def test_where_a_quick_turn_goes_wrong_he_does_the_rest_step_by_step(rug, monkey
 def test_a_push_says_nothing_about_his_turns():
     body = Body(15.0, rug=(15.0, {"params": {"recoveries": 1, "pushed": True}}))
     assert [{*ways(body)} for _ in range(around.FAILS + 1)] == [{"quick_left"}] * (around.FAILS + 1)
+
+
+def test_thrown_over_he_may_have_got_there_the_other_way_round(monkeypatch):
+    """Up again his body takes the shorter way: to face behind him, half a turn to the right is as good as one to the left."""
+    body = Body(15.0)
+    act = body.act
+
+    def thrown(move, count, **how):
+        body.heading -= 360
+        bus.publish("fell", {"text": "I fell."})
+        return act(move, count, **how) | {"params": {"recoveries": 1, "pushed": True}}
+
+    monkeypatch.setattr(body, "act", thrown)
+    assert turn_by(body, 180.0) == (180.0, None) and body.did == [("quick_left", 11), ("quick_left", 1)]
 
 
 def test_a_turn_that_ends_early_for_the_next_errand_says_nothing_about_the_floor():

@@ -657,15 +657,59 @@ def test_sent_to_somebody_in_the_middle_of_a_walk_he_stops_with_the_next_step(cl
     assert (did["state"], got.found, got.why) == ("done", True, None) and did["count"] < 5 and not client.now().busy
 
 
-def test_after_a_fall_he_walks_only_what_is_left(client, teddy):
-    """Thirty steps: up again after twenty of them he has ten before him, and not thirty."""
+def test_after_a_fall_he_does_only_what_is_left_and_turns_back_first(client, teddy, monkeypatch):
+    """Thirty steps: up again after twenty of them he has ten before him, and not thirty. Who falls on his side gets up facing
+    the other way round, and there he had come from."""
     verify(teddy.body.studio.user_dir / "moves" / "stroll.json", {"description": "stroll", "gait": "walk_forward"})
-    legs = teddy.body.book.resolve("stroll", 30)[1]
-    walk = legs.make()
-    assert walk.plan["count"] == 30
+    book, legs, left = teddy.body.book, [], [170.0]  # so far to his left is where he was going
+    follow = book._follow
+    monkeypatch.setattr(book, "_follow", lambda walk: legs.append(walk) or follow(walk))
+    off, does = lambda: left[0], lambda steps: (steps.plan["gait"], steps.plan["count"], legs[-1].heading)
+
+    walk = book.resolve("stroll", 30)[1]
+    steps = walk.make()
+    assert does(steps) == ("walk_forward", 30, 0) and walk.heading() == 0
+    steps.steer(40.0, None, 0.0, lambda off: off)
+    assert walk.heading() == 40
     for _ in range(round(20 * gait.WALK.period / gait.FRAME_S)):
-        assert walk.step(teddy.body.senses, gait.FRAME_S)
-    assert 10 <= legs.make().plan["count"] <= 12
+        assert steps.step(teddy.body.senses, gait.FRAME_S)
+    back, rest = book.again(walk, off)
+    turn = back.make()
+    assert does(turn) == ("quick_left", 11, 170) and turn.twists and turn.steer is None
+    left[0] = -4.0  # not quite there
+    steps = rest.make()
+    assert does(steps)[::2] == ("walk_forward", -4) and 10 <= steps.plan["count"] <= 12 and steps.steer
+    assert not book.again(walk, off)[0].make().frames  # a few degrees he puts right as he walks
+    for sways in 0.5, 2.5:
+        steps = walk.make()
+        for _ in range(round(sways / gait.FRAME_S)):
+            steps.step(teddy.body.senses, gait.FRAME_S)
+        steps.steer(None, 0, 0.0, lambda off: off)
+        steps.step(teddy.body.senses, gait.FRAME_S)
+        assert not book.again(walk, off)[1].make().frames  # he was told "enough", and fell before or with his last step
+
+    turn = book.resolve("quick_left", 12)[1]
+    turn.make()
+    assert turn.heading() == 180
+    left[0] = -80.0
+    rest, = book.again(turn, off)
+    assert does(steps := rest.make()) == ("quick_right", 5, -80) and steps.steer(None, 2, 0.0, lambda off: off)[1] == -30
+    left[0] = 11.0
+    assert not rest.make().frames  # near enough
+    turn = book.resolve("turn_left", 12)[1]
+    steps = turn.make()
+    legs[-1].turned = 50.0
+    steps.finish()
+    assert turn.heading() == 50  # "enough" holds after the fall, too
+
+    bow = book.resolve("bow")[0]
+    left[0] = -90.0
+    back, same = book.again(bow, off)
+    assert same is bow and does(back.make()) == ("quick_right", 6, -90)
+    monkeypatch.setattr(around, "turns_quickly", lambda: False)
+    assert does(back.make()) == ("turn_right", 6, -90)
+    monkeypatch.setattr(book, "_checked", lambda path: False)
+    assert not back.make().frames  # better no turn than one that nobody has checked
 
 
 def test_a_sequence_repeats_only_its_starred_part(client, teddy, monkeypatch):

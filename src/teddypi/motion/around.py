@@ -282,7 +282,7 @@ class Turning:
         if eyes and job.get("wish") is not None:  # that was a look of this errand
             high = [deg for deg in (eyes.get("then_deg"), eyes.get("tilt_deg")) if deg is not None]
             self._wish, self._aimed = job["wish"], (*high, self._aimed)[0]
-        if not move.startswith(("turn", "quick")):
+        if not move.startswith(("turn", "quick", "get_up")):
             self.walked_cm += math.hypot(*job.get("went_cm") or ())
         if job["state"] != "done":
             if self.quick and (fell := falls(job)):
@@ -321,6 +321,11 @@ class Turning:
     def bent(self) -> bool:
         """He keeps his knees bent after his last step, so the next one comes at once."""
         return self._bent > time.monotonic()
+
+    def rise(self) -> None:
+        """Up from the floor before he looks where to go: lying he sees the ceiling, and on his knees half of the room."""
+        if (now := _now(self.body)).tilt > UPRIGHT_DEG or now.sitting or now.kneeling:
+            self.act("get_up")
 
     def bend(self, hold_s: float = NEXT_S) -> None:
         """He stands with his knees bent, as after every step, and for a while: every picture from the same height."""
@@ -380,6 +385,8 @@ class Turning:
                 self.most = MOST  # not all the way at once: in pieces, as far as his cables let him
                 continue
             self.still_mine()  # who had enough of it, or wants something else, has ended it early
+            if not self.cables and self.fell(asked):  # up again, he has taken the shorter way round to there
+                self._began += 360 * round((self.heading - goal) / 360)
             went, turned = (self.heading - was) / took * (1 if off > 0 else -1), True
             wrong = self.quick and (falls(job) or int(went <= SLIPS_DEG))
             if self.quick:
@@ -488,7 +495,8 @@ class Turning:
 
     def _gets_up(self) -> bool:
         """Has something thrown him over while he looked or thought, he gets up by himself (`teddyd`), and then he goes on with
-        this, or when whoever has picked him up puts him down. Ended when he stays down."""
+        this, or when whoever has picked him up puts him down. After a stop he would wait for somebody to ask him for a move:
+        whoever sent him on this has. Ended when he stays down."""
         if _now(self.body).tilt <= UPRIGHT_DEG or not self._stands:
             return False
         until = time.monotonic() + FALLS_S
@@ -496,6 +504,9 @@ class Turning:
             self.still_mine()
             if s.busy or s.held:
                 until = time.monotonic() + FALLS_S
+            elif self.body.teddyd.state()["stays_down"] and bus.recent("fell", n=1, max_age_s=time.monotonic() - self._since):
+                self.act("get_up")
+                return True
             elif time.monotonic() > until:
                 raise Ended("I fell over")
             time.sleep(TICK_S)
@@ -509,9 +520,6 @@ class Turning:
         end = began + PASSING_S
         while (frame := eye.next(seq, max(0.0, end - time.monotonic()))) is not None:
             seq, rows = frame.seq, self.body.feed.window(0.5)
-            if frame.meta.get("head_moving"):
-                end = min(began + PICTURE_S, time.monotonic()) + PASSING_S
-                continue
             if not len(rows):
                 continue
             at = int(np.abs(rows["mono"] - frame.taken).argmin())
@@ -626,7 +634,7 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
         return out
     try:
         if _now(turning.body).tilt > UPRIGHT_DEG:
-            turning.act("stand")
+            turning.act("get_up")
         for stop in where or turning.all_round():
             try:
                 view = _towards(turning, stop)

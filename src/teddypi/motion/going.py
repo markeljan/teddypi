@@ -136,6 +136,7 @@ def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning
     out, high = Went(), turning.level
     try:
         turning.takes_over()
+        turning.rise()
         does(out)
     except Ended as e:
         out.why, out.walked_cm = str(e), turning.walked_cm  # with the walk that this has cut short
@@ -729,8 +730,8 @@ def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callabl
                 elif ev.data.get("job") == job:
                     if ev.topic == "moved":
                         break
-                    # his steps, or the way up from the floor, and then the rest of them
-                    floor = Told(turning, ahead, move, ev.data["count"]) if "gait" in ev.data else None
+                    # his steps, or the way up from the floor, a turn back to where he was going and then the rest of them
+                    floor = Told(turning, ahead, move, ev.data["count"]) if ev.data.get("gait") == AHEAD else None
 
     try:
         begun = begin()

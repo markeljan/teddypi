@@ -84,6 +84,7 @@ class Report:
     recoveries: int = 0  # falls on the way that he got up from
     segments: int = 0  # finished ones
     rose: list[str] = field(default_factory=list)  # the get-ups that brought him back on his feet
+    fell: Guard | None = None  # what had to stay true in the part that he fell in
 
 
 class Body:
@@ -346,10 +347,16 @@ class Body:
                 self._guard = None
             if self.overtaken and guard.twists:
                 self.cancelled.set()
+        if self.abort_reason == "tilt":
+            self.report.fell = guard
+        self._say_why(guard, say)
+        return False
+
+    def _say_why(self, guard: Guard, say: Say) -> None:
         if self.abort_reason == "hot":
             say("I'm getting too hot, so I stopped and switched my motors off to cool down.")
         elif self.abort_reason == "tilt":
-            say(f"I tilted past {guard_tilt:.0f} degrees, so I stopped.")
+            say(f"I tilted past {guard.tilt:.0f} degrees, so I stopped.")
         elif self.abort_reason == "no_imu":
             say("I lost my sense of balance, so I stopped.")
         elif self.abort_reason == "low_battery":
@@ -358,7 +365,6 @@ class Body:
             say(f"My {self.hottest()[1]} is getting too warm, so I stopped to let it cool down.")
         elif self.abort_reason in ("cables", "in_the_way"):
             say(guard.why)
-        return False
 
     def _steer(self, m: Steered, guard: Guard, say: Say, dt: float) -> dict[int, int] | None:
         """The next targets of a move that watches where he leans. A walk ends where his cables or his battery do, on both
@@ -451,6 +457,7 @@ class Body:
         self.sinking = self.book.is_way_down(action)
         for move in moves:
             self.ready()
+            faced = self.senses.heading
             ok = self._motions([move], say, guard)
             if self.cancelled.is_set():
                 return False
@@ -460,13 +467,33 @@ class Body:
                     return False
                 recovered = True
                 self.report.recoveries += 1
+                if not ok and (guarded := self.report.fell) and guarded.ends:  # he was about to stop, and says why
+                    self.abort_reason = guarded.ends
+                    self._say_why(guarded, say)
+                    return False
                 if not ok and (not aside or action == "stand"):  # by the way: what he was saying is long over
-                    self.ready()
-                    ok = self._motions([move], say, guard)
+                    again = [move] if action in ("stand", READY) else self._again(move, faced)
+                    for part in again:
+                        self.ready()
+                        if not (ok := self._motions([part], say, guard)):
+                            break
             if not ok or (not to_floor and self.lying()):
                 return False
             self.report.segments += 1
         return not self.cancelled.is_set()
+
+    def _again(self, move: Motion | Later, faced: float) -> list[Motion | Later]:
+        """What he tries once more after a fall in the middle of it. He faced like that when it began: who falls on his side
+        rolls over to get up, and then he often faces the other way round."""
+        goal = faced + (move.heading() if isinstance(move, Later) else 0.0)
+
+        def off() -> float:
+            """So many degrees to his left that is now: the shorter way round, where his cables allow that."""
+            left = goal - self.senses.heading
+            short = (left + 180) % 360 - 180
+            return short if abs(self.within(short) - short) < 1 else left
+
+        return self.book.again(move, off)
 
     def recover(self, say: Say) -> bool:
         """From the floor to standing with verified get-ups, each chosen from how he lies now. True when he stands. A

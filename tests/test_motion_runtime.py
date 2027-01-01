@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeSenses, until
+from conftest import FakeSenses, turned, until
 
 from teddypi import config
 from teddypi.core import bus
@@ -20,7 +20,7 @@ from teddypi.teddyd.body import EVERYDAY_TILT, POSTURE_TILT, Body
 from teddypi.teddyd.client import TeddydError
 from teddypi.teddyd.leash import At, Leash, Step
 from teddypi.teddyd.motor import IDS
-from teddypi.teddyd.movebook import Steered
+from teddypi.teddyd.movebook import Later, Steered
 from teddypi.teddyd.server import Teddyd
 
 
@@ -49,6 +49,7 @@ def everyday(tmp_path):
                                  most=lambda name: 10 if name == "push_ups" else 5,
                                  is_aside=lambda name: name == "wave", degrees=lambda raw: robot.senses.joints,
                                  step=lambda name: Step(0.05) if name == "walk_forward" else None,
+                                 again=lambda move, off: [move],
                                  recovery=lambda state: ["get_up_front" if state.up[2] > 0 else "get_up_back"]
                                  if abs(state.up[2]) > 0.35 else None)
     calls = []
@@ -219,6 +220,29 @@ def test_tilt_recovers_once_then_retries_only_interrupted_segment(everyday):
     assert robot.perform("walk_forward", 1, quiet)
     assert [names for names, _ in calls] == [["start"], ["step"], ["get_up_front"], ["step"], ["end"]]
     assert robot.report.recoveries == 1 and robot.report.segments == 3 and not robot.report.got_up_first
+
+
+@pytest.mark.parametrize("action, at, does", [
+    ("walk_forward", "step", ["start", "step", "get_up_front", "turn", "step", "end"]),
+    ("stand", "stand", ["stand", "get_up_front", "stand"])])  # only to stand he turns nowhere
+def test_up_again_he_turns_back_before_he_goes_on(everyday, action, at, does):
+    robot, calls = everyday
+    scripted(robot, calls, fall_at(robot, at))
+    robot.book.again = lambda move, off: [Motion("turn", []), move]
+    assert robot.perform(action, 1, quiet)
+    assert [names[0] for names, _ in calls] == does
+
+
+def test_he_turns_back_the_shorter_way_round_unless_his_cables_would_wind_around_him(everyday):
+    robot, _ = everyday
+    robot.book.again = lambda move, off: off
+    off = robot._again(Motion("bow", []), faced=10.0)
+    for faces, cables, turns in ((40.0, 120, -30), (250.0, 1000, 120), (250.0, 120, -240), (-190.0, 120, 200), (-50.0, 120, 60)):
+        robot.senses.heading = faces
+        robot.within = lambda off, faces=faces, most=max(cables, abs(faces)): min(most, max(-most, faces + off)) - faces
+        assert off() == pytest.approx(turns)
+    walk = Later("walk_forward", lambda: None, heading=lambda: 90.0)  # somebody has steered him there on the way
+    assert robot._again(walk, faced=-120.0)() == pytest.approx(20)
 
 
 def test_repeated_tilt_exhausts_single_recovery_budget(everyday):
@@ -398,6 +422,26 @@ def test_a_newer_job_waits_until_he_is_down_when_he_leans_already(everyday, move
     assert robot.perform(move, 1, quiet) is ends and robot.cancelled.is_set() is not ends
     robot.cancel()  # and that was all of it
     assert robot.cancelled.is_set()
+
+
+@pytest.mark.parametrize("ends, why, says", [
+    ("in_the_way", "I stopped in front of a black cable.", "I stopped in front of a black cable."),
+    ("cables", "My cables don't reach any further, so I stopped.", "My cables don't reach any further, so I stopped."),
+    ("low_battery", "", "My battery ran too low, so I stopped and switched my motors off.")])
+def test_what_made_him_stop_he_says_also_when_his_last_step_threw_him(everyday, ends, why, says):
+    """Until 2027 he got up and walked on."""
+    robot, calls = everyday
+    play, said = fall_at(robot, "step"), []
+
+    def motions(name):
+        if not (ok := play(name)):
+            robot.report.fell = body_module.Guard(IDS, 40, True, ends=ends, why=why)
+        return ok
+
+    scripted(robot, calls, motions)
+    assert not robot.perform("walk_forward", 1, said.append)
+    assert [names[0] for names, _ in calls] == ["start", "step", "get_up_front"]
+    assert said[-1] == says and robot.abort_reason == ends and robot.report.recoveries == 1
 
 
 @pytest.mark.parametrize("twists, by", [(True, "cancel"), (False, "cancel"), (True, "stop")])
@@ -798,6 +842,32 @@ def test_a_push_during_a_walk_is_caught_and_he_goes_on(library):
     until(lambda: how_it_went(teddy, "walk_forward") == {"done": 0, "fell": 1})
 
 
+def test_on_his_cables_he_turns_back_the_way_he_has_rolled_over(library, monkeypatch):
+    """Further round than they allow: until 2027 he stood still then, because they would wind around him."""
+    teddy, turns = library, []
+    steps, recover = iter([{8: 550}] * 5), teddy.body.recover
+
+    def recovers(say):
+        up = recover(say)
+        turned(teddy.body.senses, 160.0)
+        time.sleep(0.05)
+        return up
+
+    monkeypatch.setattr(teddy.body, "recover", recovers)
+    monkeypatch.setattr(teddy.body.book, "_back", lambda off: turns.append(round(off)) or Steered(
+        "turn", lambda senses, dt: next(steps, None), {}, finish=lambda: turns.append("ended")))
+    teddy.c.call("tether", on=True, reset=True)
+    teddy.c.call("execute", skill="walk_forward")
+    until(lambda: 520 in teddy.arm())
+    teddy.puppet.tip(-85, 0.5)
+    until(lambda: teddy.body.senses.tilt > 80)
+    until(lambda: 610 in teddy.arm())
+    teddy.puppet.tip(0, 0.25)
+    until(lambda: not teddy.c.state()["busy"], 6)
+    job = teddy.c.job()
+    assert (job["state"], job["params"].get("guard")) == ("done", None) and turns == [-160]
+
+
 def test_what_throws_him_over_by_the_way_he_leaves_out(library, monkeypatch):
     """The gestures he makes while he talks are no jobs, so nobody could see which of them he fell with."""
     teddy, record, version = library, library.d.record, library.body.book.version("wave")
@@ -894,11 +964,13 @@ def test_he_stays_down_when_stopped_or_in_somebodys_hands(library, monkeypatch, 
             time.sleep(1.5)
     time.sleep(1.8)
     assert not teddy.arm() and not teddy.c.state()["busy"]
+    assert teddy.c.state()["stays_down"] == (why in ("stopped", "stopped on the floor", "latched", "posed by hand"))
     if why.startswith("stopped") or why == "laid down":  # until somebody asks for a move
         with bus.subscribe("fell") as told:
             teddy.c.call("execute", skill="wave")
             until(lambda: 620 in teddy.arm())
             assert told.get(0.1) is None  # he has said so already, or it was no fall
+        assert not teddy.c.state()["stays_down"]
 
 
 def test_he_stays_down_when_he_lay_down(library, monkeypatch):

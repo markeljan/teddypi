@@ -472,6 +472,8 @@ def test_whoever_steers_him_cannot_wind_his_cables_around_him(tmp_path):
     assert "140 degrees to the right" in leash.strained(At(turned=-140))
     leash.turned = 170.0  # his cables were off when he turned that far: from here only back
     assert leash.within(At(turned=165), 40) == 5 and not leash.strained(At(turned=180)) and leash.strained(At(turned=190))
+    assert not leash.strained(At(turned=240), 240.0)  # in the middle of a move he fell and rolled over: he turns back from there
+    assert leash.strained(At(turned=-240), 0.0) and leash.strained(At(turned=260), 240.0)
     leash.change(on=False)
     assert leash.within(At(turned=165), 400) == 400 and not leash.strained(At(turned=700))
 

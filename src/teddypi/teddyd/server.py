@@ -225,7 +225,8 @@ class Teddyd:
         self.running = True
         body.notify = self._body_says
         body.in_hands = lambda: self.current is not None and self.current.in_hands
-        body.strained = lambda: self.leash.strained(self.place)
+        self.turned = 0.0  # so far he was turned when the part of a move began that he is in
+        body.strained = lambda: self.leash.strained(self.place, self.turned)
         body.within = lambda off: self.leash.within(self.place, off)
         body.senses.on_sample.append(self._sample)
         if camera is not None:
@@ -274,6 +275,8 @@ class Teddyd:
                 return
             self.upright_t, self.fell = -1e9, True
             data["text"] = self.tips.says
+        if topic == "moving":
+            self.turned = self.place.turned
         if topic == "recovered":  # a fall and the get-up after it took him the way he faced when he was half way round
             now, half = self.body.senses.heading, (self.body.senses.heading - self.tips.heading) / 2 if self.fell else 0.0
             self.rose.append((risen(data["moves"], self.fell), self.leash.since(now) - half))
@@ -1077,6 +1080,7 @@ class Teddyd:
         return {
             "busy": cur is not None or not self.queue.empty(), "job": cur.public() if cur else None,
             "newest_job": self.newest,  # also while it waits for the one before it
+            "stays_down": self.stay_down,  # should he fall now he lies there until somebody asks him for a move
             "tilt_deg": None if tilt is None else round(tilt, 1), "tilt_raw_deg": None if raw is None else round(raw, 1),
             "heading_deg": self.heading(), "posture": posture, "lying": b.lying(), "asleep": b.asleep,
             "held": self.touch.held, "in_stance": posture == "standing" and b.book.in_stance(),

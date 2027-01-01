@@ -21,7 +21,7 @@ from teddypi.abilities import AbilityError, ability, page, stopped
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
-from teddypi.motion.around import LEVEL_DEG, THERE_DEG, UPRIGHT_DEG, Ended, Turning, View, _jpeg, measured, sight
+from teddypi.motion.around import LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, measured, sight
 
 LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
 LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
@@ -116,8 +116,7 @@ def _begin() -> Eyes:
     him = BodyClient()
     eyes = Eyes(him, lambda: him._may_go(going.TURN))
     eyes.takes_over()
-    if (now := him.now()).tilt > UPRIGHT_DEG or now.sitting or now.kneeling:
-        eyes.act("stand")  # from there he sees only half of the room
+    eyes.rise()
     return eyes
 
 

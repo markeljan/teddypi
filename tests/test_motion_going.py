@@ -661,6 +661,18 @@ def test_told_how_many_steps_to_take_he_takes_them_also_where_he_sees_nothing(fl
     assert what is None and body.x == pytest.approx(20 * 0.9 * WAY[AHEAD][0], abs=0.02) and fewest <= len(where) <= most
 
 
+def test_up_again_after_a_fall_he_looks_at_the_floor_when_he_walks_on(monkeypatch):
+    """And not while he still turns back to where he was going."""
+    watched = []
+    monkeypatch.setattr(going, "Told", lambda turning, ahead, move, count: watched.append(count) or (lambda now, job: False))
+    _, watcher = going.along(Body(), lambda: {"id": 7}, AHEAD, None)
+    for part in {"gait": AHEAD, "count": 20}, {"frames": []}, {"gait": "quick_left", "count": 5}, {"gait": AHEAD, "count": 12}:
+        bus.publish("moving", {"job": 7} | part)
+    bus.publish("moved", {"job": 7})
+    watcher.join(5)
+    assert not watcher.is_alive() and watched == [20, 12]
+
+
 @pytest.mark.parametrize("turn", [5.0, 20.0, -60.0])
 def test_sent_another_way_while_he_walks_he_looks_there(turn):
     """"A bit to the left." The box that he has seen is not in his way any more, and what lies there he sees in time."""
@@ -1052,6 +1064,24 @@ def test_who_looks_somebody_in_the_face_sees_no_carpet_so_he_lowers_his_head_for
     body.head, look = 27.0, body.look
     body.look = lambda tilt: looks.append((tilt, len(body.did))) or look(tilt)
     assert go_back(body).there and looks == [(LOW_DEG, 0), (27.0, len(body.did))]  # and up again when he is there
+
+
+@pytest.mark.parametrize("posture", ["lying", "sitting", "kneeling"])
+def test_from_the_floor_he_gets_up_before_he_looks_where_to_go(posture):
+    """Until 2027 he looked at the floor first, on his back: four seconds for nothing."""
+    looks = []
+
+    def ahead(turning, seen, to=None, passing=False):
+        looks.append(turning.body.posture)
+        return Free(80.0)
+
+    for errand in (lambda body: go_to(body, 0.5, 0.0, ahead), lambda body: go_back(body, ahead=ahead),
+                   lambda body: come(body, Somebody(body, 2.0, 0.0), ahead=ahead)):
+        body = Body(1.1, 0.4)
+        body.posture, body.head, look = posture, 27.0, body.look
+        body.look = lambda tilt, look=look, **how: looks.append(body.posture) or look(tilt, **how)
+        assert errand(body).there and body.did[0] == ("get_up", 1)
+    assert set(looks) == {"standing"}
 
 
 def test_with_long_strides_but_the_last_bit_as_always():

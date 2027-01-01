@@ -74,11 +74,14 @@ Moves go by their numbers there: `newest_job` in teddyd's state is the last one 
 his own get-ups do not count), also while it still waits for the one before it to end. So a move that comes while an errand
 is only just ending the walk before it is the newer wish of the two, and does not get lost.
 What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
+Sent somewhere while he lies, sits or kneels he gets up first and then looks where to go (`Turning.rise`).
 
 A `stop` ends an errand for good, also while he only thinks and nothing moves him, and so does "go to sleep" (then his voice
 says `errand`), else he would walk on after whoever he was following. Until 2027-01-01 he walked on as soon as
 somebody spoke to him a second later and so lifted the latch. Pushed over he gets up and goes on with his errand, also when
-that happened between two of its moves (`Turning.fell`). But he lies up to half a metre further on then and has rolled over,
+that happened between two of its moves (`Turning.fell`), or right after a stop and before its first one: then his body only
+waits for somebody to ask for a move (`stays_down` in teddyd's state), and whoever sent him on the errand has. Somebody who
+lays him down by hand ends it. But pushed over he lies up to half a metre further on then and has rolled over,
 so he looks anew for whoever he was coming to, first where they should be, seen from there. Before that he had turned to
 where they had been, seen from the old spot, and looked 33 and 62 degrees past them.
 
@@ -260,7 +263,13 @@ No brain is needed for these and none can switch them off:
   before he lay. In 1,981 other runs it let go twice, when he leaned by more than 40° and would just have stayed up. With
   the gentler moves of 25 December it had nothing to do in 2,816 runs (88 moves in 32 worlds each), and did nothing.
 - **Getting up**: from the floor with the get-up that fits how he lies (`motion/recovery.py`), up to four tries, then the
-  interrupted part of the move once more. As soon as his feet carry him both ankles balance (docs/MOVES.md). A newer
+  interrupted part of the move once more, and of steps only what was left of them. First he turns to where he was going, or
+  to whom he had in front of him, when he is more than 25 degrees off: who falls on his side rolls over to get up. Pushed over
+  in eight simulated walks and turns he had faced up to 178 degrees the other way then, walked back to where he had come from,
+  or done a whole turn once more. Now, in 18 of them, he ended 6 degrees from where he should face on average, 20 at worst
+  (2027-01-01). He takes the shorter way round, unless his cables would wind around him. Was he about to stop when he fell,
+  because of something in his way for example, then he says so and takes no further step.
+  As soon as his feet carry him both ankles balance (docs/MOVES.md). A newer
   request ends any other move at once, but a get-up is finished first: half way up nothing else can begin. So is the way
   down, to sit, kneel or lie, as soon as he leans or is about to: turning back there he fell in 19 of 48 simulated tries,
   going on in none of 64, and he stands about a second later (2026-12-31). And so is the twist of a quick turn that he is

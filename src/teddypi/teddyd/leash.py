@@ -248,14 +248,15 @@ class Leash:
         most = max(TURN_DEG, abs(self.turned)) if self.set["on"] else math.inf
         return min(most, max(-most, at.turned + off)) - at.turned
 
-    def strained(self, at: At) -> str:
+    def strained(self, at: At, turned: float | None = None) -> str:
         """In the middle of a move he has come to where his cables end, or they wind around him: in his words, "" = neither.
-        From near where they end he may go SPARE_M further, or he could not turn round to walk home."""
+        From near where they end he may go SPARE_M further, or he could not turn round to walk home. turned: how far he was
+        when this part of the move began. After a fall that may be far, and the way back is free."""
         if not self.set["on"]:
             return ""
         if math.hypot(at.x, at.y) > max(self.reach, math.hypot(self.x, self.y) + SPARE_M):
             return "My cables don't reach any further, so I stopped."
-        if abs(at.turned) > max(TURN_DEG, abs(self.turned)) + SPARE_DEG:
+        if abs(at.turned) > max(TURN_DEG, abs(self.turned if turned is None else turned)) + SPARE_DEG:
             return (f"I've turned {abs(at.turned):.0f} degrees to the {'left' if at.turned > 0 else 'right'} in all, and my "
                     "cables would wind around me, so I stopped. I can turn the other way.")
         return ""

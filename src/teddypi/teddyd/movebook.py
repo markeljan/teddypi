@@ -22,7 +22,7 @@ import functools
 import logging
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,6 +50,7 @@ LEGS_DEG = 10  # and so are legs that are off by less: his weight bends them a f
 PACE, GENTLY = (21, 8), (25, 12.5)
 STEADILY = (30, 8)  # from one leg, or out of the middle of a step
 LIFTED_MM = 10  # a foot higher than the other one by this carries nothing
+NEARLY_DEG, AWRY_DEG = 12, 25  # after a fall: so near its end a turn is over, and so far round he turns back first
 LEAVES_MS, COMES_MS = 700, 1000  # so long a gesture takes him out of his stance, and back into it at its end
 FRESH_S = 0.1  # with an older reading his arms seem to be behind, as if something were between his hands
 
@@ -76,6 +77,9 @@ class Later:
     name: str
     make: Callable[[], Motion | Steered]
     duration_ms: int = 0
+    rest: Callable[[float], Motion | Steered] | None = None  # of steps: what is left, when they lead so far to his left now
+    heading: Callable[[], float] = lambda: 0.0  # where they lead, degrees to the left of where he faced when they began
+    turns: bool = False  # ... on the spot
 
 
 def near(a: dict[int, float], b: dict[int, float]) -> bool:
@@ -333,21 +337,34 @@ class MoveBook:
         first = [] if near(now, goal) or near(now, standing()) else self._to_stand().frames
         return Motion("stand", first + self._way(standing() if first else now, goal, GENTLY, THERE_MS))
 
-    def _steered(self, row: dict, count: int) -> Callable[[], Steered]:
-        """Steps. A walk ahead or back and a turn on the spot can be changed on the way. Called once more, because he fell,
-        he walks only what is left of it."""
-        what = {k: row[k] for k in ("gait", "numbers") if k in row}
+    def _steered(self, row: dict, count: int, ms: int = 0) -> Later:
+        """Steps. A walk ahead or back and a turn on the spot can be changed on the way."""
         legs = gait.made(row, count)  # a number that a walk does not have is refused here, not while he walks
         walks = isinstance(legs, gait.Walk) and bool(legs.want[0])
         turns = isinstance(legs, gait.Walk) and legs.seconds is None and bool(legs.heading)
-        each = legs.seconds / count if walks else legs.heading / count if turns else 0.0  # seconds, or degrees
+        paced = isinstance(legs, gait.Walk) and not isinstance(legs, gait.Firm) and not turns  # so many steps, also to the side
+        each = legs.seconds / count if paced else legs.heading / count if turns else 0.0  # seconds, or degrees
 
-        def begin() -> Steered:
+        def begin(row: dict = row, n: int = count, off: float = 0.0) -> Steered:
             nonlocal legs
-            n = max(1, round(legs.left / each)) if walks else count
             legs = gait.made(row, n)
-            return Steered(row["gait"], self._follow(legs), what | {"count": n}, legs.finish, steer if walks or turns else None,
+            if off:
+                legs.steer(heading=off)
+            what = {k: row[k] for k in ("gait", "numbers") if k in row} | {"count": n}
+            return Steered(row["gait"], self._follow(legs), what, legs.finish, steer if walks or turns else None,
                            twists=isinstance(legs, gait.Pivot))
+
+        def rest(off: float) -> Motion | Steered:
+            nonlocal each
+            if turns and abs(off) < NEARLY_DEG or paced and (legs.ending or legs.left < each / 2):  # he was about to stop
+                return Motion(row["gait"], [])
+            if not turns:
+                return begin(n=max(1, round(legs.left / each)) if paced else count, off=off)
+            way, each = "left" if off > 0 else "right", math.copysign(each, off)  # perhaps it is the other one now
+            return begin(row | {"gait": f"{row['gait'].split('_')[0]}_{way}"}, max(1, round(off / each)), off)
+
+        def heading() -> float:
+            return (legs.turned if turns and legs.ending else legs.heading) or 0.0  # told "enough" he goes no further round
 
         def steer(off: float | None, more: int | None, turn: float, within: Callable[[float], float]) -> tuple[int, float]:
             if legs.ending:
@@ -363,7 +380,23 @@ class MoveBook:
                 legs.finish()
             return round((legs.seconds if walks else legs.heading) / each), legs.heading - now
 
-        return begin
+        return Later(row["gait"], begin, ms, rest, heading, turns)
+
+    def again(self, move: Motion | Later, off: Callable[[], float]) -> list[Motion | Later]:
+        """He fell in the middle of it, and is up again: what he does now. Of steps only what was left of them. And first he
+        turns to where he was going, or to whom he had in front of him, which is `off` degrees to his left by then."""
+        steps = move if isinstance(move, Later) and move.rest else None
+        rest = Later(move.name, lambda: steps.rest(off()), move.duration_ms) if steps else move
+        return [rest] if steps and steps.turns else [Later("turn", lambda: self._back(off())), rest]
+
+    def _back(self, off: float) -> Motion | Steered:
+        """So far round on the spot, the way he always turns. A few degrees a walk puts right on its way."""
+        from teddypi.motion.around import turns_quickly
+
+        path = self._own(name := "quick_left" if turns_quickly() else "turn_left")
+        if abs(off) < AWRY_DEG or path is None or not self._checked(path):
+            return Motion(name, [])
+        return replace(self._steered(read_move(path), 1).rest(off), steer=None)  # "enough" now would not end what comes after
 
     def balancing(self, motion: Motion, legs: str, start: dict[int, float] | None = None) -> Steered:
         """The same, and on top of it the ankles of these legs answer the balance sensor (motion/balance.py). It goes on
@@ -427,7 +460,7 @@ class MoveBook:
         row = read_move(path)
         if "gait" in row:
             ms = round(1000 * (step.sways_s + count * step.seconds)) if (step := self.step(path.stem)) else 0
-            return [Later("stand", self._to_stand), Later(row["gait"], self._steered(row, count), ms)]
+            return [Later("stand", self._to_stand), self._steered(row, count, ms)]
         if "hands" in row:  # once, however often he is asked to
             ms = round(1000 * row["verified"].get("seconds", 0))
             return [Later("stand", self._to_stand), Later(row["hands"], lambda: self._handling(row["hands"]), ms)]
