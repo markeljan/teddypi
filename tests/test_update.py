@@ -399,6 +399,9 @@ def test_by_himself_he_gets_it_when_nobody_needs_him(alone, monkeypatch):
     memory().end([soon])
     bus.publish("moved", {}, src="teddyd")
     assert not looks() and "a moment ago" in version.needed()
+    with monkeypatch.context() as soon_after:  # he has been off for three days, and the network puts his clock right just now
+        soon_after.setattr(time, "time", lambda now=time.time: now() + 3 * 86400)
+        assert "a moment ago" in version.needed()
     monkeypatch.setattr(bus, "recent", lambda *_, n: [])
     alone.git(alone.his, "switch", "-q", "-c", "teddy/new-walk")  # somebody wants to see that
     assert not looks()

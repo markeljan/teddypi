@@ -226,8 +226,8 @@ class Teddyd:
         body.notify = self._body_says
         body.in_hands = lambda: self.current is not None and self.current.in_hands
         self.turned = 0.0  # so far he was turned when the part of a move began that he is in
-        body.strained = lambda: self.leash.strained(self.place, self.turned)
-        body.within = lambda off: self.leash.within(self.place, off)
+        body.strained = lambda: self.leash.strained(self._here(), self.turned)
+        body.within = lambda off: self.leash.within(self._here(), off)
         body.senses.on_sample.append(self._sample)
         if camera is not None:
             camera.on_change = self._camera_changed
@@ -276,7 +276,7 @@ class Teddyd:
             self.upright_t, self.fell = -1e9, True
             data["text"] = self.tips.says
         if topic == "moving":
-            self.turned = self.place.turned
+            self.turned = self._here().turned
         if topic == "recovered":  # a fall and the get-up after it took him the way he faced when he was half way round
             now, half = self.body.senses.heading, (self.body.senses.heading - self.tips.heading) / 2 if self.fell else 0.0
             self.rose.append((risen(data["moves"], self.fell), self.leash.since(now) - half))
@@ -734,15 +734,22 @@ class Teddyd:
         got = self.body.senses.attitude_at(t)
         return None if got is None else neck.attitude(*got)
 
+    def _here(self) -> At:
+        """Where he is at this moment. Reckoned anew for whoever asks: a walk that began 2 ms after somebody had told him that
+        he stands on his place was over at once, because his cables did not reach to where he had been before."""
+        job, b, heading = self.doing, self.body, self.body.senses.heading
+        if job is None:
+            return self.leash.now(heading)
+        if not job.started or job.t_end:  # while his way is being counted he stays where he was
+            return self.place
+        way = self.leash.carried(job.step, b.went()) if job.step.goes else None
+        return self.leash.now(heading, b.zero[0], way, self.rose)
+
     def _sample(self) -> None:
         """Every IMU sample (board thread, 102 a second): into shared memory, and remember how a fall went."""
         b, s = self.body, self.body.senses
         now, job, trim, head = s.t, self.doing, b._cal["trim"], self.head
-        if job is None:
-            self.place = self.leash.now(s.heading)
-        elif job.started and not job.t_end:  # while his way is being counted he stays where he was
-            way = self.leash.carried(job.step, b.went()) if job.step.goes else None
-            self.place = self.leash.now(s.heading, b.zero[0], way, self.rose)
+        self.place = self._here()
         tilt = s.tilt or 0.0
         if tilt < UPRIGHT_DEG:
             self.upright_t, self.fall_rate, self.fall_hit = now, 0.0, 0.0

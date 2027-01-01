@@ -137,7 +137,7 @@ def needed() -> str:
             return "I practise"
     if parts.busy(["teddyd", "voice"], quiet=True):
         return "I move, or somebody talks with me"
-    ago = [time.time() - ev.t for ev in bus.recent("heard", "said", "moved", n=1)]  # a voice that has just started knows nothing of it
+    ago = [ev.age() for ev in bus.recent("heard", "said", "moved", n=1)]  # a voice that has just started knows nothing of it
     with contextlib.suppress(OSError, RuntimeError):
         voice = VoiceClient(timeout=3).status()
         ago += [s for who, s in ((voice.get("companion") or {}).get("ago_s") or {}).items() if s is not None and who != "person"]

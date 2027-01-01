@@ -57,7 +57,7 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
     neck.state()                             # commanded and seen angles, range, moving, stuck
 
 `where` finds the head again without any memory of commands: it compares the picture with a reference picture taken
-while the head was straight. `from_hand` does it with Teddy's own hand as the landmark.
+while the head was straight.
 
 Angles are degrees as in teddyd: pan + = left, tilt + = up. This module sends nothing itself: teddyd hands it `send`
 and `eye`, so its stop latch and its head lock stay in charge.
@@ -447,35 +447,6 @@ def matched(reference: np.ndarray, now: np.ndarray, lens: Lens, spots: Spots | N
     a, b = (np.array([k[i].pt for i in ids]) for k, ids in
             ((pa, [m.queryIdx for m in pairs]), (pb, [m.trainIdx for m in pairs])))
     return _agree(lens.rays(a), lens.rays(b), spots, tolerance_deg=1.0, rounds=500)
-
-
-def moving_spot(still: np.ndarray, moved: np.ndarray, lens: Lens) -> np.ndarray | None:
-    """Direction (camera frame) of the one thing that moved between two pictures from a still head: Teddy's own hand
-    after a small wiggle. None when nothing, or half the picture, moved."""
-    import cv2
-
-    change = cv2.absdiff(cv2.GaussianBlur(_gray(still), (7, 7), 0), cv2.GaussianBlur(_gray(moved), (7, 7), 0))
-    _, mask = cv2.threshold(change, 18, 255, cv2.THRESH_BINARY)
-    mask = cv2.dilate(cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)), np.ones((15, 15), np.uint8))
-    n, _, stats, centres = cv2.connectedComponentsWithStats(mask)
-    if n < 2:
-        return None
-    k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    share = stats[k, cv2.CC_STAT_AREA] / mask.size
-    return lens.rays(centres[k][None])[0] if 0.002 < share < 0.35 else None
-
-
-def from_hand(spot: np.ndarray, hand: np.ndarray, eye: Callable[[float, float], np.ndarray]) -> tuple[float, float]:
-    """Pan and tilt that put `hand` (body frame, metres, from the joint angles) in the direction `spot` of the camera.
-    `eye(pan, tilt)` is where the camera sits, because it moves with the head."""
-    pan = tilt = 0.0
-    for _ in range(12):
-        ray = np.asarray(hand, float) - eye(pan, tilt)
-        ray /= np.linalg.norm(ray)
-        seen = axes(pan, tilt) @ spot
-        pan += math.degrees(math.atan2(ray[1], ray[0]) - math.atan2(seen[1], seen[0]))
-        tilt += math.degrees(math.asin(ray[2]) - math.asin(max(-1.0, min(1.0, seen[2]))))
-    return pan, tilt
 
 
 # ---- moving ---------------------------------------------------------------------------------------------------------

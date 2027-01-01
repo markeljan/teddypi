@@ -1301,21 +1301,3 @@ def test_attitude_follows_the_imu_axes():
     assert back[:, 0] == pytest.approx((0, 0, 1))
     left = neck.attitude((-1, 0, 0), 90) @ np.array([1, 0, 0])
     assert left == pytest.approx((0, 1, 0))
-
-
-def test_own_hand_gives_the_absolute_angle():
-    eye = lambda pan, tilt: np.array([0.0, 0.0, 0.05]) + neck.axes(pan, tilt) @ np.array([0, -0.01, 0.03])  # noqa: E731
-    hand = np.array([0.2, 0.08, 0.0])
-    ray = hand - eye(11, -7)
-    spot = neck.axes(11, -7).T @ (ray / np.linalg.norm(ray))
-    assert neck.from_hand(spot, hand, eye) == pytest.approx((11, -7), abs=0.1)
-
-
-def test_the_moving_hand_is_found():
-    a, b = view(0, 0), view(0, 0)
-    cv2.circle(a, (420, 330), 30, 240, -1)
-    cv2.circle(b, (432, 330), 30, 240, -1)
-    spot = neck.moving_spot(a, b, LENS)
-    want = LENS.rays(np.array([[426.0, 330.0]]))[0]
-    assert math.degrees(math.acos(min(1, float(spot @ want)))) < 2
-    assert neck.moving_spot(a, a, LENS) is None

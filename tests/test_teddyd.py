@@ -435,6 +435,17 @@ def test_his_cables_limit_how_far_he_walks(teddy):
     assert not c.state()["tether"]["on"]
 
 
+def test_on_his_place_again_his_cables_reach_at_once(teddy):
+    """2027-01-01: where he stands was reckoned every 10 ms only. Told `reset` and to walk in one breath he was over the end of
+    his cables with his first step, for he had been there until then."""
+    d = teddy.d
+    d.leash.x = 0.6
+    until(lambda: d.place.x == 0.6)
+    d.leash.reset()
+    d.place = At(0.6)
+    assert not d.body.strained()
+
+
 def test_his_cables_do_not_wind_around_him(tmp_path):
     leash, left = Leash(tmp_path / "tether.json", tmp_path / "leash.json"), Step(turn_deg=15)
     for _ in range(2):
