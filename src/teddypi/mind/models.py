@@ -360,7 +360,8 @@ def _first(job: str, timeout: float, one: Callable[[Route, float], object], rout
 
 def _soon(job: str, timeout: float, one: Callable[[Route, float], object]):
     """`_first`, for short answers that somebody waits for. Now and then a model thinks for 20 s about what it mostly knows in 4
-    (docs/MODEL_TEST.md). So when the first one is late the next one is asked as well, and whoever knows it first is heard."""
+    (docs/MODEL_TEST.md). So when the first one is late the next one is asked as well, and whoever knows it first is heard. That one
+    has as long as the first: nobody is to rest for having been asked late."""
     asked, said, until = [], queue.SimpleQueue(), time.monotonic() + timeout
 
     def begin(routes: list[Route] | None = None) -> None:
@@ -370,7 +371,7 @@ def _soon(job: str, timeout: float, one: Callable[[Route, float], object]):
 
         def run() -> None:
             try:
-                said.put((_first(job, until - time.monotonic(), noted, routes), None))
+                said.put((_first(job, timeout, noted, routes), None))
             except Exception as e:
                 said.put((None, e))
         threading.Thread(target=run, daemon=True).start()
@@ -383,7 +384,8 @@ def _soon(job: str, timeout: float, one: Callable[[Route, float], object]):
             begin(others)
         answer, wrong = said.get()
         if wrong and others:
-            answer, wrong = said.get()
+            with contextlib.suppress(queue.Empty):
+                answer, wrong = said.get(timeout=max(0.0, until - time.monotonic()))
     if wrong:
         raise wrong
     return answer

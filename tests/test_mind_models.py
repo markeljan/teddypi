@@ -6,6 +6,7 @@ import os
 import signal
 import stat
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -237,6 +238,7 @@ sys.stdin.read()  # it stays until it is sent away
 
 def test_when_one_is_late_the_next_one_is_asked_too(tools, monkeypatch):
     opus, sol, said, took = *models._routes("claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low"), {}, []
+    nobody = threading.active_count()
 
     def answers(r, prompt, system, schema, images, timeout, tools):
         took.append(r)
@@ -250,7 +252,12 @@ def test_when_one_is_late_the_next_one_is_asked_too(tools, monkeypatch):
     monkeypatch.setattr(models, "_at_once", lambda job, *a: answers(*a))
     monkeypatch.setitem(models.RUNNERS, "codex", answers)
 
+    def ended():
+        while threading.active_count() > nobody:
+            time.sleep(0.01)
+
     def asks(opus_says, sol_says, timeout=1.0):
+        ended()  # also whoever was not heard the last time
         said.update({opus: opus_says, sol: sol_says})
         took.clear()
         models.health.bad.clear()
@@ -268,8 +275,10 @@ def test_when_one_is_late_the_next_one_is_asked_too(tools, monkeypatch):
     assert asks((0.6, "42"), (0.0, ""))[0] == "42"  # the other one knows nothing
     answer, seconds = asks((0.0, ""), (0.1, "80"))
     assert answer == "80" and seconds < 0.3  # nobody waits for who has given up
-    answer, seconds = asks((9, "42"), (9, "80"))
-    assert "nothing" in answer and 0.9 < seconds < 1.5
+    answer, seconds = asks((9, "42"), (0.9, "80"))
+    assert "nothing" in answer and 0.9 < seconds < 1.2  # nobody waits longer than he was told to
+    ended()
+    assert list(models.health.bad) == [opus]  # and the other one need not rest: it was only asked late
     monkeypatch.setenv("TEDDYPI_MODEL_FLOOR", str(opus))  # nobody else is there
     assert asks((0.6, "42"), (0.1, "80"))[0] == "42" and took == [opus]
 

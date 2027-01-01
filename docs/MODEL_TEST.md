@@ -68,7 +68,9 @@ there is, because so much he keeps away from everything. Half of the answers too
   only the walls beside it show the steps.
 - Opus's one mistake in a room was a thing that reached 2 mm into his way.
 - At edges Opus now and then thinks for a long time: 5 of 97 answers were not there after 20 s, and once all that were open at OpenAI
-  stood still at the same moment. So after 8 s the next model is asked as well (`models.LATE`).
+  stood still at the same moment. So after 8 s the next model is asked as well (`models.LATE`). Before that he got an answer to 14 of 24
+  questions for a way past something at an edge, and then to all 24. One of these ways would have led him over the edge: a table of
+  light wood above a floor of the same wood, which both models missed.
 
 **How far away somebody is** the same model (`claude-sonnet-5-6` low) guesses like this, in metres (31 December, a drawn person of
 1.7 m, `tools/way_eval.py --people`). It saw them in each of the 52 pictures that show anything of them, to the degree where they are,
