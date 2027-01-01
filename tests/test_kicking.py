@@ -79,8 +79,8 @@ def test_told_that_it_is_enough_he_kicks_nothing(ball, monkeypatch):
 @pytest.mark.parametrize("ahead, left, least, does", [
     (10.5, 4.5, 3.1, 0), (8.1, -7.4, 3.1, 0), (12.4, 1.6, 9.1, 0), (10.5, 0.0, 3.1, 0),
     (10.5, 12.0, 3.1, (going.LEFT, 7.5)), (10.5, -12.0, 3.1, (going.RIGHT, 7.5)),
-    (5.0, 14.0, 3.1, (going.BACK, 5.0)), (13.5, 4.5, 3.1, (going.AHEAD, 5.5)),
-    (15.0, 4.5, 9.1, (going.BACK, 4.1)), (20.0, 8.0, 9.1, (going.AHEAD, 10.0)),
+    (5.0, 14.0, 3.1, (going.BACK, 6.0)), (13.5, 4.5, 3.1, 0), (14.5, 4.5, 3.1, (going.AHEAD, 5.5)),
+    (15.0, 4.5, 9.1, (going.BACK, 5.1)), (20.0, 8.0, 9.1, (going.AHEAD, 9.0)),
     (17.0, 12.0, 3.1, (going.LEFT, 7.5)),
     (10.0, 24.5, 3.1, (going.TURN, 20.0)), (-12.0, 4.5, 3.1, (going.TURN, 0.0))])
 def test_which_steps_bring_it_before_his_foot(ahead, left, least, does):

@@ -19,7 +19,7 @@ from teddypi.teddyd.leash import DOUBT_M, At, Leash
 
 # metres, from the model: from the axis his hips roll about to the one his head nods about (ahead, left, up), and from
 # there to the lens (right, down, ahead as the head looks)
-NECK, EYE = (0.009, 0.0, 0.125), (0.0, -0.013, 0.028)
+NECK, EYE = (0.009, 0.0, 0.125), neck.EYE
 CELL = 0.005  # metres of floor per pixel of the picture from above
 NEAR, FAR, ASIDE = 0.3, 1.7, 1.0  # metres from the lens; further out a pixel of his camera is too much floor
 EDGE = 1.3  # further out than this (squared, in focal lengths) the lens data is not to be trusted

@@ -634,7 +634,7 @@ middle, in 24 worlds for each place:
   within 2 cm of it, from 5 to 50 cm. When he comes from further away he stops another 4 cm before that and looks down first.
 - **A quick turn carries him**, a quarter turn 9 cm ahead and 8 to the side, and his legs know that to 2 cm. With the ball right
   beside his foot he has to reckon with it, or he stands on the ball.
-- He sees what lies at his feet 1 to 2 cm nearer than it is. So 7 to 13 cm as he sees it is right, and he aims for 10.
+- His toes end 6 cm before the middle of his soles, so a ball nearer than 9 he may push away on his last step. He aims for 11.
 - **Rehearsed** with the whole simulated Teddy, a drawn camera and a ball that rolls: 20 places all around him, up to 1.5 m away,
   and on a carpet as hard as his 6 more. 26 kicks, each time with the first one, and no fall. His foot swings 18 to 33 s after
   he was asked when the ball lies before him, and 24 to 77 s when it lies beside him, behind him, where he has to find it first,

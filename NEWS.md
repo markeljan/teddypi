@@ -4,6 +4,8 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- I see how far away the things at my feet are, to half a centimeter.
+- I have dreamed up 43 new moves: I stand on one leg for 15 seconds now, and lean far over to either side.
 - Ask me "are your maps right?", and I try out in drawn rooms whether each thing is where I say.
 - Switched off while I build something into myself, I go on with it as soon as I am on again.
 - I can kick a ball that lies on the floor, or an empty can: say "kick the ball".

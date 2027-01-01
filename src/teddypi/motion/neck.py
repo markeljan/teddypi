@@ -26,6 +26,9 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   (`turned`), and the estimate of where the head points follows that measurement, not the command. After a turn so wide that
   the pictures before and after it have nothing in common, the camera finds the place again from the last ones that he kept
   (`views`). Where he has none from there, another view is enough: a head that is stuck would still see the old one;
+- his camera sits before the axes of his neck, so it moves, too, by 2 cm in a nod of 30 degrees. The room does not show that,
+  but the floor at his feet does: it looked as if his head had gone 1 to 2 degrees less far. So every time he compares two
+  pictures he knows where his camera was for both, and that what he sees below the horizon lies on the floor (`Spot`);
 - in the dark, where no single point can be made out, it compares the two pictures as a whole (`likeness`). That is asked
   too before he believes that a step went wrong: grain and a dirty lens stay where they are when the head turns;
 - a step that goes nowhere is tried once more, but not a small one: turning back, the play in the gears swallows up to
@@ -39,7 +42,8 @@ above all after a lot of travel in one direction (owner, 2026-12-22; one servo d
   nothing meanwhile. So it looks afterwards whether it sees again what it saw before, there where that has to be by then;
 - a plain carpet shows too little, too, but further up is the room. So the head turns aside while it is up, and where the floor
   is not enough it looks up for that and goes down again (`_from_above`). When it has turned from something to a plain carpet, a
-  head that is stuck would still see what was there;
+  head that is stuck would still see what was there. And one that should have gone up or down, and sees the very same bit of
+  carpet, goes back and says that it can't tell: that may be dirt on the lens, so it locks nothing;
 - the head may turn only so far one way before it has to rest, and it does not stay turned far to one side. Up and down,
   where the servo has never made trouble, it goes without a rest, and in the dark too;
 - how far it goes to the side he finds out himself (`reach`), when somebody asks him to. Until then 80 degrees hold. And
@@ -126,6 +130,7 @@ ROUGH_DEG = 3.0  # by the whole pictures he is no further off than that
 FINE_DEG, SHARED_DEG = 0.75, 45.0  # in such steps he compares them, and after a wider turn they share next to nothing
 SHARES = 1.0, 0.5, 0.25, 0.12  # of a turn: the first after which two pictures share enough
 CONTRAST, OVER_GRAIN = 0.05, 0.15  # what there has to be to see: a share of the brightness, and of its grain
+MIDDLE = np.pad(np.ones((40, 60), bool), 10)  # of a picture: the rim of the lens looks the same wherever he looks
 LITTLE = 0.15  # ... in so much of the picture at least
 LIVELY, GRAIN, FEW = 0.35, 0.3, 0.02  # somebody moves there: more than such a share of what it shows has changed, and than its
 # grain explains. In fewer fields of the picture than that it does no harm
@@ -136,6 +141,10 @@ TOO_LITTLE = "I see too little to watch my neck, so I keep it still"
 UNSURE = "the camera can't confirm that the head moves"
 STOPPED = "stopped"
 CALIBRATION = Path(__file__).resolve().parents[3] / "data" / "camera_calibration.npz"
+# metres, from the model: where the axes of his neck cross when he stands (ahead of the middle between his soles, to the left,
+# above the floor), and from there to his lens (right, down, ahead as the head looks)
+NODS_AT, EYE = (-0.003, 0.0, 0.338), (0.0, -0.013, 0.028)
+FAR_M, LOW_M = 2.5, 0.05  # so far away is a wall, more or less, and he never looks at the floor from nearer than that
 
 
 # ---- what the camera says -------------------------------------------------------------------------------------------
@@ -166,12 +175,19 @@ class Lens:
         return rays / np.linalg.norm(rays, axis=1, keepdims=True) @ self.seat.T
 
     def pixels(self, rays: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """The way back: pixels [n, 2], and which of them are in the picture."""
-        import cv2
-
-        p, _ = cv2.projectPoints((rays @ self.seat)[:, None], np.zeros(3), np.zeros(3), self.matrix, self.distortion)
-        p = p.reshape(-1, 2).astype(np.float32)
+        """The way back: pixels [n, 2], and which of them are in the picture. The same as cv2.projectPoints, which takes five
+        times as long, because it always reckons with how they would change, too."""
+        (k1, k2, p1, p2, k3, k4, k5, k6), at = self._bends, rays @ self.seat
+        x, y = at[:, :2].T / np.where(at[:, 2], at[:, 2], 1.0)
+        far, cross = x * x + y * y, 2 * x * y
+        bent = (1 + far * (k1 + far * (k2 + far * k3))) / (1 + far * (k4 + far * (k5 + far * k6)))
+        flat = np.c_[x * bent + p1 * cross + p2 * (far + 2 * x * x), y * bent + p1 * (far + 2 * y * y) + p2 * cross]
+        p = (flat * self.matrix[[0, 1], [0, 1]] + self.matrix[:2, 2]).astype(np.float32)
         return p, self.known(rays) & (p >= 0).all(1) & (p[:, 0] <= 639) & (p[:, 1] <= 479)
+
+    @cached_property
+    def _bends(self) -> list[float]:
+        return np.pad(self.distortion.ravel(), (0, 8 - self.distortion.size)).tolist()
 
     def known(self, rays: np.ndarray) -> np.ndarray:
         """Which of these directions the lens is described for: as far out as 49 degrees."""
@@ -188,10 +204,8 @@ class Lens:
 
 def axes(pan: float, tilt: float) -> np.ndarray:
     """The head's axes (columns: right, down, forward) in the body frame (x forward, y left, z up)."""
-    p, t = math.radians(pan), math.radians(tilt)
-    forward = (math.cos(t) * math.cos(p), math.cos(t) * math.sin(p), math.sin(t))
-    right = (math.sin(p), -math.cos(p), 0.0)
-    return np.c_[right, np.cross(forward, right), forward]
+    (sp, cp), (st, ct) = ((math.sin(a), math.cos(a)) for a in (math.radians(pan), math.radians(tilt)))
+    return np.array([[sp, st * cp, ct * cp], [-cp, st * sp, ct * sp], [0.0, -ct, st]])
 
 
 def pan_tilt(camera: np.ndarray) -> tuple[float, float]:
@@ -211,18 +225,50 @@ def attitude(up, heading_deg: float = 0.0) -> np.ndarray:
 
 
 @dataclass(frozen=True)
+class Spot:
+    """Where his camera is when he stands, and how his head holds it. It sits before the axes of his neck, so it does not only
+    turn when the head does: looking down from straight ahead it goes back by two centimetres, and the floor before his feet
+    is a third of a metre away. Taken for far away that seems to lie two degrees beside where it is."""
+
+    axes: np.ndarray  # the head's axes in the room
+    at: np.ndarray  # metres, from the floor between his feet
+
+    @classmethod
+    def of(cls, angle: dict[str, float], body: np.ndarray | None) -> Spot:
+        head, body = axes(**angle), np.eye(3) if body is None else body
+        return cls(body @ head, body @ (NODS_AT + head @ EYE))
+
+    def seen(self, rays: np.ndarray, there: Spot) -> np.ndarray:
+        """Directions in the head [n, 3]: in which one the camera has the same from there? What he looks at from above lies on
+        the floor, as far as he knows."""
+        room = rays @ self.axes.T
+        far = np.minimum(FAR_M, max(LOW_M, self.at[2]) / np.maximum(1e-3, -room[:, 2]))
+        seen = (room * far[:, None] + self.at - there.at) @ there.axes
+        return seen / np.linalg.norm(seen, axis=1, keepdims=True)
+
+
+Spots = tuple[Spot, Spot]  # where the camera was for the first of two pictures, and where for the second
+
+
+@dataclass(frozen=True)
 class Turn:
     """How the camera turned between two pictures, in its own frame at the first one."""
 
     rotation: np.ndarray
     points: int  # background points that agree
     spread_deg: float  # how well they agree
+    pairs: tuple[np.ndarray, np.ndarray] | None = field(default=None, repr=False)  # where all lay that he has found again
 
     def applied(self, pan: float, tilt: float, body: np.ndarray | None = None) -> tuple[float, float]:
         """Where the head points now if it pointed at (pan, tilt) in the first picture. `body`: how the torso turned
         in between, as its first axes seen from its second."""
         now = axes(pan, tilt) @ self.rotation
         return pan_tilt(now if body is None else body @ now)
+
+    def nearer(self, spots: Spots) -> Turn:
+        """The same turn, with the floor as near as it is."""
+        turn = None if self.pairs is None else _agree(*self.pairs, spots)
+        return turn if turn and turn.points >= self.points else self
 
 
 def _fit(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -231,23 +277,36 @@ def _fit(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return u @ np.diag([1, 1, np.linalg.det(u @ vt)]) @ vt
 
 
-def _agree(a: np.ndarray, b: np.ndarray, tolerance_deg: float = 0.5, rounds: int = 200) -> Turn | None:
-    """RANSAC: the turn most points agree on, so people and hands moving in the picture don't count."""
+def _spanned(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Axes for each two of these directions [n, 3]: the middle between them, and what they both are square to."""
+    x, z = a + b, np.cross(a, b)
+    x, z = (v / np.linalg.norm(v, axis=1, keepdims=True) for v in (x, z))
+    return np.stack([x, np.cross(z, x), z], 2)
+
+
+def _agree(a: np.ndarray, b: np.ndarray, spots: Spots | None = None, tolerance_deg: float = 0.5, rounds: int = 200
+           ) -> Turn | None:
+    """RANSAC: the turn most points agree on, so people and hands moving in the picture don't count. a, b: in which directions
+    each of them lies in the two pictures. spots: as in `turned`."""
     if len(a) < MIN_POINTS:
         return None
-    rng, best, limit = np.random.default_rng(0), None, 2 * math.sin(math.radians(tolerance_deg) / 2)
-    for _ in range(rounds):
-        i, j = rng.choice(len(a), 2, replace=False)
-        if a[i] @ a[j] > 0.9995:  # nearly the same direction says nothing about roll
-            continue
-        ok = np.linalg.norm(b - a @ _fit(a[[i, j]], b[[i, j]]).T, axis=1) < limit
-        if best is None or ok.sum() > best.sum():
-            best = ok
-    if best is None or best.sum() < max(MIN_POINTS, 0.3 * len(a)):
+    pairs = a, b
+    if spots:  # as he would see them in the first one if the camera had only turned and not moved
+        here, there = spots
+        a = here.seen(a, there) @ there.axes.T @ here.axes
+    i, j = np.random.default_rng(0).integers(len(a), size=(2, rounds))  # two of them each time, and all of these at once
+    i, j = (k[(a[i] * a[j]).sum(1) <= 0.9995] for k in (i, j))  # nearly the same direction says nothing about roll
+    i, j = (k[(b[i] * b[j]).sum(1) < 1 - 1e-9] for k in (i, j))
+    if not len(i):
+        return None
+    turns = _spanned(a[i], a[j]) @ _spanned(b[i], b[j]).transpose(0, 2, 1)
+    ok = np.linalg.norm(b - a @ turns, axis=2) < 2 * math.sin(math.radians(tolerance_deg) / 2)
+    best = ok[ok.sum(1).argmax()]
+    if best.sum() < max(MIN_POINTS, 0.3 * len(a)):
         return None
     r = _fit(a[best], b[best])
     error = np.linalg.norm(b[best] - a[best] @ r.T, axis=1)
-    return Turn(r.T, int(best.sum()), float(np.degrees(np.sqrt((error**2).mean()))))
+    return Turn(r.T, int(best.sum()), float(np.degrees(np.sqrt((error**2).mean()))), pairs)
 
 
 def _gray(image: np.ndarray) -> np.ndarray:
@@ -256,21 +315,21 @@ def _gray(image: np.ndarray) -> np.ndarray:
     return image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
 
-def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray | None = None,
+def turned(before: np.ndarray, after: np.ndarray, lens: Lens, spots: Spots | None = None,
            still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> Turn | None:
     """How far the camera turned between two pictures taken a moment apart (tracks points, good to about 0.1 degree).
-    about: the rotation of a turn that this one is like, within a few degrees; so it finds the points again in two pictures
-    that have only their edges in common. still: what of each of them counts (`holds_still`). None: too dark, too plain, or
-    too different to say."""
+    spots: where it was for the two, within a few degrees; so it finds the points again in two pictures that have only their
+    edges in common, and what is near does not mislead it. still: what of each of them counts (`holds_still`). None: too
+    dark, too plain, or too different to say."""
     import cv2
 
     a, b, both = _gray(before), _gray(after), None
     soft, window = cv2.GaussianBlur(a, (0, 0), 1.2).astype(np.float32), (25, 25)
     options = {"winSize": window, "maxLevel": 4}
-    if about is not None:
+    if spots:
         (y, x), rays = lens.grid
         both = np.zeros((60, 80), np.uint8)
-        both[y // 2, x // 2] = 255 * lens.pixels(rays @ about)[1]
+        both[y // 2, x // 2] = 255 * lens.pixels(spots[0].seen(rays, spots[1]))[1]
         both = cv2.resize(both, a.shape[::-1], interpolation=cv2.INTER_NEAREST)
         options["flags"] = cv2.OPTFLOW_USE_INITIAL_FLOW
     if still[0] is not None:
@@ -282,13 +341,13 @@ def turned(before: np.ndarray, after: np.ndarray, lens: Lens, about: np.ndarray 
     p = p[(cv2.blur(soft * soft, window) - cv2.blur(soft, window) ** 2)[y, x] > grain(a) ** 2]  # a landmark, not grain
     if len(p) < MIN_POINTS:
         return None
-    there = None if about is None else lens.pixels(lens.rays(p) @ about)[0].reshape(-1, 1, 2)
+    there = lens.pixels(spots[0].seen(lens.rays(p), spots[1]))[0].reshape(-1, 1, 2) if spots else None
     q, there, _ = cv2.calcOpticalFlowPyrLK(a, b, p, there, **options)
     back, here, _ = cv2.calcOpticalFlowPyrLK(b, a, q, p.copy(), **options)
     ok = (there.ravel() == 1) & (here.ravel() == 1) & (np.linalg.norm((p - back).reshape(-1, 2), axis=1) < 1.0)
     if still[1] is not None:
         ok &= _among(q.reshape(-1, 2), still[1])
-    return _agree(lens.rays(p[ok]), lens.rays(q[ok])) if ok.sum() >= MIN_POINTS else None
+    return _agree(lens.rays(p[ok]), lens.rays(q[ok]), spots) if ok.sum() >= MIN_POINTS else None
 
 
 def _among(pixels: np.ndarray, still: np.ndarray) -> np.ndarray:
@@ -301,7 +360,9 @@ def grain(gray: np.ndarray) -> float:
     """How much the brightness jumps from pixel to pixel for no reason: the deviation of white noise."""
     import cv2
 
-    return float(np.median(np.abs(cv2.Laplacian(gray, cv2.CV_32F)))) / 3.0
+    jumps = np.abs(cv2.Laplacian(gray, cv2.CV_16S)).astype(np.uint16)
+    upto = np.cumsum(cv2.calcHist([jumps], [0], None, [1024], [0, 1024]))  # their median, without putting them in order
+    return float(np.searchsorted(upto, (jumps.size // 2 - (jumps.size % 2 == 0), jumps.size // 2), "right").mean()) / 3.0
 
 
 def small(image: np.ndarray) -> np.ndarray:
@@ -344,18 +405,18 @@ def shares(lens: Lens, turn: np.ndarray) -> float:
     return float(lens.pixels(lens.grid[1] @ turn.T)[1].mean())
 
 
-def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[np.ndarray], every: int = 1,
+def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, ways: Sequence[Spots], every: int = 1,
              still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> np.ndarray:
-    """How much the whole second picture looks like the first one, 1 is the same, whatever the light, if the camera turned
-    like this in between: a number for each of `turns` (the second camera's axes seen from the first). -1: then they
-    would hardly share anything. every: only so many of the points, which is quicker and good to 0.05. still: as in `turned`."""
+    """How much the whole second picture looks like the first one, 1 is the same, whatever the light, if they were taken from
+    there: a number for each of `ways`. -1: then they would hardly share anything. every: only so many of the points, which
+    is quicker and good to 0.05. still: as in `turned`."""
     import cv2
 
     (a, b), ((y, x), rays), out = (small(before), small(after)), lens.grid, []
     at, rays = (y[::every], x[::every]), rays[::every]
     counts = None if still[1] is None else still[1][at[0] // 2, at[1] // 2]
-    for turn in turns:
-        p, ok = lens.pixels(rays @ turn.T)
+    for here, there in ways:
+        p, ok = lens.pixels(there.seen(rays, here))
         shared = ok.mean()
         if still[0] is not None:
             ok &= _among(p, still[0])
@@ -370,9 +431,9 @@ def likeness(before: np.ndarray, after: np.ndarray, lens: Lens, turns: Sequence[
     return np.array(out)
 
 
-def matched(reference: np.ndarray, now: np.ndarray, lens: Lens,
+def matched(reference: np.ndarray, now: np.ndarray, lens: Lens, spots: Spots | None = None,
             still: tuple[np.ndarray | None, np.ndarray | None] = (None, None)) -> Turn | None:
-    """The same for pictures taken far apart in time or angle: matches landmarks by how they look."""
+    """The same as `turned` for pictures taken far apart in time or angle: matches landmarks by how they look."""
     import cv2
 
     orb, masks = cv2.ORB_create(1500), (None if s is None else 255 * _fields(s, 8).astype(np.uint8) for s in still)
@@ -385,7 +446,7 @@ def matched(reference: np.ndarray, now: np.ndarray, lens: Lens,
         return None
     a, b = (np.array([k[i].pt for i in ids]) for k, ids in
             ((pa, [m.queryIdx for m in pairs]), (pb, [m.trainIdx for m in pairs])))
-    return _agree(lens.rays(a), lens.rays(b), tolerance_deg=1.0, rounds=500)
+    return _agree(lens.rays(a), lens.rays(b), spots, tolerance_deg=1.0, rounds=500)
 
 
 def moving_spot(still: np.ndarray, moved: np.ndarray, lens: Lens) -> np.ndarray | None:
@@ -466,6 +527,24 @@ def _swing(a: Glance | None, b: Glance | None, step: float = 0.0) -> float:
         return 0.0
     lean = math.degrees(math.acos(min(1.0, float(a.body[2] @ b.body[2]))))
     return max(lean / max(BODY_MOVED_DEG, abs(step) / 4), _angle(b.body.T @ a.body) / BODY_TURNED_DEG)
+
+
+def _swung(a: Glance, b: Glance) -> np.ndarray | None:
+    """How his torso has turned in between: its first axes seen from its second."""
+    return None if a.body is None or b.body is None else b.body.T @ a.body
+
+
+def _spots(a: Glance, at: dict[str, float], b: Glance, to: dict[str, float]) -> Spots:
+    """Where his camera was for two glances, if his head pointed `at` there in the first and `to` there in the second."""
+    was, now = (None, None) if a.body is None or b.body is None else (a.body, b.body)
+    return Spot.of(at, was), Spot.of(at | to, now)
+
+
+def _points_to(turn: Turn, a: Glance, at: dict[str, float], b: Glance) -> tuple[dict[str, float], int]:
+    """Where his head points in the second glance, by what the pictures show, and how many points say so."""
+    there = lambda turn: dict(zip(("pan", "tilt"), turn.applied(at["pan"], at["tilt"], _swung(a, b))))  # noqa: E731
+    turn = turn.nearer(_spots(a, at, b, there(turn)))
+    return there(turn), turn.points
 
 
 def _apart(a: Glance, b: Glance) -> float:
@@ -710,16 +789,14 @@ class Neck:
         way, sways = {k: abs(to[k] - was[k]) for k in to}, self._sways() or _swing(a, b) > SWAYS
         if _swing(a, b, max(way.values())) > 1:
             return None
-        swung = None if a.body is None or b.body is None else b.body.T @ a.body
-        about = axes(**at).T @ (axes(**to) if swung is None else swung.T @ axes(**to))
-        turn = turned(a.image, b.image, self.lens, about, (a.still, b.still))
-        here = dict(zip(("pan", "tilt"), turn.applied(at["pan"], at["tilt"], swung))) if turn else to
-        ends = here, was, to | {"pan": was["pan"]}, to | {"tilt": was["tilt"]}
-        like, *others = self._alike(a, b, swung, at, [{k: end[k] - at[k] for k in at} for end in ends])
+        turn = turned(a.image, b.image, self.lens, _spots(a, at, b, to), (a.still, b.still))
+        here, points = _points_to(turn, a, at, b) if turn else (to, 0)
+        ends = here, was, *(to | {k: was[k]} for k in to if way[k])
+        like, *others = self._alike(a, at, b, ends)
         if not turn:
             sure = like >= max(OTHER if sways else SAME, max(others) + LEAD)
         else:  # only a few points may look like others
-            sure = like >= max(LEAD, max(others) + BETTER) or turn.points >= SURELY and max(others) < OTHER
+            sure = like >= max(LEAD, max(others) + BETTER) or points >= SURELY and max(others) < OTHER
         more = {k: max(SPARE_DEG, way[k] / 4) for k in way}
         less = more if sways else {k: max(PLAY_DEG, NEAR * way[k]) for k in way}
         off = {k: math.copysign(1, to[k] - was[k]) * (here[k] - to[k]) for k in to}
@@ -881,24 +958,20 @@ class Neck:
         """The head pointed `at` there in the first glance. Is it `to` there in the second one, and not anywhere on the way,
         where one of its servos may have stopped? Of a plain wall he can't tell that, nor which way a servo has gone that
         hardly had to move beside the other one."""
-        body, first, ends = b.body.T @ a.body, axes(**at).T, []
-        least = max(PLAY_DEG, max(abs(at[axis] - to[axis]) for axis in to) / 3)
+        ends, least = [], max(PLAY_DEG, max(abs(at[axis] - to[axis]) for axis in to) / 3)
         for axis, other, sides in (("pan", "tilt", (-1.5, 0.0, 1.5)), ("tilt", "pan", (-4.0, -2.0, 0.0, 2.0, 4.0))):
             if abs(way := at[axis] - to[axis]) >= least:
                 back = np.arange(-SHIFTS_DEG, abs(way) + SHIFTS_DEG + 1, 2.0) * math.copysign(1, way)
                 ends += [{axis: to[axis] + k, other: to[other] + side} for k in back for side in sides]
 
         def points(near: dict[str, float]) -> bool | None:
-            if (turn := turned(a.image, b.image, self.lens, first @ body.T @ axes(**near))) is None:
+            if (turn := turned(a.image, b.image, self.lens, _spots(a, at, b, near))) is None:
                 return None
-            here = dict(zip(("pan", "tilt"), turn.applied(at["pan"], at["tilt"], body)))
-            return max(abs(here[k] - to[k]) for k in to) <= SHIFTS_DEG and like([here], 1)[0] >= LEAD
-
-        def like(places: list[dict[str, float]], every: int) -> np.ndarray:
-            return self._alike(a, b, body, at, [{k: end[k] - at[k] for k in at} for end in places], every)
+            here, _ = _points_to(turn, a, at, b)
+            return max(abs(here[k] - to[k]) for k in to) <= SHIFTS_DEG and self._alike(a, at, b, [here])[0] >= LEAD
 
         if (sure := points(to)) is None and ends:
-            off, alike = np.array([max(abs(end[k] - to[k]) for k in to) for end in ends]), like(ends, 4)
+            off, alike = np.array([max(abs(end[k] - to[k]) for k in to) for end in ends]), self._alike(a, at, b, ends, 4)
             there = np.where(off <= SHIFTS_DEG, alike, -1.0)
             if (sure := points(ends[int(there.argmax())])) is None:
                 best, rest = there.max(), alike[off > ELSEWHERE_DEG].max(initial=-1.0)
@@ -1061,10 +1134,10 @@ class Neck:
             if not past or self._body(first.mono - LAGS_S[-1]) is None:
                 break
             ends = first.mono, past[0].mono
-            *ways, about = ((self._body(ends[0] - late) @ head).T @ self._body(ends[1] - late) @ head
-                            for late in (*LAGS_S, self.late))
-            felt = np.array([_tips(way) for way in ways])
-            if np.ptp(felt) >= TIP_DEG and (turn := turned(first.gray, past[0].gray, self.lens, about)):
+            felt = np.array([_tips((self._body(ends[0] - late) @ head).T @ self._body(ends[1] - late) @ head)
+                             for late in LAGS_S])
+            spots = tuple(Spot.of(self.angle, self._body(t - self.late)) for t in ends)
+            if np.ptp(felt) >= TIP_DEG and (turn := turned(first.gray, past[0].gray, self.lens, spots)):
                 self.tips, new = [*self.tips[1 - TIPS:], (ends[1], _tips(turn.rotation), felt)], True
         if new and len(self.tips) >= TIPS // 2 and (late := self._lateness()) is not None:
             self.late = late
@@ -1121,17 +1194,17 @@ class Neck:
             a, b = a.all_of_it, b.all_of_it
         if _swing(a, b, step) > 1:
             return "blind", None  # he was pushed, or he is walking: no verdict on the servo
-        swung, still = None if a.body is None or b.body is None else b.body.T @ a.body, (a.still, b.still)
-        went = None
+        still, went, to = (a.still, b.still), None, at | ({axis: at[axis] + self.least[axis] * step} if axis else {})
         if not (turn := turned(a.image, b.image, self.lens, None, still)) and (
-                turn := matched(a.image, b.image, self.lens, still)):
-            turn = turned(a.image, b.image, self.lens, turn.rotation, still) or turn
+                turn := matched(a.image, b.image, self.lens, _spots(a, at, b, to), still)):
+            turn = turned(a.image, b.image, self.lens, _spots(a, at, b, _points_to(turn, a, at, b)[0]), still) or turn
         if turn:
-            pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
-            went = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
+            there, _ = _points_to(turn, a, at, b)
+            went = {k: there[k] - at[k] for k in at}
             if not axis:
                 return "", went
-            said, *others = self._alike(a, b, swung, at, [went] + [{axis: share * self.least[axis] * step} for share in SHARES])
+            said, *others = self._alike(a, at, b, [there] + [
+                {axis: at[axis] + share * self.least[axis] * step} for share in SHARES])
             other = next((like for like in others if like != -1), -1)  # had he turned as he was told, or as far as one can say
             if others[0] >= max(SAME, said + BETTER):
                 went = None  # a few points that look like others: all the rest of the picture has turned as it should
@@ -1141,49 +1214,63 @@ class Neck:
                 return "blind", None  # along an edge points slide, and it would look the same if he had turned
             elif _stuck(went[axis], step) and abs(went[axis]) > STILL_DEG:
                 return "", went  # a little is not nothing: neither grain nor dirt on the lens moves
-        why, whole = self._overall(a, b, swung, axis, step, at)
+        why, whole = self._overall(a, b, axis, step, at)
         if why and went and (not _stuck(went[axis], step) or whole and _stuck(whole[axis], step)):
             return "", went
         if axis and not why:  # that is good to two degrees, but now he knows where to look for the same points
-            there = axes(**{k: v + whole[k] for k, v in at.items()})
-            about = axes(**at).T @ (there if swung is None else swung.T @ there)
-            if turn := turned(a.image, b.image, self.lens, about, still):
-                pan, tilt = turn.applied(at["pan"], at["tilt"], swung)
-                finer = {"pan": pan - at["pan"], "tilt": tilt - at["tilt"]}
+            there = {k: v + whole[k] for k, v in at.items()}
+            if turn := turned(a.image, b.image, self.lens, _spots(a, at, b, there), still):
+                there, _ = _points_to(turn, a, at, b)
+                finer = {k: there[k] - at[k] for k in at}
                 whole = finer if max(abs(finer[k] - whole[k]) for k in whole) <= ROUGH_DEG else whole
+        if axis and why and not went and (there := self._there(a, b, at, at, to)):  # only their edges may be in both pictures
+            return "", {k: there[k] - at[k] for k in at}
         return why, None if why else whole
 
-    def _overall(self, a: Glance, b: Glance, swung: np.ndarray | None, axis: str, step: float, at: dict[str, float]
+    def _overall(self, a: Glance, b: Glance, axis: str, step: float, at: dict[str, float]
                  ) -> tuple[str, dict[str, float] | None]:
         """The same from the whole pictures: which turn makes them most alike, from one step the wrong way to two and a half
-        the right way? Where little in the picture tells them apart, along a wall, say, that is a guess ("blind")."""
-        if plain(a.image, a.still) or plain(b.image, b.still):
+        the right way? Where little in the picture tells them apart, along a wall, say, that is a guess ("blind"). On a plain
+        carpet grain, or dirt on the lens, may be most of what he sees. That stays where it is, so there he only believes that
+        his head has gone as it was told. Or he sees the "same" as before, and nothing of what he should see then."""
+        bare = plain(a.image, a.still) or plain(b.image, b.still)
+        if bare and not axis:
             return "blind", None
         if axis:  # on a carpet they are no longer alike one degree beside the right one
             part, ends = min(FINE_DEG, abs(step) / 4), np.clip(sorted((-step, 2.5 * step)), -SHARED_DEG, SHARED_DEG)
-            goes = np.union1d(part * np.arange(math.ceil(ends[0] / part), math.floor(ends[1] / part) + 1), [step])
+            told = self.least[axis] * step
+            goes = np.union1d(part * np.arange(math.ceil(ends[0] / part), math.floor(ends[1] / part) + 1), [step, told])
         ways = [{axis: float(deg)} for deg in goes] if axis else [{}] + [{k: d} for k in at for d in (-PROBE_DEG, PROBE_DEG)]
-        like = self._alike(a, b, swung, at, ways, 4)  # roughly first, because they are many
+        ends = [{k: at[k] + deg for k, deg in way.items()} for way in ways]
+        like = self._alike(a, at, b, ends, 4)  # roughly first, because they are many
         close = np.flatnonzero(like >= like.max() - LEAD / 2)
-        like[close] = self._alike(a, b, swung, at, [ways[i] for i in close])
+        like[close] = self._alike(a, at, b, [ends[i] for i in close])
         best = int(like.argmax())
-        if like[best] < SAME:
-            return "elsewhere" if like[best] < OTHER and not _lively(a, b) else "blind", None
+        alike = like >= like[best] - BETTER
+        if axis and alike[as_told := int(abs(goes - told).argmin())] and np.ptp(goes[alike]) > ROUGH_DEG:
+            best = as_told  # along a wall many angles look alike, and nothing speaks against the one he was told
+        if like[best] < SAME or bare and not _as_told(goes[best], step):
+            if bare and axis == "tilt" and like[abs(goes - told) <= max(PLAY_DEG, NEAR * abs(told))].max() < OTHER:
+                middle = tuple(MIDDLE if still is None else MIDDLE & still for still in (a.still, b.still))
+                if likeness(a.image, b.image, self.lens, [_spots(a, at, b, at)], 1, middle)[0] >= SAME + LEAD:
+                    return "same", None
+            return "elsewhere" if like[best] < OTHER and not bare and not _lively(a, b) else "blind", None
         if not axis:
             return ("", {"pan": 0.0, "tilt": 0.0}) if best == 0 else ("blind", None)
         if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
-            return "blind", None  # where it should be by now they share too little to say, so what else looks alike proves nothing
+            return "blind", None  # where it should be now they share too little to say, so what else looks alike proves nothing
         sure = like[best] - like[abs(goes - goes[best]) > min(abs(step), SHARED_DEG) / 2].max() >= LEAD
-        if not sure and _as_told(goes[best], step):  # nothing else explains it as well, least of all a head that hangs
-            sure = like[best] >= like[ways.index({axis: 0.0})] + BETTER
-        return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0} | ways[best]
+        if not sure and not bare and _as_told(goes[best], step):
+            sure = like[best] >= like[ways.index({axis: 0.0})] + BETTER  # a head that hangs must not explain it as well
+        beside = self._alike(a, at, b, [{axis: at[axis] + goes[best] + side * part / 2} for side in (-1, 1)])
+        bend = beside.sum() - 2 * like[best]  # the top lies between them
+        off = part / 4 * (beside[0] - beside[1]) / bend if beside.min() > -1 and bend < 0 else 0.0
+        return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0, axis: float(goes[best] + np.clip(off, -part / 2, part / 2))}
 
-    def _alike(self, a: Glance, b: Glance, swung: np.ndarray | None, at: dict[str, float], ways: list[dict[str, float]],
-               every: int = 1) -> np.ndarray:
-        """`likeness` of the two for each of these turns of the head, in degrees of its axes."""
-        first, back = axes(**at).T, np.eye(3) if swung is None else swung.T
-        then = [axes(**{k: v + way.get(k, 0.0) for k, v in at.items()}) for way in ways]
-        return likeness(a.image, b.image, self.lens, [first @ back @ t for t in then], every, (a.still, b.still))
+    def _alike(self, a: Glance, at: dict[str, float], b: Glance, ends: Sequence[dict[str, float]], every: int = 1
+               ) -> np.ndarray:
+        """`likeness` of the two if the head pointed `at` there in the first one, for each of these ends of it in the second."""
+        return likeness(a.image, b.image, self.lens, [_spots(a, at, b, end) for end in ends], every, (a.still, b.still))
 
     def _calm(self, cancelled: Callable[[], bool] = lambda: False, step: float = 0.0) -> Glance | None:
         """A glance while the head rests and the view holds still. None: it does not, so no step could be judged. While he
@@ -1412,7 +1499,9 @@ class Neck:
                     continue
                 why, went = self._says(before, after, axis, step, look)
                 tries = 0 if not why else tries - 1
-        if cancelled():
+        if why == "same" and not cancelled():  # that is no proof to lock it for, but it must not go on pushing like that
+            self._turn(axis, good)
+        if cancelled() or why == "same":
             return None, "unsure"
         if wide and why and after is not None and not plain(after.image):
             return None, "far" if why == "elsewhere" else "blind" if axis == "tilt" and _lively(before, after) else "wide"
@@ -1469,11 +1558,10 @@ class Neck:
         return True
 
     def _passed(self, before: Glance, way: Sequence, step: float) -> bool:
-        """Has he seen something else on the way? Then his head did turn, and it only looks alike where it is now, as two corners
-        of an empty room do. One that is stuck sees the same all the while."""
+        """Has he seen something else on the way? Then his head did turn, and it only looks alike where it is now, as two
+        corners of an empty room do. One that is stuck sees the same all the while."""
         for now in (self._from(p.gray, p.mono) for p in way):
-            swung = None if before.body is None or now.body is None else now.body.T @ before.body
-            if _swing(before, now, step) <= 1 and -1 < self._alike(before, now, swung, self.angle, [{}])[0] < SAME:
+            if _swing(before, now, step) <= 1 and -1 < self._alike(before, self.angle, now, [{}])[0] < SAME:
                 return True
         return False
 

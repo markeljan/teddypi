@@ -120,6 +120,7 @@ def test_with_his_head_up_he_looks_down_for_a_moment_to_see_where_he_stands(watc
     monkeypatch.setattr(server, "HEAD_RESTS_S", 0.1)
     d, body, seen = watching.d, BodyClient(), []
     d.camera.goes = GOES  # as his own neck
+    time.sleep(1.2)  # until he has forgotten how it looked before that
     until(lambda: not d.places.due)
     monkeypatch.setattr(d.places, "look", lambda picture, up, pan, tilt, *_: seen.append(tilt) or d.places.blind())
     up, down = ({1: round(CENTRE_US["tilt"] + deg * US_PER_DEG)} for deg in (28, server.LOW_DEG))

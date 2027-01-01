@@ -2,8 +2,8 @@
 where it has rolled.
 
 Each foot hits a ball that lies 7 to 14 cm before the middle of his soles and up to 10 cm to its side of it (docs/MOVES.md has
-how that was measured). He sees it there when he looks down as far as his neck goes, a centimetre or two nearer than it is. So
-that is what he does when he has come, and where it does not lie right he takes a step or two and looks again.
+how that was measured). He sees it there when he looks down as far as his neck goes. So that is what he does when he has come,
+and where it does not lie right he takes a step or two and looks again.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from teddypi.motion import going, way
 from teddypi.motion.around import Ended, _now, arrived, measured, spot_from
 
 KICKS = {1: "kick_left_hard", -1: "kick_right_hard"}  # 1 is left
-AHEAD_CM, ASIDE_CM = (7.0, 13.0), 8.5  # as he sees it, from the middle of his soles to the ball's: there a foot hits it,
-AIM_CM, BESIDE_CM = 10.0, 4.5  # and there best
+AHEAD_CM, ASIDE_CM = (7.5, 14.0), 8.5  # from the middle of his soles to the ball's: there a foot hits it,
+AIM_CM, BESIDE_CM = 11.0, 4.5  # and there best, for what lies nearer than 9 his toes may push away on the last step
 EARLY_CM = 4  # so far before that he stops when he comes from afar: where it lies he saw on the way, some cm off
 NEAR_CM = AIM_CM + going.UNREAD_CM  # from there on he goes by this one look: it shows him the floor up to the ball, too
 LEAST_CM = going.LEAST_CM + 0.5  # so far he walks ahead at least: for less he would not begin

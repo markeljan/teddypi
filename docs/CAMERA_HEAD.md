@@ -102,8 +102,21 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   If the head does not follow by 1.2 degrees he goes on back until it does. Then he says how far it goes, and goes no further
   until he starts anew or somebody sets another limit. A turn that gets nowhere where the head has always gone locks that axis.
 - After a wide turn the two pictures share only a strip. Where that is in each of them he finds roughly first, and then once
-  more by its points alone (`turned(..., about)`): within half a degree after nods of 40 and more, in two painted rooms. Without
-  the second time it was up to 2, and that is 10 cm on the carpet.
+  more by its points alone (`turned(..., spots)`): within half a degree after nods of 40 and more, in two painted rooms. Without
+  the second time it was up to 2, and that is 10 cm on the carpet. Where he finds it nowhere he looks last for the points where
+  they have to be if his head went as it was told (`_there`).
+- **His camera moves when his head turns** (1 January 2027): it sits 3 cm before the axes of his neck, so a nod of 30 degrees
+  takes it 2 cm along. To far things that makes no difference, but the floor at his feet is 35 cm away. He took it for as far
+  as the walls, so it looked as if his head had gone 1 to 2 degrees less far down than it had, he took what lay at his feet for
+  1 to 2 cm nearer than it is, and over a plain carpet two pictures often did not fit at all. Now he knows for both of them where
+  his camera was (`Spot`; the same numbers as in `teddyd/place.py`) and takes what he sees below the horizon for the floor.
+  Tried in 6 drawn rooms with necks that go a little further or less far than he believes: 522 of 648 turns said how far his head
+  had gone, none wrong by more than 2 degrees. Before, 179 of 324 did, and 5 of those were wrong by 3 degrees and more.
+- Over a plain carpet he could not tell either whether the servo that nods still follows, and where he can't tell he believes
+  that it does. Of 10 necks that hung, 5 were not noticed for as long as he stood there. Now he does not believe it where he
+  sees the very same of the carpet as before, and nothing of what he should see by then: he tells the servo to go back, so that it
+  pushes against nothing, and says that his camera can't confirm the look. He does not lock his neck for that, because dirt on
+  the lens looks the same. A servo that goes to some other place, 30 degrees further than told, he still believes there.
 - After a turn so wide that the pictures before and after it have nothing in common he knows the place by one of the last six
   pictures that he kept. Has he none from there since his body last turned, another view is enough: his head has turned, and
   he reckons that it went as far as it always goes. Where it does not look as it did, that same small step back tells.

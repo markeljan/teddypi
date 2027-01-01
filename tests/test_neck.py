@@ -25,13 +25,19 @@ def room(seed=0, blobs=900):
 
 
 ROOM = room()
+CARPETED = cv2.GaussianBlur(np.random.default_rng(4).normal(0, 1, (1800, 3600)), (0, 0), 6)
+CARPETED = np.clip(120 + 30 * CARPETED / CARPETED.std(), 0, 255).astype(np.uint8)
 RAYS = LENS.rays(np.stack(np.meshgrid(np.arange(W), np.arange(H)), -1).reshape(-1, 2))
 
 
 def view(pan, tilt, world=ROOM, body=np.eye(3)):
-    d = RAYS @ (body @ neck.axes(pan, tilt)).T
+    """What he sees of a room. world: all around him as it looks from where his neck is, ten pixels for each degree, and what is
+    below the horizon lies on the floor. His camera is before his neck and moves when his head turns."""
+    head = body @ neck.axes(pan, tilt)
+    d, at = RAYS @ head.T, body @ neck.NODS_AT + head @ neck.EYE
+    d = d * np.minimum(3.0, at[2] / np.maximum(1e-3, -d[:, 2]))[:, None] + at - neck.NODS_AT
     u = (1800 - np.degrees(np.arctan2(d[:, 1], d[:, 0])) * 10) % 3600
-    v = 900 - np.degrees(np.arcsin(np.clip(d[:, 2], -1, 1))) * 10
+    v = 900 - np.degrees(np.arctan2(d[:, 2], np.hypot(d[:, 0], d[:, 1]))) * 10
     return cv2.remap(world, u.reshape(H, W).astype(np.float32), v.reshape(H, W).astype(np.float32), cv2.INTER_LINEAR,
                      borderMode=cv2.BORDER_WRAP)
 
@@ -173,8 +179,27 @@ def dim(head, light):
 
 @pytest.mark.parametrize("pan,tilt", [(4, 0), (-4, 0), (0, 4), (0, -4), (3, -2), (12, 0)])
 def test_the_camera_measures_a_turn(pan, tilt):
-    turn = neck.turned(view(10, -10), view(10 + pan, -10 + tilt), LENS)
-    assert turn.applied(10, -10) == pytest.approx((10 + pan, -10 + tilt), abs=0.25)
+    a, b = view(10, -10), view(10 + pan, -10 + tilt)
+    assert then(neck.turned(a, b, LENS), a, (10, -10), b) == pytest.approx((10 + pan, -10 + tilt), abs=0.25)
+
+
+def then(turn, a, at, b):
+    """Where his head points in the second picture, by that turn, if it pointed `at` there in the first one."""
+    return tuple(neck._points_to(turn, neck.Glance(a, None), dict(zip(("pan", "tilt"), at)), neck.Glance(b, None))[0].values())
+
+
+def about(was, now):
+    return tuple(neck.Spot.of(dict(zip(("pan", "tilt"), angles)), None) for angles in (was, now))
+
+
+@pytest.mark.parametrize("was, now", [((0, -29), (0, -49)), ((0, 0), (0, -29)), ((0, -29), (30, -29)), ((30, -29), (0, -14))])
+def test_his_camera_moves_when_he_looks_down_at_the_floor_before_his_feet(was, now):
+    """It sits three centimetres before his neck. So what is near moves further in the picture than what is far, and until
+    2027-01-01 he took what lay at his feet for one or two centimetres nearer than it is."""
+    a, b = view(*was, CARPETED), view(*now, CARPETED)
+    turn = neck.turned(a, b, LENS, about(was, (now[0] + 1, now[1] + 2)))
+    assert then(turn, a, was, b) == pytest.approx(now, abs=0.15)
+    assert math.dist(neck._agree(*turn.pairs).applied(*was), now) > 0.5
 
 
 @pytest.mark.parametrize("pan", [-20, 10, 40])
@@ -182,8 +207,8 @@ def test_the_camera_measures_a_turn(pan, tilt):
 def test_and_a_wide_one_from_what_little_the_two_pictures_share(pan, start, tilt):
     a, b = view(pan, start), view(pan, start + tilt)
     assert neck.turned(a, b, LENS) is None
-    turn = neck.turned(a, b, LENS, neck.axes(pan, start).T @ neck.axes(pan + 1, start + tilt + 2))
-    assert turn.applied(pan, start) == pytest.approx((pan, start + tilt), abs=0.2)
+    turn = neck.turned(a, b, LENS, about((pan, start), (pan + 1, start + tilt + 2)))
+    assert then(turn, a, (pan, start), b) == pytest.approx((pan, start + tilt), abs=0.2)
 
 
 def test_someone_walking_by_does_not_count():
@@ -581,6 +606,20 @@ def test_and_there_he_notices_when_it_is_stuck():
     assert not n.aim(40, -32).ok and "stuck" in n.locked["pan"] and head.tilt == pytest.approx(-32, abs=1)
 
 
+@pytest.mark.parametrize("to", [-16, 0, 25])
+@pytest.mark.parametrize("hangs", [True, False])
+def test_over_a_plain_carpet_he_does_not_believe_a_servo_that_hangs(hangs, to):
+    """It always sees the same of the carpet, so it did not go up. That may be dirt on the lens, too: he locks nothing."""
+    world = carpet()
+    world[980:] = (110 + 3 * (CARPETED[980:] - 120.0) / 30).round()
+    n = make(dim(head := Head(world=world), 0.8))
+    assert n.aim(0, -51).ok and neck.plain(head.eye().bgr)
+    head.fault = "hangs" if hangs else None
+    got = n.aim(0, to)
+    assert not n.locked and got.ok != hangs and got.why == (neck.UNSURE if hangs else "")
+    assert got.tilt == pytest.approx(head.tilt, abs=6) and head.told["tilt"] == pytest.approx(-51 if hangs else to, abs=5)
+
+
 @pytest.mark.parametrize("flies", [False, True])
 def test_a_ball_on_a_plain_carpet_is_no_broken_servo(flies, tmp_path, monkeypatch):
     """2027-01-01: he saw carpet and the end of a wall, looked further down, and there lay a ball. The two pictures were as
@@ -647,8 +686,8 @@ def test_a_carpet_looks_different_after_one_degree(step, monkeypatch):
 def test_a_few_points_that_look_like_others_are_no_stuck_servo(tmp_path, monkeypatch):
     n, turned = make(Head(gain=neck.GOES), tmp_path), neck.turned
     hangs = neck.Turn(neck.axes(0, 0).T @ neck.axes(-1.4, 0), 16, 0.1)  # so they say whenever he turns
-    monkeypatch.setattr(neck, "turned", lambda a, b, lens, about=None, still=(None, None): (
-        turned(a, b, lens, about, still) if about is not None or np.array_equal(a, b) else hangs))
+    monkeypatch.setattr(neck, "turned", lambda a, b, lens, spots=None, still=(None, None): (
+        turned(a, b, lens, spots, still) if spots or np.array_equal(a, b) else hangs))
     look = n.aim(-9, 0)
     assert look.ok and not n.locked and look.pan == pytest.approx(-9 * neck.GOES, abs=0.5)
 
@@ -817,7 +856,7 @@ def test_the_head_rests_after_travelling_one_way():
 
 
 def test_and_for_up_and_down_it_need_not_rest():
-    n = been_there(head := Head())
+    n = been_there(head := Head(gain=neck.GOES))
     assert n.aim(0, -32).ok
     began = head.t
     assert n.aim(60, -32).ok and head.t - began < 60 * neck.MS_PER_DEG / 1000 + 0.6
@@ -1242,14 +1281,14 @@ def test_what_moves_there_by_itself_he_leaves_out():
 
 @pytest.mark.parametrize("then", [None, -32])
 def test_his_eyes_stay_on_somebody_who_talks_with_their_hands(then):
-    n = aside(head := Talks(54, by=50))
+    n = aside(head := Talks(50, by=50))
     got, beside = head.turns_to(n, 54, then=then)
     assert got.ok and got.seen and not n.locked and n.range["pan"] == (-80, 80) and np.mean(beside[:-1]) < 6
     assert (got.pan, got.tilt) == pytest.approx((head.at("pan", head.t), head.at("tilt", head.t)), abs=2)
 
 
 def test_where_his_camera_cannot_say_after_the_turn_he_looks_at_them_all_the_same(monkeypatch):
-    n = aside(head := Talks(54, by=50))
+    n = aside(head := Talks(50, by=50))
     monkeypatch.setattr(n, "_again", lambda *_: None)
     monkeypatch.setattr(n, "aim", lambda *to, **_: neck.Look(why=neck.UNSURE) if n._looks({"pan": 14}) is None else None)
     got, _ = head.turns_to(n, 54)

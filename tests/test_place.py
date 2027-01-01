@@ -54,6 +54,13 @@ def near(a: At, b: At, cm: float = 2.0, deg: float = 1.0) -> bool:
     return 100 * math.dist(a[:2], b[:2]) < cm and abs(a.turned - b.turned) < deg
 
 
+@pytest.mark.parametrize("pan, tilt", [(0, 0), (0, -55), (40, -32), (-60, 30)])
+def test_his_neck_reckons_with_his_camera_in_the_same_place(pan, tilt):
+    up = (-1.0, 0.0, 0.0)
+    his = place.neck.Spot.of({"pan": pan, "tilt": tilt}, place.neck.attitude(up)).at
+    assert his == pytest.approx(seen_from(up, pan, tilt), abs=0.002)
+
+
 def test_a_way_there_and_back():
     a, way = At(0.1, -0.2, 90.0), At(0.05, 0.02, -30.0)
     assert np.allclose(a.then(way), (0.08, -0.15, 60.0)) and np.allclose(a.then(way).since(a), way)

@@ -659,4 +659,5 @@ def test_shipped_moves_are_safe(path):
     if balanced:
         body.walk(balanced, 60)
     assert body.max_tilt < compiled["move"]["limits"]["max_tilt_deg"] and body.tilt() < 8
-    assert np.hypot(*(body.where() - body.start)[:2]) < 15
+    # and he stands where he stood, but a hard kick pushes him back
+    assert np.hypot(*(body.where() - body.start)[:2]) < (20 if path.stem.endswith("_hard") else 15)
