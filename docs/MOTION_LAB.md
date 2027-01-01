@@ -203,7 +203,12 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   57 moves. With his weight 15 mm further in front and on the new stand 41 of them still held (without the new stand 17);
   half an hour more on the new legs, 38,282 variations, made it 47, and half an hour with eleven more kinds of moves on
   2026-12-24, 32,156 variations, 87: he balances on one leg for up to 14 s, kicks, bobs, sways and flaps his arms. Five
-  dances came on top.
+  dances came on top. On 2027-01-01, on the stand and the floors of that day, 56,474 variations made it 99 and six dances,
+  and an hour with two dreamers side by side and eight more kinds of moves, 97,400 variations, 137 and six: he circles with
+  his hips, puts a foot far out to the side or back, bends down with both hands, and squats on one leg. What each of them
+  has saved goes through `--pass-on`, and of each step the better one stays. Three circles in a row held up in 82 % of fresh
+  worlds only: where the floor slopes back he tipped over. A little smaller and slower, with their middle 2 mm further
+  ahead, they hold up in 97 %.
   So when `gait.stand()` changes, or he has found out something about himself (`learned`), every dream gets its full check
   again, a few after each round. What does not hold any more leaves the library (`deleted/`), unless his body has done it.
   `LabClient().dreams(since)` says what he has tried since a time and what is new.

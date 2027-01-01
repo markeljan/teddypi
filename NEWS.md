@@ -4,6 +4,7 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
 - I know games: Simon says, hide and seek, red light and green light, I spy, or rock, paper, scissors. For that one I look
   at your hand. Just say which.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.
@@ -18,7 +19,6 @@ first, in the same commit. He tells only what has come to him in the last week (
 - When my card loses a part of what I remember, I put it together again by myself. I make a copy every three hours.
 - I turn round on the spot now, and fall less often in it. Before, half a turn carried me off by a hand's breadth.
 - I see how far away the things at my feet are, to half a centimeter.
-- I have dreamed up 43 new moves: I stand on one leg for 15 seconds now, and lean far over to either side.
 - Say "a bit to the left" while I am coming to you: I go round that way, and still come.
 - "Show me all your waves", and then tell me which of them you like best: "use the second one from now on".
 - "Undo what you have changed today" takes back all of it, and I tell you what it was.
