@@ -109,6 +109,11 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   skirting board looks like the next, and he had taken 60 degrees to one side for 35 to the other and locked his neck, 5
   times in 90 looks in drawn rooms. Since 31 December he asks the whole pictures only where they share enough at the turn
   he was told to make: no false alarm in 96.
+- From one side to the other two different views may look alike, such as the two corners of an almost empty room. In forty
+  drawn rooms he took that 7 times in 720 looks for a servo that is stuck, and locked his neck (until 2027-01-01). Now the
+  pictures on the way decide (`Neck._passed`): who has seen something else meanwhile has turned his head, one that hangs sees
+  the same all the while. All 7 came out right, and he noticed all of 81 necks that really were stuck, 36 of them in dim
+  light.
 - A few points do not overrule all the rest of the picture. Along a skirting board they slide, and dirt on the lens and the
   pattern of the chip itself stay where they are when the head turns. So he asks the whole pictures whether the turn that he
   was told to make explains them better, and where both explain them as well, nobody can say. In front of a bare wall he had

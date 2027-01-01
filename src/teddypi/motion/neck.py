@@ -1076,7 +1076,7 @@ class Neck:
             return ("", {"pan": 0.0, "tilt": 0.0}) if best == 0 else ("blind", None)
         if like[ways.index({axis: step})] == -1 and ways[best] != {axis: 0.0}:
             return "blind", None  # where it should be by now they share too little to say, so what else looks alike proves nothing
-        sure = like[best] - like[abs(goes - goes[best]) > abs(step) / 2].max() >= LEAD
+        sure = like[best] - like[abs(goes - goes[best]) > min(abs(step), SHARED_DEG) / 2].max() >= LEAD
         if not sure and _as_told(goes[best], step):  # nothing else explains it as well, least of all a head that hangs
             sure = like[best] >= like[ways.index({axis: 0.0})] + BETTER
         return "" if sure else "blind", {"pan": 0.0, "tilt": 0.0} | ways[best]
@@ -1297,10 +1297,11 @@ class Neck:
         if cancelled() or timed and axis == "pan" and (before is None or plain(before.image)):
             return None, "unsure"
         self._pulse(axis, good + step, ms)
+        began, wide = self._clock(), timed and abs(step) > WIDE_DEG[axis]
         self._sleep(ms / 1000 + SETTLE_S)
+        way = self._past(began) if wide else ()
         look = self._measure if timed else self._between
         after, why, went = self._went(before, axis, step, look)
-        wide = timed and abs(step) > WIDE_DEG[axis]
         # A passing obstruction can hide the new view. Recheck with fresh frames, without another pulse. And in a walk he
         # may lean another way than before: a moment later he leans as he did.
         if timed and why and not (wide and why == "elsewhere") and after is not None and not plain(after.image):
@@ -1323,6 +1324,8 @@ class Neck:
             return None, why
         got = None if went is None else went[axis]
         if got is not None and _stuck(got, step) and self.holds[axis]:
+            if self._passed(before, way, step):
+                return None, "wide"
             if not timed:
                 self.command[axis] = good  # ask for the same again, not for more: a servo that comes loose must not leap
             return got, "stuck"
@@ -1343,6 +1346,15 @@ class Neck:
             after = self._glance(self._clock() + 0.03)
             why, went = look(before, after, axis, step)
         return after, why, went
+
+    def _passed(self, before: Glance, way: Sequence, step: float) -> bool:
+        """Has he seen something else on the way? Then his head did turn, and it only looks alike where it is now, as two corners
+        of an empty room do. One that is stuck sees the same all the while."""
+        for now in (self._from(p.gray, p.mono) for p in way):
+            swung = None if before.body is None or now.body is None else now.body.T @ before.body
+            if _swing(before, now, step) <= 1 and self._alike(before, now, swung, self.angle, [{}])[0] < SAME:
+                return True
+        return False
 
     def _judge(self, axis: str, good: float, step: float, before: Glance, cancelled: Callable[[], bool]) -> str:
         """That step looked wrong. The servo, or somebody who moves him or stands up in front of him? Back to the last

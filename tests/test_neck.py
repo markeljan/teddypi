@@ -577,6 +577,19 @@ def test_before_a_plain_wall_he_knows_what_his_head_does(hangs, ways, tmp_path):
         assert not n.locked and (abs(look.pan - head.pan) < 3 or not look.ok), (pan, look, head.pan)
 
 
+@pytest.mark.parametrize("hangs", [None, "pan"])
+def test_two_views_that_look_alike_are_no_stuck_servo(hangs, tmp_path):
+    """2027-01-01: in an almost empty room he looked from one corner to the other. They look alike, and he locked his neck. What
+    he sees on the way tells: a head that hangs sees the same all the while."""
+    n = make(head := Turns(hangs=hangs, world=np.tile(ROOM[:, :1200], 3)), tmp_path, body=head.torso, past=head.past)
+    n.range["pan"] = (-80, 80)
+    assert n.aim(66, 0).ok
+    head.began, head.by = head.t, 0  # his feet stand still, and from now on it hangs
+    look = n.aim(66 - 120 / neck.GOES, 0)
+    assert look.ok == (not hangs) and ("pan" in n.locked) == bool(hangs)
+    assert look.pan == pytest.approx(head.at("pan", head.t), abs=1)
+
+
 @pytest.mark.parametrize("step", [23, -23, 30, -13])
 def test_a_carpet_looks_different_after_one_degree(step, monkeypatch):
     wool = cv2.GaussianBlur(np.random.default_rng(3).normal(0, 1, (1800, 3600)), (0, 0), 5)
