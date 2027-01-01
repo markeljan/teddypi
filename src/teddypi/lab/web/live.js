@@ -9,7 +9,9 @@ const GROUPS = [["own", "Made up by himself"], ["greet", "Say hello"], ["feeling
 const START = { get_up_back: "on_back", get_up_front: "face_down" };  // everything else is imagined from the stand
 const APART = 0.25;  // the real one stands this far to the left of the imagined one, in metres
 const FAR = /^(.+)_(\d+)(cm|deg|s|x)$/;  // what he dreamed up: crouch_4cm, on_left_leg_9s, bob_3x
-const words = (name) => name.replace(/^quick_(left|right)$/, "turn $1 quickly").replaceAll("_", " ");
+const WALKS = { walk_old: "walk like somebody old", walk_sneak: "sneak", walk_tightrope: "walk on a tightrope" };
+const words = (name) => WALKS[name] || name.replace(/^quick_(left|right)$/, "turn $1 quickly")
+  .replace(/^walk_(zombie|penguin|soldier|model|gorilla|cowboy)$/, "walk like a $1").replaceAll("_", " ");
 
 // ---- the room ----------------------------------------------------------------------------------------------------
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -73,7 +75,7 @@ const covers = new ResizeObserver(lift);
 let state = null, doing = null, news = null, body = false;
 const DOWN = { lying: "He is lying down.", kneeling: "He is on his knees, with both hands free.", sitting: "He is sitting on the floor." };
 const NEWS = {
-  moving: (e) => { doing = words(e.move); return null; },
+  moving: (e) => { doing = e; return null; },
   moved: (e) => { doing = null; return e.result === "done" ? null : e.result === "failed" ? `${words(e.move)} did not work out. ${e.error || ""}` : null; },
   dreaming: (e) => e.state === "thinking" ? `He is daydreaming${e.about ? ` about ${words(e.about)}` : ""}.` : null,
   dreamed: (e) => `He made up a new move: ${e.says}.`,
@@ -88,7 +90,7 @@ function describe() {
   body = !!s;
   $("says").textContent = !s ? "Only his imagination is here. His body is not answering."
     : s.stop_latched ? "He was told to stop, and stays put."
-    : doing ? `He does it: ${doing}.` : s.busy ? "He is moving."
+    : doing ? `He does it: ${words(doing.gait && s.job?.id === doing.job ? s.job.skill : doing.move)}.` : s.busy ? "He is moving."
     : news || DOWN[s.posture] || (s.torque_on ? "He is standing." : "He is standing at ease.");
   const hot = s?.hottest?.[2], volts = s?.battery_mv / 1000, left = s?.battery_left_min;
   $("vitals").textContent = !s ? "" : `Battery ${volts.toFixed(1)} V${left > 15 ? `, for ${left} minutes more` : left != null || volts < 11.1 ? ", time to charge" : ""}. Warmest joint ${hot ?? "?"} °C${hot >= 70 ? ", he rests until it is below 70" : ""}.`;
