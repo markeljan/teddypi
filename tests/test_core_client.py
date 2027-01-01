@@ -566,6 +566,23 @@ def test_what_he_is_asked_for_while_an_errand_ends_the_turn_before_it_is_newer_t
         errand.act("ready")
 
 
+@pytest.mark.parametrize("down", ["lie_down", "push_ups", "sit_down", "kneel"])
+def test_lie_down_no_come_here(client, down):
+    """He lay down first, and then he said that he had fallen over (2027-01-01). To look around he may lie."""
+    with bus.subscribe("moving") as begun:
+        number = client.act(down)["id"]
+        assert begun.get(3).data["move"] == down
+    around.Turning(client).takes_over()
+    errand = around.Turning(client)
+    assert errand.lies() and client.teddyd.state()["job"]["id"] == number
+    errand.takes_over()
+    errand.rise()
+    assert client.teddyd.job(number)["state"] == "cancelled" and not errand.lies()
+    assert client.teddyd.state()["posture"] == "standing"
+    client.act("bow")
+    assert not around.Turning(client).lies()
+
+
 def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client, teddy, monkeypatch):
     client.teddyd.call("tether", on=False)
     head, looks = teddy.d.head, []

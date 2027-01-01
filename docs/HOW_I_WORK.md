@@ -182,11 +182,12 @@ you are I know from what you have told me.
 
 ## How do you find a thing?
 <!-- also: things find my keys look for search seek object where is my cup point at something show me where go to the chair walk to a thing -->
-I look one way after the other, first with my head and then with all of me, and each time down at the floor before me, too. A
-model that is good at pointing, Google's as a rule, shows me in my picture where the thing is and where it stands on the floor.
-From how high I hold my eyes I know then how far away it is. I look at it, point at it or walk up to it, whatever you have
-asked for, and on the way I look again without stopping. My eyes are low, so I do not see what lies flat on a table. What is on
-my map of the room I know without looking.
+I look ahead, and then with my head to both sides, each time down at the floor before me, too. What lies behind me my head does
+not reach, so all of me turns on to the side where my head points already. Ahead of me that takes a second or two, behind
+me about half a minute. A model that is good at pointing, Google's as a rule, shows me in my picture where the thing is and
+where it stands on the floor. From how high I hold my eyes I know then how far away it is. I look at it, point at it or walk up
+to it, whatever you have asked for, and on the way I look again without stopping. My eyes are low, so I do not see what lies
+flat on a table. What is on my map of the room I know without looking.
 
 ## How do you kick a ball?
 <!-- also: football soccer shoot shot goal score roll rolls rolled can you play football can you play soccer can you kick a ball

@@ -25,12 +25,14 @@ from teddypi.core.feed import BodyState
 from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
 from teddypi.motion.around import (
-    LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, _now, arrived, beside, sight, spot_from, towards)
+    LEVEL_DEG, THERE_DEG, Ended, NoNeed, Turning, View, _jpeg, _now, arrived, beside, sight, spot_from, towards)
 
 LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
 LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
-SEES_DEG, ON_DEG = 73.0, 60.0  # so wide is what he sees at once, and so far to the side of the last look is the next one
+SEES_DEG, ON_DEG = 73.0, 68.0  # so wide is what he sees at once, and the next look is at most so far to the side of the last one
 NEW_DEG = 25.0  # less than this to the side of it he sees too little that is new
+ABOUT_DEG = 10.0  # so near to where it should look his head need not move for it
+SAME_DEG = 5.0  # no further apart are two looks to the same side: after a wide swing his neck goes back by 4, to see it move
 BESIDE_DEG = 15.0  # so far beside where his neck ends he still has it well in his picture
 NEAR_M = 0.27  # from the middle of his soles to where it stands: a good hand's breadth before his toes
 ARM_DEG, ASIDE_DEG = 25.0, (60.0, 120.0)  # so far to a side he points ahead, and here straight to the side
@@ -125,6 +127,18 @@ class Eyes(Turning):
                 self.glance(0.0)
         super().to(goal)
 
+    def sends(self, pan: float | None, tilt: float) -> None:
+        """His head goes there, and nobody waits until it has got there."""
+        self.still_mine()
+        self._my_eyes()
+        self._wish, self._aimed, self._astray = self.body.look(pan=pan, tilt=tilt)["wish"], tilt, True
+
+    @property
+    def wound(self) -> float:
+        """So far he has turned to the left since his cables were laid out, degrees. One may hang on him also where nobody says
+        so."""
+        return self.body.teddyd.state()["tether"].get("turned_deg", 0.0)
+
     def off(self, seen: Seen) -> float:
         """How far to his left it is now, degrees."""
         return (seen.left - self.heading + 180) % 360 - 180
@@ -153,33 +167,39 @@ def looking(stays: bool = False) -> Generator[Eyes]:
         up.start()
 
 
-def _looks(eyes: Eyes) -> Iterator[View | None]:
-    """All that he can see from here, picture by picture: ahead, with his head to both sides, and then he turns with his feet,
-    only as far as his head needs, to the left. Where his cables hold him he turns to the right for the rest. None: he is about to
-    turn with his feet, so what was in the pictures so far should be known first."""
-    low, high = eyes.goes  # as his neck is told: his head goes neck.GOES of that
+def _looks(eyes: Eyes, soon: Callable[[View], bool] | None = None) -> Iterator[View | None]:
+    """All that he can see from here, picture by picture: ahead, with his head to both sides, and then his feet turn him on to
+    the side where his head points already. From there on he looks straight ahead: to the side and back his head takes longer
+    than they do. On his cables he turns only as far as his head needs, and where they hold him the other way for the rest.
+    None: he is about to turn with his feet, so what was in the pictures so far should be known first. soon: see
+    `Turning.glance`."""
     yield (view := eyes._seen())
     if max(abs(view.pan), abs(view.tilt - eyes.level)) > THERE_DEG:
         eyes.straighten()
         yield eyes._seen()
-    ends, feet = {1: 0.0, -1: 0.0}, [1, -1]  # so far to each side he has looked (1 is left), and where his feet may still take him
-    goal = None
+    on, by_head, goal = 1 if eyes.wound < 0 else -1, True, None  # on: he turns on to this side, 1 is left
+    ends, feet = {-on: 0.0, on: 0.0}, [on, -on]  # so far to each side he has looked, and where his feet may still take him
 
     def look(side: int, pan: float) -> View | None:
         """With his head so far to that side. None: it does not turn, also not the second time (somebody may have walked past)."""
         for _ in range(2):
             try:
-                view = eyes.glance(pan, None if arrived(eyes.tilt, eyes.level) else eyes.level) if high > low else eyes.view()
+                if abs(neck.GOES * pan - eyes.pan) <= ABOUT_DEG and arrived(eyes.tilt, eyes.level):
+                    eyes._my_eyes()
+                    view = eyes.view()
+                else:
+                    view = eyes.looks(pan, eyes.level, soon=soon)
             except BodyError:  # it did not get there. A few degrees beside that will do
                 view = eyes.view()
             if side * (view.heading - ends[side]) > NEW_DEG / 2:
                 return view
         return None
 
-    while ends[1] - ends[-1] < 360 - SEES_DEG:
-        new = False
+    low, high = eyes.goes  # as his neck is told: his head goes neck.GOES of that
+    while (unseen := 360 - ends[1] + ends[-1]) > SEES_DEG:
+        new, further = False, unseen / math.ceil(unseen / ON_DEG)
         for side in ends:
-            pan = min(high, max(low, (ends[side] + side * ON_DEG - eyes.heading) / neck.GOES))
+            pan = min(high, max(low, (ends[side] + side * further - eyes.heading) / neck.GOES)) if by_head else 0.0
             if side * (eyes.heading + neck.GOES * pan - ends[side]) < NEW_DEG:
                 continue
             if (view := look(side, pan)) is None:
@@ -192,24 +212,40 @@ def _looks(eyes: Eyes) -> Iterator[View | None]:
         if not feet:
             return
         yield None
-        was, goal = goal, ends[feet[0]] + feet[0] * ON_DEG - neck.GOES * (high if feet[0] > 0 else low)
+        side, was = feet[0], goal
+        goal = ends[side] + side * further - (neck.GOES * (high if side > 0 else low) if eyes.cables else 0.0)
         if goal == was:  # and that has shown him nothing new
             feet.pop(0)
             continue
         try:
-            eyes.straighten()
-            eyes.to(goal)
-        except BodyError:  # his cables, or no room: perhaps it goes for half of that, and then the other way
-            feet.pop(0)
-            with suppress(BodyError):
+            eyes.turn_on(goal)
+            by_head = eyes.cables
+        except BodyError:  # his cables, or no room: perhaps it goes for half of that, and else the other way
+            by_head = True
+            try:
                 eyes.to((eyes.heading + goal) / 2)
+            except BodyError:
+                feet.pop(0)
 
 
 def seek(eyes: Eyes, what: str) -> Seen | None:
     """Where it is, or None when he can't see it from here. Wherever he looks he also looks down: it may lie right at his feet.
-    Then he waits a moment for what the models say about it: to look elsewhere, and back, takes him longer."""
+    While a model looks at that picture his head comes up again. Then he waits a moment for what they say: to look elsewhere,
+    and back, takes him longer. As soon as one of them has found it his head need not go on."""
     pool, asked, level = ThreadPoolExecutor(3), [], eyes.level
-    eyes.level = LEVEL  # until he has found it
+    eyes.level, early = LEVEL, None  # until he has found it
+
+    def asks(view: View) -> None:
+        asked.append(pool.submit(spot, what, view))
+
+    def soon(view: View) -> bool:
+        """His head is there, and his neck makes sure of that for a second. Meanwhile a model looks already."""
+        nonlocal early
+        if early:  # the first time it did not get there
+            asked.pop()
+        early = view
+        asks(view)
+        return True
 
     def known(wait_s: float | None) -> Seen | None:
         with suppress(TimeoutError):
@@ -219,17 +255,28 @@ def seek(eyes: Eyes, what: str) -> Seen | None:
                     return got
         return None
 
+    def found() -> bool:
+        return any(one.done() and not one.exception() and one.result() for one in asked)
+
+    def nods(tilt: float) -> View:
+        return eyes.glance(eyes.pan / neck.GOES if eyes.neck_turns else None, tilt, unless=found)
+
     try:
-        for view in chain(_looks(eyes), [None]):
+        for view in chain(_looks(eyes, soon), [None]):
             if stopped():
                 raise Ended("I stopped looking")
-            if view:
-                asked.append(pool.submit(spot, what, view))
+            if early and (view is None or abs(view.heading - early.heading) > SAME_DEG):  # no, his head was elsewhere
+                asked.pop()
+                early = None
+            if view and not early:
+                asks(view)
+            early = None
             if got := known(0 if view else None):
                 return got
             if view and arrived(view.tilt, LEVEL):
-                with suppress(BodyError):  # his neck may not go down
-                    asked.append(pool.submit(spot, what, eyes.glance(None, LOW)))
+                with suppress(BodyError, NoNeed):  # his neck may not go down
+                    asks(nods(LOW))
+                    nods(LEVEL)
                 if got := known(SOON_S):
                     return got
     finally:
@@ -249,7 +296,7 @@ def _find(eyes: Eyes, what: str) -> Seen:
 def _back(eyes: Eyes) -> None:
     """He turns back to whoever has asked him while he tells them already."""
     with suppress(BodyError, Ended):
-        eyes.to(360.0 * round(eyes.heading / 360))
+        eyes.to(-360.0 * round((eyes.wound - eyes.heading) / 360))  # round to where no cable winds around him
         eyes.glance(0.0 if eyes.neck_turns else None, eyes.level)
 
 
@@ -264,15 +311,12 @@ def _show(seen: Seen) -> None:
     cv2.imwrite(str(page() / "last_found.jpg"), picture)
 
 
-def _look_at(eyes: Eyes, seen: Seen, turn: bool = False) -> None:
-    """His head turns to it, and with `turn` all of him where his neck does not go so far."""
+def _look_at(eyes: Eyes, seen: Seen, waits: bool = True) -> None:
+    """His head turns to it. waits: until it has got there."""
     low, high = eyes.goes
+    pan, tilt = min(high, max(low, eyes.off(seen) / neck.GOES)), min(HIGH, max(LOW, seen.up + LEVEL_DEG))
     with suppress(BodyError):
-        if turn and not neck.GOES * low - BESIDE_DEG < eyes.off(seen) < neck.GOES * high + BESIDE_DEG:
-            eyes.to(eyes.heading + eyes.off(seen))
-    with suppress(BodyError):
-        pan = min(high, max(low, eyes.off(seen) / neck.GOES))
-        eyes.glance(pan if eyes.neck_turns else None, min(HIGH, max(LOW, seen.up + LEVEL_DEG)))
+        (eyes.glance if waits else eyes.sends)(pan if eyes.neck_turns else None, tilt)
 
 
 def _says(eyes: Eyes, seen: Seen) -> dict:
@@ -289,10 +333,13 @@ def find_thing(what: str) -> dict:
     """Look for something that somebody names and look at it: "where is the red ball?", "do you see my cup?", "find my keys".
     what: the thing in their words, with everything they said about it ("the small blue box next to the sofa"). You turn your
     head, and then all of you if need be, and get to know where it is and how far away. In front of you that takes some seconds,
-    behind you a minute or two."""
+    behind you half a minute or more."""
     with looking() as eyes:
-        seen = _find(eyes, what)
-        _look_at(eyes, seen, turn=True)
+        seen, (low, high) = _find(eyes, what), eyes.goes
+        if not neck.GOES * low - BESIDE_DEG < eyes.off(seen) < neck.GOES * high + BESIDE_DEG:
+            with suppress(BodyError):
+                eyes.to(eyes.heading + eyes.off(seen))
+        _look_at(eyes, seen, waits=False)  # he tells them while his head turns to it
         return _says(eyes, seen)
 
 

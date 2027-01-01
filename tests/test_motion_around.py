@@ -336,6 +336,14 @@ def test_where_his_eyes_cannot_stay_on_them_he_looks_ahead_when_he_has_got_round
     assert body.looks == [(0.0, LEVEL_DEG)] and body.pan == 0.0
 
 
+def test_looking_down_to_one_side_he_looks_up_before_he_turns(views):
+    """A bare carpet is too little to watch his neck by: his head stayed aside until he had got round, and came back blindly in
+    six seconds (2027-01-01)."""
+    body = Nodding(pan=54.0, high=-46.0, goes=80)
+    around.Turning(body).turn_to(60.0, LOW)
+    assert body.looks == [(60.0, around.ROOM_DEG)] and {*body.eyes} == {(60, LOW)}
+
+
 def test_who_wants_his_head_meanwhile_gets_it(views):
     body = Nodding(pan=16.0)
     turning, does = around.Turning(body), body.act
@@ -533,10 +541,30 @@ def test_he_turns_as_far_as_he_is_told(deg, per_count):
 
 @pytest.mark.parametrize("deg, move", [(90, "quick_left"), (-180, "quick_right")])
 def test_a_quick_turn_goes_in_one_piece(deg, move):
-    body = Body(16.0)
+    body = Body(15.4)
     turned, why = turn_by(body, deg, quick=True)
     assert why is None and abs(turned - deg) < NEAR_DEG
     assert [name for name, _ in body.did] == [move] and around.MOST < body.did[0][1] <= around.MOST_QUICK
+
+
+@pytest.mark.parametrize("goes", [lambda told: told - 10, lambda told: told + 9, lambda told: 0.6 * told])
+def test_how_far_a_quick_turn_takes_him_he_knows_after_the_first_one(goes):
+    """On a smooth floor each of them ends some degrees further on than he was told, on a carpet before that, and where he slips
+    he gets only a share of it."""
+    body, feet = Body(), []
+
+    def turns(move, count, eyes):
+        body.heading += goes(15 * count) * (1 if move == "quick_left" else -1)
+        body.jobs += 1
+        feet.append(count)
+        return {"id": body.jobs, "state": "done"}
+    body._does = turns
+    turning = around.Turning(body, quick=True)
+    for goal in 75, 187:
+        feet.clear()
+        turning.to(goal)
+        assert abs(turning.heading - goal) < NEAR_QUICK
+    assert len(feet) == 1  # right at once
 
 
 def test_a_little_to_the_side_is_one_quick_turn_and_not_three():
@@ -595,7 +623,7 @@ def test_thrown_over_he_may_have_got_there_the_other_way_round(monkeypatch):
         return act(move, count, **how) | {"params": {"recoveries": 1, "pushed": True}}
 
     monkeypatch.setattr(body, "act", thrown)
-    assert turn_by(body, 180.0) == (180.0, None) and body.did == [("quick_left", 11), ("quick_left", 1)]
+    assert turn_by(body, 180.0) == (180.0, None) and body.did == [("quick_left", 12)]
 
 
 def test_a_turn_that_ends_early_for_the_next_errand_says_nothing_about_the_floor():
@@ -663,7 +691,7 @@ def test_with_a_neck_that_goes_so_far_he_finds_them_before_he_turns(views, where
     room = Room(body, **{where: {"facing": False, "distance_m": 2.0}})
     where = next(iter(room.people))
     got = face(body, room)
-    assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_DEG
+    assert got.found and got.why is None and room.looks == looks and abs(body.heading - 100 - where) < NEAR_QUICK
     assert len({way for way, _ in body.did}) <= 1  # straight to them, and nowhere else
     assert [pan for pan, _ in body.looks] == [None, *(60, -60)[:looks - 1]]
     assert {at for at, _ in body.eyes} <= {where}
@@ -1051,7 +1079,7 @@ def test_he_prefers_who_looks_at_him_and_then_who_is_near(views):
 def test_nobody_there_and_he_turns_back(views):
     body = Body()
     got = face(body, Room(body))
-    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_DEG
+    assert not got.found and got.why is None and abs(got.turned_deg) < NEAR_QUICK
     body = Body(refuse=("turn_left",))  # the cable: he looks to the other side all the same
     got = face(body, Room(body, r60={}))
     assert got.found and got.why is None and abs(got.turned_deg + 60) < NEAR_DEG

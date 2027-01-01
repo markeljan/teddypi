@@ -59,12 +59,16 @@ BY_HEAD_DEG = 90.0  # so far aside his head alone finds somebody, as long as his
 ON_CABLES, BY_BODY = (-145, 140), (-145, -230)  # on his cables he does not get round and looks back from both sides; with a
 # neck that does not turn his whole body takes two turns for it
 LEVEL_DEG = 0.0  # his head held so high, his camera looks straight ahead: 20 degrees up and 32 down is what he sees
+ROOM_DEG = -16.0  # with his head aside and lower than this he may see nothing but a bare carpet, too little to watch his neck by
 NEAR_DEG = 9.0  # close enough: less than one count of a turn
 NEAR_QUICK = 12.0  # ... after a quick turn: one count more takes him 20 degrees round, and he would turn to and fro
 TRIES, MOST, MOST_QUICK = 3, 4, 12  # turns that may miss for one goal, counts in one turn and in a quick one
 QUICKLY = True  # whether he turns in big twists, in half the time, when nobody says how
 FAILS, SLOW_S = 2, 3600.0  # after that has gone wrong so many times in a row he turns step by step for so long
 SLIPS_DEG = 4.0  # a count that turns him by no more than this has got him nowhere
+COUNT_DEG = 15.0  # so far round he is told to go with each count of a quick turn. In the simulator he ends 5 degrees further on a
+# smooth floor and 5 before that on carpets like his, however long the turn is (1920 turns, 2027-01-01)
+BEYOND_DEG, SHARE_ROUND = 10.0, 0.8  # never more than so much further. A count that gets him less than this share of it slips
 QUIET_S, PICTURE_S = 0.7, 3.0  # he stands still before a picture, after so long at the latest; so long he waits for one
 STILL_S, STILL_DPS = 0.1, 3.0  # and that is still: so long turning and tipping no faster than that
 NEXT_S = 5.0  # he keeps his knees bent so long after a turn: somebody looks at his picture, then he turns on
@@ -209,12 +213,26 @@ class Turning:
                 self.act("ready")
         self.still_mine()
 
-    def _walks(self) -> tuple[int, str] | None:
-        """The walk or turn that he is still in from before this: its number and its gait."""
+    def _before(self) -> tuple[int, dict]:
+        """The move that he is still in from before this: its number, and what its file says."""
+        from teddypi.lab.moves import read_file
+
         job = self.body.teddyd.state().get("job")
         if not job or job["id"] > self._job or not (path := usual.file(job["skill"])):
-            return None
-        return (job["id"], gait) if (gait := kept(path, {}).get("gait")) else None
+            return 0, {}
+        return job["id"], read_file(path)
+
+    def _walks(self) -> tuple[int, str] | None:
+        """It is a walk or a turn: its number and its gait."""
+        number, move = self._before()
+        return (number, move["gait"]) if "gait" in move else None
+
+    def _goes_down(self) -> bool:
+        """It takes him to the floor, on his knees, or to sit there."""
+        from teddypi.lab.moves import ends
+
+        move = self._before()[1].get("move")
+        return bool(move) and ends(move) != "standing"
 
     def _steps(self, gait: str) -> bool:
         """He is at it, and can be told on the way that it is enough. Before that he bends his knees, or gets up."""
@@ -237,7 +255,7 @@ class Turning:
         self._aimed = math.inf  # and how high
         self._astray = False  # he need not look there any more, but his head is still on its way
         self.level = s.head[1] if "tilt" in self._locked else max(LEVEL_DEG, s.head[1])  # so high he sees people, + = up
-        self._stands = s.tilt <= UPRIGHT_DEG  # as far as he knows
+        self._stands = s.tilt <= UPRIGHT_DEG and not self._goes_down()  # as far as he knows
 
     def _from_now(self, since: float | None = None) -> BodyState:
         self._since = since or time.monotonic()
@@ -248,7 +266,8 @@ class Turning:
         """In big twists from now on, or step by step."""
         self.quick, self.most, self.near = quick, MOST_QUICK if quick else MOST, NEAR_QUICK if quick else NEAR_DEG
         self.moves = {way: f"{'quick' if quick else 'turn'}_{way}" for way in ("left", "right")}
-        self.per_count = {way: measured(move) for way, move in self.moves.items()}
+        self.per_count = {way: COUNT_DEG if quick else measured(move) for way, move in self.moves.items()}
+        self.beyond = dict.fromkeys(self.moves, 0.0)  # so much further than he was told a quick turn takes him, long or short
 
     @property
     def heading(self) -> float:
@@ -368,8 +387,12 @@ class Turning:
 
     def rise(self) -> None:
         """Up from the floor before he looks where to go: lying he sees the ceiling, and on his knees half of the room."""
-        if (now := _now(self.body)).tilt > UPRIGHT_DEG or now.sitting or now.kneeling:
+        if self.lies() or (now := _now(self.body)).sitting or now.kneeling:
             self.act("get_up")
+
+    def lies(self) -> bool:
+        """He lies there, or is on his way down in a move from before this ("lie down. No, come here")."""
+        return _now(self.body).tilt > UPRIGHT_DEG or not self._stands
 
     def bend(self, hold_s: float = NEXT_S) -> None:
         """He stands with his knees bent, as after every step, and for a while: every picture from the same height."""
@@ -390,6 +413,9 @@ class Turning:
             self.straighten(then, off if self.neck_turns and then is None and abs(off) > THERE_DEG else 0.0)
             self._round(them, until=began)
             return
+        if abs(self.pan) > THERE_DEG and (self._astray or self.tilt < ROOM_DEG):  # else it comes back blindly when he is round
+            with suppress(BodyError):
+                self.glance(self.pan / neck.GOES, ROOM_DEG)
         self._my_eyes()
         high, before = None if then is not None else self._goes(0.0, None).get("tilt"), self._wish
         with bus.subscribe("looked") as ends:
@@ -422,7 +448,8 @@ class Turning:
         while left and abs(off := goal - self.heading) >= (self.near if turned else NEAR_DEG):
             way = "left" if off > 0 else "right"
             self.may_turn()
-            count, was, asked = max(1, round(abs(off) / self.per_count[way])), self.heading, time.monotonic()
+            count = max(1, round((abs(off) - self.beyond[way]) / self.per_count[way]))
+            was, asked = self.heading, time.monotonic()
             took = min(self.most, count)
             try:
                 job = self.act(self.moves[way], took, enough=enough, eyes=eyes)
@@ -448,8 +475,10 @@ class Turning:
                 return
             if wrong:
                 continue
-            if went > SLIPS_DEG and not self.fell(asked):
-                self.per_count[way] = went  # his carpet may be another one than in the simulator
+            if went > SLIPS_DEG and not self.fell(asked):  # his carpet may be another one than in the simulator
+                slips = not self.quick or went < SHARE_ROUND * COUNT_DEG
+                self.per_count[way] = went if slips else COUNT_DEG
+                self.beyond[way] = 0.0 if slips else min(BEYOND_DEG, took * (went - COUNT_DEG))
             left -= count <= self.most or went <= SLIPS_DEG  # a long way takes as many turns as it takes, if he gets on
             if went < 0:  # downhill on a slippery floor
                 break
@@ -748,7 +777,7 @@ def find(turning: Turning, look: Callable[[bytes], object], x: float | None = No
         return early
 
     try:
-        if _now(turning.body).tilt > UPRIGHT_DEG and not by_head:
+        if not by_head and turning.lies():
             turning.act("get_up")
         stops, expected = (where, 0) if where else turning.seeks(by_head)
         for n, stop in enumerate(stops):

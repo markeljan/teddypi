@@ -77,7 +77,9 @@ What his head went down for is over then, too, so it comes up again as soon as n
 "Practise" is such a wish as well: what he was sent for before is over, a move he does to its end first, and while he
 practises every errand ends the round at once (`lab/practice.py`). Until 2027-01-01 it went on with its next move while he
 still looked for the bottle that he was to find, and the bottle was forgotten.
-Sent somewhere while he lies, sits or kneels he gets up first and then looks where to go (`Turning.rise`).
+Sent somewhere while he lies, sits or kneels he gets up first and then looks where to go (`Turning.rise`), and so he does
+while a move from before this is only taking him there: "lie down. No, come here". Until 2027-01-01 he lay down first, and
+then he said that he had fallen over.
 
 A `stop` ends an errand for good, also while he only thinks and nothing moves him, and so does "go to sleep" (then his voice
 says `errand`), else he would walk on after whoever he was following. Until 2027-01-01 he walked on as soon as

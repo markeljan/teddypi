@@ -687,8 +687,10 @@ middle, in 24 worlds for each place:
 - His toes end 6 cm before the middle of his soles, so a ball nearer than 9 he may push away on his last step. He aims for 11.
 - **Rehearsed** with the whole simulated Teddy, a drawn camera and a ball that rolls: 20 places all around him, up to 1.5 m away,
   and on a carpet as hard as his 6 more. 26 kicks, each time with the first one, and no fall. His foot swings 18 to 33 s after
-  he was asked when the ball lies before him, and 24 to 77 s when it lies beside him, behind him, where he has to find it first,
-  or behind a book. On the hard carpet it rolls 20 to 30 cm. Still to be seen on his real body: all of it.
+  he was asked when the ball lies before him, after 41 to 44 when it lies beside him and after 58 to 77 when it lies behind
+  him. Since he finds things sooner (1 January, 5 pm) it is 36 to 45 s beside him and 44 to 58 behind him, and the ball lay
+  twice as far away: 8 more kicks, each with the first try. On the hard carpet it rolls 20 to 30 cm. Still to be seen on his
+  real body: all of it.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
@@ -1009,7 +1011,12 @@ the left first, and 46 s for nobody.
 `turn_by(BodyClient(), 90)` turns by so many degrees. Both go by the gyro and correct like `look_around`; a stop, a fall
 or another request ends them, also one that came while somebody was still looking at the picture. Within 9 degrees he is
 there, after a quick turn within 12: the smallest quick one takes him 20 degrees round, and for less he turned to and
-fro. `bearing(x)` says how far to the left something is in his picture: his lens sees 43 degrees to the left and 33 to
+fro. He reckons with 15 degrees for every count of a quick turn. In the simulator (1920 turns of 45 to 180 degrees) he ends
+5 degrees further on a smooth floor and 5 before that on carpets like his, and the length of the turn changes nothing about
+it. Until 1 January he reckoned with 16.2, as in the check, which is done with three counts, so that half a turn ended 20
+degrees short and he turned twice. What his floor adds he knows after the first one, and where he slips he goes by his last
+turn.
+`bearing(x)` says how far to the left something is in his picture: his lens sees 43 degrees to the left and 33 to
 the right, 17 to 21 for each quarter of the picture.
 
 ## Coming, and going back

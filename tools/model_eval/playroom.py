@@ -302,6 +302,8 @@ class _Teddyd:
                 move, count, job = more["move"], more.get("count") or 1, next(self.jobs)
                 watched = move in WAYS and not more.get("wait") and more.get("tilt_deg") is None
                 self.last = he._walks(move, count, job) if watched else he._do(move, count, job)
+                if (eyes := more.get("eyes")) and eyes.get("after") in (None, he.wish):
+                    self.last["wish"] = he._comes_along(eyes.get("heading"), eyes.get("tilt_deg"), eyes.get("then_deg"))
                 return {"job": self.last}
             case "steer":
                 return he._steered(more.get("job"), more.get("count"), more.get("heading"))
@@ -415,7 +417,8 @@ class He(BodyClient):
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
                 "head": {"locked": {}, "goal_deg": dict(self.goal), "wish": self.wish,
                          "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
-                "tether": self.leash.public() if self.leash else {"on": False}}
+                "tether": self.leash.public() if self.leash else
+                {"on": False, "turned_deg": round(self.at[2] - self.room.start[2], 1)}}
 
     def _look(self, pan: float | None, tilt: float | None) -> None:
         for axis, deg in (("pan", pan), ("tilt", tilt)):
@@ -428,6 +431,14 @@ class He(BodyClient):
         self._picture = self.sees()
         self.wish += 1
         bus.publish("looked", {**self.head, "why": "", "wish": self.wish})
+
+    def _comes_along(self, them: float | None, tilt: float | None, then: float | None) -> int:
+        """His head while his feet turn him: it stays on them as far as his neck goes, or comes back ahead (`Neck.along`)."""
+        aside, took = 0.0 if them is None else (them - self.at[2] + 180) % 360 - 180, self.body_s
+        self._look(aside / self.goes if then is None else 0.0, tilt if then is None else then)
+        self.did.pop()  # that was no look of its own, and took no longer
+        self.body_s = took
+        return self.wish
 
     def _may(self, move: str, count: int) -> Step:
         """What a count of it does to his cables."""

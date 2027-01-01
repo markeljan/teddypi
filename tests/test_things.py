@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -159,9 +160,9 @@ def test_he_does_not_look_elsewhere_while_a_model_still_thinks(he, monkeypatch):
     him = he(("the red ball", 0.2, 0.0, 0.033))
     glance, pans = things.Eyes.glance, []
 
-    def looks(eyes, pan=None, tilt=None):
+    def looks(eyes, pan=None, tilt=None, **how):
         pans.append(pan or 0)
-        return glance(eyes, pan, tilt)
+        return glance(eyes, pan, tilt, **how)
     monkeypatch.setattr(things.Eyes, "glance", looks)
     monkeypatch.setattr(things, "_ask", lambda *what: (time.sleep(things.SOON_S / 2), him.points(*what))[1])
     assert things.find_thing("the red ball")["found"] and max(map(abs, pans)) < 5
@@ -177,9 +178,55 @@ def _neck(monkeypatch, deg):
 def test_wherever_it_is_around_him_he_finds_it(he, monkeypatch, neck_deg, off):
     _neck(monkeypatch, neck_deg)
     him = he(("the plant", math.cos(math.radians(off)), math.sin(math.radians(off)), 0.1))
-    assert things.find_thing("the plant")["found"] == "the plant" and him.asked["point"] < 17  # two to a look
+    assert things.find_thing("the plant")["found"] == "the plant" and him.asked["point"] < 19  # two to a look
     if neck_deg == 80 and abs(off) <= 90:
         assert not any(m.startswith("turn_") for m, _ in him.did)  # for that he needs no feet
+
+
+@pytest.mark.parametrize("wound, on", [(0, -1), (150, -1), (-20, 1)])
+def test_behind_him_his_feet_turn_him_on_and_he_looks_straight_ahead(he, monkeypatch, wound, on):
+    """It lay behind him on his right, and he turned all around to the left first, with his head aside at every stop: 67 s
+    (2027-01-01). A cable may hang on him also where nobody limits him, so he turns to the side where it has more room."""
+    _neck(monkeypatch, 80)
+    him = he(("the plant", math.cos(math.radians(110)), on * math.sin(math.radians(110)), 0.1))
+    state, does, points, turns, looks = him._state, him._do, him.points, [], []
+    monkeypatch.setattr(him, "_state", lambda: state() | {"tether": {"on": False, "turned_deg": wound + him.at[2]}})
+    monkeypatch.setattr(him, "_do", lambda move, *how: turns.append((move.split("_")[1], him.head["tilt"])) or does(move, *how))
+    monkeypatch.setattr(things, "_ask", lambda prompt, jpeg: looks.append(him.eyes.of(jpeg)) or points(prompt, jpeg))
+    assert things.find_thing("the plant")["found"] == "the plant"
+    assert {*turns} == {("right" if on < 0 else "left", things.LEVEL)} and len(turns) < 5
+    assert {round(pan) for at, pan, _ in looks if abs(at[2]) > 30} == {0}
+
+
+@pytest.mark.parametrize("beside", [0, 20])
+def test_a_model_looks_while_his_neck_still_makes_sure_where_his_head_is(he, monkeypatch, beside):
+    """So he knows a second sooner what lies to his side. Was his head elsewhere after all, it looks once more."""
+    _neck(monkeypatch, 80)
+    him, glance, asked = he(("the plant", 0.5, 0.85, 0.1)), things.Eyes.glance, []
+    points = him.points
+
+    def looks(eyes, pan=None, tilt=None, soon=None, **how):
+        view, n = glance(eyes, pan, tilt, **how), len(asked)
+        if soon and soon(replace(view, heading=view.heading + beside)):
+            _until(lambda: len(asked) > n)
+        return view
+    monkeypatch.setattr(things.Eyes, "glance", looks)
+    monkeypatch.setattr(things, "_ask", lambda prompt, jpeg: asked.append(him.eyes.of(jpeg)[1:]) or points(prompt, jpeg))
+    left = int(things.find_thing("the plant")["where"].removesuffix(" degrees to my left"))
+    assert abs(left - 60) < 3 and sum(pan > 30 and tilt == things.LEVEL for pan, tilt in asked) == (2 if beside else 1)
+
+
+def test_found_already_his_head_need_not_go_down(he, monkeypatch):
+    him, glance = he(BALL), things.Eyes.glance
+
+    def looks(eyes, pan=None, tilt=None, **how):
+        if tilt == things.LOW:
+            _until(how["unless"])
+            raise around.NoNeed
+        return glance(eyes, pan, tilt, **how)
+    monkeypatch.setattr(things.Eyes, "glance", looks)
+    assert things.find_thing("the red ball")["found"] == "the red ball"
+    assert min(tilt for _, _, tilt in him.eyes.seen) > things.LOW
 
 
 @pytest.mark.parametrize("neck_deg, goes, off, finds", [(0, 1.0, 140, True), (0, 1.0, -130, True), (0, 1.0, 180, False),
@@ -201,7 +248,7 @@ def test_on_his_cables_he_looks_as_far_as_they_let_him(he, monkeypatch, neck_deg
     else:
         with pytest.raises(AbilityError, match="everywhere I can"):
             things.find_thing("the plant")
-        assert {m for m, _ in him.did if m.startswith("turn")} == {"turn_left", "turn_right"} and him.asked["point"] < 13
+        assert {m for m, _ in him.did if m.startswith("turn")} == {"turn_left", "turn_right"} and him.asked["point"] < 15
         _until(lambda: abs(him.at[2]) < 10)
 
 
@@ -212,15 +259,15 @@ def test_when_his_neck_gives_up_he_goes_on_with_his_feet(he, monkeypatch, works)
     him = he(("the plant", -0.7, 0.7, 0.1))
     looks, done = things.Eyes.glance, []
 
-    def glance(self, pan=None, tilt=None):
+    def glance(self, pan=None, tilt=None, **how):
         if pan:
             done.append(pan)
             if len(done) > works:
                 raise BodyError("I see too little to watch my neck, so I keep it still")
-        return looks(self, pan, tilt)
+        return looks(self, pan, tilt, **how)
     monkeypatch.setattr(things.Eyes, "glance", glance)
     assert things.find_thing("the plant")["found"] == "the plant"
-    assert len(done) <= works + 4 and any(m == "turn_left" for m, _ in him.did)
+    assert len(done) <= works + 4 and any(m == "turn_right" for m, _ in him.did)
 
 
 def test_his_neck_comes_back_by_itself(he, monkeypatch):
@@ -279,8 +326,9 @@ def test_what_is_not_there_he_does_not_find(he):
     him = he(("the blue ball", 0.8, 0.0, 0.045))
     with pytest.raises(AbilityError, match="don't see the red ball"):
         things.find_thing("the red ball")
-    assert 5 <= him.asked["point"] <= 15 and him.at[2] > 200  # once around: seven ways at most, and two to a look
-    _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})  # to look at whoever has asked him
+    assert 5 <= him.asked["point"] <= 15 and him.at[2] < -200  # once around: seven ways at most, and two to a look
+    # the way he has come, because a cable may hang on him, and then he looks at whoever has asked him
+    _until(lambda: abs(him.at[2]) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})
 
 
 def test_he_points_with_the_arm_that_is_nearer(he, monkeypatch):
