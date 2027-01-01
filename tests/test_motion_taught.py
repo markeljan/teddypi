@@ -210,6 +210,19 @@ def test_he_does_it_when_they_have_let_go(teddy, him, monkeypatch):
         taught.does(him, move)
 
 
+def test_a_newer_wish_is_why_the_simulator_gets_no_turn(teddy, him, monkeypatch):
+    def busy(move, run):
+        meanwhile.pop(0)()
+        raise BodyError("teddyd is running another job")
+
+    meanwhile = [lambda: None, lambda: teddy.c.act("wave")]
+    monkeypatch.setattr(him.body, "lab", SimpleNamespace(try_move=busy))
+    with pytest.raises(BodyError, match="another job"):
+        him.tries({})
+    with pytest.raises(Ended, match="something else"):
+        him.tries({})
+
+
 def test_hands_that_have_only_moved_his_arm_have_not_carried_him_off(teddy, monkeypatch):
     monkeypatch.setattr(touch, "SETTLE_S", 0.3)
     time.sleep(0.4)

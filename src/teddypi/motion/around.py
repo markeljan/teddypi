@@ -345,7 +345,11 @@ class Turning:
         it is no new wish of somebody."""
         self.still_mine()
         asked, teddyd = time.monotonic(), self.body.teddyd
-        got = self.body.lab.try_move(move, run=True)
+        try:
+            got = self.body.lab.try_move(move, run=True)
+        except BodyError:  # his body is busy, and that may be why
+            self.still_mine()
+            raise
         if got["executed"]:
             self._job = (job := got["body"]["job"])["id"]
             if not got["body"]["ok"]:
