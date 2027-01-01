@@ -46,21 +46,29 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
 
 - Pan is on only with `TEDDYPI_PAN=1` in `/home/pi/teddypi/.env` (the owner's word, 2026-12-23: carefully, never hard to one
   side; the servo has not been replaced). Tilt works.
-- A look is one timed turn for each axis, aside while his head is up, within the limits: 15 ms a degree (the setting "neck
-  speed") and 0.4 s at least, from one far side to the other too. He made that himself on 2026-12-28, because small steps stutter.
-  Pan rests before a turn if needed. Where he tries how far his head goes, or whether a freed axis follows, he still goes in
-  small steps. The camera compares a still view before the turn with fresh pictures after it settles. That his view holds
-  still the pictures of the last second tell him, which the camera keeps for that, small and grey (`Camera.since`), so a
-  head that rests begins to turn 40 ms after the wish instead of 180 (whole simulated Teddy, 2026-12-31).
+- A look is one timed turn within the limits: 15 ms a degree (the setting "neck speed") and 0.4 s at least, from one far side
+  to the other too. He made that himself on 2026-12-28, because small steps stutter. Pan rests before a turn if needed. Where
+  he tries how far his head goes, or whether a freed axis follows, he still goes in small steps. The camera compares a still
+  view before the turn with fresh pictures after it settles. That his view holds still the pictures of the last second tell
+  him, which the camera keeps for that, small and grey (`Camera.since`), so a head that rests begins to turn 40 ms after the
+  wish instead of 180 (whole simulated Teddy, 2026-12-31).
+- Aside and up or down he looks in one turn, as anybody does who looks at a face, where his head has gone before and he will
+  know the place again: what he sees there has to share two fifths with a picture that he has kept. Then the camera says
+  whether the head points there, and not where it would if one of the two servos, or both, had stayed behind. When it can't,
+  he goes back and does one after the other, aside while his head is up, and so it comes out which of them it is; after two
+  such looks in a row he does without for ten minutes. In painted rooms he looks at a face after 0.8 s instead of 1.8, in
+  furnished ones after 1.0 instead of 1.4. In 1,400 looks he was never more than 5 degrees wrong about where, and 192 necks
+  that got stuck were all noticed. While all of him sways by more than 6 degrees, in a walk, he keeps to one after the
+  other, that is surer there.
 - While he walks, waves or dances all of him sways: 5 degrees to each side and as much forward and back, once and twice a
   second. He knows how from his sense of balance, but not to a hundredth of a second how old a picture is. So he compares
   pictures from moments when he leaned the same way (`neck._swing`): before the turn with one from the last second, after it
   he waits up to a second for one. Near things pass by meanwhile, so the camera only says that the head went there, and how
-  far the servo knows better. While he sways nothing locks his neck; what is wrong with it the next look will find when he
-  stands. When somebody pulls the picture on their phone while he walks, 10 looks in 100 end without a yes from his camera,
-  and most of them are there all the same. Until 31 December it was 73, and his head mostly stayed where it was. It begins to
-  turn after 0.3 s instead of 1 (300 looks on the simulated walk, pictures 70 ms late, body leaning a fifth further than he
-  feels).
+  far the servo knows better (the camera was up to 11 degrees wrong about that, once in 70 looks). While he sways nothing
+  locks his neck; what is wrong with it the next look will find when he stands. When somebody pulls the picture on their
+  phone while he walks, 10 looks in 100 end without a yes from his camera, and most of them are there all the same. Until 31
+  December it was 73, and his head mostly stayed where it was. It begins to turn after 0.3 s instead of 1 (300 looks on the
+  simulated walk, pictures 70 ms late, body leaning a fifth further than he feels).
 - As long as its pulse says further than something in its way lets it go, the end of the servo most likely, the servo pushes
   on against that. How far the head went does not tell it: it goes 0.9 degrees for each one that the servo is told, and where
   it turns back the gears swallow 1 to 2 (measured on 2026-12-28). But a head that hangs free follows a small step back at

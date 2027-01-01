@@ -55,7 +55,8 @@ class Head:
         elif not (self.fault == "stuck" and abs(self.told["pan"]) > 6):
             to = self.told["pan"] * self.gain
             self.pan = max(-self.end, min(self.end, to + self.play, max(to - self.play, self.pan)))
-        self.tilt = min(self.told["tilt"] + self.play, max(self.told["tilt"] - self.play, self.tilt))  # the gears
+        if self.fault != "hangs":
+            self.tilt = min(self.told["tilt"] + self.play, max(self.told["tilt"] - self.play, self.tilt))  # the gears
 
     def eye(self):
         return SimpleNamespace(bgr=view(self.pan * self.sees + self.body, self.tilt, self.world), mono=self.t)
@@ -73,10 +74,10 @@ class Head:
 
 class Walking(Head):
     """On a body that sways from side to side and never keeps quite to its way, and his pictures come 50 ms late."""
-    walks = True
+    walks = 1  # how much of that
 
     def torso(self, t):
-        lean, turn = math.radians(5 * math.sin(6 * t)) if self.walks else 0.0, 4 * math.sin(2 * t) if self.walks else 0.0
+        lean, turn = math.radians(5 * self.walks * math.sin(6 * t)), 4 * self.walks * math.sin(2 * t)
         return neck.attitude((-math.cos(lean), math.sin(lean), 0), turn)
 
     def sees_at(self, t):
@@ -222,6 +223,69 @@ def test_after_his_body_has_turned_another_view_is_enough():
     head.end = 0.0  # and now something holds it where it is
     head.send, n._send = None, lambda ms, pulses, send=head.send: (send(ms, pulses), setattr(head, "pan", 71.0))
     assert not n.aim(-80, 0).ok and "stuck" in n.locked["pan"]
+
+
+def been_awake(head, **kw):
+    """A neck that has turned so far before, and both servos have had a pulse: until then nobody knows where they are."""
+    n = make(head, **kw)
+    n.clear = dict(neck.RANGE)
+    head.t += 2
+    assert n.aim(5, -10).ok and n.aim(0, -16).ok
+    head.t += 2  # a rest
+    return n
+
+
+@pytest.mark.parametrize("light", [1.0, 0.1])
+@pytest.mark.parametrize("to", [(25, 8), (-17, -40), (-36, 14)])
+def test_aside_and_up_he_looks_in_one_turn(to, light):
+    """As anybody turns to a face: both servos in one frame. Then one look at the picture, and he knows that he is there."""
+    n = been_awake(dim(head := Head(gain=neck.GOES, play=1.0), light))
+    began, sent = head.t, len(head.sent)
+    got = n.aim(*to)
+    assert got.ok and got.seen and (got.pan, got.tilt) == pytest.approx((head.pan, head.tilt), abs=2)
+    assert [s[2:] for s in head.sent[sent:]] == [(neck.MS_PER_DEG * max(27, abs(to[0])), (2, 1))] and head.t - began < 1
+
+
+@pytest.mark.parametrize("fault, axis, says", [("stuck", "pan", "stuck"), ("runaway", "pan", "ran"),
+                                               ("hangs", "tilt", "stuck")])
+def test_and_when_one_of_the_two_does_not_follow_he_finds_out_which(fault, axis, says):
+    n = been_awake(head := Head(gain=neck.GOES))
+    head.fault, sent = fault, len(head.sent)
+    assert not n.aim(25, 8).ok and list(n.locked) == [axis] and says in n.locked[axis]
+    there, back, *then = head.sent[sent:]
+    assert there[3] == back[3] == (2, 1) and back[:2] == pytest.approx((0, -16), abs=0.1)
+    assert all(len(s[3]) == 1 for s in then)
+
+
+def test_when_his_camera_never_says_yes_to_that_he_does_without():
+    """It would only cost him time: there, back, and then one after the other after all. Ten minutes later he tries again."""
+    n, both = been_awake(head := Head(gain=neck.GOES)), []
+    n._there = lambda *_: None
+    for wait in (0, 0, 0, 0, neck.DOUBTS_S, 0):
+        head.t += wait
+        sent, to = len(head.sent), (25, 8) if n.command["pan"] < 20 else (0, -16)
+        assert n.aim(*to).ok
+        both.append(sum(len(s[3]) == 2 for s in head.sent[sent:]))
+    assert both == [2, 2, 0, 0, 2, 0]
+
+
+@pytest.mark.parametrize("to, been", [((30, 0), 20), ((75, 20), 80)])
+def test_where_he_has_not_looked_yet_he_looks_one_after_the_other(to, been):
+    """So far it has never gone, or he would not know the place."""
+    n = been_awake(head := Head(gain=neck.GOES))
+    n.clear["pan"] = -been, been
+    for turns in ({1}, {2}):
+        sent = len(head.sent)
+        assert n.aim(*to).ok and {len(s[3]) for s in head.sent[sent:]} == turns
+        assert n.aim(0, -16).ok and len(head.sent[-1][3]) == 2
+
+
+def test_stopped_on_the_way_there_he_does_not_go_back():
+    n = been_awake(head := Head(gain=neck.GOES))
+    sent = len(head.sent)
+    got = n.aim(25, 8, cancelled=lambda: len(head.sent) > sent)
+    assert got.why == neck.STOPPED and len(head.sent) == sent + 1 and not n.locked
+    assert (got.pan, got.tilt) == pytest.approx((0.9 * 25, 0.9 * 8), abs=0.1)
 
 
 def test_the_estimate_follows_the_camera_not_the_command():
@@ -848,6 +912,27 @@ def test_in_a_walk_he_looks_where_he_is_told_to(tmp_path):
         assert got.ok and got.seen and not n.locked and head.told == pytest.approx({"pan": pan, "tilt": tilt}, abs=0.1)
         assert (got.pan, got.tilt) == pytest.approx((head.pan, 0.9 * head.tilt), abs=0.6)
     assert len(waits) == 4 and max(waits.values()) < 0.3, waits
+    assert all(len(s[3]) == 1 for s in head.sent)  # one after the other, that is surer
+
+
+def test_how_far_it_went_in_a_walk_the_servo_knows_better():
+    """Near things pass by, and by those one look in seventy was up to 11 degrees wrong about where he looks."""
+    head = Walking(gain=0.9)
+    n = make(head, body=head.torso, past=head.past)
+    n.clear["pan"], head.t = neck.RANGE["pan"], 2.0
+    n._measure = lambda *_: ("", {"pan": -32.0, "tilt": 0.0})
+    assert n.aim(-25, 0).pan == pytest.approx(0.9 * -25, abs=0.1)
+
+
+def test_while_he_waves_he_turns_to_a_face_in_one_turn():
+    head = Walking(gain=0.9)
+    n = been_awake(head, body=head.torso, past=head.past)
+    head.walks, sent = 0.4, len(head.sent)
+    for to in ((25, 8), (-5, -16)):
+        head.t += 2
+        got = n.aim(*to)
+        assert got.ok and got.seen and (got.pan, got.tilt) == pytest.approx((head.pan, 0.9 * head.tilt), abs=0.6)
+    assert [s[3] for s in head.sent[sent:]] == [(2, 1), (2, 1)]
 
 
 @pytest.mark.parametrize("fault, says", [("stuck", "stuck"), ("runaway", "ran away")])
@@ -859,7 +944,7 @@ def test_in_a_walk_nothing_locks_his_neck_but_the_next_look_does(tmp_path, fault
         got = n.aim(pan, 0)
         assert not got.ok and got.why in (neck.UNSURE, neck.RESTLESS) and not n.locked
         assert abs(head.told["pan"]) < 10  # and does not push on against what holds it
-    head.walks, head.t = False, head.t + 5  # he stands
+    head.walks, head.t = 0, head.t + 5  # he stands
     assert not n.aim(30, 0).ok and says in n.locked["pan"]
 
 

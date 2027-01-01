@@ -8,7 +8,8 @@ that nobody closed, memory that nobody gave back, and moves he refused because h
 seeds side by side see more than one long run. Whatever happens, this has to hold:
 
 - a stop is obeyed, no joint gets a new target while it is latched, and the latch outlives a crash of teddyd
-- the motors are off soon after the last move, and the senses never stand still
+- the motors are off soon after the last move, also after one that was broken off (he holds on, on one leg for instance,
+  but here only for seconds), and the senses never stand still
 - he gets up after a shove, and when he is asked to after he was laid down
 - every program runs on, with as many threads and open files as at the beginning, and hardly more memory
 """
@@ -28,6 +29,7 @@ import time
 from pathlib import Path
 
 REPO, BIN = Path(__file__).resolve().parents[1], Path(sys.executable).parent
+HOLDS_ON_S = 10  # so long he holds on at most after a stop in the middle of a step: usually it is two minutes
 IDLE_S = 25  # motors on for so long with nothing to do are forgotten
 STILL_S = 0.6  # the feed has a new row every 10 ms
 MORE_MB, MORE = {"teddyd": 30, "lab": 120}, 8  # memory, and threads or files, that a program may have in addition at the end
@@ -404,8 +406,10 @@ class Life:
                 held = (held[0], tuple(s.goals))
 
     def live(self, minutes: float) -> bool:
+        from teddypi.core import settings
         from teddypi.core.client import BodyClient, LabClient
 
+        settings.change("frozen after a stop", HOLDS_ON_S, sure=True)
         self.body, self.lab = BodyClient(), LabClient()
         for name in self.commands:
             self.start(name)
