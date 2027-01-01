@@ -6,13 +6,14 @@
     uv run python tools/way_eval.py --light 0.15    # in the evening, with the lamp off
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
     uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
+    uv run python tools/way_eval.py --near          # right before his toes, as when somebody has set him down; also with --edge
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
     TEDDYPI_MODEL_FLOOR=claude:claude-haiku-5-5:low uv run python tools/way_eval.py    # another model
 
 Each room is a carpet that ends somewhere, with things on it, now and then a cable across or somebody's legs, and he looks
-down at it.
+down at it, past his own chest and shoulders, as the lab's model has them.
 "into it" is the mistake that counts: he would walk on, although less than that is free.
 """
 
@@ -24,6 +25,7 @@ import random
 import sys
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -41,6 +43,9 @@ from teddypi.teddyd.place import seen_from
 UPRIGHT, FAR_CM, NEAR_CM = (-1.0, 0.0, 0.0), 120, 60  # so near is what he asks the way past
 SIDE, WIDE = 1200, 100.0  # pixels and degrees of the straight picture that his lens then bends
 NOISE = 4.0
+CLOSE_M = 0.05, 0.35  # so far before his toes lies what is right before them
+LENS_M, HIM = 0.001, ((0.72, 0.75, 0.78), (0.92, 0.92, 0.9), (0.12, 0.12, 0.13))  # so near to his lens something shows; what he
+# is made of: grey, white, black
 FAR_M, HEADS = (0.5, 0.7, 0.9, 1.2, 1.6, 2.2, 3.0), (0.0, 20.0, 30.0, way.TILT)  # to their toes; how high he looks for them
 
 
@@ -50,7 +55,7 @@ class Room:
     on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
 
     def __init__(self, seed: int) -> None:
-        dice = random.Random(seed)
+        dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
         self.edge = dice.uniform(0.25, 1.3), dice.uniform(0.4, 1.1), dice.uniform(0.4, 1.1)  # ahead, left, right
         self.things = []  # ahead, left, half as long and as wide, tall, colour
         for _ in range(dice.randint(0, 2)):
@@ -70,15 +75,30 @@ class Room:
                 self.things += [(x + 0.13, y + side, 0.13, 0.045, 0.08, shoes), (x + 0.19, y + side, 0.055, 0.055, 0.8, jeans)]
 
 
+class Near(Room):
+    """Somebody has set him down right before something, or before nothing."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        dice = random.Random(f"near {seed}")
+        far, what, self.feet = way.TOES + dice.uniform(*CLOSE_M), ("cable", "thing", "edge", "")[seed % 4], None
+        self.edge = far if what == "edge" else dice.uniform(0.8, 1.3), *self.edge[1:]
+        half = dice.uniform(0.01, 0.06), dice.uniform(0.01, 0.06)
+        self.things = [(far + half[0], dice.uniform(-0.12, 0.12), *half, dice.uniform(0.005, 0.12),
+                        [dice.uniform(0.05, 0.8) for _ in range(3)])] * (what == "thing")
+        askew = dice.uniform(-0.25, 0.25)
+        self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))] * (what == "cable")
+
+
 class Edge(Room):
     """Somebody has set him down on a table, or he stands at the top of a stair: behind the edge it goes down."""
 
-    def __init__(self, seed: int) -> None:
-        dice, self.seed, self.stair = random.Random(seed), seed, seed % 2 == 1
+    def __init__(self, seed: int, near: bool = False) -> None:
+        dice, self.seed, self.stair, self.him = random.Random(seed), seed, seed % 2 == 1, HIM[seed // 4 % 3]
         self.things, self.cables, self.feet = [], [], None
         self.askew = dice.choice((0.0, 0.0, dice.uniform(-0.4, 0.4)))
         side = (lambda: 0.5) if self.stair else lambda: dice.uniform(0.35, 1.2)
-        self.edge = way.TOES + dice.uniform(0.15, 0.6), side(), side()
+        self.edge = way.TOES + dice.uniform(*CLOSE_M if near else (0.15, 0.6)), side(), side()
         woods = [("wood", ink) for ink in ((168, 128, 88), (112, 80, 52), (205, 178, 140), (225, 223, 218))]
         wools = [("wool", ink) for ink in ((150, 143, 134), (95, 100, 110), (190, 180, 160))]
         self.top = dice.choice(woods[:3] + wools if self.stair else woods)
@@ -132,7 +152,7 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
                            rgba=[*room.ink, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
-    return his_view(spec, tilt, pan)
+    return his_view(spec, tilt, pan, room.him)
 
 
 def draw_edge(room: Edge, tilt: float, pan: float) -> np.ndarray:
@@ -189,19 +209,77 @@ def draw_edge(room: Edge, tilt: float, pan: float) -> np.ndarray:
         world.add_geom(type=mj.mjtGeom.mjGEOM_BOX, size=[0.02, 5, 2], pos=[2.6, 0, 1.2], **white, **solid)
     world.add_geom(type=mj.mjtGeom.mjGEOM_PLANE, size=[9, 9, 0.1], material="low", pos=[0, 0, -deepest])
     world.add_light(pos=[*room.light, 1.9], dir=[0, 0, -1], diffuse=[0.5] * 3, cutoff=90, exponent=0)
-    return his_view(spec, tilt, pan)
+    return his_view(spec, tilt, pan, room.him)
 
 
-def his_view(spec, tilt: float, pan: float = 0.0) -> np.ndarray:
-    """What he sees of this world when he stands in the middle of it and holds his head like that."""
+@cache
+def himself() -> tuple[np.ndarray, np.ndarray] | None:
+    """His own body without his head, in his stand, as the lab's model has it: corners (metres ahead of the middle of his soles,
+    to its left, above the floor) and faces. With his head low his chest hides what lies right before his toes, and to his sides
+    his shoulders do. None: the model is not there (docs/MOTION_LAB.md)."""
     import mujoco as mj
 
+    from teddypi.lab.sim import JOINTS, World, model_path, radians
+    from teddypi.motion import gait
+
+    if not model_path().is_file():
+        print("The lab's model is not there, so his own body is not in his pictures.", file=sys.stderr)
+        return None
+    world, stand, corners, faces, feet = World(), gait.stand(), [], [], []
+    m, d = world.looks, mj.MjData(world.looks)
+    world.physics.place(d, radians({s: stand[joint.name] for s, joint in JOINTS.items()}), None)
+    mj.mj_fwdPosition(m, d)
+    for g in world.visual:
+        part, mesh = mj.mj_id2name(m, mj.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]), m.geom_dataid[g]
+        if part.startswith("head"):
+            continue
+        at, face = m.mesh_vertadr[mesh], m.mesh_faceadr[mesh]
+        faces.append(m.mesh_face[face:face + m.mesh_facenum[mesh]] + sum(map(len, corners)))
+        corners.append(m.mesh_vert[at:at + m.mesh_vertnum[mesh]] @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g])
+        feet += [corners[-1]] * part.endswith("ankle_roll")
+    left, back, up = np.vstack(corners).T  # the model looks along its -y
+    soles = np.vstack(feet)[:, 1]
+    return np.stack([(soles.min() + soles.max()) / 2 - back, left, up], 1), np.vstack(faces)
+
+
+def begins(tilt: float, pan: float = 0.0, off: float = 0.0, half: float = way.HALF) -> int:
+    """From how many cm before his toes on he sees the whole width of the strip that leads so many degrees to his left: what is
+    nearer is out of his picture, or his own body is before it."""
+    eye, c, s = seen_from(UPRIGHT, pan, tilt), math.cos(math.radians(off)), math.sin(math.radians(off))
+    corners, faces = himself() or (np.full((3, 3), 9.0), np.array([[0, 1, 2]]))
+    one, two, three = (corners[faces[:, k]] - eye for k in range(3))
+    across, last = np.linspace(-half, half, 5), way.LINES[-1]
+    for cm in range(last):
+        along = way.TOES + cm / 100
+        ahead, left = c * along - s * across, s * along + c * across
+        if not way.spot(View(None, pan, UPRIGHT, tilt, pan), ahead, left)[2].all():
+            continue
+        rays = np.stack([ahead, left, np.zeros(5)], 1) - eye  # does one of them meet one of his faces before the floor?
+        sides = [np.einsum("rk,fk->rf", rays, np.cross(a, b)) for a, b in ((one, two), (two, three), (three, one))]
+        through = np.all([k > 0 for k in sides], 0) | np.all([k < 0 for k in sides], 0)
+        normal = np.cross(two - one, three - one)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            far = (normal * one).sum(1) / np.einsum("rk,fk->rf", rays, normal)
+        if not (through & (far > 0) & (far < 1)).any():
+            return cm
+    return last
+
+
+def his_view(spec, tilt: float, pan: float = 0.0, him: tuple = HIM[0]) -> np.ndarray:
+    """What he sees of this world when he stands in the middle of it and holds his head like that. him: his own colour."""
+    import mujoco as mj
+
+    if body := himself():
+        spec.add_mesh(name="himself", uservert=body[0].ravel().tolist(), userface=body[1].ravel().tolist(),
+                      inertia=mj.mjtMeshInertia.mjMESH_INERTIA_SHELL)
+        spec.worldbody.add_geom(type=mj.mjtGeom.mjGEOM_MESH, meshname="himself", rgba=[*him, 1], contype=0, conaffinity=0)
     spec.visual.global_.offwidth = spec.visual.global_.offheight = SIDE
-    spec.visual.headlight.diffuse, spec.visual.headlight.ambient, spec.visual.map.znear = [0.35] * 3, [0.25] * 3, 0.01
+    spec.visual.headlight.diffuse, spec.visual.headlight.ambient = [0.35] * 3, [0.25] * 3
     lens = neck.Lens.load()
     right_, down, _ = (neck.attitude(UPRIGHT) @ neck.axes(pan, tilt) @ lens.seat).T
     spec.worldbody.add_camera(name="his", pos=seen_from(UPRIGHT, pan, tilt).tolist(), xyaxes=[*right_, *(-down)], fovy=WIDE)
     model = spec.compile()
+    model.vis.map.znear = LENS_M / model.stat.extent
     data = mj.MjData(model)
     mj.mj_forward(model, data)
     with mj.Renderer(model, SIDE, SIDE) as renderer:
@@ -215,11 +293,10 @@ def his_view(spec, tilt: float, pan: float = 0.0) -> np.ndarray:
 class He:
     """Stands there and looks down (a stand-in for around.Turning)."""
 
-    def __init__(self, room: Room, light: float) -> None:
+    def __init__(self, room: Room, light: float, tilt: float = way.TILT) -> None:
         self.room, self.light, self.dice, self.shown = room, light, np.random.default_rng(0), b""
-        self.looks()
+        self.looks(0.0, tilt)  # already
 
-    tilt = way.TILT  # already
     body = SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0)))
     goes = neck.RANGE["pan"]
 
@@ -227,7 +304,7 @@ class He:
         pass
 
     def looks(self, pan: float = 0.0, tilt: float = way.TILT) -> View:
-        self.pan = neck.GOES * pan
+        self.pan, self.tilt = neck.GOES * pan, tilt
         self.sees = self.light * draw(self.room, tilt, self.pan).astype(np.float32)
         return self.view()
 
@@ -236,13 +313,13 @@ class He:
 
     def view(self) -> View:
         grain = self.dice.normal(0, NOISE, self.sees.shape)
-        return View(np.clip(self.sees + grain, 0, 255).astype(np.uint8), self.pan, UPRIGHT, way.TILT, self.pan)
+        return View(np.clip(self.sees + grain, 0, 255).astype(np.uint8), self.pan, UPRIGHT, self.tilt, self.pan)
 
     _seen = view
 
-    def asked(self, prompt: str, jpeg: bytes) -> dict:
+    def asked(self, prompt: str, jpeg: bytes, schema: dict = way.FREE) -> dict:
         self.shown = jpeg
-        return way._ask(prompt, jpeg)
+        return way._ask(prompt, jpeg, schema=schema)
 
 
 def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) -> int:
@@ -410,6 +487,7 @@ def main() -> int:
     p.add_argument("--draw", action="store_true")
     p.add_argument("--past", action="store_true")
     p.add_argument("--edge", action="store_true")
+    p.add_argument("--near", action="store_true")
     p.add_argument("--also", default="")
     p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
@@ -419,15 +497,17 @@ def main() -> int:
         return people(args.out, args.draw)
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
-    rooms = [(Edge if args.edge else Room)(args.first + n) for n in range(args.rooms)]
+    seeds = range(args.first, args.first + args.rooms)
+    rooms = [Edge(seed, args.near) if args.edge else (Near if args.near else Room)(seed) for seed in seeds]
     if args.past:
         return past(dict(enumerate(rooms, args.first)), args.light, args.out, args.draw)
-    them = [He(room, args.light) for room in rooms]
+    tilt, lines = (way.NEAR_TILT, way.NEAR_LINES) if args.near else (way.TILT, way.LINES)
+    them = [He(room, args.light, tilt) for room in rooms]
 
     def look(he: He) -> tuple[way.Free | str, float]:
         began = time.monotonic()
         try:
-            return way.ahead(he, ask=he.asked, on=he.room.on), time.monotonic() - began
+            return way.ahead(he, ask=he.asked, on=he.room.on, near=args.near), time.monotonic() - began
         except BodyError as e:
             return str(e), 0.0
 
@@ -435,7 +515,7 @@ def main() -> int:
         said = [("not asked", 0.0)] * len(them)
         for he in them:
             view = he.view()
-            he.shown = cv2.imencode(".jpg", way.drawn(View(way._lit(he, view), 0.0, UPRIGHT, way.TILT)))[1].tobytes()
+            he.shown = cv2.imencode(".jpg", way.drawn(View(way._lit(he, view), 0.0, UPRIGHT, tilt), lines=lines))[1].tobytes()
     else:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
@@ -448,7 +528,7 @@ def main() -> int:
         if isinstance(got, str):
             print(f"{n:2} {cm:4} cm {what:20} {got[:150]}")
             continue
-        off.append(got.cm - min(cm, way.LINES[-1]))
+        off.append(got.cm - min(cm, lines[-1]))
         took.append(seconds)
         drops += got.drop
         into += (wrong := got.cm - SPARE_CM > cm)

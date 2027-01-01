@@ -1090,12 +1090,12 @@ it: each further strip of floor that somebody reads for that is one more chance 
 
 **What lies right before his toes** is not in his usual picture, which begins 18 cm away. So he used to stop before a cable, and
 called once more he took his first 16 cm unseen, as always, and walked over it. Since 1 January he keeps where the strip ended the
-last time (`floor.json` in the run directory). When that is where he is to walk now, he looks as far down as his head goes first
-(`way.ahead(near=True)`, -55 degrees), and there the strip begins at his toes and is 40 cm long. He does so too when somebody has set
-him down since, perhaps on a table, and when he has fallen and got up again. That takes him 3 to 4 s, and only then. An edge that he
-knows is there until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he knows
-an edge that way, and stays when there is no room (`going.mind_the_edge`). The whole simulated Teddy, called at the edge of a table,
-stopped with his toes 19 cm before it, and called again he did not take a step.
+last time (`floor.json` in the run directory). When that is where he is to walk now, he looks right before his toes first
+(`way.ahead(near=True)`, -41 degrees: with his head lower his own chest is in the way, docs/CAMERA_HEAD.md), at a strip from 8 to
+40 cm. He does so too when somebody has set him down since, perhaps on a table, and when he has fallen and got up again. That takes
+him 3 to 4 s, and only then. An edge that he knows is there until two looks say that it is not. Told a few steps, for which he does
+not look otherwise, he looks when he knows an edge that way, and stays when there is no room (`going.mind_the_edge`). The whole
+simulated Teddy, called at the edge of a table, stopped with his toes 19 cm before it, and called again he did not take a step.
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing

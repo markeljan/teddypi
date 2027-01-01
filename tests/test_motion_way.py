@@ -7,12 +7,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from conftest import needs_model
 
 from teddypi.core.client import BodyError
 from teddypi.motion import neck, way
 from teddypi.motion.around import View
-from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, LINES, NEAR_LINES, NEAR_TILT, TILT, TOES, Free, ahead, drawn, place,
-                                spot, towards)
+from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, HIMSELF, LINES, NEAR_BLIND_CM, NEAR_LINES, NEAR_TILT, TILT, TOES,
+                                Free, ahead, drawn, place, spot, towards)
 from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
@@ -44,12 +45,12 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
 
 
 @pytest.mark.parametrize("lean", [0.0, 4.0, -3.0])
-def test_right_before_his_toes_the_strip_begins_there(lean):
+def test_right_before_his_toes_he_sees_the_strip_from_ten_centimetres_on(lean):
     view, at = looks(lean, NEAR_TILT)
     blue, _, red = np.moveaxis(drawn(view, lines=NEAR_LINES), 2, 0).astype(int)
     x, y = at[red - blue > 120].T
     edge = abs(abs(y) - way.HALF) < 0.005
-    assert x[edge].min() == pytest.approx(0, abs=0.005) and x[edge].max() == pytest.approx(NEAR_LINES[-1] / 100, abs=0.01)
+    assert 0.03 < x[edge].min() < NEAR_BLIND_CM / 100 and x[edge].max() == pytest.approx(NEAR_LINES[-1] / 100, abs=0.01)
 
 
 def test_a_line_that_his_picture_cuts_off_has_its_numbers_in_the_strip(monkeypatch):
@@ -199,10 +200,11 @@ def test_he_looks_right_before_his_toes_when_he_has_to():
 
     def ask(prompt, jpeg, schema):
         asked.append((schema, cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)))
-        return SAID | {"free_cm": 5}
+        assert prompt.endswith(HIMSELF)  # a part of him may be in that picture
+        return SAID | {"free_cm": 15}
 
     him._seen = lambda: looks(tilt=him.tilt)[0]
-    assert ahead(him, ask=ask, near=True) == Free(5.0, "a black cable", at=(0.0, 0.0, 0.0)) and him.did == ["bends", NEAR_TILT]
+    assert ahead(him, ask=ask, near=True) == Free(15.0, "a black cable", at=(0.0, 0.0, 0.0)) and him.did == ["bends", NEAR_TILT]
     (schema, picture), = asked
     assert np.abs(picture.astype(int) - drawn(him._seen(), lines=NEAR_LINES)).mean() < 3
     assert schema is FREE_NEAR and "40 when all of it is" in str(schema) and "80 when" not in str(schema)
@@ -297,3 +299,13 @@ def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
     room.askew = 0.5  # nearer to his right: there the strip reaches it first
     assert free(room) == (39, "edge")
+
+
+@needs_model
+def test_he_sees_no_nearer_than_that_past_his_own_chest(monkeypatch):
+    monkeypatch.syspath_prepend("tools")
+    from way_eval import begins
+
+    sees = {tilt: begins(tilt) for tilt in (TILT, -35.0, NEAR_TILT, -48.0, -55.0)}
+    assert min(sees, key=sees.get) == NEAR_TILT and sees[NEAR_TILT] <= NEAR_BLIND_CM < sees[-48.0] < sees[-55.0]
+    assert sees[TILT] < way.BLIND_CM and begins(TILT, 49.0, 80.0) > 50  # to his side his shoulder is before it

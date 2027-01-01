@@ -10,11 +10,13 @@ a model says how far it shows nothing but carpet. It need not guess any distance
 points at somebody's feet: how far away a point of the floor is follows from how high he holds his eyes, so that is no guess
 either. tools/way_eval.py tries both in drawn rooms.
 
-What lies less than 15 cm from his toes he does not see. `ahead(turning, near=True)` is a look right before them, and no
-further than 40 cm: when he has to know that before his first step (motion/going.py, `_first_his_toes`).
+What lies less than 15 cm from his toes he does not see. `ahead(turning, near=True)` is a look right before them, from
+NEAR_BLIND_CM to 40 cm: when he has to know that before his first step (motion/going.py, `_first_his_toes`). Nearer than that he
+sees nothing, however low his head: his own chest is before his eyes then. To his sides his shoulders are before the strips of
+`past`, up to 25 to 55 cm from his toes. All that is reckoned with the lab's model of him (tools/way_eval.py, `begins`).
 
-Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). He may miss it where it
-looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm.
+Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). He may miss it
+where it looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
 toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.
@@ -43,11 +45,12 @@ from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, p
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
 TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
-NEAR_TILT = -55.0  # ... and so, as low as it goes, from his toes to half a metre
+NEAR_TILT, NEAR_BLIND_CM = -41.0, 10  # ... and so as near to them as he can, from 8 cm on. With his head lower his own chest is
+# before his eyes: at -55 it is 16
 TOES, HALF, MARK = 0.055, 0.12, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip (his
 # arms are 19 cm apart, and he sways); a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more
-NEAR_LINES = range(0, 50, 10)  # ... in a look right before his toes
+NEAR_LINES = range(10, 50, 10)  # ... in a look right before his toes
 ASIDE_DEG = 20.0  # so far to one side the strip may lead at most
 YELLOW, BLACK, WIDE_PX = (0, 255, 255), (0, 0, 0), 26  # so wide a number is, with some room
 FLAT_DEG = 4.0  # so little below the horizon the floor is 5 m away: that is nobody's feet
@@ -58,6 +61,8 @@ of floor that he needs for that. The marks beside it say how many cm it is from 
 picture. Follow the strip from its lower end up: how far does it show nothing but {place}, flat and free? It ends at the \
 first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, and where it goes \
 down, at the edge of a table or a step of a stair, also when it looks just the same below."""
+HIMSELF = """Along the lower edge of a picture he may see his own chest or shoulder. That is not in his way: begin where the \
+floor begins."""
 READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
 FREE = {
     "type": "object", "additionalProperties": False,
@@ -82,8 +87,8 @@ way: {what}. He wants to walk past it and has to stay on {place}. The two yellow
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
 of his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
 free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, \
-and where it goes down, at the edge of a table or a step of a stair, also when it looks just the same below. Answer for each of \
-the {many} pictures, in their order."""
+and where it goes down, at the edge of a table or a step of a stair, also when it looks just the same below. """ + HIMSELF + """ \
+Answer for each of the {many} pictures, in their order."""
 STRIPS = {
     "type": "object", "additionalProperties": False, "required": ["strips"],
     "properties": {"strips": {"type": "array", "items": {
@@ -115,7 +120,7 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. None: he
     waits for that with his knees bent, to walk at once. on: what he has to stay on; None: the "walking place" of his
     settings. to: the spot he walks to, metres as `now().place` counts: the strip leads there. passing: he walks, with his
-    head down already, and does not stop for it. near: the strip begins right before his toes, and ends after 40 cm."""
+    head down already, and does not stop for it. near: the strip begins NEAR_BLIND_CM before his toes, and ends after 40."""
     from teddypi.home import settings
 
     tilt, lines = (NEAR_TILT, NEAR_LINES) if near else (TILT, LINES)
@@ -134,8 +139,10 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
         raise BodyError("I can't see the floor in front of me, my head is turned to the side")
     if seen:
         seen()
-    said = (ask or _ask)(ASK.format(wants=wants, place=on or settings.place()),
-                         _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **({"schema": FREE_NEAR} if near else {}))
+    asks, how = ASK.format(wants=wants, place=on or settings.place()), {}
+    if near:
+        asks, how = f"{asks} {HIMSELF}", {"schema": FREE_NEAR}
+    said = (ask or _ask)(asks, _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **how)
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
     return Free(float(min(lines[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],

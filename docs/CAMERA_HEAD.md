@@ -29,8 +29,15 @@ it, 43 to the left and 33 to the right. What that shows him, told how he holds h
 | 0 | from 55 cm | looking around and for people (`motion/around.py`, `LEVEL_DEG`); of somebody 1.5 m away up to the belt |
 | -16 | from 30 cm | looking for a thing (`abilities/things.py`), and at the carpet to know where he stands |
 | -32 | from 17 cm to 2.2 m | whether the way is free (`motion/way.py`) |
-| -45 | from 8 cm to 0.9 m | right before his feet |
-| -51, -55 | from 4 and 2 cm to 0.6 m | a thing right at his feet (`abilities/things.py`), and a ball before he kicks it (`kicking.py`) |
+| -41 | from 8 cm to 1 m | right before his toes, as near as he can see (`motion/way.py`, `near`) |
+| -45 | from 9 cm to 0.9 m | the same, for whoever asks him to look at his feet |
+| -51, -55 | from 13 and 16 cm to 0.6 m | nobody should: his own chest is before his eyes |
+
+**His own body is in his pictures** when his head is lower than -41, and to his sides sooner: with his head 50 degrees aside his
+chest and shoulder cover a fifth of what he sees at -32, and nine tenths at -55. That is reckoned with the lab's model of him
+(`tools/way_eval.py`, `begins`; its drawn pictures have his body in them since 1 January 2027, before that nobody had thought of
+it). If his real lens sits 5 mm further ahead or back than in the model, the best angle is -48 or -38: no picture of the real one
+has been looked at for that yet. He could see the floor right at his toes only if he leaned forward.
 
 His own lens and how the camera sits are in `data/camera_calibration.npz`, both measured on him on 2026-12-28 (the maker's
 numbers made every angle 1.28 times too wide). Nobody has to know them: `motion/neck.py`'s `Lens` turns points of the picture
