@@ -83,6 +83,11 @@ def chosen() -> dict[str, str]:
     return {name: move for name, move in wanted().items() if holds(file(move))}
 
 
+def kinds(name: str) -> list[str]:
+    """What kind of move that is, by its name, as tags: "show me all your waves" are those with "wave"."""
+    return [kind for kind in (*WORDS, "pose") if kind in name.split("_")]
+
+
 def of(name: str) -> str:
     """The move that he does when he is asked for this one."""
     return chosen().get(name, name)
@@ -184,6 +189,12 @@ def change(name: str, move: str | None = None) -> dict:
     for n, m in new.items():
         bus.publish("usual", {"name": n, "move": m, "was": was[n]})
     return _row(name, known) | {"was": was[name]}
+
+
+def renamed(name: str, new: str) -> None:
+    """A move of his is called otherwise now. Where it has taken the place of another one it stays there."""
+    if name in (rows := kept(_path(), {})).values():
+        keep(_path(), {n: new if m == name else m for n, m in rows.items()})
 
 
 def _other_side(name: str) -> str:

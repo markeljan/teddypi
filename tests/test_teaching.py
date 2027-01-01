@@ -1,0 +1,140 @@
+"""Learning a move from somebody's hands, as he is asked for it (abilities/teaching.py). How he feels and does it is in
+test_motion_taught.py."""
+
+import numpy as np
+import pytest
+
+from teddypi.abilities import AbilityError, teaching
+from teddypi.core.files import keep, kept
+from teddypi.core.paths import user_dir
+from teddypi.lab.by_heart import ByHeart
+from teddypi.lab.library import Library
+from teddypi.lab.moves import MoveError
+from teddypi.motion import usual
+from teddypi.motion.around import Ended
+from teddypi.motion.taught import Alone, Way
+
+
+@pytest.fixture
+def he(monkeypatch, tmp_path):
+    """His body learns whatever he is shown. His moves are in a library of their own."""
+    class He:
+        said, did, fails = [], [], None
+        library = Library(user_dir() / "lab")
+        lab = property(lambda self: self)
+
+        def save(self, move, note=""):
+            return self.library.save(move, note=note)
+
+        def rename(self, name, new):
+            try:
+                self.library.rename(name, new)
+            except MoveError as e:
+                raise teaching.BodyError(str(e)) from e
+            usual.renamed(name, new)
+
+    def felt(him, over, ready):
+        if him.body.fails:
+            raise him.body.fails
+        ready()
+        return Way(np.arange(50) * 0.04, {"left_elbow": np.linspace(0, 60, 50)})
+
+    body = He()
+    monkeypatch.setattr(teaching, "BodyClient", lambda: body)
+    monkeypatch.setattr(teaching, "Turning", lambda b: type("Him", (), {"body": b, "takes_over": lambda self: None})())
+    monkeypatch.setattr(teaching, "felt", felt)
+    monkeypatch.setattr(teaching, "does", lambda him, move: body.did.append(move["name"]) or move)
+    monkeypatch.setattr(teaching, "_says", body.said.append)
+    monkeypatch.setattr(teaching, "folder", lambda: tmp_path)
+    return body
+
+
+def names(he):
+    return sorted(m["name"] for m in he.library.own())
+
+
+def test_he_is_shown_a_move_and_then_told_its_name(he):
+    got = teaching.learn_move()
+    assert got["learned"] == "shown_1" and got["but"] == "What do you call that?" and he.said == [teaching.BEGIN]
+    assert teaching.name_move("the Mark wave!") == "It is called mark_wave now."
+    assert names(he) == ["mark_wave"] and he.did == ["shown_1"]
+    assert teaching.learn_move()["learned"] == "shown_1"  # another one
+    assert names(he) == ["mark_wave", "shown_1"]
+    teaching.name_move("helicopter", "mark wave")  # the older one
+    assert names(he) == ["helicopter", "shown_1"]
+
+
+def test_it_is_one_of_his_waves_when_they_call_it_that(he):
+    teaching.learn_move("Mark wave")
+    teaching.learn_move()
+    teaching.name_move("robot dance")
+    tags = {name: set(he.library.get(name)["move"]["tags"]) for name in names(he)}
+    assert tags == {"mark_wave": {"shown", "wave"}, "robot_dance": {"shown", "dance"}}
+    assert usual.change("wave", "mark_wave") and "robot_dance" in usual.all()[1]["options"]
+
+
+def test_he_learns_it_by_heart(he):
+    teaching.learn_move()
+    teaching.name_move("helicopter")
+    assert ByHeart(he.library, lambda move: None).due() == ["helicopter"]
+
+
+def test_told_its_name_at_once_he_asks_no_more(he):
+    assert teaching.learn_move("Helicopter") == {"learned": "helicopter"}
+    assert he.library.get("helicopter")["move"]["description"] == "somebody has shown it to you by moving your left arm"
+    assert teaching.learn_move("helicopter") == {"learned": "helicopter"}  # not like that, once more
+    assert names(he) == ["helicopter"] and len(kept(user_dir() / "lab" / "moves" / "helicopter.json")["history"]) == 2
+
+
+def test_a_name_that_another_move_has_gets_a_number(he):
+    assert teaching.learn_move("wave") == {"learned": "wave_2"}  # he came with one, and it stays
+    assert teaching.learn_move("bow") == {"learned": "bow_2"}
+    teaching.learn_move()
+    assert teaching.name_move("bow") == "It is called bow_3 now."
+    assert teaching.name_move("bow 3") == "It is called bow_3 now."  # that it is already
+
+
+@pytest.mark.parametrize("name, spelled", [("the Mark wave!", "mark_wave"), ("Opas Größe", "opas_grosse"),
+                                           ("My 2nd one", "move_2nd_one"), ("こんにちは", ""), ("  ", "")])
+def test_any_name_becomes_one_that_he_can_write(he, name, spelled):
+    assert teaching._spelled(name) == spelled
+    assert teaching.learn_move("very, " * 20 + "long")["learned"].startswith("very_very")  # and short enough for a file
+
+
+def test_a_name_that_he_cannot_write_he_keeps_beside_it(he):
+    assert teaching.learn_move("こんにちは") == {"learned": "shown_1"}
+    assert he.library.get("shown_1")["move"]["description"].startswith('they call it "こんにちは"; somebody has shown')
+
+
+def test_what_he_cannot_write_he_says(he):
+    with pytest.raises(AbilityError, match="nobody has shown me"):
+        teaching.name_move("helicopter")
+    teaching.learn_move()
+    with pytest.raises(AbilityError, match="spell"):
+        teaching.name_move("こんにちは")
+    with pytest.raises(AbilityError, match="no self-made move"):
+        teaching.name_move("helicopter", "bow")  # this one is not his own
+
+
+@pytest.mark.parametrize("why", [Alone("nobody has moved my arms"), Ended("I was told to stop")])
+def test_why_it_did_not_work(he, why):
+    he.fails = why
+    with pytest.raises(AbilityError, match=str(why)):
+        teaching.learn_move("x")
+    assert not names(he)
+
+
+def test_a_new_name_stays_his_usual_one(he):
+    teaching.learn_move("hello")
+    usual.change("wave", "hello")
+    teaching.name_move("best wave")
+    assert usual.of("wave") == "best_wave"
+
+
+def test_what_was_made_out_of_it_knows_the_new_name(he):
+    teaching.learn_move("hello")
+    move = he.library.get("hello")["move"]
+    he.library.save(move | {"name": "hello_2", "like": {"move": "hello", "tempo": 2}})
+    keep(user_dir() / "lab" / "moves" / "broken.json", {})
+    teaching.name_move("bye", "hello")
+    assert he.library.get("hello_2")["move"]["like"] == {"move": "bye", "tempo": 2}

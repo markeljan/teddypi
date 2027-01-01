@@ -364,6 +364,19 @@ def test_a_move_has_worked_when_he_still_stands_a_second_later(tmp_path):
     assert library.get("salute_low")["trials"] == {"ok": 1, "failed": 2} and len(library.trials()) == 6
 
 
+def test_one_of_his_own_moves_gets_another_name(tmp_path):
+    library = Library(tmp_path)
+    library.save(ARM_UP)
+    library.save(ARM_UP | {"name": "slowly", "like": {"move": "salute_low", "tempo": 0.5}})
+    assert library.rename("salute_low", "hello")["name"] == "hello"
+    assert library.get("slowly")["move"]["like"] == {"move": "hello", "tempo": 0.5}
+    for name, new, why in (("bow", "hello_2", "no self-made move"), ("salute_low", "x", "no self-made move"),
+                           ("slowly", "hello", "already"), ("slowly", "bow", "already"), ("slowly", "Not so", "name")):
+        with pytest.raises(MoveError, match=why):
+            library.rename(name, new)
+    assert [m["name"] for m in library.own()] == ["hello", "slowly"]
+
+
 @pytest.mark.parametrize("name, legs", [("pose_crane", "left"), ("get_up_back", "both")])
 def test_the_body_balances_from_the_same_frame_on_as_in_the_simulation(name, legs):
     cal, start = Calibration(), standing()
@@ -536,6 +549,7 @@ def test_lab_end_to_end_with_fake_body(tmp_path, world):
                        execute=True)
     assert not bad["executed"] and robot.played[1:] == ["ready"]  # it was tried from the stand too
     lab.save_move(ARM_UP)
+    assert lab.library.get("salute_low")["trials"] == {"ok": 1, "failed": 0}  # he did exactly this before he kept it
     lab.mirror("salute_low", "salute_low_right")
     assert [m["name"] for m in lab.library.own()] == ["salute_low", "salute_low_right"]
     assert {"salute_low", "bow", "wave_left"} <= {m["name"] for m in lab.library.list()}  # with the basic moves

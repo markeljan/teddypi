@@ -1111,6 +1111,11 @@ def taught_text(can: Iterable[dict]) -> str:
                       *rows]) if rows else ""
 
 
+def dreamed_up(m: dict) -> bool:
+    """He has made this one up himself: neither out of another one nor from somebody's hands (abilities/teaching.py)."""
+    return m.get("source") == "self-made" and not m.get("like") and "shown" not in (m.get("tags") or ())
+
+
 def learning(rows: list[dict]) -> set[str]:
     """What he is still learning. His body counts how often it has done each move, in the version that he has, and how often it
     fell. A dream has to have come true once. Of anything else one fall says little: somebody may have pushed him."""
@@ -1118,7 +1123,7 @@ def learning(rows: list[dict]) -> set[str]:
     for m in rows:
         done, fell = (m.get("went") or {}).get("done", 0), (m.get("went") or {}).get("fell", 0)
         his = OF_HIS.fullmatch(m.get("usual", m["name"]))
-        first = 1 if m.get("source") == "self-made" and not m.get("like") else OFTEN if m["name"] in LEARNING else 0
+        first = 1 if dreamed_up(m) else OFTEN if m["name"] in LEARNING else 0
         first = 0 if his and his[1] == "my" else first  # it has won on his carpet before it was called that
         if done < first or fell * SELDOM > done + fell and (first or fell > 1):
             names.add(m["name"])
@@ -1181,7 +1186,7 @@ def moves_text(body: BodyClient, noises: Mapping[str, tuple[str, np.ndarray]]) -
         text = f"turn{TURNS[name].removeprefix('turning')} on the spot by `count` degrees" if name in TURNS else (
             text + ", to a tune that you play" * (name in TUNES) + (
                 f", and what they hear is {noises[name][0]}" if name in noises else ""))
-        which = 2 * (m.get("source") == "self-made" and not m.get("like")) + bool(m.get("learns"))
+        which = 2 * dreamed_up(m) + bool(m.get("learns"))
         told[which, name], twin = text, mirrored(name)
         if text and twin != name and told.get((which, twin)) == mirrored(text):  # said just before, in the same list
             text = "the other side"

@@ -83,9 +83,10 @@ from teddypi.home import desk                   # his desk camera, sparingly; ho
 ```
 `ask` jobs: `look` (quick eyes), `judge` (careful eyes), `point` (points and boxes in a picture), `ask` (one good answer). They
 run on plans with limits, so not in a loop every second: notice a change cheaply (numpy, OpenCV), then ask. What he can already:
-find a thing, point at it and walk up to it (`things.py`), kick a ball (`kicking.py`), and tell when something happens
-(`watching.py`). One more sense when a phone is with him: `from teddypi.learn.phone import Phone, PhoneError`,
-`Phone().call("phone_obstacles")` (depth by its LiDAR), also `phone_depth_at`, `phone_pose`, `phone_detect`, `phone_snapshot`.
+find a thing, point at it and walk up to it (`things.py`), kick a ball (`kicking.py`), learn a move from somebody who moves his
+arms (`teaching.py`), and tell when something happens (`watching.py`). One more sense when a phone is with him:
+`from teddypi.learn.phone import Phone, PhoneError`, `Phone().call("phone_obstacles")` (depth by its LiDAR), also
+`phone_depth_at`, `phone_pose`, `phone_detect`, `phone_snapshot`.
 
 Moving him is safe: his body refuses, stops, catches and gets up by itself. An ability that moves him while nobody has asked for
 it (`@on`, `@every`) keeps to gestures on the spot, and leaves him alone while `him.now().busy`.

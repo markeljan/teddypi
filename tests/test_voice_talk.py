@@ -130,7 +130,8 @@ def test_what_his_body_has_done_he_offers():
     rows = [row("bow"), row("wave", 3, 1), row("squat", 8, 2), row("turn_left", 3), row("turn_right", 2),
             row("kick_left", 9, 1), row("kick_right", 8, 1), row("crouch_2cm", 1, 0, dream), row("crouch_3cm", 2, 0, dream),
             row("crouch_4cm", 0, 0, dream), row("salute", 1, 1, dream),
-            row("bow_2", source=dream) | {"like": {"move": "bow", "tempo": 0.8}}]  # made out of a move that he knows
+            row("bow_2", source=dream) | {"like": {"move": "bow", "tempo": 0.8}},  # made out of a move that he knows
+            row("mark_wave", 1, 0, dream) | {"tags": ["shown"]}]  # and somebody has shown him this one
     goes = {"face_human", "walk_to_human", "go_back"}
     assert learning(rows) == {"squat", "turn_right", *goes, "kick_right", "crouch_4cm", "salute"}
     walks = [row("turn_left", 3), row("walk_forward", 4), row("walk_backward", 1)]
@@ -139,7 +140,7 @@ def test_what_his_body_has_done_he_offers():
     assert learning(turns) == {"quick_right"}  # and so he turns to whoever is there, too, as well as ever
     rows.append(row("quick_right"))
     can, own, not_yet, dreams, _ = moves_text(SimpleNamespace(moves=lambda: rows, tools=dict), {}).splitlines()[2:]
-    assert "bow, wave, turn_left" in can and "kick_left, bow_2" in can and "crouch" not in can and "squat" not in can
+    assert "bow, wave, turn_left" in can and "kick_left, bow_2, mark_wave" in can and "crouch" not in can and "squat" not in can
     assert own.endswith("done them: crouch_2cm/3cm.") and dreams.endswith("first: crouch_4cm, salute.")
     assert not_yet.endswith("face_human (turn to whoever is there), walk_to_human (walk up to whoever is there and stop in "
                             "front of them), go_back (walk back to your place, where your cables are laid out), squat, "

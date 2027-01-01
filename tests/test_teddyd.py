@@ -751,10 +751,10 @@ def test_hands_are_felt(teddy, monkeypatch):
         ev = felt.get(2)
         assert ev.topic == "felt.limb_moved" and ev.data["parts"] == ["right arm"]
         until(lambda: BodyFeed().latest().held)
-        assert felt.get(2).topic == "felt.set_down"
         until(lambda: not BodyFeed().latest().held)
         teddy.puppet.tip(-30, 0.8)
-        assert felt.get(2).topic == "felt.tilted"
+        assert felt.get(2).topic == "felt.tilted"  # he stands where he stood: nobody has set him down after his arm
+        assert felt.get(4).topic == "felt.set_down"
 
 
 def test_a_joint_posed_by_hand_is_where_the_hand_left_it(teddy):

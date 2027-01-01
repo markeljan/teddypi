@@ -1,0 +1,91 @@
+"""Learning a move from somebody's hands: they move his arms, and he does it after them. How: motion/taught.py."""
+
+import re
+import time
+import unicodedata
+from contextlib import suppress
+from threading import Thread
+
+from teddypi.abilities import AbilityError, ability, folder, say, stopped
+from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.files import keep, kept
+from teddypi.motion import usual
+from teddypi.motion.around import Ended, Turning
+from teddypi.motion.taught import does, felt, shown
+
+BEGIN = "My arms are loose. Move them, and let go when that was all."
+ARTICLES = re.compile(r"^(?:(?:the|a|an|my|your|his|her|our|this|that)_)+")
+LAST = "last.json"  # the move that he has been shown last
+
+
+@ability
+def learn_move(name: str = "") -> dict:
+    """Learn a move from somebody who moves his arms with their own hands: "I'll show you a move", "let me teach you a wave",
+    "learn this", "I move your arms and you remember it". He lets them go loose and says so himself, feels where they are
+    moved, and when they let go he does it himself and keeps it. name: what they call it, if they have said so. Otherwise ask
+    them afterwards and tell `name_move`. Only his arms, 18 seconds at most. To take the pose of somebody who stands in front
+    of him is `copy_pose`.
+    """
+    him, last = Turning(BodyClient()), kept(folder() / LAST, {}).get("name")
+    called = _free(_spelled(name), last) if _spelled(name) else _free("shown_1")
+    says = f"they call it \"{name}\"; " if name.strip() and not _spelled(name) else ""
+    says += "somebody has shown it to you by moving your "
+    try:
+        him.takes_over()
+        way = felt(him, stopped, lambda: _says(BEGIN))
+        sides = {joint.split("_")[0] for joint in way.joints}
+        move = does(him, shown(way, called, says + ("arms" if len(sides) > 1 else f"{min(sides)} arm")))
+        him.body.lab.save(move, f"shown by hand, {way.t[-1]:.1f} s")
+    except (BodyError, Ended) as e:
+        raise AbilityError(str(e)) from e
+    keep(folder() / LAST, {"name": called, "t": int(time.time())})
+    return {"learned": called} | ({} if name.strip() else {"but": "What do you call that?"})
+
+
+@ability
+def name_move(name: str, move: str = "") -> str:
+    """Give one of his own moves a name: "call it the Mark wave", "that one is called helicopter". name: in their words. move:
+    which one, as it is called now, when it is not the one that somebody has just shown him with `learn_move`.
+    """
+    body, last = BodyClient(), kept(folder() / LAST, {}).get("name")
+    if not (new := _spelled(name)):
+        raise AbilityError("I can't spell that name")
+    if not (old := _spelled(move) or last):
+        raise AbilityError("nobody has shown me a move yet")
+    new = _free(new, old)
+    if new != old:
+        try:
+            body.lab.rename(old, new)
+        except BodyError as e:
+            raise AbilityError(str(e)) from e
+        if old == last:
+            keep(folder() / LAST, {"name": new, "t": int(time.time())})
+    return f"It is called {new} now."
+
+
+def _says(text: str) -> None:
+    """Beside what he does: they begin as soon as they hear it. Without a voice he learns it all the same."""
+    def speak() -> None:
+        with suppress(OSError, RuntimeError):
+            say(text)
+
+    Thread(target=speak, daemon=True).start()
+
+
+def _spelled(name: str) -> str:
+    """"The Mark wave!" is mark_wave."""
+    plain = unicodedata.normalize("NFKD", name.replace("ß", "ss")).encode("ascii", "ignore").decode().lower()
+    plain = ARTICLES.sub("", re.sub(r"[^a-z0-9]+", "_", plain).strip("_"))
+    return plain if not plain or plain[0].isalpha() else f"move_{plain}"
+
+
+def _free(name: str, its: str | None = None) -> str:
+    """This name, or the next one that no other move has. its: a move that may keep it, or is shown once more."""
+    word = name = name[:44].rstrip("_")
+    n = 1
+    if numbered := re.fullmatch(r"(.+)_(\d+)", name):
+        word, n = numbered[1], int(numbered[2])
+    while name != its and usual.file(name):
+        n += 1
+        name = f"{word}_{n}"
+    return name

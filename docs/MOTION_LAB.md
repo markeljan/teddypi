@@ -126,6 +126,9 @@ itself (docs/MOVES.md, "His usual wave, and another one"). Of a walk, `vary` cha
 "Bigger steps"). `by_heart.py` has done that check for the likely wishes when nobody was waiting for it; `strides/` in the
 lab's folder keeps what came of each.
 
+A move of his own gets another name by op `rename` {`name`, `new`}: what was made out of it, and his usual one for something,
+go along with it. A name with "wave", "dance" or "pose" in it is a tag, too (`motion/usual.py` `kinds`).
+
 **`flow: true`** is for whatever should look alive, the gestures above all. Without it every keyframe is a full stop, and
 all joints begin and end together. With it every joint has a way of its own through the keyframes that name it
 (`motion/flow.py`: it never goes beyond a named angle, begins and ends at rest, and stops only where it turns back or is

@@ -65,9 +65,10 @@ uv run teddypi-lab check --write ~/.local/share/teddypi/moves/my_step.json   # 6
 ```
 
 What he makes up himself is kept by the lab (`lab_save` after a passed gate, a dream after 90 % of 64 likely worlds) and is
-simulated again from his measured pose before every run. Those that he made out of a move he had, and any that somebody has
-chosen as his usual one, he learns by heart: `lab/by_heart.py` puts them through the same check of 64 worlds on idle time,
-writes `verified` into the lab's own file, and teddyd plays them from there like the others. Recordings in servo counts, Hiwonder's and those of
+simulated again from his measured pose before every run. Those that he made out of a move he had, those that somebody has
+shown him with their hands (docs/MOVES.md, "A move from somebody's hands"), and any that somebody has chosen as his usual one,
+he learns by heart: `lab/by_heart.py` puts them through the same check of 64 worlds on idle time, writes `verified` into the
+lab's own file, and teddyd plays them from there like the others. Recordings in servo counts, Hiwonder's and those of
 `save_motion`, are material to learn from: `simulate_motion`, `trial`, `compare` and `practice_skill` use them, everyday
 tools never do. `convert` writes the same keyframes in degrees, from the stand and back into it (`--travels` for a walk or a
 turn); most recordings then need slower steps before they hold up on his carpet. A sequence that `save_skill` keeps under

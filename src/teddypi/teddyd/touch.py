@@ -2,6 +2,7 @@
 outside. No model, just thresholds on what the senses already have, looked at ten times a second.
 
 `feed` returns (kind, data) pairs that teddyd publishes as `felt.<kind>`: lifted, tilted, turned, limb_moved, set_down.
+The last one says that he may be somewhere else now. Not after hands that have only moved his arms: he stands where he stood.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ PARTS = {**dict.fromkeys((1, 2, 3, 4, 5), "left leg"), **dict.fromkeys((6, 7, 8)
 class Touch:
     def __init__(self) -> None:
         self.held = False
+        self._carried = False  # more than his arms has been in these hands
         self._rest: tuple[float, float, dict] | None = None  # tilt, heading, joints when he was last left alone
         self._moved_t = -1e9  # his own last move
         self._still_since: float | None = None
@@ -27,7 +29,7 @@ class Touch:
     def feed(self, now: float, moving: bool, tilt: float | None, tilt_raw: float | None, heading: float,
              joints: dict[int, int | None]) -> list[tuple[str, dict]]:
         if moving:
-            self._moved_t, self._rest, self.held = now, None, False
+            self._moved_t, self._rest, self.held, self._carried = now, None, False, False
         if tilt is None or now - self._moved_t < AFTER_MOVE_S:
             return []
         if self._rest is None:
@@ -48,6 +50,7 @@ class Touch:
         elif abs(turned) >= TURN_DEG and not self.held:
             out.append(("turned", {"text": f"Someone turned me {abs(turned):.0f} degrees to the "
                                            f"{'left' if turned > 0 else 'right'}.", "deg": round(turned)}))
+        self._carried |= self._shaken >= 2 or abs(tilt - tilt0) >= TILT_DEG or abs(turned) >= TURN_DEG
         parts = sorted({PARTS[i] for i, v in joints.items() if v is not None and joints0.get(i) is not None
                         and abs(v - joints0[i]) >= JOINT_COUNTS})
         if parts:
@@ -56,6 +59,7 @@ class Touch:
                 out.append(("limb_moved", {"text": f"Someone is moving my {' and '.join(parts)}.", "parts": parts}))
                 self._told = (told | set(parts), now)
             handled = True
+            self._carried |= any("leg" in part for part in parts)
             self._rest = (tilt0, heading0, dict(joints))
         elif any(v is not None and joints0.get(i) is None for i, v in joints.items()):
             joints0.update({i: v for i, v in joints.items() if joints0.get(i) is None})
@@ -65,6 +69,7 @@ class Touch:
         elif self._still_since is None:
             self._still_since = now
         elif now - self._still_since >= SETTLE_S:
-            out.append(("set_down", {"text": "I've been put down and I'm still again."}))
-            self.held, self._rest = False, (tilt, heading, dict(joints))
+            if self._carried:
+                out.append(("set_down", {"text": "I've been put down and I'm still again."}))
+            self.held, self._carried, self._rest = False, False, (tilt, heading, dict(joints))
         return out

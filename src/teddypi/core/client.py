@@ -111,6 +111,10 @@ class LabClient:
     def save(self, move: dict, note: str = "") -> dict:
         return self.call("save", move=move, note=note)
 
+    def rename(self, name: str, new: str) -> dict:
+        """One of these gets another name."""
+        return self.call("rename", timeout=10, name=name, new=new)
+
     def vary(self, name: str, usually: bool = False, **how) -> dict:
         """See `BodyClient.vary`."""
         return self.call("vary", timeout=90, name=name, usually=usually, **how)

@@ -13,6 +13,8 @@ and a battery report every 100 ms.
 Events it listens to (core.bus), so a test or a brain can do to the simulated Teddy what a person does to the real one:
     sim.push   {"n": 8, "deg": 90, "ms": 150}        a shove at the chest; deg 0 = from behind, 90 = to his left
     sim.place  {"start": "on_back"}                  put him down again: standing, on_back, face_down, on_side
+    sim.hands  {"way": [[0.8, {"left_elbow": 60}], [1.5, {"left_elbow": 10}]]}   somebody moves his limbs: so many seconds
+                                                     later the joints are there (degrees), and after the last they let go
 It publishes `sim.truth` twice a second: where he really is, which the real robot cannot know.
 """
 
@@ -46,6 +48,7 @@ MOVE_S, SHORT_S = 0.00087, 0.00052  # a move (10 bytes) and any other command (6
 IMU_S, BATTERY_S = 1 / 102, 0.1
 BEGINS_S = 0.019  # a servo takes so long to set out: on Teddy all 16 did 27 ms after their goals were sent
 MAX_SPEED = 1250.0  # counts/s (300 deg/s)
+HAND, HAND_NM = 12.0, 1.5  # N m for each radian that a joint is not yet where somebody's hand takes it, and at the most
 IDS = range(1, 17)
 
 
@@ -156,6 +159,7 @@ class Physical:
         self.temps = dict.fromkeys(IDS, 32.0)
         self._t = time.monotonic()
         self._push: tuple[float, list[float]] | None = None
+        self._hands: list[tuple[int, tuple, tuple]] = []  # which joint, when, and how far turned (rad)
         self.servos = Servos(dict.fromkeys(IDS, 500.0))
         self.place(start)
 
@@ -170,6 +174,16 @@ class Physical:
     def push(self, n: float = 8.0, deg: float = 0.0, ms: float = 150) -> None:
         a = math.radians(deg + self.truth()["yaw_deg"])
         self._push = (time.monotonic() + ms / 1000, [n * math.sin(a), -n * math.cos(a), 0.0])  # at 0 he faces -y, left = +x
+
+    def hands(self, way: list) -> None:
+        from teddypi.lab.joints import JOINTS
+
+        now, at = time.monotonic(), self.d.qpos[self.p.qadr]
+        self._hands = []
+        for k, sid in enumerate(self.sids):
+            if path := [(now + s, math.radians(joints[j])) for s, joints in way if (j := JOINTS[sid].name) in joints]:
+                when, where = zip((now, float(at[k])), *path)
+                self._hands.append((k, when, where))
 
     @property
     def pos(self) -> dict[int, float]:
@@ -197,6 +211,11 @@ class Physical:
                 else:
                     self._push = None
                     d.xfrc_applied[self.p.torso] = 0
+            d.qfrc_applied[:] = 0
+            for k, when, where in self._hands:
+                if self._t < when[-1]:
+                    off = self.np.interp(self._t, when, where) - d.qpos[self.p.qadr[k]]
+                    d.qfrc_applied[self.p.dadr[k]] = max(-HAND_NM, min(HAND_NM, HAND * off))
             mj.mj_step(self.model, d)
             load = self.np.abs(d.actuator_force[self.p.act]) / self.p.torque_limit
             for k, s in enumerate(self.sids):  # warms with load squared, cools toward the room
@@ -267,7 +286,7 @@ class Emulator:
         if self._events:
             from teddypi.core import bus
 
-            bus.subscribe("sim.push", "sim.place", on_event=self._todo.append)
+            bus.subscribe("sim.push", "sim.place", "sim.hands", on_event=self._todo.append)
         next_imu = next_battery = next_truth = time.monotonic()
         while self._running:
             now = time.monotonic()
@@ -304,10 +323,7 @@ class Emulator:
 
     def _do(self, ev) -> None:
         try:
-            if ev.topic == "sim.push":
-                self.body.push(**ev.data)
-            else:
-                self.body.place(**ev.data)
+            getattr(self.body, ev.topic.removeprefix("sim."))(**ev.data)
         except (TypeError, KeyError, AttributeError) as e:
             log.warning("%s %s: %s", ev.topic, ev.data, e)
 

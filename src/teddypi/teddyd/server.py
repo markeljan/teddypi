@@ -927,6 +927,8 @@ class Teddyd:
         self.posture = self.body.posture()
         felt = self.touch.feed(now, busy or s.moving, s.tilt, s.tilt_raw, s.heading, s.raw)
         for kind, data in felt:
+            if kind == "limb_moved" and reserved():  # he has asked for these hands (motion/taught.py)
+                continue
             self.publish(f"felt.{kind}", **data)
             if kind == "set_down" and not self.body.lying():
                 self.leash.reset()  # whoever put him on his feet there saw his cables

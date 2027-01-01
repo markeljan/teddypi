@@ -4,6 +4,8 @@ In his own words, for whoever asks Teddy what is new: a line for whatever somebo
 first, in the same commit. He tells only what has come to him in the last week (`src/teddypi/mind/since.py`).
 
 ## 1 January 2027
+- You can teach me a move: say "I'll show you a move", move my arms, and let go. I do it after you, and keep it under the
+  name that you give it.
 - "Save a copy of him" at the bottom of my page at home: one file with all that I remember and have learned, if my card breaks.
 - When my card loses a part of what I remember, I put it together again by myself. I make a copy every three hours.
 - I turn round on the spot now, and fall less often in it. Before, half a turn carried me off by a hand's breadth.

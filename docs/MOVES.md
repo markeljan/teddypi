@@ -589,6 +589,31 @@ for twelve seconds.
 
 Nobody has stood in front of the real one for it yet.
 
+### A move from somebody's hands
+
+"Teddy, I'll show you a move" (`abilities/teaching.py`, `motion/taught.py`; 1 January, in the simulator only). He stands there
+with loose joints while somebody moves his arms. When they let go he does the same by himself and keeps it, under the name that
+they give it ("call it the Mark wave": `name_move`).
+
+- **What he feels.** While somebody moves a joint he reads all of them without a pause, some 25 times a second, and else five
+  times (`senses.LED`). It begins when a joint has gone 4 degrees and is over when nothing has moved for 2.5 s, when somebody
+  says that this was all, or after 18 s.
+- **What he makes of it.** Only the bends are left (`taught.bends`): he begins with both ends and adds the point where he would be
+  furthest beside their way, until no joint is more than 3 degrees beside it. Between them he glides (`motion/flow.py`), so the
+  trembling of a hand is gone. Where they have been quicker than 240 degrees a second he takes longer.
+- **Before his body does it** it goes through the simulator, like any move that he has made up. Where an arm would go through his
+  hip it goes 8 degrees further aside, and what does not hold for another reason becomes slower. Of 120 random lessons, with
+  one arm or both, strokes of 60 to 420 degrees a second, pauses and a trembling hand, he could do 118.
+- **In the whole simulated Teddy**, with hands that pull at his loose arms (`sim.hands` in `hal/emulator.py`), he has learned 21
+  other random lessons, seven of them on a carpet as hard as his. He began 2.5 to 6 s after the hands had let go, and his arms
+  went 1 to 3.6 degrees beside their way on average, 5 where one had to go aside.
+- **After that** it is a move like any other of his own. "Slower", "bigger", "now with the other hand" (`lab/vary.py`) worked with
+  all six that were tried. It can become his usual wave ("use that one from now on"), he does it when somebody wants to see all
+  his waves if its name says that it is one, and when he has nothing to do he learns it by heart (`lab/by_heart.py`).
+- **Only his arms.** His legs carry him while somebody moves them.
+
+Nobody has moved the arms of the real one for it yet.
+
 ### How steady gestures are
 
 **If they fall, they fall backward**, in the moment when he straightens up. In the typical world that hardly ever happens.

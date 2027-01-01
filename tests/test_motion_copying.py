@@ -3,6 +3,7 @@ wrists would be in his picture is reckoned through his lens, and the model is on
 
 import math
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,7 +11,7 @@ import pytest
 
 from teddypi.core.client import BodyError
 from teddypi.motion import copying, gait, neck
-from teddypi.motion.around import Ended, View
+from teddypi.motion.around import Ended, Turning, View
 from teddypi.teddyd.place import seen_from
 
 UPRIGHT = (-1.0, 0.0, 0.0)
@@ -104,7 +105,8 @@ class He:
         self.poses, self.k, self.refuses, self.tried, self.did, self.asked = poses, 0, refuses, [], [], 0
         self.fell = False
         self.lab = SimpleNamespace(try_move=self._try)
-        self.teddyd = SimpleNamespace(call=lambda op, **given: self.did.append(op) or {"job": None})
+        self.teddyd = SimpleNamespace(call=lambda op, **given: self.did.append(op) or {"job": None},
+                                      state=lambda: {"newest_job": 0})
 
     def _try(self, move, run):
         self.tried.append(move)
@@ -135,7 +137,8 @@ def he(monkeypatch):
             return {"person": False} if pose is None else seen(POSES[pose])
 
         him = SimpleNamespace(body=body, act=body.act, _seen=body._seen, glance=lambda tilt: body._seen(),
-                              takes_over=lambda: None, fell=lambda since: body.fell)
+                              takes_over=lambda: None, still_mine=lambda: None, fell=lambda since: body.fell, _job=0)
+        him.tries = partial(Turning.tries, him)
         monkeypatch.setattr(copying, "Turning", lambda _: him)
         monkeypatch.setattr(copying, "ask", ask)
         monkeypatch.setattr(copying, "ready", lambda job: None)

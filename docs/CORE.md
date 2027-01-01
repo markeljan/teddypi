@@ -150,7 +150,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 
 | Topic | From | Data |
 |---|---|---|
-| `felt.lifted`, `felt.tilted`, `felt.turned`, `felt.limb_moved`, `felt.set_down` | teddyd | `text` (a sentence), `deg`, `parts` |
+| `felt.lifted`, `felt.tilted`, `felt.turned`, `felt.limb_moved`, `felt.set_down` | teddyd | `text` (a sentence), `deg`, `parts`. `set_down`: he is still again, and may be somewhere else, so not when somebody has only moved his arms. `limb_moved`: not while somebody has the robot lock, for example to show him a move with their hands (`motion/taught.py`) |
 | `felt.slid` | teddyd | Somebody has pushed him over the carpet, 5 cm or more: `text` ("Someone moved me 12 cm back."), `cm` |
 | `felt.hands` | teddyd | What he feels between his hands while he picks something up or takes it (`motion/grip.py`): `text` ("I have it between my hands and am holding it out.", "My hands are empty now. Somebody must have taken it."), `job` |
 | `moving` | teddyd | A part of a move begins: `job`, `move`, its `frames` ([ms, servo positions]), with `balance` if the ankles of that leg (or both) balance on top of them, or `gait` and `count`, or `hands` (what they do goes by what they feel); `to_floor` (it takes him down to the floor or up from it, so leaning far is no fall) |

@@ -316,6 +316,20 @@ class Turning:
         self._bent, self._stands = ended + hold_s, True
         return job
 
+    def tries(self, move: dict, called: str = "the move") -> dict:
+        """Does a move that he has made up, if it holds up in the simulator: `LabClient.try_move`. That he takes up his stand for
+        it is no new wish of somebody."""
+        self.still_mine()
+        asked, teddyd = time.monotonic(), self.body.teddyd
+        got = self.body.lab.try_move(move, run=True)
+        if got["executed"]:
+            self._job = (job := got["body"]["job"])["id"]
+            if not got["body"]["ok"]:
+                raise Ended(cut_off(job, called, asked))
+        elif (newest := teddyd.state()["newest_job"]) > self._job and teddyd.job(newest)["label"] == "lab":
+            self._job = newest
+        return got
+
     def _until(self, enough: Callable[[BodyState, int], bool], move: str, count: int, hold_s: float, on: dict) -> dict:
         with bus.subscribe("moved", "errand") as ends:
             self.still_mine()

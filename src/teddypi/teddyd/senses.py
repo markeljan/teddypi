@@ -53,6 +53,7 @@ PUSHED_DPS = 16.0
 STILL_DPS = 6.0  # every gyro axis below this = not moving
 STANDS = -0.7  # x of `up` below this: less than 45 degrees from upright
 SWEEP_S = 0.2  # a round of position reads this often while nothing moves
+LED, LED_S = 4, 1.0  # counts from round to round: somebody moves a joint, and for so long he feels it as often as in a move
 READ_TIMEOUT_S = 0.025  # an answer takes 3 ms, plus 14 ms when a move for all 16 servos is on the bus before it
 MISSES = 3  # answers missed in a row before a servo counts as silent
 SILENT_S = 2.0  # after so long without a word about where it is, he says so
@@ -307,7 +308,7 @@ class Senses:
         for sid, cmd in [(i, BusCmd.READ_POSITION) for i in IDS] + both:  # everything once, at full speed
             if self._running and self._silent.get(sid, 0.0) <= time.monotonic():
                 self._ask(sid, cmd)
-        extra = itertools.cycle(both)
+        extra, before, led_t = itertools.cycle(both), {}, -math.inf
         while self._running:
             started = time.monotonic()
             for n, sid in enumerate(IDS):
@@ -323,7 +324,10 @@ class Senses:
             except Exception:  # whatever they make of it, he goes on feeling his joints
                 log.exception("after a round")
             self._keep()
-            rest = started + SWEEP_S - time.monotonic()
+            if any(v is not None and abs(v - (before.get(i) or v)) >= LED for i, v in self.raw.items()):
+                led_t = started
+            before = dict(self.raw)
+            rest = started + (SWEEP_S if started > led_t + LED_S else 0.0) - time.monotonic()
             while rest > 0 and not self.moving and self._running:
                 time.sleep(min(rest, 0.02))
                 rest = started + SWEEP_S - time.monotonic()

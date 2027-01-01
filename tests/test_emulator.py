@@ -3,9 +3,10 @@
 import time
 
 import pytest
+from conftest import needs_model
 
 from teddypi.hal.board import Board
-from teddypi.hal.emulator import Emulator, Puppet
+from teddypi.hal.emulator import Emulator, Physical, Puppet
 from teddypi.hal.proto import ACC_Z0, BusCmd
 
 
@@ -85,3 +86,17 @@ def test_the_pitch_gyro_comes_in_steps_like_on_teddy(wired):
     time.sleep(0.4)
     assert len({y for _, y, _ in seen}) > 5 and all(y % 15.625 == 0 for _, y, _ in seen)
     assert {round(x, 2) for x, _, _ in seen} == {-1.05}
+
+
+@needs_model
+def test_hands_move_a_loose_arm_and_let_go_of_it():
+    teddy, now = Physical(), time.monotonic()
+    loose = teddy.pos[6]
+    teddy.hands([[0.4, {"left_elbow": 50}], [0.6, {"left_elbow": 50}]])
+    angle = []
+    for k in range(1, 11):
+        teddy.advance(now + 0.1 * k)
+        angle.append(abs(teddy.pos[6] - loose) * 0.24)
+    assert 15 < angle[1] < 35 and angle[4] == pytest.approx(50, abs=5)
+    assert angle[-1] == pytest.approx(angle[5], abs=2)  # an arm stays where somebody has left it
+    assert teddy.truth()["tilt_deg"] < 5

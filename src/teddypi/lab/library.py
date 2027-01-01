@@ -20,6 +20,7 @@ import uuid
 from pathlib import Path
 
 from teddypi.core.files import add, keep, kept
+from teddypi.motion import usual
 from teddypi.motion.library import REPO_DATA_DIR
 
 from .moves import NAME_RE, MoveError, read_file, standing, validate
@@ -86,11 +87,20 @@ class Library:
                 raise MoveError(f"a move named {m['name']} exists; pass overwrite or choose another name")
             now, known = time.strftime("%Y-%m-%dT%H:%M:%S"), old if old and old["move"] == m else {}
             row = {"move": m, "created": old["created"] if old else now, "updated": now,
-                   "trials": known.get("trials") or {"ok": 0, "failed": 0}, "last_sim": known.get("last_sim"),
+                   "trials": known.get("trials") or self._tried(m), "last_sim": known.get("last_sim"),
                    **{k: known[k] for k in ("tested", "verified") if k in known},
                    "history": ((old or {}).get("history", []) + [{"t": now, "note": note[:200]}])[-50:]}
             keep(p, row)
         return {"saved": m["name"], "overwrote": bool(old)}
+
+    def _tried(self, move: dict) -> dict:
+        """How his body has done exactly this before it was kept: whoever makes up a move tries it first."""
+        count = {"ok": 0, "failed": 0}
+        for trial in self.trials(move["name"]):
+            with contextlib.suppress(MoveError, KeyError):  # it has forgotten that report
+                if not trial["broken_off"] and self.report(trial["report"])["compiled"]["move"] == move:
+                    count["ok" if trial["ok"] else "failed"] += 1
+        return count
 
     def delete(self, name: str) -> dict:
         p = self._path(name)
@@ -100,6 +110,24 @@ class Library:
         trash.mkdir(exist_ok=True)
         p.replace(trash / f"{name}-{int(time.time())}.json")  # kept, never silently destroyed
         return {"deleted": name}
+
+    def rename(self, name: str, new: str) -> dict:
+        """One of his own moves gets another name, and what was made out of it knows it by that. The move."""
+        was, path = self.moves_dir / f"{name}.json", self.moves_dir / f"{new}.json"
+        with self._lock:
+            if not (row := kept(was)):
+                raise MoveError(f"no self-made move {name!r}")
+            tags = row["move"]["tags"]
+            row["move"] = validate(row["move"] | {"name": new, "tags": [*(k for k in usual.kinds(new) if k not in tags), *tags]})
+            if self.has(new):
+                raise MoveError(f"there is a move named {new} already; choose another name")
+            keep(path, row)
+            was.unlink()
+            for p in self.moves_dir.glob("*.json"):
+                if (other := kept(p)) and (like := other["move"].get("like")) and like["move"] == name:
+                    like["move"] = new
+                    keep(p, other)
+        return row["move"]
 
     def note_sim(self, name: str, report: dict) -> None:
         p = self.moves_dir / f"{name}.json"

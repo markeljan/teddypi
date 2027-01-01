@@ -533,7 +533,8 @@ class Lab:
 
     def _dances(self) -> list[str]:
         """Those without a song of their own, in the order in which he would rather do them."""
-        his = [r["name"] for r in self.library.own() if re.fullmatch(r"dance_\d+", r["name"]) and not r["like"]]
+        his = [r["name"] for r in self.library.own()
+               if re.fullmatch(r"dance_\d+", r["name"]) and not r["like"] and "shown" not in r["tags"]]
         return sorted(random.sample(his := [*his, "dance_disco"], len(his)),
                       key=lambda d: self._danced.index(d) if d in self._danced else -1)
 
@@ -600,6 +601,14 @@ class Lab:
         self.emit("library", saved=m["name"])
         self._tell(m)
         return out
+
+    def rename_move(self, name: str, new: str) -> dict:
+        """One of his own moves is called otherwise from now on. His usual one for something stays that."""
+        m = self.library.rename(name, new)
+        usual.renamed(name, new)
+        self.emit("library", saved=new)
+        self._tell(m)
+        return {"renamed": new, "was": name}
 
     @staticmethod
     def _tell(m: dict) -> None:

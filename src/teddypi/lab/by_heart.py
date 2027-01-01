@@ -1,7 +1,8 @@
-"""What he learns by heart: the moves that he made out of others (vary.py), and any of his own that somebody has made his
-usual one (motion/usual.py). They go through the check of an everyday move, in 64 worlds. One that holds up carries
-`verified` from then on, and his body program plays it like those (teddyd/movebook.py): at once, without a try in the
-simulator before, out of the way he stands, and with his arms alone while he talks. All others stay with the lab.
+"""What he learns by heart: the moves that he made out of others (vary.py), those that somebody has shown him with their
+hands (motion/taught.py), and any of his own that somebody has made his usual one (motion/usual.py). They go through the
+check of an everyday move, in 64 worlds. One that holds up carries `verified` from then on, and his body program plays it
+like those (teddyd/movebook.py): at once, without a try in the simulator before, out of the way he stands, and with his arms
+alone while he talks. All others stay with the lab.
 
 When he knows all of them, he goes through the longer and shorter steps that somebody may ask for next (`likely` in
 steps.py), or they would have to wait for that check when they say "take bigger steps".
@@ -47,7 +48,8 @@ class ByHeart(threading.Thread):
         wanted, rows = set(usual.chosen().values()), []
         for path in self.library.moves_dir.glob("*.json"):
             row = kept(path) or {}
-            if ("like" in row.get("move", {}) or path.stem in wanted) and row.get("tested", {}).get("as") != as_now(path):
+            asked = "like" in (move := row.get("move", {})) or "shown" in move.get("tags", ()) or path.stem in wanted
+            if asked and row.get("tested", {}).get("as") != as_now(path):
                 rows.append((row["updated"], path.stem))
         return [name for _, name in sorted(rows, reverse=True) if name not in self._no]
 
