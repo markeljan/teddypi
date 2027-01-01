@@ -285,7 +285,11 @@ still knows how the move will end.
   as rarely in 40 counts. On carpets on which he rocks as on the real one, where he had gone over on his back in the
   first steps, that is once in 96 walks instead of 7 times. Feet that come up twice as high brought nothing more, and
   then his servos were at their limits with longer steps. Over a stiff cable of 5 mm he still falls in 29 of 192 tries
-  (52 before), so on his way to somebody he stops before one.
+  (52 before), so on his way to somebody he stops before one. Steps 25 or 40 percent longer throw him more often on such
+  a floor, 67 and 80 times in 240 over the same way instead of 49, and the fast walk in 50 of 144 tries of three counts:
+  a search of 45 rounds found one that is a fifth quicker, but none that falls less. The quick turn (9 of 192), the slow
+  one (3 of 96) and steps to the side (3 of 192) do not mind. After a fall among such ridges he stands again after the
+  first try in 143 of 160 worlds (151 on a flat floor).
 - **While he does not get on, his feet slide further**, up to two times as far as at first (`FURTHER`). A carpet that
   grips well needs that, and on a slippery one it would throw him: how far his feet slide decides how often he falls.
 - **While he walks he holds his direction with the edge of his sole** (`edge`, 31 December, not yet on the real carpet). He
