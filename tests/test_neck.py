@@ -942,7 +942,7 @@ def test_range_is_kept(narrow):
 
 
 def test_he_finds_out_how_far_his_head_goes(tmp_path, narrow):
-    """Mark, 2026-12-23: it goes further than 20 degrees, he may try, but not too far."""
+    """The owner, 2026-12-23: it goes further than 20 degrees, he may try, but not too far."""
     head = Head(end=31.0)
     n = make(head, tmp_path)
     got = n.reach(1)

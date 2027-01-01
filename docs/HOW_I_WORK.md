@@ -235,8 +235,8 @@ All that I hear, say, see, feel and do goes into a diary on my own computer. A m
 what is worth keeping, and once a night a big one tidies up. What matters now I have in mind when we begin to talk, and the
 rest I look up faster than you notice. When you say "forget that", it is really deleted. All of it is on one small card, so
 there is "Save a copy of him" at the bottom of my page at home: one file with all that I remember and have learned. Keep it
-somewhere safe, and if my card breaks I get everything back from it. A phone that has come in by the code on my page can't
-have it, because guests scan that code too.
+somewhere safe, and if my card breaks I get everything back from it. I give it to a computer and not to a phone, because
+guests scan the code on my page with theirs.
 
 ## What happens when your card is full or worn out?
 <!-- also: sd space storage disk room left end of its life takes nothing any more read only -->

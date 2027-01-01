@@ -279,7 +279,7 @@ def test_what_is_not_there_he_does_not_find(he):
     him = he(("the blue ball", 0.8, 0.0, 0.045))
     with pytest.raises(AbilityError, match="don't see the red ball"):
         things.find_thing("the red ball")
-    assert 5 <= him.asked["point"] <= 14 and him.at[2] > 200  # once around
+    assert 5 <= him.asked["point"] <= 15 and him.at[2] > 200  # once around: seven ways at most, and two to a look
     _until(lambda: abs(him.at[2] - 360) <= 10 and him.head == {"pan": 0.0, "tilt": 0.0})  # to look at whoever has asked him
 
 

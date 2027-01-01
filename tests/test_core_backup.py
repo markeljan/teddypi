@@ -56,12 +56,14 @@ def test_on_a_new_card_he_has_all_of_it_again(his, tmp_path):
     (backup.REPO / "hum.py").write_text("hm")
     git(backup.REPO, "add", "hum.py")
     git(backup.REPO, "commit", "-q", "-m", "live: hums")
+    (backup.REPO / ".env").write_text("# his voice\nVOICE_KEY=his-voice\nOTHER_KEY=\n")
     made = b"".join(backup.pack())
     with zipfile.ZipFile(io.BytesIO(made)) as z:
         says, names = z.read("READ ME.txt").decode(), set(z.namelist())
     assert names == {"READ ME.txt", "code.bundle", "brain/memory.sqlite", "settings.json", "lab/moves/my_wave.json",
                      "abilities/room_map/home/1.jpg"}
     assert all(name in says and text.encode() not in made for name, text in KEYS.items())
+    assert ".env: VOICE_KEY\n" in says and "his-voice" not in says and "OTHER_KEY" not in says
     (tmp_path / backup.name()).write_bytes(made)
 
     new = his("new")
@@ -121,7 +123,8 @@ def test_anything_else_changes_nothing(his, tmp_path):
 
 
 def test_his_page_gives_it_to_whoever_has_his_own_key(his):
-    """The code on the page is there for a guest's phone too, which keeps the key that it has read there."""
+    """The code on the page is there for a guest's phone too, which keeps the key that it has read there. Before, that was his
+    own."""
     from types import SimpleNamespace
 
     import segno
@@ -140,5 +143,7 @@ def test_his_page_gives_it_to_whoever_has_his_own_key(his):
     assert page.get("/api/phone.svg").content == drawn.getvalue()
     assert guest.get(code).status_code == guest.get("/made/", headers=html).status_code == 200
     refused = guest.get("/copy", headers=html)
-    assert refused.status_code == 403 and "needs his own link" in refused.text and "secret" not in str(guest.cookies)
+    assert refused.status_code == 403 and "with his own link" in refused.text and "secret" not in str(guest.cookies)
+    for phone in ("iPhone; CPU iPhone OS 20_1 like Mac OS X) Mobile/15E148 Safari/604.1", "Linux; Android 16; K) Chrome/144.0"):
+        assert page.get("/copy", headers={"user-agent": f"Mozilla/5.0 ({phone}"}).status_code == 403
     assert page.get(code).status_code == page.get("/copy").status_code == 200  # whoever had his own key keeps it

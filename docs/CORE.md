@@ -343,8 +343,8 @@ No brain is needed for these and none can switch them off:
   nothing any more. Not in it: keys and sign-ins (whatever only he may read, mode 0600), the films and measurements of his last
   moves, the simulator's model. He sends it nowhere by himself, because it says all that he has heard, and it takes his own
   key, which is in the address that `teddypi-lab link` prints: the code on his page holds another one that opens everything
-  else, because guests scan it too. `tools/put_back.sh FILE` gives it back to him, those branches as `refs/copy/NAME`, and
-  keeps what it takes the place of.
+  else, because guests scan it too. No phone gets it: until January 1, 2027 that code had his own key in it.
+  `tools/put_back.sh FILE` gives it back to him, those branches as `refs/copy/NAME`, and keeps what it takes the place of.
 - **Switched on**, he hears and answers as soon as there is a way out of the house, by cable or by Wi-Fi, and hears 40 s
   after the switch in any case (`teddypi-voice.service`). `network-online.target` waits for both of them, for a weak Wi-Fi
   up to a minute. As soon as he could answer he says so, once ("I'm awake.", docs/BRAIN.md).

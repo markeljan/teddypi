@@ -1,7 +1,7 @@
 """Everything he remembers and has learned, as one file to keep somewhere else. All of it lies on one SD card, in a robot that
 is switched off by cutting its power, and it is gone with that card.
 
-His page at home gives it to whoever has his own key ("Save a copy of him": /copy), not the one that guests scan there.
+His page at home gives it to a computer with his own key ("Save a copy of him": /copy), not with the one that guests scan.
 tools/put_back.sh puts it back, also onto a new card. It is an ordinary ZIP file: everything lies in it as in his own folder
 (core.paths.user_dir), and `code.bundle` has the branches of his code that are not on GitHub.
 """
@@ -39,7 +39,7 @@ To put it back, also onto a new SD card once he has been set up on it, type this
 
 If your computer has unpacked the file, compress the folder again first. Whatever it takes the place of is kept on the robot.
 
-Passwords, keys and sign-ins are not in it. These files of his stay with him, because only he may read them:
+Passwords, keys and sign-ins are not in it, because only he may read them. On a new card he needs them again. These were his:
 {secret}
 """
 
@@ -104,6 +104,10 @@ def _files() -> tuple[list[Path], list[str]]:
                     files.append(path)
                 else:
                     secret.append(str(path.relative_to(user_dir())))
+    secret += map(str, sorted((Path.home() / ".config/teddypi").glob("*")))
+    with contextlib.suppress(OSError):  # and the names alone of the keys in there
+        lines = [line.partition("=") for line in (REPO / ".env").read_text().splitlines()]
+        secret += [f"{REPO / '.env'}: {key}" for key, _, value in lines if key.isidentifier() and value]
     return files, secret
 
 

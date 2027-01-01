@@ -59,8 +59,10 @@ NOT_SO = """<!doctype html><meta name=viewport content="width=device-width"><tit
 <p>{}</p><p>On the robot, <code>teddypi-lab link</code> prints the link.</p>"""
 NO_KEY = NOT_SO.format("This page needs Teddy's key", "Open it with the link that carries the key. On a computer that already "
                        "shows Teddy, press &ldquo;On your phone&rdquo; and scan the code.")
-NO_COPY = NOT_SO.format("A copy of Teddy needs his own link", "It holds all that he has ever heard, and the code that you have "
-                        "scanned is there for guests too. It opens everything else. Open his own link once in this browser.")
+NO_COPY = NOT_SO.format("A copy of Teddy goes to a computer, with his own link", "It holds all that he has ever heard, "
+                        "and guests scan the code on his page with their phones. So no phone gets it, and that code opens "
+                        "everything else. Open his own link once in a browser on your computer.")
+PHONE = re.compile("Mobi|Android")  # as browsers call themselves. Until January 1, 2027 that code had his own key in it
 
 
 class Hub:
@@ -472,7 +474,7 @@ def create_app(lab, agent, token: str | None = None) -> Starlette:
 
     async def copy(request: Request) -> Response:
         """All that he remembers and has learned, as one file."""
-        if key_of(request) != token:
+        if key_of(request) != token or PHONE.search(request.headers.get("user-agent", "")):
             return HTMLResponse(NO_COPY, status_code=403)
         return StreamingResponse(backup.pack(), media_type="application/zip", headers={
             "Content-Disposition": f'attachment; filename="{backup.name()}"', "Cache-Control": "no-store"})

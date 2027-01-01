@@ -2076,13 +2076,14 @@ def neck(narrow, teddy, monkeypatch):
                     return Look(pan=head.neck.angle["pan"], tilt=head.neck.angle["tilt"], why="stopped")
                 time.sleep(0.03)
             pan, tilt = (max(RANGE[k][0], min(RANGE[k][1], v)) for k, v in (("pan", pan), ("tilt", tilt)))
-            head.neck.angle, head.neck.command = {"pan": pan, "tilt": tilt}, {"pan": pan, "tilt": tilt}
+            head.neck.angle, head.neck.command, head._sent = ({"pan": pan, "tilt": tilt} for _ in range(3))
             time.sleep(0.15)  # it comes to rest
             went.append((round(pan), round(tilt)))
             return Look(ok=True, pan=pan, tilt=tilt, seen=True)
         finally:
             head.neck.moving = False
-    head.pan_ok, head.neck.off, head.goal, head.neck.command = True, {}, {"pan": 0.0, "tilt": 0.0}, {"pan": 0.0, "tilt": 0.0}
+    head.goal, head.neck.command, head._sent = ({"pan": 0.0, "tilt": 0.0} for _ in range(3))
+    head.pan_ok, head.neck.off = True, {}
     head.neck.range["pan"] = RANGE["pan"]
     monkeypatch.setattr(head.neck, "aim", aim)
     return went
