@@ -1088,6 +1088,7 @@ class Teddyd:
         """Everything at once, from the last readings (temperatures at most a few seconds old, the rest much newer)."""
         b, s, cur = self.body, self.body.senses, self.doing
         now, tilt, raw, trend, posture = time.monotonic(), s.tilt, s.tilt_raw, self.pulse.per_hour, b.posture()
+        head = self.head.state()
         return {
             "busy": cur is not None or not self.queue.empty(), "job": cur.public() if cur else None,
             "newest_job": self.newest,  # also while it waits for the one before it
@@ -1102,7 +1103,7 @@ class Teddyd:
             "numb": b.numb(),  # joints that do not answer; whether their motors are on nobody knows
             "hottest": None if (hot := b.hottest()) is None else list(hot),
             "sensors_age_s": round(now - min(s.temp_t.values()), 1) if all(s.temp_t.values()) else None,
-            "head_deg": self.head.neck.state()["head_deg"], "head": self.head.state(),
+            "head_deg": head["head_deg"], "head": head,
             "camera": self.camera.status() if self.camera else {"ok": False, "device": None},
             "tether": self.tether(), "stop_latched": self.stop_latched, "mode": self.mode,
             "idle_s": round(now - self.last_life, 1),

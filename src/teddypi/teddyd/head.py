@@ -331,8 +331,10 @@ class Head:
             return cut
 
     def state(self) -> dict:
-        s = self.neck.state()
-        return {**s, "goal_deg": {k: round(v, 1) for k, v in self.goal.items()}, "wish": self.wishes,
-                "head_pose_known": self.revision > 0,
-                "head_revision": self.revision, "head_moving": s["moving"] or time.monotonic() < self.settled_at,
-                "head_settled_at": self.settled_at, "pan_ok": self.pan_ok}
+        angles = lambda d: {k: round(v, 1) for k, v in d.items()}  # noqa: E731
+        with self._cond:  # where the last pulse sent it, its number and when it will have got there belong together
+            s = self.neck.state()
+            return {**s, "head_deg": angles(self._sent), "goal_deg": angles(self.goal), "wish": self.wishes,
+                    "head_pose_known": self.revision > 0,
+                    "head_revision": self.revision, "head_moving": s["moving"] or time.monotonic() < self.settled_at,
+                    "head_settled_at": self.settled_at, "pan_ok": self.pan_ok}

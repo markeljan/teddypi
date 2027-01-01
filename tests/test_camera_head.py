@@ -493,6 +493,19 @@ def test_only_the_asked_axis_moves_once(watching):
     assert heads(watching) == [{1: round(CENTRE_US["tilt"] - 45 * US_PER_DEG)}]
 
 
+def test_where_his_head_was_sent_and_the_number_of_that_pulse_are_told_together(watching, monkeypatch):
+    """A picture is kept with both. For a moment the new angles stood beside the number of the pulse before."""
+    head, done, seen = watching.d.head, [], {}
+    send = head.board.head
+    monkeypatch.setattr(head.board, "head", lambda ms, pulses: (time.sleep(0.05), send(ms, pulses)))
+    head.gesture("look_down", done=done.append)
+    while not done:
+        now = head.state()
+        seen.setdefault(now["head_revision"], set()).add(now["head_deg"]["tilt"])
+        time.sleep(0.001)
+    assert done[0].ok and len(seen) > 1 and all(len(at) == 1 for at in seen.values())
+
+
 def test_asked_to_look_further_he_says_where_his_neck_ends(narrow, watching):
     """"Turn your head left", "a little more left" (2026-12-23): the second time nothing moved, and he did not know why."""
     ask = lambda: BodyClient().call_tool("act", {"move": "look_left"})  # noqa: E731
