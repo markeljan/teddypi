@@ -3625,7 +3625,7 @@ def test_he_does_not_change_an_alarm_forever(house):
     asyncio.run(run())
 
 
-def test_what_he_has_announced_he_does(house, monkeypatch):
+def test_what_he_has_announced_he_does(house, neck, monkeypatch):
     """"Looking straight. Now the turn." And there was no turn, because he had called for the look alone (2026-12-28)."""
     async def run():
         async with house() as h:
