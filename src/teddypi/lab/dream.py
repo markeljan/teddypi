@@ -74,6 +74,7 @@ TRY_WORLDS, FINAL_WORLDS, HOLDS_UP = 10, 64, 0.9
 MAKES_UP_S = 300.0  # so long at most for a dance somebody asked for, until he has one, and for better steps
 MOVES_DEG = 1.5  # joints that never move further than this are left out of a saved move
 LOOK_EVERY, STOOD = 14, 6  # simulator steps between two looks at a dream, and looks in a row, to call it standing
+LEANS_DEG, CLEAR_CM = 45, 2  # he leans no further than this, and a foot that he shows somebody is so high above the floor
 OTHER = {"left": "right", "right": "left", "both": "both", "": ""}  # legs, seen in a mirror
 
 
@@ -86,6 +87,7 @@ class Effect:
     travels: bool = False  # it takes him somewhere
     least: int = 1  # fewer steps than this are not worth a place in the library
     lifts: bool = False  # a foot leaves the floor for it
+    leans: bool = False  # far over, that is what it is about
     composed: bool = False  # put together from the others (dance.py). They are numbered, and `says` tells their seconds
 
     def amount(self, steps: int) -> str:
@@ -100,10 +102,10 @@ EFFECTS = {e.name: e for e in (
     Effect("go_left", 2, "cm", "move {} cm to the left", True),
     Effect("go_right", 2, "cm", "move {} cm to the right", True),
     Effect("crouch", 1, "cm", "crouch {} cm down and come back up", least=2),
-    Effect("lean_forward", 5, "deg", "lean {} degrees forward and straighten up", least=2),
-    Effect("lean_back", 5, "deg", "lean {} degrees back and straighten up", least=2),
-    Effect("lean_left", 5, "deg", "lean {} degrees to the left and straighten up", least=2),
-    Effect("lean_right", 5, "deg", "lean {} degrees to the right and straighten up", least=2),
+    Effect("lean_forward", 5, "deg", "lean {} degrees forward and straighten up", least=2, leans=True),
+    Effect("lean_back", 5, "deg", "lean {} degrees back and straighten up", least=2, leans=True),
+    Effect("lean_left", 5, "deg", "lean {} degrees to the left and straighten up", least=2, leans=True),
+    Effect("lean_right", 5, "deg", "lean {} degrees to the right and straighten up", least=2, leans=True),
     Effect("left_foot_up", 1, "cm", "stand on the right foot and lift the left one {} cm", lifts=True),
     Effect("right_foot_up", 1, "cm", "stand on the left foot and lift the right one {} cm", lifts=True),
     Effect("left_hand_up", 4, "cm", "raise the left hand {} cm", least=3),
@@ -115,9 +117,11 @@ EFFECTS = {e.name: e for e in (
     Effect("left_hand_out", 4, "cm", "reach {} cm out to the left with the left hand", least=2),
     Effect("right_hand_out", 4, "cm", "reach {} cm out to the right with the right hand", least=2),
     Effect("both_hands_out", 4, "cm", "spread both arms {} cm", least=2),
+    Effect("both_hands_down", 2, "cm", "bend down until both hands are {} cm lower", least=2, leans=True),
     Effect("bob", 1, "x", "bob down and up {} times", least=2),
     Effect("sway", 1, "x", "sway from side to side {} times", least=2),
     Effect("flap", 1, "x", "flap both arms {} times", least=2),
+    Effect("circle", 1, "x", "circle {} times with the hips", least=2),
     Effect("left_foot_ahead", 1, "cm", "stand with the left foot {} cm ahead and take it back", least=2, lifts=True),
     Effect("right_foot_ahead", 1, "cm", "stand with the right foot {} cm ahead and take it back", least=2, lifts=True),
     Effect("feet_apart", 1, "cm", "stand with the feet {} cm further apart and come back", least=2, lifts=True),
@@ -125,6 +129,12 @@ EFFECTS = {e.name: e for e in (
     Effect("on_right_leg", 1, "s", "balance on the right leg for {} s", least=2, lifts=True),
     Effect("left_kick", 2, "cm", "kick {} cm forward with the left foot", least=2, lifts=True),
     Effect("right_kick", 2, "cm", "kick {} cm forward with the right foot", least=2, lifts=True),
+    Effect("left_foot_out", 2, "cm", "lift the left foot {} cm out to the side", least=2, lifts=True),
+    Effect("right_foot_out", 2, "cm", "lift the right foot {} cm out to the side", least=2, lifts=True),
+    Effect("left_foot_back", 2, "cm", "lift the left foot and stretch it {} cm back", least=2, lifts=True, leans=True),
+    Effect("right_foot_back", 2, "cm", "lift the right foot and stretch it {} cm back", least=2, lifts=True, leans=True),
+    Effect("left_leg_crouch", 1, "cm", "crouch {} cm down on the left leg alone", least=2, lifts=True),
+    Effect("right_leg_crouch", 1, "cm", "crouch {} cm down on the right leg alone", least=2, lifts=True),
     Effect("dance", 1, "s", "dance for {} seconds to a tune of its own", composed=True),
 )}
 
@@ -172,11 +182,16 @@ def effects(t: Trace) -> dict[str, np.ndarray]:
     out["feet_apart"] = _stood(gap[..., 0], feet, tilt)
     out["bob"] = _swings(-z, 1.5)[0]
     out["sway"] = (sum(_swings(t["com"][..., 0] * 100, 2.5)) + 1) // 2  # left, right, left, right: twice
+    out["circle"] = _rounds(t.qpos[..., :2] * 100, np.where(tilt < 30, 1.5, np.inf))
     for k, side in enumerate(("left", "right")):
         foot = (t[f"{side[0]}_pos"] - t[f"{side[0]}_pos"][:, :1]) * 100
         lifted = feet[..., 1 - k] & ~feet[..., k]
         out[f"{side}_foot_up"] = peak(foot[..., 2] * steady * np.where(lifted, 1, np.nan))
         out[f"{side}_kick"] = peak(-foot[..., 1] * steady * np.where(lifted, 1, np.nan))
+        high = np.where(lifted & (foot[..., 2] > CLEAR_CM), 1, np.nan)
+        out[f"{side}_foot_out"] = peak(foot[..., 0] * (1 - 2 * k) * steady * high)
+        out[f"{side}_foot_back"] = peak(foot[..., 1] * np.where(tilt < LEANS_DEG, 1, np.nan) * high)
+        out[f"{OTHER[side]}_leg_crouch"] = peak((z[:, :1] - z) * steady * high)
         out[f"on_{OTHER[side]}_leg"] = _longest(lifted & (tilt < 30)) * t.p.dt
         out[f"{side}_foot_ahead"] = _stood(-gap[..., 1] * (1 - 2 * k), feet, tilt)
         hand = (t[f"{side[0]}_hand"] - t[f"{side[0]}_hand"][:, :1]) * 100
@@ -187,6 +202,8 @@ def effects(t: Trace) -> dict[str, np.ndarray]:
         a, b = out[f"left_hand_{way}"], out[f"right_hand_{way}"]
         out[f"both_hands_{way}"] = peak(np.minimum(a, b))
         out[f"left_hand_{way}"], out[f"right_hand_{way}"] = peak(a), peak(b)
+    above = [z + (t[f"{side}_hand"] * up[..., [1, 2, 0]] * [-100, 100, -100]).sum(-1) for side in "lr"]  # the floor
+    out["both_hands_down"] = peak(np.minimum(*(h[:, :1] - h for h in above)))
     return {k: np.where(t.finite, v, 0.0) for k, v in out.items()}
 
 
@@ -206,6 +223,18 @@ def _swings(x: np.ndarray, size: float) -> tuple[np.ndarray, np.ndarray]:
         ups, downs, way = ups + up, downs + down, np.where(up, 1, np.where(down, -1, way))
         low, high = np.where(down, now, low), np.where(up, now, high)
     return ups, downs
+
+
+def _rounds(at: np.ndarray, far: np.ndarray) -> np.ndarray:
+    """How many times without a break every run went round the middle of its way, never nearer to it than `far`."""
+    at, far = at[:, ::LOOK_EVERY], far[:, ::LOOK_EVERY]
+    x, y = np.moveaxis(at - (at.max(1, keepdims=True) + at.min(1, keepdims=True)) / 2, -1, 0)
+    out, angle = np.hypot(x, y) >= far, np.arctan2(y, x)
+    on = (np.diff(angle, axis=1) + np.pi) % (2 * np.pi) - np.pi
+    goes = out[:, 1:] & out[:, :-1] & (np.abs(on) < np.pi / 2)
+    n = np.cumsum(np.where(goes, on, 0), 1)
+    began = np.maximum.accumulate(np.where(goes, 0, np.arange(goes.shape[1])), 1)
+    return np.abs(n - np.take_along_axis(n, began, 1)).max(1) / (2 * np.pi)
 
 
 def _longest(on: np.ndarray) -> np.ndarray:
@@ -261,6 +290,7 @@ class Mind:
         self.elites: dict[tuple[str, int], Elite] = {}
         self.ideas: list[Idea] = [Idea(np.zeros((1, 16)), np.array([600]), np.array([0]), "standing")]
         self.wish: Idea | None = None  # what somebody asked him to think about
+        self.other_side: list[Idea] = []  # what he found last to the left, to the right, and the other way round
         self.free: Callable[[str], bool] = lambda name: True  # may something new have this name?
         self.tried = self.rounds = 0
         self.checkpoint: Callable[[], None] | None = None
@@ -431,7 +461,7 @@ class Mind:
         drift = 0.4 * abs(got["turn_left"]) if effect.travels and "turn" not in effect.name else 0
         return -(3 * idea.seconds + 0.02 * np.abs(np.diff(idea.angles, axis=0, prepend=0)).sum()
                  + travel + drift + 20 * row["torque_saturation_s"] + (2 if idea.leg else 0)
-                 + (0 if effect.name.startswith("lean") else 0.3 * row["max_tilt_deg"]))
+                 + (0 if effect.leans else 0.3 * row["max_tilt_deg"]))
 
     def round(self, about: str | None = None, kids: int = KIDS, another: bool = False) -> list[tuple[str, int]]:
         """One round of thinking. Returns the steps he can do now and could not (or not as well) before. another: somebody
@@ -442,6 +472,8 @@ class Mind:
             return self._dance(another)
         parents = self._parents(kids, about)
         ideas = [self.vary(a, parents[(i + 1) % kids][0]) for i, (a, _) in enumerate(parents)]
+        n = len(other := self.other_side[:kids // 2])
+        parents[:n], ideas[:n] = [(i, None) for i in other], other
         compiled, rows, got = self.play(ideas)
         found: dict[tuple[str, int], tuple[float, int]] = {}
         for name, e in EFFECTS.items():
@@ -455,6 +487,8 @@ class Mind:
         better = self._keep([(k, ideas[found[k][1]], found[k][0]) for k in order])
         self.rounds += 1  # an interrupted batch leaves the same effect due next time
         brought = {found[k][1] for k in better}
+        sided = dict.fromkeys(found[k][1] for k in better if "left" in k[0] or "right" in k[0])
+        self.other_side = [ideas[i].copy(angles=mirrored(ideas[i].angles), leg=OTHER[ideas[i].leg]) for i in sided]
         i = found[better[0]][1] if better else int(self.rng.integers(kids))
         self.scene = ideas[i], does(better[0], ideas[i]) if better else f"what if ... ({ideas[i].origin})"
         for i, (_, e) in enumerate(parents):
@@ -527,7 +561,7 @@ class Mind:
 
 def limits_for(effect: Effect | None) -> dict:
     """What the gate allows a move that is for this. None: anything that ends on his feet (before he knows what for)."""
-    tilt = 45 if effect is None or effect.name.startswith("lean") else 25 if effect.travels else 20
+    tilt = LEANS_DEG if effect is None or effect.leans else 25 if effect.travels else 20
     return {"max_tilt_deg": tilt, "allow_ground_contact": False, "locomotion": effect is None or effect.travels}
 
 

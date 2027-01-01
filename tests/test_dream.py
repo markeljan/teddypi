@@ -405,6 +405,9 @@ def test_what_counts_is_how_long_how_far_and_that_he_stands(world):
     _, _, got = mind.play([known(name) for name in names], [like_his] * len(names))
     assert 5 < got["on_left_leg"][0] < 7 and got["on_right_leg"][0] < 0.3
     assert 4 < got["right_kick"][1] < 7 and got["left_kick"][1] < 1 and 2 < got["on_left_leg"][1] < 4
+    assert 1 < got["right_foot_out"][0] < 3 and got["left_foot_out"][0] < 0.5 and got["left_leg_crouch"][0] < 2
+    assert 4 < got["right_foot_back"][1] < 9 and got["left_foot_back"][1] < 0.5  # before it swings ahead
+    assert got["both_hands_down"][5] > 10 and got["both_hands_down"][2] < 3
     assert got["both_hands_out"][2] > 8 and got["both_hands_out"][1] < 4
     assert [[got[k][i] for k in ("sway", "flap", "bob")] for i in (3, 4, 5)] == [[2, 0, 0], [0, 5, 0], [0, 1, 1]]
     polished = [Variant(friction=0.2, stiffness=2.3)] * 2  # there his feet slide where they are told
@@ -416,6 +419,9 @@ def test_what_counts_is_how_long_how_far_and_that_he_stands(world):
     feet[2, 140:160], tilt[3, 100:200] = False, 40  # but one lifts a foot meanwhile, and one is falling
     assert dream._stood(apart, feet, tilt).round(1).tolist() == [0, 5, 0, 0]
     assert dream._longest(np.array([[1, 1, 0, 1, 1, 1], [0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]], bool)).tolist() == [3, 0, 6]
+    around = np.linspace(0, 6 * np.pi, 1400)
+    way = 3 * np.stack([np.cos(around), np.sin(around)], -1)[None]
+    assert [dream._rounds(way * size, np.full((1, 1400), 1.5))[0].round() for size in (1, (1, 0.2), 0.4)] == [3, 0, 0]
     there_and_back = np.array([[0, 3, 0, 3, 1, 3, 0], [0, 2, -2, 2, -2, 0, 0], [0, 1, 0, 1, 0, 1, 0]], float).repeat(20, axis=1)
     assert [n.tolist() for n in dream._swings(there_and_back, 3)] == [[2, 1, 0], [2, 2, 0]]
 
