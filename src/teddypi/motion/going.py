@@ -78,7 +78,7 @@ THICK_CM, PAST_CM = 20, 30  # so much further than where it begins lies what he 
 PASSES, LEG_CM = 3, 100  # so many times in a row he walks along it, so far at most each time, then he gives up
 FAST_SPARE_CM = 20  # ... when he walks fast: that takes him a third further or less far than he means to
 UNREAD_CM = 16  # so far he goes before somebody has read his picture of the floor: nothing in it is nearer than BLIND_CM
-STOPS_CM = 1  # so far he still goes when he stops in the middle of a step
+STOPS_CM, BACKS_CM = 3, 1  # so far he still goes when he stops in the middle of a step, ahead and back
 AGAIN_CM = 30  # with so little left of the floor he has seen he stands and looks, unless he knows what is there
 LEAST_CM = 100 * ABOUT_M  # for less than that he does not begin to walk
 READ_S, EARLY_S = 4.0, 3.0  # so long until somebody has read a picture; and he takes the next one that much earlier still
@@ -470,7 +470,7 @@ class Floor:
             if more + each <= (left := self._left(self.stands)):
                 break
         if self.look:  # he begins so late that somebody has read it before he would have to stop again
-            self.look.wait(READ_S - SWAYS_S - (not self.turning.bent) * BENDS_S - STEP_S * (left - more) / each)
+            self.look.wait(READ_S - SWAYS_S - (not self.turning.bent) * BENDS_S - STEP_S * (left - STOPS_CM - more) / each)
         if left >= LEAST_CM:
             went = _steps(self.turning, self.move, max(1, min(FAR, math.ceil((left - more) / each))), more, self)
             self.stands = _now(body).place  # as he counted: he has not looked at the carpet yet
@@ -685,7 +685,7 @@ class Backwards:
         (left, aim), t = self._aim(x, y), time.monotonic()
         if left < self.step[1] - 100 * ABOUT_M:
             self.step = t, left
-        if now.tilt > FELL_DEG or left <= STOPS_CM or t > self.step[0] + STUCK_S:
+        if now.tilt > FELL_DEG or left <= BACKS_CM or t > self.step[0] + STUCK_S:
             return True
         if t >= self.told + TELL_S:
             self.told = t

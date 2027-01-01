@@ -187,8 +187,8 @@ ELSEWHERE = (*ALL_OF_HIM, *WAYS, *TO_THE_FLOOR, "stand", "rest", *EYES)  # after
 TO_SEE = "turn_", "quick_", "face_", "get_up", *EYES  # with these he comes to see something
 TO_SEE_MORE = "look_up", "look_down"  # ... and with these he looks for what was not in the picture
 # With these his feet slip, or his carpet gives way (2026-12-24): his body has to do them so often before he offers them
-LEARNING = {*QUICK, *QUICK.values(), "walk_backward", "brace", "kick_left", "kick_right", "kick_right_hard", "one_leg_left", "one_leg_right",
-            "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
+LEARNING = {*QUICK, *QUICK.values(), "walk_backward", "brace", "kick_left", "kick_right", "kick_left_hard", "kick_right_hard",
+            "one_leg_left", "one_leg_right", "pose_crane", "pose_disco", "dance_disco", "model", "take", "pick_up"}
 TAKES = {FACE: {"turn_left", "turn_right"}, COME: QUICK.keys(), HOME: {*QUICK, *WAYS} - {"walk_fast"},  # made of these
          TO_MUSIC: {"dance_disco"}}
 OFTEN, SELDOM = 3, 10  # ... and whatever throws him over more than once in so many times he is still learning

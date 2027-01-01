@@ -86,7 +86,7 @@ def test_whoever_builds_him_something_with_eyes_tries_it_in_that_room():
         assert him.act("wave", wait=True)["state"] == "done" and bus.recent("felt.set_down", n=1)
         assert "my cables would wind around me" in him.turn(150)["why"]  # as the real one
         him.turn(-him.now().place[2])
-        was, went = him.now().place, him.act("walk_forward", 3)["went_cm"][0] / 100
+        was, went = him.now().place, him.act("walk_forward", 3, wait=True)["went_cm"][0] / 100
         time.sleep(0.1)
         assert abs(was[2]) < 15 and him.now().place[0] - was[0] == pytest.approx(went, abs=0.02)  # as he was set down is ahead
         with pytest.raises(BodyError, match="unknown move fly"):

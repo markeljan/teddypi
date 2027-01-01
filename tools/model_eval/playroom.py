@@ -39,7 +39,7 @@ import numpy as np
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.core.feed import BodyFeedWriter, BodyState, EyeWriter
+from teddypi.core.feed import BodyFeedWriter, BodyState, EyeWriter, flags
 from teddypi.core.paths import run_dir
 from teddypi.lab.sim import ensure_gl
 from teddypi.motion import neck
@@ -60,6 +60,7 @@ BROWN, GREY, WOOD, LEAF = (0.62, 0.45, 0.28), (0.55, 0.56, 0.58), (0.45, 0.28, 0
 SMALL, BIG = ("ball", "cube", "cup", "bottle", "book", "toy car", "slipper"), ("cardboard box", "plant", "chair", "lamp", "bin")
 SIDES = {"n": 0.0, "e": math.pi / 2, "s": math.pi, "w": -math.pi / 2}  # of the room: where each wall is from its middle
 WAYS = {"walk_forward": (1, 0), "walk_fast": (1, 0), "walk_backward": (-1, 0), "step_left": (0, 1), "step_right": (0, -1)}
+TURNS = {"turn_left": 1, "quick_left": 1, "turn_right": -1, "quick_right": -1}
 
 
 @dataclass
@@ -298,8 +299,12 @@ class _Teddyd:
         he = self.he
         match op:
             case "act":
-                self.last = he._do(more["move"], more.get("count") or 1, next(self.jobs))
+                move, count, job = more["move"], more.get("count") or 1, next(self.jobs)
+                watched = move in WAYS and not more.get("wait") and more.get("tilt_deg") is None
+                self.last = he._walks(move, count, job) if watched else he._do(move, count, job)
                 return {"job": self.last}
+            case "steer":
+                return he._steered(more.get("job"), more.get("count"), more.get("heading"))
             case "head":
                 if more.get("after") is None:
                     he._look(more.get("pan_deg"), more.get("tilt_deg"))
@@ -344,8 +349,11 @@ class _Teddyd:
 
 class He(BodyClient):
     """Teddy in that room, for whatever works with a BodyClient. What he did is in `did`, where he is in `at`, how long his
-    body would have been busy with it in `body_s`, what he walked into in `bumps`. turned: he is on his cables, and has turned so
-    far to the left since they were laid out. None: nothing holds him."""
+    body would have been busy with it in `body_s`, what he walked into in `bumps`. It is all done at once, except for a walk that
+    somebody watches (`Turning.act` with `enough`): that takes its time, and he can be steered. turned: he is on his cables, and
+    has turned so far to the left since they were laid out. None: nothing holds him."""
+
+    count_s = 1.05  # of such a walk
 
     def __init__(self, room: Room, eyes: Eyes | None = None, light: float = 1.0, turned: float | None = None) -> None:
         super().__init__()
@@ -358,15 +366,18 @@ class He(BodyClient):
         self.did: list[tuple[str, int]] = []
         self.bumps: list[str] = []
         self.body_s, self.dice, self.moved_t = 0.0, random.Random(room.seed), time.monotonic()
+        self.walks: dict | None = None  # the walk that somebody watches
+        self.slid = 0.0, 0.0  # so much further his legs think he is, because he has pushed against something
         self.leash = None if turned is None else Leash(run_dir() / "tether.json", run_dir() / "leash.json")
         if self.leash:
             self.leash.reset()
             self.leash.turned = turned
         self.can = ["walk_forward", "walk_backward", "step_left", "step_right", "turn_left", "turn_right", "stand", "ready", "wave",
                     "point_left", "point_right", "point_forward_left", "point_forward_right", "bow", "clap", "arms_up"]
-        self._picture, self._over = self.sees(), threading.Event()
-        self._films = threading.Thread(target=self._camera, daemon=True)
+        self._picture, self._over, begun = self.sees(), threading.Event(), threading.Event()
+        self._films = threading.Thread(target=self._camera, args=(begun,), daemon=True)
         self._films.start()
+        begun.wait(5)
 
     def close(self) -> None:
         self._over.set()
@@ -376,26 +387,31 @@ class He(BodyClient):
     def _place(self) -> tuple[float, float, float]:
         """Reckoned from where he was set down, which is all that his legs and his gyro know."""
         (x0, y0, turned), (x, y, heading) = self.room.start, self.at
+        x, y = x + self.slid[0], y + self.slid[1]
         c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))
         return (x - x0) * c + (y - y0) * s, (y - y0) * c - (x - x0) * s, heading - turned
 
     def now(self) -> BodyState:
         return BodyState(t=time.time(), mono=time.monotonic(), heading=self.at[2], place=self._place(),
                          head=(self.head["pan"], self.head["tilt"]), battery_mv=12000, temps=(35,) * 16, joint_age=(0.0,) * 16,
-                         idle_s=time.monotonic() - self.moved_t)
+                         idle_s=time.monotonic() - self.moved_t, flags=flags(busy=bool(walks := self.walks)),
+                         job=walks["id"] if walks else 0)
 
     def sees(self) -> np.ndarray:
         return self._drawer.submit(self.eyes.see, self.at, self.head["pan"], self.head["tilt"], self.light, False).result()[0]
 
-    def _camera(self) -> None:
-        """The newest picture again and again, where everything that wants to see looks for it."""
-        writer = EyeWriter("head", 640, 480)
-        while not self._over.wait(0.03):
+    def _camera(self, begun: threading.Event) -> None:
+        """The newest picture again and again, where everything that wants to see looks for it, and what he feels."""
+        writer, feels = EyeWriter("head", 640, 480), BodyFeedWriter()
+        while not self._over.wait(0.02 if begun.is_set() else 0):
+            feels.write(self.now())
             writer.write(self._picture, meta={"head_deg": self.head})
+            begun.set()
         writer.close()
+        feels.close()
 
     def _state(self) -> dict:
-        return {"posture": "standing", "tilt_deg": 1.0, "busy": False, "stop_latched": False, "battery_mv": 12000,
+        return {"posture": "standing", "tilt_deg": 1.0, "busy": bool(self.walks), "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
                 "head": {"locked": {}, "goal_deg": dict(self.goal), "wish": self.wish,
                          "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
@@ -413,49 +429,95 @@ class He(BodyClient):
         self.wish += 1
         bus.publish("looked", {**self.head, "why": "", "wish": self.wish})
 
-    def _do(self, move: str, count: int, job: int) -> dict:
+    def _may(self, move: str, count: int) -> Step:
+        """What a count of it does to his cables."""
         if move not in self.can:
             raise BodyError(f"unknown move {move}")
-        side = {"turn_left": 1, "quick_left": 1, "turn_right": -1, "quick_right": -1}.get(move, 0)
-        way = WAYS.get(move, (0, 0))
-        does = Step(STEP_M * way[0], STEP_M * way[1], side * measured(move) if side else 0.0)
+        (ahead, left), side = WAYS.get(move, (0, 0)), TURNS.get(move, 0)
+        does = Step(STEP_M * ahead, STEP_M * left, side * measured(move) if side else 0.0)
         if self.leash:
             try:
                 self.leash.check(does, count)
             except ValueError as e:
                 raise BodyError(str(e)) from None
         self.did.append((move, count))
-        x, y, heading = self.at
-        began, went, turned, hit = heading, [0.0, 0.0], 0.0, None
+        return does
+
+    def _count(self, move: str, share: float = 1.0, to: float | None = None, pushes: bool = False) -> tuple[list[float], str]:
+        """One count of a walk, or a share of it: cm ahead and to the left, and what was in the way. to: he goes round to this
+        heading. pushes: what is in the way holds him, but his legs don't notice."""
+        (x, y, heading), (ahead, left), went, hit = self.at, WAYS[move], [0.0, 0.0], ""
+        for _ in range(round(20 * share)):
+            steers = 0.0 if to is None else min(0.5, max(-0.5, (to - heading + 180) % 360 - 180))
+            heading += self.dice.uniform(-0.25, 0.25) + steers
+            step, a = measured(move) / 20 * self.dice.uniform(0.85, 1.1), math.radians(heading)
+            dx, dy = step * (ahead * math.cos(a) - left * math.sin(a)), step * (ahead * math.sin(a) + left * math.cos(a))
+            if (there := self.room.blocked(x + dx, y + dy)) and not self.room.blocked(x, y):
+                hit = there if isinstance(there, str) else there.name
+                if not pushes:
+                    break
+                self.slid = self.slid[0] + dx, self.slid[1] + dy
+            else:
+                x, y = x + dx, y + dy
+            went = [went[0] + 100 * step * ahead, went[1] + 100 * step * left]
+        self.at = (x, y, heading)
+        return went, hit
+
+    def _do(self, move: str, count: int, job: int) -> dict:
+        does, began, went, turned, hit = self._may(move, count), self.at[2], [0.0, 0.0], 0.0, ""
         if move in WAYS:
-            each = measured(move)
-            for _ in range(20 * count):
-                heading += self.dice.uniform(-0.25, 0.25)
-                step = each / 20 * self.dice.uniform(0.85, 1.1)
-                a, (ahead, left) = math.radians(heading), WAYS[move]
-                nx = x + step * (ahead * math.cos(a) - left * math.sin(a))
-                ny = y + step * (ahead * math.sin(a) + left * math.cos(a))
-                if (there := self.room.blocked(nx, ny)) and not self.room.blocked(x, y):
-                    hit = there if isinstance(there, str) else there.name
+            for _ in range(count):
+                more, hit = self._count(move)
+                went = [a + b for a, b in zip(went, more)]
+                if hit:
                     self.bumps.append(hit)
                     break
-                x, y, went = nx, ny, [went[0] + 100 * step * ahead, went[1] + 100 * step * left]
             self.body_s += 0.6 * count + 1.2
-        elif side:
+        elif side := TURNS.get(move, 0):
             turned = side * measured(move) * count * self.dice.uniform(0.85, 1.12)
             self.body_s += (0.9 if move.startswith("turn_") else 0.4) * count + 1.2
         else:
             self.body_s += 3.0
-        self.at = (x, y, heading + turned)
+        self.at = (*self.at[:2], self.at[2] + turned)
+        return self._done(move, count, job, does, went, began, {"note": f"stopped: {hit} is in the way"} if hit else {})
+
+    def _walks(self, move: str, count: int, job: int) -> dict:
+        """One step after the other, two to a count, for whoever watches where he goes."""
+        does, began = self._may(move, count), self.at[2]
+        self.walks = {"id": job, "left": count, "heading": None}
+
+        def walk() -> None:
+            went, n, hit = [0.0, 0.0], 0, ""
+            while self.walks["left"] > 0 and not self._over.wait(self.count_s / 2):
+                more, there = self._count(move, 0.5, self.walks["heading"], pushes=True)
+                if there and not hit:
+                    self.bumps.append(there)
+                went, n, hit, self._picture = [a + b for a, b in zip(went, more)], n + 0.5, there, self.sees()
+                self.walks["left"] -= 0.5
+            self.did[begun] = move, n
+            self.body_s += 0.6 * n + 1.2
+            self._done(move, math.ceil(n), job, does, went, began, {})
+
+        begun = len(self.did) - 1
+        threading.Thread(target=walk, daemon=True).start()
+        return {"id": job, "skill": move, "state": "running"}
+
+    def _steered(self, job: int | None, count: int | None, heading: float | None) -> dict:
+        if not (walks := self.walks) or walks["left"] <= 0 or job not in (None, walks["id"]):
+            raise BodyError("I'm not walking")
+        walks |= {k: v for k, v in (("left", count), ("heading", heading)) if v is not None}
+        return {"looks": False, "count": walks["left"], "heading": walks["heading"]}
+
+    def _done(self, move: str, count: int, job: int, does: Step, went: list[float], began: float, more: dict) -> dict:
         self._picture, self.moved_t = self.sees(), time.monotonic()
+        turned = self.at[2] - began
         if self.leash:
-            self.leash.moved(does, count, 0.0, True, self.at[2] - began, way=At(went[0] / 100, went[1] / 100))
-        out = {"id": job, "skill": move, "state": "done", "said": "", "went_cm": [round(v, 1) for v in went],
-               "yaw_deg": round(self.at[2] - heading + turned if move in WAYS else turned, 1), "seconds": 0.0, "max_tilt_deg": 5.0}
-        if hit:
-            out["note"] = f"stopped: {hit} is in the way"
+            self.leash.moved(does, count, 0.0, True, turned, way=At(went[0] / 100, went[1] / 100))
+        self.walks, self.teddyd.last = None, {
+            "id": job, "skill": move, "state": "done", "said": "", "went_cm": [round(v, 1) for v in went],
+            "yaw_deg": round(turned, 1), "seconds": 0.0, "max_tilt_deg": 5.0, **more}
         bus.publish("moved", {"move": move, "job": job, "result": "done"})
-        return out
+        return self.teddyd.last
 
 
 class _Asks(socketserver.StreamRequestHandler):
@@ -495,8 +557,6 @@ def main() -> None:
     asks = socketserver.ThreadingUnixStreamServer(sock_path(), _Asks)
     asks.he, asks.daemon_threads = he, True
     threading.Thread(target=asks.serve_forever, daemon=True).start()
-    feels = BodyFeedWriter()
-    feels.write(he.now())
     print(f"He stands in a room with four walls, {2 * WALLS:.1f} m long each. What is there, from where he stands to its middle:")
     for name, place, high in room.all_of_it():
         far, left = room.far(place, he.at)
@@ -509,8 +569,7 @@ def main() -> None:
     bus.publish("felt.set_down", {"text": "I've been put down and I'm still again."}, src="teddyd")
     try:
         while True:
-            feels.write(he.now())
-            time.sleep(0.02)
+            time.sleep(1)
     except KeyboardInterrupt:
         he.close()
 

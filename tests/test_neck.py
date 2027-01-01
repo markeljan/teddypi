@@ -581,6 +581,26 @@ def test_and_there_he_notices_when_it_is_stuck():
     assert not n.aim(40, -32).ok and "stuck" in n.locked["pan"] and head.tilt == pytest.approx(-32, abs=1)
 
 
+@pytest.mark.parametrize("flies", [False, True])
+def test_a_ball_on_a_plain_carpet_is_no_broken_servo(flies, tmp_path, monkeypatch):
+    """2027-01-01: he saw carpet and the end of a wall, looked further down, and there lay a ball. The two pictures were as
+    different as can be, and he locked his neck. But if it had gone as it was told, only carpet was in both of them."""
+    world = carpet()
+    cv2.ellipse(world, (1800, 1580), (130, 60), 0, 0, 360, 50, -1)
+    n = been_there(dim(head := Head(gain=neck.GOES, world=world), 0.8))
+    send, measure = n._send, n._measure
+
+    def sends(ms, pulses):
+        send(ms, pulses)
+        head.tilt = 20.0 if flies and head.told["tilt"] < -40 else head.tilt
+
+    monkeypatch.setattr(n, "_send", sends)
+    monkeypatch.setattr(n, "_measure", lambda before, after, axis, step, **how: (
+        ("lost", None) if step < -10 and head.told["tilt"] < -40 else measure(before, after, axis, step, **how)))
+    assert n.aim(0, -32).ok
+    assert n.aim(0, -55).ok != flies and ("tilt" in n.locked) == flies
+
+
 def wall(*hangs):
     """A plain wall, its skirting board and the floor all around him, and dark pictures on it, so many degrees to his left."""
     img = np.full((1800, 3600), 150, np.uint8)

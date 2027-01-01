@@ -109,7 +109,7 @@ he does. It turned to and fro, was still 41 and 56 cm away from the red cube whe
 it was asked to go on.
 
 **Walks** (12): his own ability `go_to_thing` does the same without an app. A model only points, `claude-sonnet-5-6` reads the
-floor, and the code does the rest.
+floor, and the code does the rest. (Since 1 January he walks on while they look. These times are from when he stood still for that.)
 
 | Points | right | thinks | moves |
 |---|---|---|---|

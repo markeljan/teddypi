@@ -1418,8 +1418,9 @@ class Neck:
             return None, "far" if why == "elsewhere" else "blind" if axis == "tilt" and _lively(before, after) else "wide"
         if timed and axis == "pan" and why == "blind" and _emptier(before, after):
             return None, "far"
-        if why in ("elsewhere", "lost") and self._between(after, self._glance(self._clock() + 0.03))[1] is None:
-            why = "blind"  # not even the same picture twice from a head that rests: that is grain
+        if why in ("elsewhere", "lost") and (self._bare(before, after, axis, step)
+                                             or self._between(after, self._glance(self._clock() + 0.03))[1] is None):
+            why = "blind"  # nothing there to know it by; or not even the same picture twice from a head that rests: that is grain
         if why == "blind":
             return None, why
         got = None if went is None else went[axis]
@@ -1450,6 +1451,22 @@ class Neck:
                 after = self._watch(replace(after, others=()))
                 why, went = self._says(before, after, axis, step, look, True)
         return after, why, went
+
+    def _bare(self, before: Glance, after: Glance, axis: str, step: float) -> bool:
+        """Has his head gone as it was told, then only plain carpet is in both pictures, and that is what both show there. So what
+        stands out in each of them, the end of a wall, say, and then a ball before his feet, cannot be in the other one."""
+        import cv2
+
+        swung = np.eye(3) if before.body is None or after.body is None else before.body.T @ after.body
+        then = axes(**self.angle | {axis: self.angle[axis] + self.least[axis] * step})
+        turn, ((y, x), rays) = axes(**self.angle).T @ swung @ then, self.lens.grid
+        for glance, way in (before, turn), (after, turn.T):
+            both = np.zeros((60, 80), np.uint8)
+            both[y // 2, x // 2] = self.lens.pixels(rays @ way)[1]
+            both = cv2.erode(both, np.ones((5, 5), np.uint8)).astype(bool)  # he is a degree or two off
+            if not plain(glance.image, both if glance.still is None else both & glance.still):
+                return False
+        return True
 
     def _passed(self, before: Glance, way: Sequence, step: float) -> bool:
         """Has he seen something else on the way? Then his head did turn, and it only looks alike where it is now, as two corners

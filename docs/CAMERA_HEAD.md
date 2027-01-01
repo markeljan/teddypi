@@ -30,6 +30,7 @@ it, 43 to the left and 33 to the right. What that shows him, told how he holds h
 | -16 | from 30 cm | looking for a thing (`abilities/things.py`), and at the carpet to know where he stands |
 | -32 | from 17 cm to 2.2 m | whether the way is free (`motion/way.py`) |
 | -45 | from 8 cm to 0.9 m | right before his feet |
+| -51, -55 | from 4 and 2 cm to 0.6 m | a thing right at his feet (`abilities/things.py`), and a ball before he kicks it (`kicking.py`) |
 
 His own lens and how the camera sits are in `data/camera_calibration.npz`, both measured on him on 2026-12-28 (the maker's
 numbers made every angle 1.28 times too wide). Nobody has to know them: `motion/neck.py`'s `Lens` turns points of the picture
@@ -162,6 +163,9 @@ The head servos have no sensor, and the pan servo ran to one side and stuck ther
   In drawn rooms that was one look aside in four, with his head down at -32. Now he turns his head aside while it is up, and
   where the floor is not enough he looks up first, to 0, turns there, where he sees the room, and goes down again. That takes him
   1.5 s more. Going up or down does not count any more as work of the pan servo, after which that has to rest for 1.5 s.
+- Over a plain carpet two things may stand out, one in each picture: he looked down from the end of a wall, a ball before his
+  feet came into view, he took the one for the other, and his sound neck was locked. Since 2027-01-01 he reckons first what
+  both pictures would share if his head has gone as it was told (`_bare`). Is that plain in both, they say nothing.
 - Only his human takes a lock off, after looking at the neck, by telling him that it is free: `BodyClient.free_neck()`.
   He goes a step beyond the middle and back with every axis that was locked, and what still does not follow is locked
   again. While the camera sees nothing he leaves the lock on. Then `looked` has `freed`.

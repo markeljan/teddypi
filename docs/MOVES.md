@@ -17,7 +17,7 @@ shown and what it still has to confirm.
 | `walk_fast` | `data/moves/`, the same `Walk` with the numbers `QUICK` | Twice as quick: steps as long as in the other walk, and twice as many. He speeds up and slows down over several of them |
 | `quick_left`, `quick_right` | `data/moves/`, steered by `motion/gait.py` `Pivot` | A quarter turn in half the time: a few big twists with one long step between them |
 | `brace` | `data/moves/`, steered by `motion/gait.py` `Firm` | He steps into a stance in which nobody pushes him over easily, stands like that for five seconds a count and steps back |
-| 95 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
+| 96 gestures | `data/moves/` | Designed for this body: waving and all else that people say with their hands, a list under "Gestures"; squatting, reaching down, punches, kicks, five dances. `wave` and `dance` are words for one of them (see "His usual wave, and another one"). 75 of them flow (`motion/flow.py`), the kicks balance (`motion/balance.py`) |
 | `pick_up`, `take` | `data/moves/`, steered by `motion/grip.py` `Hands` | He takes something between his two fixed hands, from the floor or from somebody, and goes by what his shoulders feel (see "Picking something up") |
 | `dance_disco` and its tune | `data/moves/`, `motion/tunes.py` | Twenty seconds at 120 beats a minute: hips from side to side, pointing, the robot, wings. In every pose he arrives on a beat, and both ankles balance. The tune is written in notes and made when it is needed, and the voice, which has the loudspeaker, plays it (docs/MIND.md) |
 | `macarena`, `ymca`, `chicken_dance` and their tunes | the same | What everybody knows, twice round in 15 to 20 seconds. They flow, and a hand arrives on its beat. The tunes to them are his own |
@@ -609,7 +609,36 @@ stays shaky are one leg and the crane, 5 to 6 of 89.
 back, then forward with the knee nearly straight: in the simulator the foot reaches 12 cm, not 6, and is almost twice as fast.
 Its hip was at its forward end already. As his real walks were it threw him over backward in 38 of 211 worlds (`kick_right` in 3
 of 103), so the leg that he stands on leans him 1 degree further forward at the ankle and 2 at the hip since that evening:
-15 of 211, and as often as before in the other worlds. He leans up to 28 degrees.
+15 of 211, and as often as before in the other worlds. Since 1 January there is `kick_left_hard`, too, and both have numbers
+that were searched for with a ball that rolls: they pass in 60 and 61 of the check's 64 worlds (before 59 and 56), and he leans
+18 degrees in the middle, not 22.
+
+**Kicking a ball** (1 January, in the simulator only). "Kick the ball" is the ability `kick_ball` (`abilities/kicking.py`): he
+looks for it, walks up to it, looks down, takes a step or two where it does not lie right, kicks it with the foot that is
+nearer to it, and looks how far it has rolled. A ball with the size, weight and bounce of a tennis ball, 4.5 cm beside his
+middle, in 24 worlds for each place:
+
+| cm before the middle of his soles | 7 to 9 | 10 | 11 | 12, 13 | 14 | 15 |
+|---|---|---|---|---|---|---|
+| so far it rolls, cm | 43 to 45 | 40 | 33 | 28 | 24 | 19, and some kicks miss |
+
+- **Each foot hits it 7 to 14 cm ahead and up to 10 cm to its own side**, also right in the middle. The kick before hit one only
+  in 5 by 6 cm before each foot, and nothing in between. From places all over that patch it rolls 40 cm (22 to 101; before 33,
+  18 to 96) in 216 fresh worlds, and he falls in 10 of them (before 12). A light plastic ball of 11 cm across rolls 45 to 82.
+- **How it was found:** 43 rounds of a search over the angles and times of its poses, scored by how far the ball rolls from
+  places all over that patch, less for leaning and for falls. What it ended with reached further but passed in only 57 of 64
+  worlds. Halfway between that and the best one before, both are good. It is the third time that a point halfway is better than
+  what a search ended with.
+- **He stopped too late.** 64 short walks to a spot, 5 to 16 cm away, all ended 2 to 3 cm behind it, so in half of his tries his
+  toes pushed the ball away before he could kick it. Now every walk to a spot stops 3 cm sooner (`going.STOPS_CM`) and ends
+  within 2 cm of it, from 5 to 50 cm. When he comes from further away he stops another 4 cm before that and looks down first.
+- **A quick turn carries him**, a quarter turn 9 cm ahead and 8 to the side, and his legs know that to 2 cm. With the ball right
+  beside his foot he has to reckon with it, or he stands on the ball.
+- He sees what lies at his feet 1 to 2 cm nearer than it is. So 7 to 13 cm as he sees it is right, and he aims for 10.
+- **Rehearsed** with the whole simulated Teddy, a drawn camera and a ball that rolls: 20 places all around him, up to 1.5 m away,
+  and on a carpet as hard as his 6 more. 26 kicks, each time with the first one, and no fall. His foot swings 18 to 33 s after
+  he was asked when the ball lies before him, and 24 to 77 s when it lies beside him, behind him, where he has to find it first,
+  or behind a book. On the hard carpet it rolls 20 to 30 cm. Still to be seen on his real body: all of it.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12

@@ -227,14 +227,14 @@ def spot(view: View, ahead_m, left_m) -> tuple[np.ndarray, np.ndarray, np.ndarra
     return pixels(view, view.heading - view.pan + np.degrees(np.arctan2(side, far)), -below)
 
 
-def place(view: View, x: float, y: float) -> tuple[float, float] | None:
+def place(view: View, x: float, y: float, high: float = 0.0) -> tuple[float, float] | None:
     """The other way round: where on the floor is what he sees there (0 to 1 from the left and from the top)? Metres from the
-    middle of his soles, degrees to his left. None: nowhere on it."""
+    middle of his soles, degrees to his left. None: nowhere on it. high: so many metres above the floor it is."""
     side, up = sight(x, y, view)
     if up > -FLAT_DEG:
         return None
-    ahead, left, high = seen_from(view.up, view.pan, view.tilt, view.joints)
-    far, side = high / math.tan(math.radians(-up)), math.radians(view.pan + side)
+    ahead, left, eye = seen_from(view.up, view.pan, view.tilt, view.joints)
+    far, side = (eye - high) / math.tan(math.radians(-up)), math.radians(view.pan + side)
     ahead, left = ahead + far * math.cos(side), left + far * math.sin(side)
     return math.hypot(ahead, left), math.degrees(math.atan2(left, ahead))
 

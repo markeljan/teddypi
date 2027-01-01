@@ -2,8 +2,9 @@
 
 Google's robotics model (job `point` in mind/models.py) points at the thing in his own picture, and at the place where it
 stands on the floor. From how high he holds his eyes follows how far away that is and in which direction, so neither is a
-guess. He asks for the next look while his head turns, and what he does with his feet he checks with a new picture after
-every few steps. How well each model points: tools/model_eval/run.py, sets `find` and `photo`.
+guess. He asks for the next look while his head turns. Up to a thing he walks without a stop (`Walk`, motion/going.py): of each
+picture that he takes on the way one model says where the thing stands, and another how far the floor is free. How well each
+model points: tools/model_eval/run.py, sets `find` and `photo`.
 """
 
 from __future__ import annotations
@@ -11,17 +12,19 @@ from __future__ import annotations
 import math
 import re
 import threading
+import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from itertools import chain
 
 from teddypi.abilities import AbilityError, ability, page, stopped
 from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.feed import BodyState
 from teddypi.mind.models import NoModel, ask
 from teddypi.motion import going, neck, way
-from teddypi.motion.around import LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, measured, sight
+from teddypi.motion.around import LEVEL_DEG, THERE_DEG, Ended, Turning, View, _jpeg, _now, arrived, beside, sight
 
 LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
 LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
@@ -30,8 +33,9 @@ NEW_DEG = 25.0  # less than this to the side of it he sees too little that is ne
 BESIDE_DEG = 15.0  # so far beside where his neck ends he still has it well in his picture
 NEAR_M = 0.27  # from the middle of his soles to where it stands: a good hand's breadth before his toes
 ARM_DEG, ASIDE_DEG = 25.0, (60.0, 120.0)  # so far to a side he points ahead, and here straight to the side
-LOOKS = 14  # for one walk
-EARLY_CM, AROUND_DEG, AROUND_CM = 32, 38.0, 28.0  # so far before something that is in his way he turns aside, and walks past it
+SOON_S = 2.0  # so long his head waits for what a model says about what he has seen, and then it turns elsewhere
+HOLDS, HELD, BLURS_CM = "something that holds me", 0.6, 5  # when after some steps it is still as far away, but for so much of
+# them, and for so many cm more, times the square of how many metres away it is: so well he sees that while he walks
 ITSELF_CM = 12  # when the free floor ends no more than this before it, it is the thing itself that ends it,
 NAMED_CM = 40  # and also this far before it when what ends the floor is called the same: it lies there, and it is long
 INKS = set("red blue green yellow orange white black purple brown grey gray pink".split())
@@ -78,6 +82,8 @@ def spot(what: str, view: View, asker: Callable[[str, bytes], dict] | None = Non
     (aside, up), at = sight(x, y, view), None
     if said["floor_y"] >= 0 and said["floor_x"] >= 0:
         at = way.place(view, min(1.0, said["floor_x"] / 1000), min(1.0, said["floor_y"] / 1000))
+    if at is None and (behind := way.place(view, x, y)) and behind[0] < UNKNOWN_M:  # he looks down on it, so it stands nearer
+        at = behind
     left = view.heading + aside if at is None else view.heading - view.pan + at[1]
     return Seen(said["called"].strip().rstrip(".") or what, x, y, left, up, at and at[0], view)
 
@@ -100,6 +106,16 @@ class Eyes(Turning):
     def _seen(self) -> View:
         self.last = super()._seen()
         return self.last
+
+    def passing(self, tilt: float) -> View:
+        self.last = super().passing(tilt)
+        return self.last
+
+    def ahead(self, tilt: float) -> View:
+        """What he sees before him, with his head so high. A look may fail once: a picture came late, or somebody walked past."""
+        with suppress(BodyError):
+            return self.looks(0.0, tilt)
+        return self.looks(0.0, tilt)
 
     def to(self, goal: float) -> None:
         if abs(self.pan) > THERE_DEG:  # on the way his neck would not stay like that anyway
@@ -136,7 +152,7 @@ def _looks(eyes: Eyes) -> Iterator[View | None]:
         """With his head so far to that side. None: it does not turn, also not the second time (somebody may have walked past)."""
         for _ in range(2):
             try:
-                view = eyes.glance(pan) if high > low else eyes.view()
+                view = eyes.glance(pan, None if arrived(eyes.tilt, eyes.level) else eyes.level) if high > low else eyes.view()
             except BodyError:  # it did not get there. A few degrees beside that will do
                 view = eyes.view()
             if side * (view.heading - ends[side]) > NEW_DEG / 2:
@@ -173,20 +189,32 @@ def _looks(eyes: Eyes) -> Iterator[View | None]:
 
 
 def seek(eyes: Eyes, what: str) -> Seen | None:
-    """Where it is, or None when he can't see it from here. His head goes on while the model still looks at the last picture."""
+    """Where it is, or None when he can't see it from here. Wherever he looks he also looks down: it may lie right at his feet.
+    Then he waits a moment for what the models say about it: to look elsewhere, and back, takes him longer."""
     pool, asked, level = ThreadPoolExecutor(3), [], eyes.level
     eyes.level = LEVEL  # until he has found it
+
+    def known(wait_s: float | None) -> Seen | None:
+        with suppress(TimeoutError):
+            for one in as_completed(list(asked), wait_s):
+                asked.remove(one)
+                if got := one.result():
+                    return got
+        return None
+
     try:
         for view in chain(_looks(eyes), [None]):
             if stopped():
                 raise AbilityError("I stopped looking")
             if view:
                 asked.append(pool.submit(spot, what, view))
-            for one in list(asked):
-                if view is None or one.done():
-                    asked.remove(one)
-                    if got := one.result():
-                        return got
+            if got := known(0 if view else None):
+                return got
+            if view and arrived(view.tilt, LEVEL):
+                with suppress(BodyError):  # his neck may not go down
+                    asked.append(pool.submit(spot, what, eyes.glance(None, LOW)))
+                if got := known(SOON_S):
+                    return got
     finally:
         eyes.level = level
         pool.shutdown(wait=False, cancel_futures=True)
@@ -293,88 +321,117 @@ def go_to_thing(what: str) -> dict:
     return {"right_in_front_of_me_now": seen.called, "walked_cm": round(cm)}
 
 
-def walk_to(eyes: Eyes, what: str, seen: Seen) -> tuple[Seen, float]:
-    """Up to it: how he saw it last, and how many cm he walked. AbilityError or BodyError: why he is not there."""
-    walked, detours = 0.0, 0
-    cm, sure = None, False  # his last walk, and whether he saw before it how far it was
-    pool = ThreadPoolExecutor(1)
-    try:
-        for _ in range(LOOKS):
-            if stopped():
-                raise AbilityError("I stopped on the way")
-            if abs(off := eyes.off(seen)) > going.ASTRAY_DEG:
-                eyes.to(eyes.heading + off)
-            asked: list[Future] = []
-
-            def both(prompt: str, jpeg: bytes, asked=asked) -> dict:
-                """In one picture: how far the floor is free, and where the thing stands."""
-                asked.append(pool.submit(spot, what, eyes.last))
-                return way._ask(prompt, jpeg)
-
-            free = way.ahead(eyes, f"walk up to {what}", ask=both)
-            now = asked[0].result()
-            if now is None or now.far is None:  # too far away for a look at the floor, or right before his feet
-                if seen.far is not None and seen.far <= NEAR_M + 0.1:
-                    return seen, walked
-                now = spot(what, eyes.glance(0.0 if eyes.neck_turns else None, LEVEL))
-                if now is None:
-                    raise AbilityError(f"I don't see {what} any more")
-            each = eyes.per_count.setdefault(going.AHEAD, 100 * measured(going.AHEAD)) + going.further(eyes.body, going.AHEAD)
-            held = cm is not None and (cm < each / 2 or sure and now.far is not None and 100 * (now.far - seen.far) > max(8, 0.6 * cm))
-            sure, cm, seen = now.far is not None, None, now if now.far is not None else replace(now, far=UNKNOWN_M)
-            left_cm = 100 * (seen.far - NEAR_M)
-            if left_cm < each / 2:
-                return seen, walked
-            if held:  # he has walked and is no nearer: he pushes against something that his eyes don't see
-                if (detours := detours + 1) > 3:
-                    raise AbilityError(f"something holds me, and I don't get any nearer to {what}")
-                walked += (cm := _around(eyes, "what holds me"))
-                seen = _nearer(eyes, seen, cm)
+def walk_to(eyes: Eyes, what: str, seen: Seen, near_m: float = NEAR_M, beside_m: float = 0.0,
+            there_m: float | None = None) -> tuple[Seen, float]:
+    """Up to it in one go, past what is in between: where it is from there, and how many cm he walked. AbilityError or
+    BodyError: why he is not there. near_m, beside_m: see `Walk`. there_m: no further away than that is near enough, and after a
+    walk he does not turn to it any more. None: he stands right before it in the end."""
+    walked, free, since, there = 0.0, None, time.monotonic(), there_m or near_m + going.ABOUT_M
+    for _ in going._nearer(lambda: seen.far):
+        if stopped():
+            raise AbilityError("I stopped on the way")
+        if eyes.fell(since):  # he is up again, but elsewhere: he looks first where it should be
+            since, free = time.monotonic(), None
+            eyes.to(eyes.heading + eyes.off(seen))
+            seen = _find(eyes, what)
+        if there_m and walked and seen.far and seen.far <= there:
+            return seen, walked
+        if abs(off := eyes.off(seen)) > way.ASIDE_DEG:  # less than that his steps do on the way
+            it = going._spot(_now(eyes.body).place, (seen.far or UNKNOWN_M, off))
+            eyes.turn_to(eyes.heading + off, way.TILT)
+            free = None
+            if eyes.fell(since):
                 continue
-            if abs(eyes.off(seen)) > going.ASTRAY_DEG:
-                continue
-            itself = 100 * (seen.far - way.TOES) <= free.cm + (NAMED_CM if _same(free.what, f"{what} {seen.called}") else ITSELF_CM)
-            room = free.cm - (going.SPARE_CM if itself else EARLY_CM)
-            if room >= each:
-                cm = going._walk(eyes, going.AHEAD, min(left_cm, room), free)
-            elif itself:
-                return seen, walked
-            elif (detours := detours + 1) > 3:
-                raise AbilityError(f"{free.what or 'something'} is in my way, and I don't get around it")
-            else:
-                cm = _around(eyes, free.what or "something")
-            walked += cm
-            seen = _nearer(eyes, seen, cm)
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+            seen = _from(eyes, seen, it, _now(eyes.body).place)  # a turn carries him up to a hand's breadth, too
+        ends = free and free.somebody and free.cm < going.SPARE_CM + going.LEAST_CM  # its near end is at his toes
+        if seen.far and seen.far <= there or ends:
+            return seen, walked
+        walk = Walk(eyes, what, seen, free, near_m, beside_m)
+        walked += walk.walk({})
+        if eyes.fell(since):
+            seen = walk.from_here()
+            continue
+        free, seen = walk.here(), walk.from_here()
+        if walk.misses and not walk.rounded:  # it is too far away for a look at the floor, or is gone
+            if (now := spot(what, eyes.ahead(LEVEL))) is None:
+                raise AbilityError(f"I don't see {what} any more")
+            seen, free = replace(now, far=now.far or seen.far), None
     raise AbilityError(f"I walked and walked, and I am still not at {what}")
+
+
+class Walk(going.Floor):
+    """Without a stop up to a thing, to where he sees it by then. free: what he knows of the floor from where he stands. near_m:
+    so far before it he stops. Less than NEAR_M: to get at it with his foot. beside_m: so far to his left it lies then."""
+
+    def __init__(self, eyes: Eyes, what: str, seen: Seen, free: way.Free | None = None, near_m: float = NEAR_M,
+                 beside_m: float = 0.0) -> None:
+        self.eyes, self.what, self.seen, self.beside_m = eyes, what, seen, beside_m
+        self.first: tuple | None = None  # where he stood when he saw it first on this walk, and where he saw it
+        self.misses = False  # he did not see it in his last picture
+        at, far = _now(eyes.body).place, seen.far or UNKNOWN_M
+        self.it = going._spot(at, (far, eyes.off(seen)))
+        most = math.inf if seen.far else 100 * going.SHARE * (far - near_m)
+        super().__init__(eyes, self._ahead, going._spot(at, self._goes(far, eyes.off(seen))), free, near_m, most, not eyes.cables)
+
+    def __call__(self, now: BodyState, job: int) -> bool:
+        return stopped() or super().__call__(now, job)
+
+    def _goes(self, far: float, off: float) -> tuple[float, float]:
+        """Where he walks to when it lies there: straight to it, or just beside it."""
+        aside = max(-far, min(far, self.beside_m))
+        return math.sqrt(far ** 2 - aside ** 2), off - math.degrees(math.asin(aside / far))
+
+    def _ahead(self, eyes: Turning, **how) -> way.Free:
+        """One picture, and two models look at it: how far the floor is free, and where the thing stands. Then that is `feet`,
+        and `somebody` says that it is the thing itself that ends the floor."""
+        asked = []
+
+        def both(prompt: str, jpeg: bytes) -> dict:
+            asked.append(beside(spot, self.what, self.eyes.last))
+            return way._ask(prompt, jpeg)
+
+        free = way.ahead(eyes, f"walk up to {self.what}", ask=both, **how)
+        if (now := asked[0].result()) and now.far:
+            off = now.left - now.view.heading + now.view.pan
+        elif (known := way.towards(free.at, self.it))[0] < way.TOES + way.BLIND_CM / 100:  # too near for his eyes
+            now, off = replace(self.seen, far=known[0]), known[1]
+        elif _same(free.what, self.what):  # only the other model has made it out
+            now, off = replace(self.seen, far=way.TOES + free.cm / 100), free.off
+        else:
+            self.misses = True
+            return replace(free, somebody=False, feet=None)
+        self.misses, self.seen, self.it, feet = False, now, going._spot(free.at, (now.far, off)), self._goes(now.far, off)
+        self.first = self.first or (free.at[:2], self.it)
+        if self._held(free.at, now.far):
+            self.first = None
+            return replace(free, cm=going.CLOSER_CM, what=HOLDS, somebody=False, feet=feet)
+        toes = 100 * (now.far - way.TOES)
+        itself = toes <= free.cm + (NAMED_CM if _same(free.what, f"{self.what} {now.called}") else ITSELF_CM)
+        if itself and self.near_m < NEAR_M:
+            free = replace(free, cm=max(free.cm, toes + going.SPARE_CM))
+        return replace(free, somebody=itself, feet=feet)
+
+    def _held(self, at: tuple[float, float, float], far: float) -> bool:
+        """He has taken some steps, and it is hardly any nearer: he pushes against something that his eyes don't see."""
+        was, first = self.first
+        far_then = math.dist(was, first)
+        ux, uy = (first[0] - was[0]) / far_then, (first[1] - was[1]) / far_then
+        went, further = ((x - a) * ux + (y - b) * uy for (x, y), (a, b) in ((at[:2], was), (self.it, first)))
+        return 100 * further > max(going.SPARE_CM, 100 * HELD * went + BLURS_CM * far ** 2)
+
+    def from_here(self) -> Seen:
+        """Where it is from where he stands now."""
+        return _from(self.eyes, self.seen, self.it, self.stands)
+
+
+def _from(eyes: Eyes, seen: Seen, it: tuple[float, float], stands: tuple[float, float, float]) -> Seen:
+    """Where it is from where he stands now, when it lies there. Both as `now().place` counts."""
+    far, off = way.towards(stands, it)
+    up = math.degrees(math.atan2((seen.far or UNKNOWN_M) * math.tan(math.radians(seen.up)), far))
+    return replace(seen, far=seen.far and far, left=eyes.heading + off, up=up)
 
 
 def _same(one: str, other: str) -> bool:
     """"a black book" is the black book and a chair leg belongs to the chair, but a green book is another one."""
     a, b = (set(re.findall(r"[a-z]+", words.lower())) for words in (one, other))
     return bool(a & b - SMALL_WORDS) and (bool(a & b & INKS) or not a & INKS or not b & INKS)
-
-
-def _around(eyes: Eyes, obstacle: str) -> float:
-    """Past what is in his way, on the side where there is more floor. How far he walked, cm."""
-    began, best = eyes.heading, (0.0, 0.0, way.Free(0.0))
-    for side in (AROUND_DEG, -AROUND_DEG):
-        with suppress(BodyError):
-            eyes.to(began + side)
-            free = way.ahead(eyes, f"walk past {obstacle}")
-            if free.cm > best[0]:
-                best = free.cm, began + side, free
-            if free.cm >= AROUND_CM + EARLY_CM:
-                break
-    if best[0] < AROUND_CM / 2 + going.SPARE_CM:
-        raise AbilityError(f"{obstacle} is in my way, and I don't get around it")
-    eyes.to(best[1])
-    return going._walk(eyes, going.AHEAD, AROUND_CM, best[2])
-
-
-def _nearer(eyes: Eyes, seen: Seen, cm: float) -> Seen:
-    """Where it is after he has walked so far the way he faces."""
-    off = math.radians(eyes.off(seen))
-    ahead, left = seen.far * math.cos(off) - cm / 100, seen.far * math.sin(off)
-    return replace(seen, far=math.hypot(ahead, left), left=eyes.heading + math.degrees(math.atan2(left, ahead)))

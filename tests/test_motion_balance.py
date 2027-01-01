@@ -132,8 +132,8 @@ def test_a_jolt_is_answered_within_limits():
 
 def test_the_moves_on_one_leg_the_get_ups_and_what_bends_him_a_lot_ask_for_it():
     bends = "crouch dance_disco dance_little pose_fly rest squat stretch sway twist".split()
-    assert BALANCED == {"kick_left": "right", "kick_right": "left", "kick_right_hard": "left", "pose_crane": "left",
-                        "pose_hip": "left", "one_leg_left": "left", "one_leg_right": "right",
+    assert BALANCED == {"kick_left": "right", "kick_right": "left", "kick_left_hard": "right", "kick_right_hard": "left",
+                        "pose_crane": "left", "pose_hip": "left", "one_leg_left": "left", "one_leg_right": "right",
                         "pose_disco": "left", "model": "left", "get_up_front": "both", "get_up_back": "both",
                         "get_up_kneeling": "both", "get_up_sitting": "both"} | dict.fromkeys(bends, "both")
     for name in BALANCED:  # what runs by the way while he talks is played without it

@@ -16,8 +16,8 @@ from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
 from teddypi.motion import around, going, way
 from teddypi.motion.around import LEVEL_DEG, NEAR_QUICK, View, pixels
-from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, CLOSE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M, RIGHT, SPARE_CM,
-                                  SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
+from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, BACKS_CM, CLOSE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M, RIGHT,
+                                  SPARE_CM, SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
 from teddypi.motion.way import TILT, Free
 
 pytest.importorskip("cv2")
@@ -131,6 +131,9 @@ class Body:
     def _more(self, move):
         return self.further.get(WAYS.get(move), 0) / 100
 
+    def _each(self, move):
+        return abs(WAY[move][0]) * (self.steps or 1)
+
     def _too_far(self, x, y):
         return math.hypot(x, y) > max(self.cable_m, math.hypot(self.x, self.y))
 
@@ -141,7 +144,9 @@ class Body:
             w.to = (w.to or 0.0 if heading is None else heading - 300.0) + turn
             w.told["params"] = {"heading": 300.0 + w.to}
         if count is not None:
-            w.told["count"], w.left = round(w.told["count"] - w.left + count), float(count)
+            ends = (STOPS_CM if WAY[w.move][0] > 0 else BACKS_CM) / 100  # he puts down the foot that is in the air
+            w.told["count"] = round(w.told["count"] - w.left + count)
+            w.left = count or ends * bool(self.steps) / self._each(w.move)
 
     def goes(self, s):
         """So many seconds of his walk. What everybody hears when it is over."""
@@ -335,7 +340,7 @@ def test_he_counts_his_steps_with_what_each_walk_adds():
     assert go_to(body, 0.26, 0.0).there and [move for move, _ in body.did] == [AHEAD] and abs(body.x - 0.26) < 0.02
     assert go_back(body).there and len(body.did) == 2 and abs(body.x) < 0.045
     got = go_to(body, 0.6, 0.0, ahead=sees(lambda: Free(100 * (0.3 - body.x), "a box")))
-    assert not got.there and "a box" in got.why and 0.12 < body.x <= 0.31 - SPARE_CM / 100
+    assert not got.there and "a box" in got.why and 0.12 < body.x < 0.28  # his last step was longer than there was room for
 
 
 def test_whoever_is_near_already_only_gets_looked_at():
@@ -566,9 +571,9 @@ def test_when_nobody_watches_his_way_any_more_he_stops():
 
     with pytest.raises(KeyboardInterrupt):
         turning.act(AHEAD, 20, enough=gone)
-    assert body.walks.left == 0 and body.x < 0.11
+    assert body.walks.left < 1 and body.x < 0.11
     job = around.Turning(body := Body()).act(AHEAD, 20, enough=lambda now, job: True)  # he has to begin before he can stop
-    assert job["cut"] and job["state"] == "done" and body.x < 0.01
+    assert job["cut"] and job["state"] == "done" and body.x < 0.01 + STOPS_CM / 100
 
 
 def test_when_his_legs_get_him_nowhere_he_does_not_walk_for_ever():
