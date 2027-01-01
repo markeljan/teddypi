@@ -102,8 +102,9 @@ class He:
 
     def __init__(self, *poses, refuses=0):
         self.poses, self.k, self.refuses, self.tried, self.did, self.asked = poses, 0, refuses, [], [], 0
+        self.fell = False
         self.lab = SimpleNamespace(try_move=self._try)
-        self.teddyd = SimpleNamespace(call=lambda op, **given: self.did.append(op))
+        self.teddyd = SimpleNamespace(call=lambda op, **given: self.did.append(op) or {"job": None})
 
     def _try(self, move, run):
         self.tried.append(move)
@@ -134,7 +135,7 @@ def he(monkeypatch):
             return {"person": False} if pose is None else seen(POSES[pose])
 
         him = SimpleNamespace(body=body, act=body.act, _seen=body._seen, glance=lambda tilt: body._seen(),
-                              takes_over=lambda: None)
+                              takes_over=lambda: None, fell=lambda since: body.fell)
         monkeypatch.setattr(copying, "Turning", lambda _: him)
         monkeypatch.setattr(copying, "ask", ask)
         monkeypatch.setattr(copying, "ready", lambda job: None)
@@ -157,6 +158,14 @@ def test_a_game_goes_on_until_they_stop(he):
     assert body.did[-1] == "stand" and body.asked == 3
     second = body.tried[1]["keyframes"][0]
     assert second["ms"] < copying.move(second["pose"])["keyframes"][0]["ms"] + 1  # from the pose before, not from the stand
+
+
+def test_thrown_over_he_begins_anew_from_the_stand(he):
+    body = he("T", "Y")
+    body.fell = True
+    assert copying.mirror(body, 20) == 2
+    second = body.tried[1]["keyframes"][0]
+    assert second["ms"] == copying.move(second["pose"])["keyframes"][0]["ms"]  # his arms hang again
 
 
 def test_it_ends_when_they_go_away_or_say_stop(he):

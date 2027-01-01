@@ -74,7 +74,7 @@ class Body:
 
     def __init__(self) -> None:
         self.head, self.wish = {"pan": 0.0, "tilt": 0.0}, 0
-        self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "head": {
+        self.teddyd = SimpleNamespace(state=lambda: {"tether": {"on": False}, "newest_job": 0, "head": {
             "locked": [], "moving": False, "head_deg": self.head, "goal_deg": self.head, "seen_deg": None, "wish": self.wish,
             "range_deg": {"pan": [-20, 20], "tilt": [-55, 32]}}}, job=lambda _: {"state": "done"})
 

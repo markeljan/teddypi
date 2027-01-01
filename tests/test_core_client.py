@@ -534,6 +534,31 @@ def test_the_next_errand_ends_a_turn_with_the_next_twist_and_one_that_has_not_be
         assert ended() == ("quick_left", "done") and legs[0].done and legs[0].rounds < rounds
 
 
+def test_what_he_is_asked_for_while_an_errand_ends_the_turn_before_it_is_newer_than_the_errand(client, teddy):
+    """12-31: a simulated visitor said "turn left", "come here" and "walk" within two seconds, and he never walked."""
+    follow, legs = teddy.body.book._follow, []
+    teddy.body.book._follow = lambda walk: hasattr(walk, "rounds") and legs.append(walk) or follow(walk)
+    client.teddyd.call("tether", on=False)
+    client.act("quick_left", 12)
+    until(lambda: legs and legs[0].clock > 0.5)
+    errand, newer = around.Turning(client), threading.Timer(0.2, client.act, ["bow"])
+    newer.start()
+    with pytest.raises(around.Ended, match="something else"):
+        errand.takes_over()
+    newer.join()
+    until(lambda: client.teddyd.state()["busy"] and client.now().move == "bow")
+
+    client.act("quick_left", 12)
+    until(lambda: len(legs) > 1 and legs[1].clock > 0.5)
+    client.act("bow")  # waits for his next twist
+    errand = around.Turning(client)
+    errand.takes_over()
+    assert errand.act("ready")["state"] == "done"  # of these two the errand is the newer one
+    client.act("bow")
+    with pytest.raises(around.Ended, match="something else"):
+        errand.act("ready")
+
+
 def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client, teddy, monkeypatch):
     client.teddyd.call("tether", on=False)
     head, looks = teddy.d.head, []

@@ -62,7 +62,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
 first, straight ahead, and up again afterwards), `steer {heading, turn, count, why, job, tilt_deg}` (in the middle of a walk:
 another direction, so many degrees further to the left, so many steps from now on, or he stops for this reason; in the middle
 of a turn a count is 15 degrees more; no further round than his cables allow; `looks` in the answer: somebody watches where
-he goes, and with `tilt_deg` whoever asks will, so his head goes down now), `moves, stop {latch}, unlatch, state, job {id},
+he goes, and with `tilt_deg` whoever asks will, so his head goes down now), `moves, stop {latch}, unlatch, state`
+(`newest_job`: the number of the last move he was asked for, also while it waits for the one before it), `job {id},
 head {pan_deg, tilt_deg, after}` (answers the number of this `wish`, which `looked` tells, too; `after` such a number: once
 nothing moves him, and only when nobody has had another wish for his head since), `snapshot, scan, burst, relax, tether,
 ping, subscribe, aside {move}` (a gesture of the arms while he talks: no job, no event, and only when nothing else is going

@@ -57,6 +57,7 @@ class Body:
     """Walks and turns in a room, each step a little shorter than measured. x is ahead of his place, y left of it."""
 
     here, pan = None, 0.0
+    rolls = 40.0  # degrees that a fall turns him
 
     def __init__(self, x=0.0, y=0.0, turned=0.0, cable_m=9.0, steps=0.9, further={}):
         self.x, self.y, self.turned, self.cable_m, self.steps, self.did = x, y, turned, cable_m, steps, []
@@ -93,7 +94,7 @@ class Body:
                 "goal_deg": {"pan": 0.0, "tilt": self.head}}
         return {"tether": {"on": self.cable_m < 9, "ahead_cm": round(100 * self.x), "left_cm": round(100 * self.y),
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
-                "posture": "standing"}
+                "posture": "standing", "newest_job": self.jobs}
 
     def act(self, move, count, wait=False, hold_s=0.0, looks=True, eyes=None):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
@@ -118,6 +119,7 @@ class Body:
         return {"id": self.jobs, "state": "done", "went_cm": [100 * ahead, 100 * left], "wish": wish}
 
     def tell(self, move, job):
+        self.jobs = max(self.jobs, job)  # somebody else may have asked for it
         self.events.append((CLOCK.t, SimpleNamespace(topic="moved", data={"move": move, "job": job})))
 
     def is_sent_elsewhere(self):
@@ -148,7 +150,8 @@ class Body:
             return None
         if self.falls is not None and w.went >= self.falls:  # he gets up by himself, looks elsewhere and walks on
             self.falls, w.fell, w.until = None, True, CLOCK.t + 5
-            self.turned += 40
+            self.turned += self.rolls
+            self.events.append((CLOCK.t, SimpleNamespace(topic="fell", data={})))
         if w.fell:
             w.fell = CLOCK.t < w.until
             return None
@@ -251,6 +254,7 @@ class Somebody:
     def __call__(self, jpeg):
         self.looks += 1
         off = math.degrees(math.atan2(self.left - self.body.y, self.ahead - self.body.x)) - self.body.turned - self.body.pan
+        off = (off + 180) % 360 - 180
         if abs(off) > 40:
             return SimpleNamespace(people=[])
         x = float(pixels(View(BLANK, 0.0), np.array(off), np.array(0.0))[0]) / 640
@@ -595,6 +599,17 @@ def test_after_a_fall_he_looks_again_before_he_goes_on():
     assert go_to(body, 1.6, 0.0, sees(floor)).there and len(walks(body)) == 2
     after = [look for look in looks if look[0] > 49]
     assert after and not after[0][2] and abs(after[0][1]) < 15  # he has turned back to his way, stands and looks
+
+
+@pytest.mark.parametrize("rolls", [0.0, 70.0, 170.0])
+def test_and_on_his_way_to_somebody_he_looks_for_them_all_around(rolls):
+    """Until 2027 he looked straight ahead only, and told them that he does not see them any more."""
+    body = Nods()
+    body.falls, body.rolls = 0.5, rolls
+    got = come(body, who := Somebody(body, 2.0, 0.3))
+    assert got.there and got.why is None and who.far() < THERE_M / 0.75
+    off = math.degrees(math.atan2(who.left - body.y, who.ahead - body.x)) - body.turned
+    assert abs((off + 180) % 360 - 180) < 25
 
 
 def told(body, floor, count=20, meanwhile=lambda: None):

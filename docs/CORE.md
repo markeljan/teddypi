@@ -70,7 +70,16 @@ looks, thoughts and moves (`motion/around.py` `Turning`), and two of them at onc
 on one says so (`errand`), and the one before it is over: "I was given something else to do". That also holds while he only
 waits for what a model makes of his picture, and out of a walk he stops with the next step, because before he stands he sees
 nothing clearly. A move that he is told to do ends an errand as well, and so does somebody who wants him to look elsewhere.
+Moves go by their numbers there: `newest_job` in teddyd's state is the last one he was asked for (gestures by the way and
+his own get-ups do not count), also while it still waits for the one before it to end. So a move that comes while an errand
+is only just ending the walk before it is the newer wish of the two, and does not get lost.
 What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
+
+A `stop` ends an errand for good, also while he only thinks and nothing moves him. Until 2027-01-01 he walked on as soon as
+somebody spoke to him a second later and so lifted the latch. Pushed over he gets up and goes on with his errand, also when
+that happened between two of its moves (`Turning.fell`). But he lies up to half a metre further on then and has rolled over,
+so he looks anew for whoever he was coming to, first where they should be, seen from there. Before that he had turned to
+where they had been, seen from the old spot, and looked 33 and 62 degrees past them.
 
 `went` counts what his body has done with a move and how often it has thrown him over (`teddyd/record.py`), from the first
 time on that he has this very version of it. So a move that was made anew begins at nothing, and one without `went` he has

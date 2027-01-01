@@ -134,8 +134,8 @@ def come(body: BodyClient, look: Callable[[bytes], object], x: float | None = No
 def errand(turning: Turning, does: Callable[[Went], None], up: Callable[[Turning], float] = lambda turning: turning.level) -> Went:
     """`does` takes him somewhere. In the end he looks up again, as high as before, or when he is there as `up` says."""
     out, high = Went(), turning.level
-    turning.takes_over()
     try:
+        turning.takes_over()
         does(out)
     except Ended as e:
         out.why, out.walked_cm = str(e), turning.walked_cm  # with the walk that this has cut short
@@ -168,14 +168,26 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
             turning.straighten(TILT)
         return says.result()
 
-    faced = find(turning, who, x, where)
-    out.person = faced.person
-    if not faced.found:
-        raise Lost(faced.why or "I don't see anybody")
-    them = _guess(faced.person or {}, out), turning.goal - turning.heading  # metres, degrees to his left; None = he has to look
+    def seek(x: float | None = None, where: Sequence[float] | None = None) -> tuple[float, float]:
+        """How many metres away they are, and how many degrees to his left."""
+        nonlocal since, came, spot
+        since, came, faced = time.monotonic(), 0.0, find(turning, who, x, where)
+        out.person = faced.person
+        if not faced.found:
+            raise Lost(faced.why or "I don't see anybody")
+        they = _guess(faced.person or {}, out), turning.goal - turning.heading
+        spot = _spot(_now(turning.body).place, they)
+        return they
+
+    since = came = 0.0  # when he looked for them, and how far he has walked since
+    spot = 0.0, 0.0  # there they were
+    them: tuple[float, float] | None = seek(x, where)  # None = he has to look
     far, sure, free = None, False, None  # sure: he has seen their feet
     try:
         for _ in _nearer(lambda: far):
+            if turning.fell(since):  # he looks first where they should be, seen from there
+                off = towards(_now(turning.body).place, spot)[1]
+                them, sure, free = seek(where=turning.all_round(ahead=turning.heading + off)), False, None
             if them is None:
                 turning.straighten()
                 view = turning.view()
@@ -187,19 +199,24 @@ def up_to_them(turning: Turning, look: Callable[[bytes], object], x: float | Non
             ends = free is not None and bool(free.what) and free.cm < SPARE_CM + LEAST_CM  # at what lies at their feet, say
             if (far <= NEAR_M + ABOUT_M or ends and far <= NEAR_M + THICK_CM / 100
                     or free and free.somebody and free.cm <= 100 * NEAR_M):
-                if not out.walked_cm:  # else his steps have turned him to them
+                if not came:  # else his steps have turned him to them
                     turning.turn_to(turning.heading + off)
+                if turning.fell(since):
+                    continue
                 out.there = True
                 return
             if abs(off) > ASIDE_DEG:  # less than that his steps do on the way
                 turning.turn_to(goal := turning.heading + off, TILT)
+                if turning.fell(since):
+                    continue
                 them = far, _wrap(goal - turning.heading)
                 free = replace(free, feet=None) if _at_his_toes(free) else None  # it lies there still, too near for his eyes
             else:
                 turning.straighten(TILT)
             most = math.inf if sure else max(LEAST_CM, 100 * SHARE * (far - NEAR_M))
             floor = Floor(turning, ahead, _spot(_now(turning.body).place, them), free, NEAR_M, most, not turning.cables)
-            out.walked_cm += (went := floor.walk(walks))
+            went, spot = floor.walk(walks), floor.to
+            came, out.walked_cm = came + went, out.walked_cm + went
             free = floor.here()
             sure = free is not None and free.feet is not None
             them = free.feet if sure else towards(floor.stands, floor.to) if floor.rounded else None if went else them

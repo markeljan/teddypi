@@ -79,7 +79,7 @@ def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: 
     """How many poses of theirs he has taken when he has done so many, they stop or go away, or it is `over`. BodyError: it
     does not work (`Nobody`: there is no one to begin with). Ended: somebody wants something else of him."""
     threading.Thread(target=ready, args=("arms",), daemon=True).start()
-    him, now, done = Turning(body), {}, 0
+    him, now, done, took = Turning(body), {}, 0, math.inf  # took: when he took his last pose
     him.takes_over()
     try:
         while not over():
@@ -90,9 +90,12 @@ def mirror(body: BodyClient, poses: int = 1, over: Callable[[], bool] = lambda: 
                     raise
                 break
             pose = joints(arms)
+            if now and him.fell(took):
+                now = {}  # his arms hang again
             if not now or max(abs(pose[j] - now[j]) for j in pose) > SAME_DEG:
-                now, done = _take(him, pose, now), done + 1
-            body.teddyd.call("stay", seconds=STAYS_S, label="copying")
+                now, done, took = _take(him, pose, now), done + 1, time.monotonic()
+            if job := body.teddyd.call("stay", seconds=STAYS_S, label="copying")["job"]:
+                him._job = job["id"]  # in this pose he stood as he always does, and has got ready
             if done >= poses:
                 time.sleep(HOLD_S)
                 break
@@ -113,7 +116,7 @@ def _take(him: Turning, pose: dict[str, float], now: dict[str, float]) -> dict[s
         got = him.body.lab.try_move(move(pose, now), run=True)
         if got["executed"]:
             job = got["body"]["job"]
-            him._job, him._since = job["id"], time.monotonic()
+            him._job = job["id"]
             if not got["body"]["ok"]:
                 raise Ended(cut_off(job, "the pose", asked))
             return pose

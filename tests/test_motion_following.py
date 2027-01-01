@@ -157,6 +157,10 @@ class Asked(Nods):
         s = super().now()
         return s if self.done or CLOCK.t < self.begins else SimpleNamespace(**vars(s) | {"job": 99, "busy": True})
 
+    def state(self):
+        self.jobs = self.jobs if CLOCK.t < self.begins else max(self.jobs, 99)
+        return super().state()
+
     def job(self):
         return {"skill": self.does}
 

@@ -115,10 +115,11 @@ class Body:
 
     def now(self):
         return SimpleNamespace(heading=self.heading, up=(-1.0, 0.0, 0.0), tilt=self.tilt, head=(self.pan, self.high), job=0,
-                               place=(0.0, 0.0, 0.0), joints=(UNKNOWN,) * 16)
+                               held=False, place=(0.0, 0.0, 0.0), joints=(UNKNOWN,) * 16)
 
     def state(self):
-        return {"head": {"locked": self.locked, "wish": self.wish, "range_deg": {"pan": [-self.goes, self.goes]}}}
+        return {"head": {"locked": self.locked, "wish": self.wish, "range_deg": {"pan": [-self.goes, self.goes]}},
+                "newest_job": self.jobs}
 
     def look(self, pan=None, tilt=None):
         self.looks.append((pan, tilt))
@@ -198,6 +199,75 @@ def test_that_somebody_elses_look_was_overruled_is_no_word_about_his_own(views):
     body.wish += 1  # somebody else wants him to look somewhere, and be it at the same spot
     with pytest.raises(around.Ended, match="somewhere else"):
         turning.glance(tilt=0.0)
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_thrown_over_while_he_thinks_he_goes_on_when_he_is_up_again(monkeypatch, stopped):
+    """His body gets up by itself. Until 2027 that was "something else to do", and nobody was looked for any more."""
+    monkeypatch.setattr(around, "FALLS_S", 0.3)
+    monkeypatch.setattr(around, "QUIET_S", 0.0)
+    frame = lambda: SimpleNamespace(bgr=BLANK, mono=time.monotonic() + 1, meta={})  # noqa: E731
+    monkeypatch.setattr(around, "Eye", lambda name: SimpleNamespace(latest=frame))
+    body, turning = (him := Nodding(goes=80)), around.Turning(him)
+
+    def rises():
+        body.busy = True
+        time.sleep(0.5)
+        body.tilt, body.heading, body.busy = 2.0, body.heading + 30, False  # so far that has turned him
+
+    def look(jpeg):
+        if not body.looks:  # there is nobody ahead of him, and somebody behind him, who pushes him
+            body.tilt = 85.0
+            if not stopped:
+                threading.Timer(0.1, rises).start()
+            return SimpleNamespace(people=[])
+        return SimpleNamespace(people=[{"x": 0.5}])
+
+    body.high = body.goal["tilt"] = LEVEL_DEG
+    turning.anew()
+    if stopped:
+        with pytest.raises(around.Ended, match="fell over"):
+            around.find(turning, look)
+        return
+    assert around.find(turning, look).found and not body.did and body.jobs == 6
+    assert turning.goal == pytest.approx(30 + 60, abs=6)  # there he saw them
+
+
+def test_told_to_stop_while_he_thinks_he_does_not_go_on_later(views):
+    """Nothing moved him just then, so nothing was cut off, and two seconds later he walked on as soon as somebody spoke to him."""
+    body = Nodding(goes=80)
+
+    def look(jpeg):
+        bus.publish("stopped", {"latched": True})
+        return SimpleNamespace(people=[{"x": 0.2}])
+
+    assert face(body, look).why == "I was told to stop" and not body.did
+    assert face(body, lambda jpeg: SimpleNamespace(people=[{"x": 0.2}])).why is None and body.did  # asked again he does it
+
+
+@pytest.mark.parametrize("lies, past, looks", [(40.0, 0.0, [60]), (-150.0, -50.0, [60, 120, 0])])
+def test_when_he_fell_on_the_way_round_he_looks_for_them_anew(views, lies, past, looks):
+    """2027-01-01: pushed over in the middle of a turn he got up somewhere else, turned to where they had been, seen from the old
+    spot, and looked 62 degrees past them. lies: his heading when he is up again. past: so far beside where they were they are."""
+    body, seen = Nodding(goes=80), []
+    turns, them = body.act, [160.0]
+
+    def act(move, count, **how):
+        job = turns(move, count, **how)
+        if len(body.did) == 1:
+            bus.publish("fell", {"tilt": 90})
+            body.heading, body.pan, them[0] = 100 + lies, 60.0, 160 + past
+            return job | {"params": {"recoveries": 1}}
+        return job
+
+    def look(jpeg):
+        seen.append(round(body.heading + body.pan - 100))
+        return SimpleNamespace(people=[{"x": 0.5}] if abs(them[0] - body.heading - body.pan) < 20 else [])
+
+    body.act = act
+    got = face(body, look)
+    assert got.found and got.why is None and seen == pytest.approx([0, 60, *looks], abs=12)
+    assert body.heading + body.pan == pytest.approx(them[0], abs=15) and got.turned_deg == round(body.heading - 100, 1)
 
 
 def test_his_head_alone_looks_around_and_no_foot_moves(views):
@@ -644,25 +714,12 @@ def test_lying_he_gets_up_before_he_looks(views):
     assert body.jobs == 7 and not body.did
 
 
-def test_what_he_did_just_before_is_nothing_else_to_do(views):
-    """teddyd answers whoever waits for a move first, and tells everybody else that it is over a moment later."""
-    body = Body()
-
-    def look(jpeg):
-        bus.publish("moved", {"move": "wave", "job": 6, "t_start": time.time() - 5})
-        return SimpleNamespace(people=[{"x": 0.0}])
-
-    got = face(body, look)
-    assert got.found and got.why is None and body.did
-
-
 def test_something_else_to_do_meanwhile_ends_it(views):
     """While somebody with eyes thinks about the picture, he is asked to wave: no turn may take over from that."""
     body = Body()
 
     def look(jpeg):
         body.jobs += 1
-        bus.publish("moved", {"move": "wave", "job": body.jobs})
         return SimpleNamespace(people=[{"x": 0.0}])
 
     got = face(body, look)

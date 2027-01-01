@@ -178,6 +178,7 @@ class Teddyd:
         self.queue: queue.Queue[Job] = queue.Queue(maxsize=1)
         self.current: Job | None = None
         self.latest: Job | None = None  # the last one that was asked for
+        self.newest = 0  # and its number, where gestures by the way and his own get-ups do not count
         self.ended: Job | None = None  # and the last one that is over
         self.stop_latched = self.latch_file.exists()
         self.head.overrule(blocked=self.stop_latched)
@@ -377,6 +378,7 @@ class Teddyd:
             self.body.cancel()
             self._drop_queued()
             self.latest = self.unfinished[job.id] = job
+            self.newest = self.newest if aside or label == REFLEX else job.id
             self.queue.put(job)
         self._announce(job)
         return job
@@ -1074,6 +1076,7 @@ class Teddyd:
         now, tilt, raw, trend, posture = time.monotonic(), s.tilt, s.tilt_raw, self.pulse.per_hour, b.posture()
         return {
             "busy": cur is not None or not self.queue.empty(), "job": cur.public() if cur else None,
+            "newest_job": self.newest,  # also while it waits for the one before it
             "tilt_deg": None if tilt is None else round(tilt, 1), "tilt_raw_deg": None if raw is None else round(raw, 1),
             "heading_deg": self.heading(), "posture": posture, "lying": b.lying(), "asleep": b.asleep,
             "held": self.touch.held, "in_stance": posture == "standing" and b.book.in_stance(),

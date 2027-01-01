@@ -305,7 +305,7 @@ class _Teddyd:
                     he._look(more.get("pan_deg"), more.get("tilt_deg"))
                 return {"head_deg": dict(he.goal), "wish": he.wish}
             case "state":
-                return {"state": he._state()}
+                return {"state": he._state() | {"newest_job": self.last["id"] if self.last else 0}}
             case "job":
                 return {"job": self.last}
             case "stop":

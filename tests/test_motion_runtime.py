@@ -862,6 +862,7 @@ def knock_over(teddy, monkeypatch, hit=2.5, seconds=0.4):
 def test_he_gets_up_after_a_fall_nobody_asked_about(library, monkeypatch, zero):
     teddy = library
     teddy.board.gyro_zero[1] = zero  # 9: warmed up, his pitch gyro says 15.6 degrees/s while he lies still
+    asked = teddy.c.state()["newest_job"]
     knock_over(teddy, monkeypatch)
     until(lambda: teddy.d.current, 5)
     assert teddy.d.current.label == "reflex" and teddy.d.current.skill == "get_up" and teddy.body.senses.still_for() >= 1
@@ -869,6 +870,7 @@ def test_he_gets_up_after_a_fall_nobody_asked_about(library, monkeypatch, zero):
     teddy.puppet.tip(0, 0.25)
     until(lambda: not teddy.c.state()["busy"], 5)
     assert teddy.c.job()["state"] == "done" and 620 in teddy.arm()
+    assert teddy.c.state()["newest_job"] == asked  # nobody has asked him for that: an errand that he is on goes on
 
 
 @pytest.mark.parametrize("why", ["stopped", "stopped on the floor", "latched", "posed by hand", "laid down", "picked up",
