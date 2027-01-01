@@ -10,15 +10,15 @@ Status markers: [x] done · [~] in progress · [ ] todo
 - [x] First-boot provisioning (`provision/provision.sh`): packages, groups, udev, journald cap, uv, llama.cpp, LFM models, systemd units
   (ran clean 2026-10-28; `tools/bench.py` passes on the new OS, I2C-1 still empty)
 
-## 1. Local models (first priority)
+## 1. Local models (first priority in October; since December only for a Teddy without a network, and off by default)
 - [x] llama.cpp built natively (NEON/KleidiAI); `llama-bench` + task benchmarks on this Pi → `docs/MODELS.md` (2026-10-29)
 - [x] `teddypi-llm.service`: llama-server on 127.0.0.1:8080 with **LFM3-Omni-2B** (brain + vision + speech-to-text), ~2 s per command (2026-10-29; replaced LFM2.5-1.2B)
 - [x] Vision: same LFM3-Omni server (no separate VLM service), ~15 s per image
 - [x] Speech-to-text second pass with LFM3-Omni: 0% word errors on the robot mic vs 18% streaming-only
 - [x] Tested audio straight into the plan (1.3 s faster, less accurate: kept as `TEDDYPI_VOICE=direct`); end-to-end voice latency 7.3 s → ~3.5 s (2026-10-29)
 - [x] Follow-up window: 6 s to start a follow-up without the wake phrase after each answer (no tones)
-- [ ] Always-on listening: audio-only addressee detection was 5–8/12 on real speech (docs/MODELS.md); try name-anywhere + d1, or a visual "facing me" cue
-- [ ] Same prompts against the Mac's OpenAI-compatible endpoint (LM Studio) for comparison
+- [x] Always-on listening: audio-only addressee detection was 5–8/12 on real speech (docs/MODELS.md), so the companion engine
+  judges it by more than the words (section 3)
 
 ## 2. Body runtime (`teddyd`)
 - [x] One program owns the board and the camera; torque off when idle; watchdogs for heat, battery and balance (2026-10-29)
@@ -32,14 +32,20 @@ Status markers: [x] done · [~] in progress · [ ] todo
   his carpet after five of six moves on 29 December; he goes 5 cm further ahead than his legs say, and learns that from it
 - [~] New versions by himself, or by word, and whole at his next start when he is switched off in the middle of one
   (2026-12-31, `docs/CORE.md`): rehearsed on the simulated one, still to be seen on the real one
-- [~] "Come here" and "go back to your place", looking at the floor in front of him first (2026-12-25): simulated only
+- [~] "Come here", "follow me", "go there" and "go back to your place", looking at the floor on the way and round what stands in
+  it (2026-12-25 to 31), up to 40 steps in one go, steered while he goes, by voice or with a thumb on `/live`: simulated only
+- [~] His eyes on whom he turns to, looks aside and up in one turn, and no neck locked because somebody moves in front of him
+  (2026-12-31, `docs/CAMERA_HEAD.md`): simulated only
 - [~] Measure on the real one: `tools/way_eval.py` done (2026-12-28; docs/MIND.md, `look`), `tools/latency.py --him` open
 
 ## 3. Senses
 - [x] Camera service in teddyd: continuous capture, latest frame, ~30 ms JPEG snapshot (M1)
-- [ ] Detectors on the live frame (person/YOLO26n, AprilTag)
+- [x] He finds people and things in a picture, with models in the cloud: 1 to 2 s (`docs/MIND.md`, `look` and `point`)
+- [ ] Somebody's face in every picture, so that his eyes can follow them all the time: that needs a small model on the robot itself,
+  and so the owner's word
 - [x] Audio: always-on mic → "hey Teddy" wake word → streaming STT → command; Piper TTS → speaker (2026-10-28)
-- [ ] Barge-in while speaking; better far-field mic
+- [x] Whoever talks over him is heard (2026-12-22, `docs/COMPANION.md`)
+- [ ] A better far-field microphone
 - [x] No wake word: the companion engine hears, sees and feels all the time (2026-12-09, `docs/COMPANION.md`)
 - [~] "Stop" while it is being said, with every voice: live transcription reads along while he moves or talks
   (2026-12-22); its speed is to be measured on the robot
@@ -58,7 +64,8 @@ Status markers: [x] done · [~] in progress · [ ] todo
 - [ ] The same on the robot: >= 9/10 spoken commands done exactly once; first motion after "wave" < 2 s
   (`docs/ACCEPTANCE.md`)
 - [ ] Finish the memory test with answers (`tools/memory_eval.py`): 6 of 45 questions are done
-- [ ] "Go get that": phone/camera target → turn by gyro → walk in checked legs (skill walk-to-target), then visual servoing
+- [~] He finds a thing, points at it, goes there and draws a map of the room (2026-12-29 and 30, `src/teddypi/abilities/`): to be
+  seen on the real one. Picking it up is no priority (owner, 2026-12-28)
 - [~] Cortex harness (2026-12-09, `docs/CORTEX.md`): brain-region modules (columns, cerebellum, basal ganglia,
   hippocampus, prefrontal, global workspace) in simulation; next: observe-only run on hardware, then supervised motion
 
@@ -71,5 +78,6 @@ Status markers: [x] done · [~] in progress · [ ] todo
   A pass in the simulator is no proof
 - [~] Body learning (`docs/BODY_LEARNING.md`): he learns how stiffly his servos hold and where his weight sits from every
   move; the measured trials of 2026-10-30 (`trial`, `compare`, `body_sweep`) stay in the learning profile
-- [ ] Goals g1-g4: body model of 16 servos, get_up >= 9/10 both sides, walk 1 m straight 3/3, turn 90 deg +-10
+- [~] Goals g1-g4: body model of 16 servos, get_up >= 9/10 both sides, walk 1 m straight 3/3, turn 90 deg +-10 (-84 and +92
+  on 29 December)
 - [ ] A learned walk (policy, 50 Hz), once his real steps agree with the simulated ones
