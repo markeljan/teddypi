@@ -188,8 +188,9 @@ BACK = replace(WALK, ahead=8.0)  # with his weight as far forward as that he tip
 # one of them has come down, before his weight moves over to it (turn_by). Then the foot that twists is the one that
 # comes up next. And it has to come up: when a left and a right step took 0.7 s, it did so by only 2 to 4 mm, scraped
 # over the pile and took him 36 and 29 degrees to the right when he was asked to turn left (2026-12-28). In 1.1 s, and
-# with his weight further over the other foot, it is 10 to 20 mm.
-SPIN = Gait(period=1.078, height=179.1, out=52.0, ahead=11.3, lean=0.39, lean_speed=5.3, sway=30.1, sway_lead=0.015,
+# with his weight further over the other foot, it is 10 to 20 mm. His weight lies further ahead over his feet than the
+# search had put it (`ahead` 11.3): on carpets like his that tipped him over backward while he stepped, twice as often.
+SPIN = Gait(period=1.078, height=179.1, out=52.0, ahead=8.0, lean=0.39, lean_speed=5.3, sway=30.1, sway_lead=0.015,
             rock=0.79, dwell=1.66, lift=24.0, swing=0.375, push=1.65, hip_out=1.83, ankle_out=-0.62, arms=8.5,
             turn_wide=9.4, roll_p=0.071, roll_d=0.026, pitch_p=-0.026, pitch_d=0.015, ankle_share=4.2, upright=0.5,
             max_turn=8.75, slip=0.83, back_slip=0.87, side_slip=0.55, turn_slip=0.48, turn_by=0.52, creep=2.1,

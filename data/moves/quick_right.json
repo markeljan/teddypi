@@ -2,7 +2,7 @@
  "gait": "quick_right",
  "description": "Turn right on the spot twice as fast as turn_right, 15 degrees per count, in big twists of both feet: a quarter turn (6 counts) in 5 to 6 seconds.",
  "verified": {
-  "digest": "0a8a465fce1ba0f54885",
+  "digest": "0f0e720b4fb97e4489b5",
   "worlds": 64,
   "passed": 58,
   "tilt_deg": 17.9,

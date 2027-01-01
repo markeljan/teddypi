@@ -277,6 +277,11 @@ still knows how the move will end.
   foot comes up by 10 mm there and by 18 in the usual worlds. In the worlds like his he now turns 43 of 45 degrees, and
   5 before. On his real carpet, in the night to 29 December, he turned to the left three times in a row, 60 degrees each:
   63 and 59 it was, and 27 the one that something new had cut short. No fall, and 10 s each.
+- **While he turns step by step his weight lies further ahead over his feet, too** (1 January, not yet on the real carpet).
+  On simulated carpets like his own the slow turn had been the weakest of his steps: he tipped over backward, mostly while
+  he stepped, 55 times in 1279 turns of 45 degrees. With his weight 3 mm further ahead (`ahead` in `SPIN`) it is 27, and 7
+  instead of 10 in 381 quarter turns. On the usual floors, which give way less, it costs him a few falls (40 instead of 32
+  in 1536), and among ridges it makes no difference. He turns as far as before.
 - **He walks over cables and folds** (31 December, not yet on the real carpet). On a floor with low ridges, 1 to 4.5 mm
   high and 6 to 15 cm apart (`lab/uneven.py`), seven counts of walking had thrown him in 142 of 480 worlds, and walking
   back in 37 of 144. It is not the toe that gets caught: a gentle hill as high does it as often. The sole tips on the
@@ -289,7 +294,9 @@ still knows how the move will end.
   first steps, that is once in 96 walks instead of 7 times. Feet that come up twice as high brought nothing more, and
   then his servos were at their limits with longer steps. Over a stiff cable of 5 mm he still falls in 29 of 192 tries
   (52 before), so on his way to somebody he stops before one. Steps 25 or 40 percent longer throw him more often on such
-  a floor, 67 and 80 times in 240 over the same way instead of 49, and the fast walk in 50 of 144 tries of three counts:
+  a floor, 67 and 80 times in 240 over the same way instead of 49, and back it is the same: steps 30 or 60 percent longer
+  are quicker home, but threw him in 93 and 117 of 256 walks of ten counts, and the short ones in 59. His own cables lie
+  behind him. The fast walk fell in 50 of 144 tries of three counts:
   a search of 45 rounds found one that is a fifth quicker, but none that falls less. The quick turn (9 of 192), the slow
   one (3 of 96) and steps to the side (3 of 192) do not mind. After a fall among such ridges he stands again after the
   first try in 143 of 160 worlds (151 on a flat floor).
@@ -349,10 +356,10 @@ two of three stay within; in six of these worlds he cannot even stand):
 | `step_left`, five counts | 12 | 27 ± 6 cm | 0 ± 7 degrees | 9 s |
 | `step_right`, five counts | 20 | 28 ± 5 cm | 1 ± 9 degrees | 9 s |
 | `step_in_place`, five counts | 11 | 3 ± 2 cm | 1 ± 5 degrees | 11 s |
-| `turn_left`, three counts | 8 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
-| `turn_right`, three counts | 7 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
-| `turn_left`, six counts | 10 | 6 ± 5 cm | 88 ± 5 degrees | 12 s |
-| `turn_right`, six counts | 7 | 7 ± 5 cm | 89 ± 4 degrees | 12 s |
+| `turn_left`, three counts | 11 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
+| `turn_right`, three counts | 9 | 4 ± 3 cm | 44 ± 4 degrees | 7 s |
+| `turn_left`, six counts | 12 | 6 ± 5 cm | 88 ± 5 degrees | 12 s |
+| `turn_right`, six counts | 8 | 6 ± 4 cm | 89 ± 4 degrees | 12 s |
 | `quick_left`, three counts | 8 | 2 ± 1 cm | 49 ± 5 degrees | 3 s |
 | `quick_right`, three counts | 9 | 3 ± 1 cm | 49 ± 5 degrees | 3 s |
 | `quick_left`, six counts | 12 | 3 ± 2 cm | 94 ± 4 degrees | 5 s |
