@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ BY_HIMSELF = False  # he gets his newest version without being asked, as soon as
 LOOKS_S, AGAIN_S = 1800, 300  # so often he looks whether there is one, and so soon again when GitHub did not answer
 RIPE_S = 3600  # nobody has added anything to it for so long: most of what is wrong with it is found and put right by then
 ALONE_S = 180  # nobody has talked with him or touched him for so long
+SOON_S = 600  # what he has to ring or to do within this time might come too late: he may need that long if it does not work
 TRIES = 2  # one that does not work he tries once more, and then he waits for the next
 LOW_MV = 11_000  # below that he might go off in the middle of it
 
@@ -103,6 +105,7 @@ def needed() -> str:
     from teddypi import abilities
     from teddypi.core.client import BodyError, LabClient
     from teddypi.mind import signin
+    from teddypi.mind.memory import memory
     from teddypi.teddyd.client import TeddydClient, TeddydError
     from teddypi.voice.client import VoiceClient
     from teddypi.workshop import builder, parts, shop
@@ -113,6 +116,9 @@ def needed() -> str:
         return "what I have just built is on its way to GitHub"
     if any(signin.state(account)["state"] in ("starting", "waiting") for account in signin.FLOWS):
         return "somebody signs me in"
+    with contextlib.suppress(sqlite3.Error, OSError):
+        if any(0 < (n["due"] or 0) - time.time() < SOON_S for n in memory().notes(("promise",))):
+            return "I have promised something for the next minutes"
     with contextlib.suppress(abilities.AbilityError):
         if at := abilities.ask("list")["at"]:
             return f"I am at {at[0]}"

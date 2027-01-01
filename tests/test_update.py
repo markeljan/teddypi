@@ -17,6 +17,7 @@ from teddypi.core import bus, version
 from teddypi.core.client import LabClient
 from teddypi.lab import practice
 from teddypi.mind import signin
+from teddypi.mind.memory import memory
 from teddypi.teddyd.client import TeddydClient
 from teddypi.voice.client import VoiceClient
 from teddypi.workshop import parts, shop
@@ -379,6 +380,12 @@ def test_by_himself_he_gets_it_when_nobody_needs_him(alone, monkeypatch):
     monkeypatch.setattr(signin, "state", lambda account: {"state": "waiting" if account == "codex" else ""})
     assert not looks() and "signs me in" in version.needed()
     monkeypatch.setattr(signin, "state", lambda account: {"state": ""})
+    for in_s in 3600, -60:  # one that is for later, and one that he has missed, don't keep him from it
+        memory().note("tea", "promise", due=time.time() + in_s)
+    assert "promised" not in version.needed()
+    soon = memory().note("wake them", "promise", due=time.time() + 120, wake=True)
+    assert not looks() and "promised something" in version.needed()
+    memory().end([soon])
     bus.publish("moved", {}, src="teddyd")
     assert not looks() and "a moment ago" in version.needed()
     monkeypatch.setattr(bus, "recent", lambda *_, n: [])
