@@ -96,6 +96,14 @@ systemctl disable --now serial-getty@ttyAMA0.service 2>/dev/null || true
 grep -qxF i2c-dev /etc/modules || echo i2c-dev >> /etc/modules
 modprobe i2c-dev && udevadm trigger --subsystem-match=i2c-dev --action=add || true   # usable now, not only after reboot
 
+# He starts his own programs anew and brings himself to new versions, with sudo and nobody there to type a password for it.
+# Raspberry Pi OS asks for one since 6.2 (April 2026).
+if ! as_user sudo -kn true 2>/dev/null; then
+  log "from now on $USER_NAME may use sudo without a password"
+  echo "$USER_NAME ALL=(ALL) NOPASSWD: ALL" > "$STAMP_DIR/sudoers"
+  visudo -cqf "$STAMP_DIR/sudoers" && install -m 0440 "$STAMP_DIR/sudoers" /etc/sudoers.d/teddypi
+fi
+
 # ---------------------------------------------------------------------------
 if ! step_done uv; then
   log "uv"
@@ -153,6 +161,8 @@ if [[ ! -x $HOME_DIR/.local/bin/codex ]]; then
   log "codex"
   as_user sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' || log "  codex install failed (network?); re-run"
 fi
+# its settings (docs/BRAIN.md). The sign-in will lie beside them
+as_user install -D -m 0600 "$REPO/provision/files/codex-live.config.toml" "$HOME_DIR/.config/teddypi/codex-live/config.toml"
 
 # Keys stay out of Git: $REPO/.env, or Google's in /etc/teddypi/gemini.env
 install -d -m 0750 -o root -g "$USER_NAME" /etc/teddypi

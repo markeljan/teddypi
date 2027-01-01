@@ -39,7 +39,7 @@ cd ~/teddypi
 sudo ./provision/provision.sh
 ```
 
-Provisioning installs the Python dependencies, the simulator's model, Claude Code and Codex, builds `llama.cpp`, and downloads the models of the offline fallback. Then tell him who pays for his thoughts, in `/home/pi/teddypi/.env` (from [.env.example](.env.example), `chmod 600`, never in Git):
+Provisioning installs the Python dependencies, the simulator's model, Claude Code and Codex, builds `llama.cpp`, and downloads the models of the offline fallback. It also lets `pi` use `sudo` without a password, because he restarts his own programs and updates himself. Then tell him who pays for his thoughts, in `/home/pi/teddypi/.env` (from [.env.example](.env.example), `chmod 600`, never in Git):
 
 ```sh
 # his voice: an ElevenLabs workspace with a voice called Teddy
