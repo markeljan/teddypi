@@ -62,12 +62,15 @@ ASIDE_DEG = 20.0  # so far to one side the strip may lead at most
 YELLOW, BLACK, WIDE_PX = (0, 255, 255), (0, 0, 0), 26  # so wide a number is, with some room
 FLAT_DEG = 4.0  # so little below the horizon the floor is 5 m away: that is nobody's feet
 WAIT_S, HOLD_S = 20, 12  # for the model; and he keeps his knees bent so long, to walk as soon as he knows
+ABOVE = """What does not touch the floor in the strip, the bar between the legs of a chair, the front of a couch, a cable in the \
+air, is nearer to him than the mark beside it says: read off the floor right below it, where its legs stand."""  # a bar 14 cm
+# above the floor and 36 before his toes he sees beside the mark for 63, and that was the answer
 ASK = """This is what Teddy, a robot 37 cm tall, sees when he looks down at the floor in front of him. He wants to \
 {wants} and has to stay on {place}. The two yellow lines were drawn over his picture afterwards. Between them is the strip \
 of floor that he needs for that. The marks beside it say how many cm it is from the tips of his feet to that height of the \
 picture. Follow the strip from its lower end up: how far does it show nothing but {place}, flat and free? It ends at the \
 first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, and where it goes \
-down, at the edge of a table or a step of a stair, also when it looks just the same below."""
+down, at the edge of a table or a step of a stair, also when it looks just the same below. """ + ABOVE
 HIMSELF = """At the bottom of a picture he may see himself, his own chest or shoulder: smooth, of one color, sometimes a third \
 of the picture and right across the strip. That is not in his way: begin where the floor begins behind it."""
 SET_DOWN = """Somebody may have set him down on a table. Then he has to stay on its top: it comes right behind his own body, \
@@ -124,7 +127,8 @@ way: {what}. He wants to walk past it and has to stay on {place}. The two yellow
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
 of his feet to there. Follow the strip in each picture from its lower end up: how far does it show nothing but {place}, flat and \
 free? It ends at the first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, \
-and where it goes down, at the edge of a table or a step of a stair, also when it looks just the same below. """ + HIMSELF + """ \
+and where it goes down, at the edge of a table or a step of a stair, also when it looks just the same below. """ + ABOVE + """ \
+""" + HIMSELF + """ \
 Answer for each of the {many} pictures, in their order."""
 STRIPS = {
     "type": "object", "additionalProperties": False, "required": ["strips"],

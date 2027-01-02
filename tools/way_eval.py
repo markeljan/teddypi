@@ -11,8 +11,8 @@
     uv run python tools/way_eval.py --over          # told to step over a cable: does he see it, what is behind it, and that he
                                                     # must not when it is a hose or lies in a heap? also --near. "--over air":
                                                     # only such that hang in the air
-    uv run python tools/way_eval.py --above         # under the bar of a chair, a couch or a shelf the floor goes on, but he is too
-                                                    # tall for that: does it say how near that is?
+    uv run python tools/way_eval.py --above         # below the bar of a chair, a couch or a shelf the floor goes on, but he is too
+                                                    # tall for that: does it say how near that is? also --near, --past
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
@@ -71,6 +71,7 @@ class Room:
     thick = 0.0025  # half of what its cables measure across
     up, heap = 0.0005, ()  # so high above the floor they are; the points of one that lies in rings
     above = ()  # ahead, left, half as long and as wide, from and to so many metres above the floor, colour
+    named = ""  # as he would say what is in his way
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -147,16 +148,19 @@ class Above(Room):
     """What is in his way does not touch the floor there: the bar between the legs of a chair, the front of a couch, the lowest
     board of a shelf."""
 
-    def __init__(self, seed: int) -> None:
+    def __init__(self, seed: int, near: bool = False) -> None:
         super().__init__(seed)
         dice, self.kind = random.Random(f"above {seed}"), ("bar", "couch", "shelf")[seed % 3]
+        self.named = "the bar of a chair" if self.kind == "bar" else f"a {self.kind}"
         self.edge, self.things, self.cables, self.feet = (2.0, 1.2, 1.2), [], [], None
-        far, left, self.up = way.TOES + dice.uniform(0.2, 0.55), dice.uniform(-0.05, 0.05), dice.uniform(0.06, 0.18)
+        far, left = way.TOES + dice.uniform(*CLOSE_M if near else (0.2, 0.55)), dice.uniform(-0.05, 0.05)
+        self.up = dice.uniform(0.06, 0.18)
         ink = dice.choice(([0.45, 0.3, 0.18], [0.75, 0.6, 0.42], [0.12, 0.11, 0.1], [0.85, 0.84, 0.8]))
         if self.kind == "bar":
             legs = [(far + a, left + b, 0.017, 0.017, 0, 0.43, ink) for a in (0.017, 0.4) for b in (-0.2, 0.2)]
-            self.above = [(far + 0.017, left, 0.01, 0.2, self.up, self.up + 0.025, ink), (far + 0.21, left, 0.22, 0.22, 0.43, 0.46, ink),
-                          *((far + 0.21, left + b, 0.19, 0.01, self.up + 0.04, self.up + 0.065, ink) for b in (-0.2, 0.2)), *legs]
+            sides = [(far + 0.21, left + b, 0.19, 0.01, self.up + 0.04, self.up + 0.065, ink) for b in (-0.2, 0.2)]
+            self.above = [(far + 0.017, left, 0.01, 0.2, self.up, self.up + 0.025, ink), *sides, *legs,
+                          (far + 0.21, left, 0.22, 0.22, 0.43, 0.46, ink)]
         elif self.kind == "couch":
             cloth = dice.choice(([0.35, 0.37, 0.42], [0.55, 0.5, 0.42], [0.2, 0.3, 0.3], [0.5, 0.2, 0.15]))
             self.above = [(far + 0.42, 0, 0.42, 1.0, self.up, 0.42, cloth), (far + 0.75, 0, 0.1, 1.0, 0.42, 0.8, cloth),
@@ -450,7 +454,7 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
 
             with mock.patch.object(way, "beside", beside):
                 try:
-                    named = (f"the edge of the {'stair' if room.stair else 'table'}" if isinstance(room, Edge) else
+                    named = room.named or (f"the edge of the {'stair' if room.stair else 'table'}" if isinstance(room, Edge) else
                              "the end of the carpet" if what == "edge" else f"a{'n' * (what[0] == 'o')} {what.split(',')[0]}")
                     goes = f"goes {way.past(He(room, light), named, cm, (2.0, 0.0), on=room.on).off:+.0f}"
                 except BodyError as e:
@@ -616,7 +620,7 @@ def tries(args: argparse.Namespace) -> int:
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
     seeds = args.only or range(args.first, args.first + args.rooms * args.step, args.step)
     rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near, args.over.replace("all", "")) if args.over else
-             (Above if args.above else Near if args.near else Room)(seed) for seed in seeds]
+             Above(seed, args.near) if args.above else (Near if args.near else Room)(seed) for seed in seeds]
     if args.past:
         return past(dict(zip(seeds, rooms)), args.light, args.out, args.draw)
     tilt, lines = (way.NEAR_TILT, way.NEAR_LINES) if args.near else (way.TILT, way.LINES)

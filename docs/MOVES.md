@@ -1128,9 +1128,11 @@ that it took the table under him for "a round wooden platform" in his way (docs/
 **"Then just step over it"** (`come`, `go_to`, `go_back` and `act` with `over=True`, since 1 January). His feet come up 14 mm, so
 he cannot step over anything, but he can walk across a thin cable, and about one time in seven it throws him (see A cable
 on the floor). So he never does it by himself, only for somebody who has asked for it in words, and only for that one errand.
-Whoever reads his picture is asked something else then (`way.OVER`): a cable that lies flat and is thinner than a pencil does
-not end the strip, the answer says from where to where it crosses it (`Free.over`), and how far the floor is free behind
-it. He takes his usual steps across, also when he comes like a zombie, and his feet do not stop on it: his toes stand 8 cm
+Whoever reads his picture is asked something else then (`way.OVER`): a cable that lies flat does not end the strip, the
+answer says from where to where it crosses it and how thick it is, for which the marks beside the strip are the ruler
+(`Free.over`), and how far the floor is free behind it. What is thicker than 7 mm (`way.THICK_MM`) ends it all the same, "a
+thick black cable", and so does one that lies in a heap or hangs in the air. Of 20 drawn cables of 3 to 6 mm a real model
+found all, to the centimetre, and all 16 hoses of 10 to 18 mm stopped him (docs/MODEL_TEST.md). He takes his usual steps across, also when he comes like a zombie, and his feet do not stop on it: his toes stand 8 cm
 before it or 22 behind it (at 15 his heels came onto it when he turned round, and that threw him), and for that he comes up to
 20 cm nearer to somebody than otherwise. Whether there is room for that he looks in time. Where there is none he stays before it,
 as ever: "a black cable with a red box behind it is right in front of me". So he does where it runs along his way, more than 45
