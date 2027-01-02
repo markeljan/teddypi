@@ -331,6 +331,13 @@ def test_no_automatic_settle(teddy, monkeypatch):
     assert len(teddy.arm()) == 2
 
 
+def test_he_is_busy_as_soon_as_something_is_asked_for(teddy):
+    with teddy.d.body_lock:
+        teddy.c.play(frames(700, ms=200), wait=False)
+        until(teddy.d.queue.empty)  # the worker has it in its hands, and has not begun
+        assert teddy.c.state()["busy"]
+
+
 def test_tilt_guard_of_raw_jobs_is_opt_in(teddy):
     teddy.c.play(frames(700, 500, ms=400), wait=False)
     teddy.puppet.tip(-50, 0.3)

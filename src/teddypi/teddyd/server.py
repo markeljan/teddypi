@@ -318,6 +318,11 @@ class Teddyd:
         job = self.current
         return None if job is None or job.aside else job
 
+    def wanted(self) -> bool:
+        """Is he doing something, or about to? From the moment on in which it was asked for. A gesture by the way does not
+        count."""
+        return self.doing is not None or any(not job.aside for job in [*self.unfinished.values()])
+
     def raw(self) -> dict[str, dict]:
         """What `run` knows: a few things of the body's own, and the sequences of recordings that a learning brain saved."""
         out = {k: {"description": v, "source": "builtin"} for k, v in (RAW | SAYS).items()}
@@ -795,7 +800,7 @@ class Teddyd:
                 time.sleep(1)
 
     def _busy(self) -> bool:
-        return self.current is not None or not self.queue.empty()
+        return self.current is not None or bool(self.unfinished)  # the queue is empty before the worker has begun
 
     def _idle_for(self, now: float) -> bool:
         """Idle long enough to go limp. Never earlier: letting go right as a step ends drops him mid-sway (2026-10-29:
@@ -889,7 +894,7 @@ class Teddyd:
         """From now on this is how he stands when he has nothing to do. Nothing moves for it, so no stop is in its way.
         ValueError: not like this."""
         body, s, book = self.body, self.body.senses, self.body.book
-        if self.doing or not self.queue.empty():
+        if self.wanted():
             raise ValueError("I'm still moving. Tell me again when I stand still")
         if (how := body.posture()) != "standing":
             raise ValueError(f"I can only keep a pose in which I stand on my feet, and now I'm {how or 'not sure how I am'}")
@@ -1111,7 +1116,7 @@ class Teddyd:
         now, tilt, raw, trend, posture = time.monotonic(), s.tilt, s.tilt_raw, self.pulse.per_hour, b.posture()
         head = self.head.state()
         return {
-            "busy": cur is not None or not self.queue.empty(), "job": cur.public() if cur else None,
+            "busy": self.wanted(), "job": cur.public() if cur else None,
             "newest_job": self.newest,  # also while it waits for the one before it
             "stays_down": self.stay_down,  # should he fall now he lies there until somebody asks him for a move
             "tilt_deg": None if tilt is None else round(tilt, 1), "tilt_raw_deg": None if raw is None else round(raw, 1),
