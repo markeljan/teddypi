@@ -1206,6 +1206,14 @@ walk is too quick for that, and behind him and beside him he sees nothing. Until
 nothing left him blind for the rest of the way. In 2 of 32 such walks he looked twice at the same picture, which was older than
 the news that his head had got down, and walked past the bottle that stood before him.
 
+**What turns him round at his feet ends such a walk as well** (`Told._is_turned`, since 2027-01-01, 11 pm). In the dusk he does
+not see the floor while he walks. Sent off for nine steps with a cable slanting right before his toes, the simulated Teddy slid
+along it, was turned by 120 degrees while he steered against it, and marched on for twelve seconds. Of 384 such walks across a
+stiff cable 20 to 45 degrees askew 57 ended more than 30 degrees off his way, and 44 in a fall. Now he stops when he is 30
+degrees off and has come no nearer to his way for two seconds, and says "Something at my feet turned me round." That ends 56 of
+these 57 walks and none that would have gone well; after one second it would end 2 for nothing, from 25 degrees on 16. Turned by
+a push he comes back to his way by himself, 14 degrees a second, and walks on.
+
 **"A bit to the left" and "ten more steps" do not stop him** (`BodyClient.steer(turn=20)`, `steer(count=10)`). In the
 simulator he has done four fifths of 20 degrees after 1.8 s, of 45 after 3.3 and of 90 after 6.6, and falls no more often
 than straight ahead. His eyes follow: what he has seen in the old direction stops him no longer, and he looks into the new

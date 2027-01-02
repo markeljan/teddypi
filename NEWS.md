@@ -19,6 +19,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
 - "Then just step over it." When a thin cable lies in my way I walk across it, to you and back. Now and then I trip
   over it.
 - "Walk three steps." When I remember that something lies there, I look first and tell you whether it is there still.
+- When something at my feet turns me round while I walk, perhaps my own cable, I stop and say so. I used to march on.
 - "Go wander." I have a new list for my time alone: moves I have never done, turns, the way back, a dance of my own.
 - "Practise." I now try out my funny walks as well: three steps from my place, and back.
 - Right after a move I no longer pause for a moment before I answer your next wish.

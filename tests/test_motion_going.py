@@ -1013,6 +1013,21 @@ def told(body, floor, count=20, meanwhile=lambda: None):
     return None, looks
 
 
+@pytest.mark.parametrize("pulls, shoved, stops", [(18, 0, True), (-18, 0, True), (6, 0, False), (0, 70, False), (0, -150, False)])
+def test_something_at_his_feet_that_turns_him_round_ends_the_steps_he_was_told(pulls, shoved, stops):
+    """A cable between them, perhaps his own. Pushed round he comes back to his way by himself, 8 degrees a second here."""
+    body, shoves = Body(), iter([shoved])
+    body.pulls = pulls
+
+    def holds():
+        body.walks.to = 0.0
+        if body.x > 0.2:
+            body.turned += next(shoves, 0)
+
+    what, _ = told(body, lambda: Free(80.0), 30, lambda: body.walks and holds())
+    assert what == ("" if stops else None) and abs(body.turned) < (60 if stops else 10)
+
+
 def test_told_how_many_steps_to_take_he_stops_before_what_he_sees():
     last = 100 * around.measured(AHEAD) / 2  # half a step, which he takes however soon he is to stop
     left = lambda: 60.0 - 100 * body.x - last  # noqa: E731

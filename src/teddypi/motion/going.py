@@ -108,6 +108,7 @@ AFTER = 1.2  # times as far as somebody was when he first saw their feet he goes
 TELL_S, CARROT_M = 0.5, 0.35  # so often he tells his legs how far and where to: to the strip's middle so far ahead of him
 OFF_CM, OFF_DEG = 8.0, 8.0  # so far beside the strip, or so differently, leads his way before nobody has seen the floor there
 FELL_DEG = 45.0  # tipped further than that he lies, or will
+TURNED_DEG, TURNED_S = 30.0, 2.0  # so far off his way, and no nearer to it for so long: something turns him
 LOOK_S = 3.5  # so long he waits for his own look at the carpet, which takes 2 s more in the dark
 SOON = 5  # times 50 ms, until everybody has heard what that has shown
 MOVES = 20  # so many of his last moves he goes through for the one that took him where he stands
@@ -717,6 +718,8 @@ class Told(Floor):
             self.to = _afar(now, heading)
         self.move, self.goes = move, count * turning.per_count.setdefault(move, 100 * measured(move))
         self.before = before
+        self.least, self.off = math.inf, (0.0, 0.0)  # degrees off his way: at best, and when he last came nearer to it
+        self.turned = False
         self.known: tuple | None = None  # how many steps, and in which direction, as he was told last
         self.heard = self.tries = 0.0  # when he asked for that; from when on he looks again after he saw nothing
 
@@ -727,8 +730,23 @@ class Told(Floor):
         if self.look and self.look.done():
             self._take()
         self._looks_again(now.place)
+        self.turned = self._is_turned(now)
         half = self.turning.per_count[self.move] / 2  # of a step he still takes, whenever he is told to stop
-        return bool(self.free.what) and self._floor(now.place) <= half
+        return self.turned or bool(self.free.what) and self._floor(now.place) <= half
+
+    @property
+    def why(self) -> str:
+        return "Something at my feet turned me round." if self.turned else f"I stopped in front of {self.free.what}."
+
+    def _is_turned(self, now: BodyState) -> bool:
+        """Something at his feet turns him off his way, a cable perhaps, however he steers against it. Turned by a push he
+        comes back to it by himself."""
+        off, t = abs(towards(now.place, self.to)[1]), time.monotonic()
+        self.least = min(self.least, off)
+        astray = self.least + TURNED_DEG
+        if off <= astray or self.off[1] <= astray or off < self.off[1] - THERE_DEG or now.tilt > FELL_DEG:
+            self.off = t, off
+        return t > self.off[0] + TURNED_S
 
     def _hears(self, now: BodyState, job: dict) -> None:
         was, self.known = self.known, (job["count"], (job.get("params") or {}).get("heading"))
@@ -738,7 +756,7 @@ class Told(Floor):
         if count != was[0]:
             self.goes = (count - self.before) * each
         if heading != was[1]:
-            self.to = _afar(now, heading)
+            self.to, self.least = _afar(now, heading), math.inf
             self.look = self.look if self._leads(now.place) <= OFF_DEG else None
 
     def _looks_again(self, place: tuple) -> None:
@@ -827,9 +845,9 @@ def along(body: BodyClient, begin: Callable[[], dict], move: str, ahead: Callabl
             while (now := _now(body)).job <= job and time.monotonic() < until:
                 if (ev := events.get(TICK_S)) is None:
                     if floor and floor(now, job):
-                        what, floor = floor.free.what, None
+                        why, floor = floor.why, None
                         with suppress(BodyError):  # he is about to stop as it is
-                            body.steer(job=job, why=f"I stopped in front of {what}.")
+                            body.steer(job=job, why=why)
                 elif ev.data.get("job") == job:
                     if ev.topic == "moved":
                         break
