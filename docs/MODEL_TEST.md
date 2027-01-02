@@ -103,6 +103,45 @@ the lab's model has them, hide a part of what he sees when he looks right before
   his toes, where that picture begins, and he called 77 cm free.
 - None of this has been tried with a picture of the real Teddy yet.
 
+**What does not touch the floor** was read too far away until the question said so (`--above`, the same night): the bar between the
+legs of a chair, a couch, the lowest board of a shelf, 6 to 18 cm above the floor. From his eyes, 34 cm high, such a thing stands
+beside a mark further back, a bar 14 cm up and 36 cm before his toes beside the one for 63, and 63 was the answer. Now one sentence
+says that it is nearer than that, and to read off the floor right below it, where its legs stand (`way.ABOVE`):
+
+| `claude-opus-5-6` low | before | as he is asked now |
+|---|---|---|
+| more free than there is, in his usual look | 5 of 12 | 0 of 24 |
+| ... and right before his toes | not asked | 0 of 12 |
+| nine of ten are off by less than | 24 cm | 4 cm, right before his toes 7 |
+
+- `gpt-6.2-sol` low, which comes next, was wrong once in 12: it called the floor below a couch free for 9 cm too much.
+- Of 36 strips that lead past such things three, all 30 degrees aside and below a shelf, were called 9 to 13 cm too long. The
+  way that he chose was free each time.
+- A couch was "the edge of a step" to it in six pictures of eight, and never a couch: a drawn one is a plain wall above a dark
+  band. He stops before it all the same, but looks for no way round.
+- Nothing else has become worse: it was asked once more about 26 edges, 26 rooms and 30 strips past other things, and called none of
+  them longer than it is by more than he keeps away from everything. Three strips it called far too short. He found each way past.
+- What hangs nearly as high as his eyes is not in that picture before he is close to it: a board 25 cm above the floor from 48 cm on,
+  one of 30 from 19 on.
+
+**Told to step over a cable** (`--over`, the same night) he has to find it, to see where the floor behind it ends, and not to take a
+hose for a cable: what is 8 mm thick throws him in six worlds of ten (MOVES.md). Asked whether it was "thinner than a pencil"
+`claude-opus-5-6` low took the only hose of 10 mm for a cable in both looks. Now it has to say how thick it is, with the marks as its
+ruler, which are 25 mm long on the floor, and what is thicker than 7 mm ends his way (`way.THICK_MM`):
+
+| | usual look | right before his toes |
+|---|---|---|
+| cables of 3 to 6 mm named, each to 1 cm | 20 of 20 | 18 of 18 |
+| ... but called 8 mm thick, so that he stays before them for nothing | 2 | 0 |
+| hoses of 10 to 18 mm that end his way | 9 of 9 | 8 of 8 |
+| heaps of cable that end it | 4 of 4 | 3 of 3 |
+| cables 2 to 6 cm up in the air that end it | 10 of 10 | 7 of 7 |
+
+- Hoses of 10 mm it called 8 to 10, those of 14 mm 11 to 14, and one of 18 mm 16 and 18. So the limit must not be higher than 7.
+- Where the floor behind a cable ends it said as exactly as without one.
+- Of the first eight cables in the air it took one for two flat ones, the cable and its shadow. Since the question says that the
+  shadow beside it gives it away, none.
+
 **How far away somebody is** the same model (`claude-sonnet-5-6` low) guesses like this, in metres (31 December, a drawn person of
 1.7 m, `tools/way_eval.py --people`). It saw them in each of the 52 pictures that show anything of them, to the degree where they are,
 also when that was only trousers and shoes. The distance is to their toes; somebody who sits has their body half a metre behind them.

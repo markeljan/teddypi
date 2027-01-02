@@ -28,6 +28,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
 - When something lies in my way to you I tell you what it is, and look for a way past.
 - Past a cable I take a step back and look at my toes before I go on. I used to tread on it now and then.
+- I also stop in time before a chair, a couch or a shelf when I can see the floor below it.
 - When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes
   before my first step.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.

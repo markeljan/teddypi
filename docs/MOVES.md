@@ -1100,7 +1100,8 @@ On a simulated Teddy in a drawn room, with a stand-in for the model that reads t
 away and a cable at 45 cm: 11 seconds until he knew that, 30 cm in two walks, and he stood with his toes 12 cm before the
 cable. How well a real model reads the marks `tools/way_eval.py` says, in drawn rooms with cables, boxes, edges and legs.
 Whoever reads the floor now (docs/MIND.md, `floor`) was off by 2 cm at most in nine of ten, and overlooked one thing in 96
-rooms, which reached 2 mm into the strip.
+rooms, which reached 2 mm into the strip. The bar of a chair, a couch and a shelf, below which the floor goes on, it read up to
+27 cm too far away until the question said that they are nearer than the mark beside them (`way.ABOVE`). Since then none of 36.
 
 **Where it goes down**, at the edge of a table that somebody has set him on, or at the top of a stair, the strip ends, too, since
 1 January, and `Free.drop` says so. Of 96 drawn edges (`--edge`) the model saw 87. The others were a table of the same wood
@@ -1131,8 +1132,9 @@ on the floor). So he never does it by himself, only for somebody who has asked f
 Whoever reads his picture is asked something else then (`way.OVER`): a cable that lies flat does not end the strip, the
 answer says from where to where it crosses it and how thick it is, for which the marks beside the strip are the ruler
 (`Free.over`), and how far the floor is free behind it. What is thicker than 7 mm (`way.THICK_MM`) ends it all the same, "a
-thick black cable", and so does one that lies in a heap or hangs in the air. Of 20 drawn cables of 3 to 6 mm a real model
-found all, to the centimetre, and all 16 hoses of 10 to 18 mm stopped him (docs/MODEL_TEST.md). He takes his usual steps across, also when he comes like a zombie, and his feet do not stop on it: his toes stand 8 cm
+thick black cable", and so does one that lies in a heap or hangs in the air. A real model found all of 38 drawn cables of 3 to
+6 mm, to the centimetre, and took two of them for too thick. All 17 hoses of 10 to 18 mm stopped him, and so did 7 heaps and 17
+cables in the air (docs/MODEL_TEST.md). He takes his usual steps across, also when he comes like a zombie, and his feet do not stop on it: his toes stand 8 cm
 before it or 22 behind it (at 15 his heels came onto it when he turned round, and that threw him), and for that he comes up to
 20 cm nearer to somebody than otherwise. Whether there is room for that he looks in time. Where there is none he stays before it,
 as ever: "a black cable with a red box behind it is right in front of me". So he does where it runs along his way, more than 45
