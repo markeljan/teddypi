@@ -39,6 +39,13 @@ BEGINS_S = 0.125  # so long after `play` he is where he would be if his joints d
 SETTLES_S = 1.0  # so long after its last keyframe a move still counts, in the simulator (World.evaluate) and on the body
 
 
+ELSE = "I am asked for something else by now"
+
+
+class Overtaken(RobotError):
+    """He was told to stop, or asked for something else, before his own move began."""
+
+
 class Moved(RobotError):
     """He does not stand any more as he did when the move was simulated."""
 
@@ -129,8 +136,6 @@ def able(robot) -> dict:
     st = robot.state()
     if st.get("stop_latched"):
         raise RobotError("stop latch is on; the owner clears it (the lab never does)")
-    if st.get("busy"):
-        raise RobotError("teddyd is running another job")
     if st.get("battery_mv") is None or st["battery_mv"] < MIN_BATTERY_MV:
         raise RobotError(f"battery {st.get('battery_mv')} mV; body work needs >= {MIN_BATTERY_MV}")
     if st.get("numb"):
@@ -144,6 +149,8 @@ def able(robot) -> dict:
 def preflight(robot, compiled: dict) -> dict:
     """Everything the body must satisfy right now. Raises RobotError with the reason."""
     st, lim = able(robot), compiled["move"]["limits"]
+    if st.get("busy"):
+        raise Overtaken(ELSE)
     if not lim["allow_ground_contact"] and (st.get("lying") or (st.get("tilt_deg") or 0) > UPRIGHT_DEG):
         raise RobotError(f"Teddy is not upright (tilt {st.get('tilt_deg')}); get_up first")
     if not lim["allow_ground_contact"] and (now := st.get("posture")) in ("kneeling", "sitting"):

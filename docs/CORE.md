@@ -74,7 +74,9 @@ waits for what a model makes of his picture, and out of a walk he stops with the
 nothing clearly. A move that he is told to do ends an errand as well, and so does somebody who wants him to look elsewhere.
 Moves go by their numbers there: `newest_job` in teddyd's state is the last one he was asked for (gestures by the way and
 his own get-ups do not count), also while it still waits for the one before it to end. So a move that comes while an errand
-is only just ending the walk before it is the newer wish of the two, and does not get lost.
+is only just ending the walk before it is the newer wish of the two, and does not get lost. A move of his own is tried in
+the simulator first and has no number yet, so the lab says `errand` for whoever asks for it (`by`), and leaves it as well
+when he is asked for something else before it begins.
 What his head went down for is over then, too, so it comes up again as soon as nothing moves him.
 "Practise" is such a wish as well: what he was sent for before is over, a move he does to its end first, and while he
 practises every errand ends the round at once (`lab/practice.py`). Until 2027-01-01 it went on with its next move while he
@@ -167,7 +169,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `fell`, `recovered` | teddyd | He lies there and neither lay down himself nor was stopped on his way down, told once: `text` (which way and during which move, or that somebody pushed him over), `tilt`, `up`; he stands again: `tries`, `moves` |
 | `caught` | teddyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
 | `stopped` | teddyd | `latched` |
-| `errand` | `motion/around.py`, the lab | Somebody sends him to do something for which he looks and thinks in between, or has him practise, and the errand before it is over: `by` |
+| `errand` | `motion/around.py`, the lab | Somebody sends him to do something for which he looks and thinks in between, or asks him for a move of his own, or has him practise, and the errand before it is over: `by` |
 | `blocked` | `motion/going.py` | On an errand he stands before something that is in his way and looks to both sides for a way past it, once for each thing: `what` ("a black cable") |
 | `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`, and `wish`, the number that `BodyClient.look` answered. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
 | `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
@@ -414,7 +416,10 @@ No brain is needed for these and none can switch them off:
   `ahead` is how many millimetres all of his weight sits further in front than the model has it.
 - **A move he made up** (`Lab.run_move`) is tried from where he is before his body gets it: in the likeliest world and in a
   dozen others, a second for 14 seconds of dancing. In his stance he has to bend his knees first, and it is tried from the
-  stand meanwhile, so he begins 1.3 to 1.8 s after he was asked (simulated Teddy, 2026-12-24).
+  stand meanwhile, so he begins 1.3 to 1.8 s after he was asked (simulated Teddy, 2026-12-24). What he is doing, or
+  practises, he leaves for it like that as well, as for every other move: then it takes 1.4 to 3.7 s, for out of a step he
+  goes back slowly. Until 2027-01-01 it was tried from the middle of the step and refused in 8 of 16 tries. Whatever he is
+  asked for while it is still being tried is the newer wish, and wins.
 - **Feeler** (`lab/feel.py`): teddyd's own senses, fed with what his balance sensor would say in such a world: in coarse
   steps, a little off and a little late. Whatever steers by it is tried with that.
 - **Something for his hands** (`lab/things.py`): a can before his toes, or a carton that somebody holds out to him and

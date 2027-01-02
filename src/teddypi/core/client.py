@@ -107,11 +107,17 @@ class LabClient:
     def try_move(self, move: dict | str, run: bool = False) -> dict:
         """Play a move (JSON, or the name of a saved one) in the simulator from the pose he is in now, also in a dozen
         other likely worlds. run: and on the body right after, when it holds up."""
-        return self.call("try", timeout=90, run=run, **({"name": move} if isinstance(move, str) else {"move": move}))
+        return self._ask("try", run=run, **({"name": move} if isinstance(move, str) else {"move": move}))
 
     def run(self, name: str, wait: bool = True) -> dict:
         """A saved move on the body, if it holds up in the simulator from where he is now."""
-        return self.call("run", timeout=90, name=name, wait=wait)
+        return self._ask("run", name=name, wait=wait)
+
+    def _ask(self, op: str, **params) -> dict:
+        """And by whom: until such a move begins, somebody may want something else of him (docs/CORE.md, the newest wish)."""
+        from teddypi.motion.around import sender
+
+        return self.call(op, timeout=90, by=sender(), **params)
 
     def save(self, move: dict, note: str = "") -> dict:
         return self.call("save", move=move, note=note)

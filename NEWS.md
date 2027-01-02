@@ -5,6 +5,7 @@ first, in the same commit. He tells only what has come to him in the last week (
 the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
+- Ask me for a move of my own while I walk, wave or practise: I leave off and do it. Before, I often said it would not work.
 - When my joints let go in the middle of a move of my own and I stay on my feet, I straighten up again by myself.
 - "Walk like a zombie and moan." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a
   cowboy, or somebody very old.

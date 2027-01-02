@@ -22,6 +22,7 @@ from teddypi.lab.robot import RobotLink
 from teddypi.lab.service import Lab
 from teddypi.lab.sim import World, model_path
 from teddypi.lab.worlds import FIELDS, sample, variant
+from teddypi.motion.around import sender
 from teddypi.motion.library import REPO_DATA_DIR
 from teddypi.teddyd import server
 
@@ -840,6 +841,7 @@ def test_brains_use_the_running_lab(lab):
     with pytest.raises(BodyError, match="dreamer is not running"):
         client.dream("crouch")
     client.save({"name": "nod_arms", "keyframes": [{"ms": 700, "pose": {"left_shoulder_pitch": -10}}], "return_to_start": True})
+    assert client.run("nod_arms")["body"]["ok"] and bus.recent("errand")[-1].data["by"] == sender()
     assert [m["name"] for m in client.moves()] == ["nod_arms"] and client.dreams()["moves"] == []
     new = {"name": "crouch_3cm", "says": "crouch 3 cm", "holds_up": "60 of 64"}
     for topic, data in (("dreaming", {"tried": 100}), ("dreamed", new | {"effect": "crouch"}), ("dreaming", {"tried": 160})):

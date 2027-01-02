@@ -22,6 +22,7 @@ from teddypi.core.feed import BodyFeed
 from teddypi.core.paths import user_dir
 from teddypi.mind.pictures import keep
 from teddypi.motion import usual
+from teddypi.motion.around import sender
 from teddypi.motion.beat import Beat
 from teddypi.motion.dancing import in_time
 from teddypi.motion.gait import MOVES as WALKS
@@ -49,6 +50,9 @@ log = logging.getLogger(__name__)
 
 OTHER_WORLDS, HOLDS_UP = 12, 0.75  # a move has to pass in this share of a dozen likely worlds too
 IN_THE_STAND = "pose stand"  # where a simulation began
+DOWN = ("lying", "kneeling", "sitting")
+TICK_S = 0.05  # so long after an errand is over its last step may still begin
+OURS = re.compile(r"(lab(:.*)?|practice)$")  # the labels of what he does for the lab, or practises: no wish of somebody else
 AT_ONCE_S = 0.05  # he answers so soon when he need not get ready first
 OTHERWISE_DEG = 6  # a joint further than that from the stand: the preflight calls it moved (gate.POSE_DRIFT_COUNTS)
 LONGEST_S = 120  # of somebody's frames
@@ -63,6 +67,28 @@ TOLD = ("dreaming", "dreamed", "practising", "practised", "foreseen", "compared"
 
 class LabError(ValueError):
     pass
+
+
+class Asked:
+    """He is asked for a move of his own, and tries it in the simulator before he does it. That takes seconds, and by then
+    somebody may want something else of him."""
+
+    def __init__(self, robot, by: str | None) -> None:
+        """by: who asks him (`motion/around.py` `sender`). None: nobody does, he practises."""
+        if by:  # what he was sent for before is over, also while he only thinks about what he has seen
+            bus.publish("errand", {"by": by})
+        self.robot, self.by, self.since = robot, by, time.monotonic()
+        if by:
+            time.sleep(TICK_S)
+        self.was = robot.state(fresh=True)
+
+    def still(self) -> None:
+        """Overtaken when he was told to stop since or asked for something newer, by its number there (docs/CORE.md)."""
+        for ev in bus.recent("stopped", "errand", n=1, max_age_s=time.monotonic() - self.since):
+            raise gate.Overtaken("I was told to stop" if ev.topic == "stopped" else gate.ELSE)
+        newest = self.robot.state(fresh=True)["newest_job"]
+        if newest > self.was["newest_job"] and not OURS.match(self.robot.job(newest)["label"] or ""):
+            raise gate.Overtaken(gate.ELSE)
 
 
 class Lab:
@@ -80,7 +106,6 @@ class Lab:
         self.fit_samples: list[dict] = []
         self._body_lock, self._practice_lock = threading.Lock(), threading.Lock()
         self.practice: Practice | None = None
-        self._wish: object = None  # the newest move that he tries in his head to do it then
         self._danced: list[str] = []  # to music, the last one last
         self.show_dreams = True
         self._ear = bus.subscribe("dream.scene", *TOLD, on_event=self._heard) if live else None
@@ -389,6 +414,8 @@ class Lab:
             name = report["compiled"]["move"]["name"]
             self.emit("body", move=name, phase="start", report=report_id)
             if report["start_source"] == IN_THE_STAND:
+                if beat and self.robot.state(fresh=True)["busy"]:  # one dance follows the other until he is asked for something
+                    raise gate.Overtaken(gate.ELSE)
                 self._gets_ready()
             trial = gate.run_on_body(self.robot, report["compiled"], report, self.cal, beat)
         except Exception as e:
@@ -402,33 +429,41 @@ class Lab:
         self.emit("body", move=name, phase="done", ok=trial["ok"], sim_to_real=trial["sim_to_real"])
         return trial
 
-    def try_move(self, move=None, name: str | None = None, execute: bool = False, render: bool = False) -> dict:
-        """Simulate from the body's current pose; if it passes and execute is set, run it on the body at once."""
+    def try_move(self, move=None, name: str | None = None, execute: bool = False, render: bool = False,
+                 by: str | None = None) -> dict:
+        """Simulate from the body's current pose; if it passes and execute is set, run it on the body at once. by: who wants
+        it (`sender`)."""
         if not execute:
             return {"simulation": self.simulate(move, name, render=render), "executed": False}
-        return self._from_here(lambda report: {"body": self.run_report(report)}, move, name, render)
+        return self._from_here(self._asked(by), lambda report: {"body": self.run_report(report)}, move, name, render)
 
-    def run_move(self, name: str, wait: bool = True) -> dict:
+    def _asked(self, by: str | None) -> Asked:
+        return Asked(self.robot, None if self.practice is threading.current_thread() else by or sender())
+
+    def run_move(self, name: str, wait: bool = True, by: str | None = None) -> dict:
         """A saved move, if it holds up from where he is now. wait=False: it has begun when this returns, and teddyd's
         `moved` event says how it ended."""
         if wait:
-            return self.try_move(name=name, execute=True)
+            return self.try_move(name=name, execute=True, by=by)
 
         def later(run) -> None:
             def quietly() -> None:
                 try:
                     run()
+                except gate.Overtaken as e:
+                    log.info("%s did not run: %s", name, e)
                 except (RuntimeError, OSError, ValueError) as e:
                     log.warning("%s did not run: %s", name, e)
                     bus.publish("warn", {"text": f"I could not do {name}: {e}"})
             threading.Thread(target=quietly, name="lab-run", daemon=True).start()
 
+        asked = self._asked(by)
         if self._is_down(self.resolve_move(name=name)):  # to get up takes seconds, so the answer is what will come then
             self._take_over()
             gate.able(self.robot)
             sim = self.simulate(name=name, start="stand")
             if sim["passed"]:
-                later(lambda: self.try_move(name=name, execute=True))
+                later(lambda: self._from_here(asked, lambda report: {"body": self.run_report(report)}, name=name))
             return self._answer(sim)
 
         def begin(report: str) -> dict:
@@ -436,12 +471,12 @@ class Lab:
             later(lambda: self.run_report(report))
             return {}
 
-        return self._from_here(begin, name=name)
+        return self._from_here(asked, begin, name=name)
 
     def _is_down(self, move: dict) -> bool:
         """On the floor or on his knees, for a move that he does on his feet."""
         return (self.robot.available and not move["limits"]["allow_ground_contact"]
-                and self.robot.state(fresh=True)["posture"] in ("lying", "kneeling", "sitting"))
+                and self.robot.state(fresh=True)["posture"] in DOWN)
 
     @staticmethod
     def _answer(sim: dict, **more) -> dict:
@@ -459,45 +494,51 @@ class Lab:
         return max(abs(body["held"][i] - deg) for i, deg in standing().items()) > OTHERWISE_DEG
 
     def _gets_ready(self) -> bool:
-        """He takes up the stand in which moves begin. False when there was nothing to do, or he may not move."""
+        """He takes up the stand in which moves begin, and leaves for it what he is doing. False when there was nothing to do,
+        or he may not move."""
         try:
-            return self._stands_otherwise() and self.robot.act("ready", label="lab")["state"] == "done"
+            return ((self.robot.state(fresh=True)["busy"] or self._stands_otherwise())
+                    and self.robot.act("ready", label="lab")["state"] == "done")
         except (RuntimeError, OSError):
             return False
 
-    def _from_here(self, run, move=None, name: str | None = None, render: bool = False) -> dict:
+    def _from_here(self, asked: Asked, run, move=None, name: str | None = None, render: bool = False) -> dict:
         """Simulate from the pose he has now, and `run` the report if it passes. He gets up for it first, as for any other
-        move, and waits as he is meanwhile, or gets ready when he stands in his stance. A second time when he is not where it
-        began (his arms were sinking, or somebody moved him), and when it does not work from there because he stood otherwise
-        than moves begin. All that takes seconds: when somebody wants something else of him by then, he leaves it."""
-        self._wish = wish = object()
-        with contextlib.closing(bus.subscribe("errand")) as errands:
-            self._take_over()
-            if self._is_down(self.resolve_move(move, name)):
-                up = self.robot.act("get_up", label="lab")
-                if up["state"] != "done":
-                    raise RobotError(f"Teddy did not get up ({up.get('error') or up['state']})")
-            for again in (True, False):
-                with ThreadPoolExecutor(1) as helper:
-                    ready = helper.submit(self.robot.stay)
-                    try:
-                        ready.result(AT_ONCE_S)
-                        start = "current"
-                    except TimeoutError:  # he bends his knees, which takes a second: time to try it from the stand
-                        start = "stand"
-                    sim = self.simulate(move, name, start=start, render=render)
-                    ready.result()
-                if self._wish is not wish or errands.get(0):
-                    raise RobotError("I am asked for something else by now")
-                if not sim["passed"]:
-                    if again and self._gets_ready():
-                        continue
-                    return self._answer(sim)
+        move, and waits as he is meanwhile, or gets ready when he stands in his stance. What he is doing he leaves for it, as
+        for any other move, and it is tried from the stand while he gets there. A second time when he is not where it began
+        (his arms were sinking, or somebody moved him), and when it does not work from there because he stood otherwise than
+        moves begin. All that takes seconds: when somebody wants something else of him by then, he leaves it."""
+        asked.still()
+        if asked.was["busy"] and not asked.by:  # what he practises takes over from nobody
+            raise gate.Overtaken(gate.ELSE)
+        at_it = asked.by and self.practice is not None and self.practice.breaks_off()
+        leaves = (at_it or asked.was["busy"]) and asked.was["posture"] not in DOWN
+        if self._is_down(self.resolve_move(move, name)):
+            up = self.robot.act("get_up", label="lab")
+            if up["state"] != "done":
+                raise RobotError(f"Teddy did not get up ({up.get('error') or up['state']})")
+        for again in (True, False):
+            with ThreadPoolExecutor(1) as helper:
+                ready = helper.submit(self.robot.act, "ready", label="lab") if leaves else helper.submit(self.robot.stay)
                 try:
-                    return self._answer(sim, **run(sim["report_id"]))
-                except gate.Moved:
-                    if not again:
-                        raise
+                    ready.result(AT_ONCE_S)
+                    start = "current"
+                except TimeoutError:  # he bends his knees, which takes a second: time to try it from the stand
+                    start = "stand"
+                sim = self.simulate(move, name, start=start, render=render)
+                ready.result()
+            self._take_over()
+            asked.still()
+            leaves = False
+            if not sim["passed"]:
+                if again and self._gets_ready():
+                    continue
+                return self._answer(sim)
+            try:
+                return self._answer(sim, **run(sim["report_id"]))
+            except gate.Moved:
+                if not again:
+                    raise
 
     def can(self) -> list[dict]:
         """Every move he can be asked for by name: name, description, tags, how many steps to ask for (`count`), whether

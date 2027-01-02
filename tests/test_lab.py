@@ -83,7 +83,8 @@ class FakeRobot:
         self.raw, self.trim = dict(raw or {}), {}
         self.played, self.torqued = [], []
         self.state_ = {"busy": False, "stop_latched": False, "battery_mv": 11800, "hottest": [6, "elbow", 40],
-                       "tilt_deg": 2.0, "lying": False, "posture": "standing", "tether": {"on": True}} | state
+                       "tilt_deg": 2.0, "lying": False, "posture": "standing", "tether": {"on": True},
+                       "newest_job": 0} | state
 
     def ping(self):
         return True
@@ -635,12 +636,65 @@ def test_while_he_tries_a_move_in_his_head_a_newer_wish_wins(tmp_path, world):
 
     lab.simulate = thinks
     lab.library.save(ARM_UP)
-    for wish, done in ((lambda: bus.publish("errand", {"by": "somebody"}), 0), (lambda: lab.run_move("salute_low"), 1)):
+    robot.job = lambda n: {"label": "lab" if n == 1 else None}
+    for wish, why, done in ((lambda: bus.publish("errand", {"by": "somebody"}), "something else", 0),
+                            (lambda: robot.state_.update(newest_job=2), "something else", 0),  # a wave, that is over by now
+                            (lambda: bus.publish("stopped", {"latched": False}), "told to stop", 0),
+                            (lambda: lab.run_move("salute_low"), "something else", 1)):
         meanwhile.append(wish)
-        with pytest.raises(RobotError, match="something else"):
+        with pytest.raises(RobotError, match=why):
             lab.run_move("salute_low")
         assert len(robot.played) == done
     assert lab.run_move("salute_low")["executed"]  # what was wanted before he was asked for it does not count
+    robot.state_["newest_job"] = 0
+    meanwhile.append(lambda: robot.state_.update(newest_job=1))  # nor what he does for it
+    assert lab.run_move("salute_low")["executed"]
+
+
+@needs_model
+@pytest.mark.parametrize("wait", [True, False])
+@pytest.mark.parametrize("practises", [True, False])
+def test_what_he_is_doing_he_leaves_for_a_move_of_his_own(tmp_path, world, wait, practises):
+    """As for every other move. He was tried from the middle of a step, where nothing works, or told that his body is busy. And
+    somebody who asked him for it while he practised waited until he had danced to the end."""
+    from teddypi.lab.service import Lab
+
+    ready = {s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}
+    robot, begun = FakeRobot(ready | {4: ready[4] - 90}, busy=True), []
+    lab = Lab(world, robot, Calibration(), root=tmp_path, live=False)
+    simulate, wanted, over = lab.simulate, threading.Event(), threading.Event()
+
+    def act(name, count=1, label=""):
+        robot.played.append(name)
+        time.sleep(0.2)
+        robot.raw.update(ready)
+        robot.state_["busy"] = False
+        over.set()
+        return {"id": 6, "state": "done"}
+
+    robot.act = act
+    lab.simulate = lambda *a, start, **k: begun.append(start) or simulate(*a, start=start, **k)
+    lab.library.save(ARM_UP)
+    if practises:
+        lab.practice = SimpleNamespace(breaks_off=lambda: wanted.set() or True, give_way=lambda: over.wait(5) or 1 / 0)
+    assert lab.run_move("salute_low", wait=wait, by="Mia")["executed"]
+    until(lambda: len(robot.played) == 2)
+    assert begun == ["stand"] and robot.played[0] == "ready" and wanted.is_set() == practises
+    assert [ev.data["by"] for ev in bus.recent("errand")] == ["Mia"]  # what he was sent for is over, also while he only thinks
+
+
+@needs_model
+def test_what_he_practises_takes_over_from_nobody(tmp_path, world):
+    from teddypi.lab.service import Lab
+
+    robot = FakeRobot({s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}, busy=True)
+    lab = Lab(world, robot, Calibration(), root=tmp_path, live=False)
+    lab.library.save(ARM_UP)
+    lab.practice = threading.current_thread()
+    with pytest.raises(RobotError, match="something else"):
+        lab.run_move("salute_low")
+    robot.state_["busy"] = False
+    assert lab.run_move("salute_low")["executed"] and len(robot.played) == 1 and not bus.recent("errand")
 
 
 @needs_model

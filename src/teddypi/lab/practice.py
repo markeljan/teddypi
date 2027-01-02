@@ -177,6 +177,11 @@ class Practice(threading.Thread):
         """He only finishes the move that he is in."""
         return self.told_to_stop or self.wanted.is_set() and not self.keep_on
 
+    def breaks_off(self) -> bool:
+        """Somebody wants the body now, and takes it over in the middle of a move. False: he is not at it."""
+        self.wanted.set()
+        return not self.waits.is_set()
+
     def give_way(self) -> None:
         """Leave the body alone after the move that is running, and wait for that."""
         self.wanted.set()
