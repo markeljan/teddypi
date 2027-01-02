@@ -5,6 +5,7 @@ first, in the same commit. He tells only what has come to him in the last week (
 the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
+- When my joints let go in the middle of a move of my own and I stay on my feet, I straighten up again by myself.
 - "Walk three steps." When I remember that something lies there, I look first and tell you whether it is there still.
 - "Go wander." I have a new list for my time alone: moves I have never done, turns, the way back, a dance of my own.
 - "Practise." I now try out my funny walks as well: three steps from my place, and back.

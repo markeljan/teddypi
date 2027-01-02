@@ -77,16 +77,18 @@ Every path to the body is the same: **compile → simulate from the measured pos
    the move is to run on his feet, he gets up first, as for his everyday moves; one with `allow_ground_contact` begins
    where he is. He waits for the simulator as he is, motors on and ready to begin (teddyd's `stay`).
 3. **Gate** (`gate.py`): blocking checks: compiles, finite physics, peak tilt ≤ `limits.max_tilt_deg` (default
-   20), ends upright (≤ 12°), only feet touch the floor (unless `allow_ground_contact`), no self-collision, torque
-   saturation ≤ 0.25 s, final pose within 8°, no jumping, stays in place unless `limits.locomotion`. Warnings:
-   support margin < 5 mm, simulated lag > 25°.
+   20), his fall reflex lets him (it goes by where his lean is heading: bowing by 35° in 0.36 s is a fall to it, in three
+   times that it is a bow), ends upright (≤ 12°), only feet touch the floor (unless `allow_ground_contact`), no
+   self-collision, torque saturation ≤ 0.25 s, final pose within 8°, no jumping, stays in place unless `limits.locomotion`.
+   Warnings: support margin < 5 mm, simulated lag > 25°.
 4. **Preflight** (right before the body): stop latch off (the lab never clears it), teddyd idle, battery ≥ 10.9 V,
    hottest servo < 70 °C, upright, tether off for locomotion, every joint within 25 counts of the simulated start
    pose, same calibration digest and frame digest as the simulation. The robot lock
    (`/run/lock/teddypi-robot.lock`) is held for the run.
 5. **teddyd**: frames go out as one `play` job (motion space = raw − trim) with `guard_tilt_deg` = move limit + 10
    (≤ 45), trace on. teddyd's stop, thermal stops, soft limits and fall reflex still apply; frames teddyd would
-   clamp are refused before sending. Afterwards the lab records sim-to-real gaps (tilt, end-pose error per joint).
+   clamp are refused before sending. When the reflex lets go of his joints he gets up, or straightens up when he has kept
+   his feet. Afterwards the lab records sim-to-real gaps (tilt, end-pose error per joint).
 
 ## Move format
 

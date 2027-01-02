@@ -29,7 +29,7 @@ from teddypi.teddyd.leash import At
 from teddypi.teddyd.legs import Legs
 from teddypi.teddyd.motor import IDS, Motor
 from teddypi.teddyd.movebook import READY, Later, MoveBook, Steer, Steered
-from teddypi.teddyd.senses import Senses
+from teddypi.teddyd.senses import FALL_AHEAD_DEG, FALL_FROM_DEG, Senses
 from teddypi.teddyd.studio import Studio, parse_frames
 
 log = logging.getLogger(__name__)
@@ -43,8 +43,8 @@ EVERYDAY_TILT = 40  # guard angle of everyday moves
 POSTURE_TILT = 85  # ... and on the way to his knees or his seat (up to 65 in the simulator). He drops the last bit onto
 # his hands, so where the lean is heading (90 at most) says nothing there: FALL_AHEAD_DEG past this it never is
 SAG_COUNTS = 40  # a joint under power may be this far from its target (10 degrees); further away something blocks it
-FALL_HOLD_S = 0.3  # the tilt guard trips after this long past its angle ...
-FALL_AHEAD_DEG = 6  # ... or at once (3 samples) when the lean is heading this far past it (senses.ahead)
+FALL_HOLD_S = 0.3  # the tilt guard trips after this long past its angle, or at once (3 samples) when the lean is heading
+# FALL_AHEAD_DEG past it (senses.ahead)
 UPRIGHT_DEG, LYING_DEG = 20, 60
 PROPPED_S = 1.0  # leaning somewhere in between and this still, not in someone's hands: he lies, on his own arm perhaps
 IMU_SILENT_S = 0.3
@@ -203,7 +203,7 @@ class Body:
         elif g.tilt is not None:
             tilt = s.tilt or 0.0
             g.over = g.over + 1 if tilt > g.tilt else 0
-            g.falling = g.falling + 1 if s.ahead > g.tilt + FALL_AHEAD_DEG and tilt > 12 else 0
+            g.falling = g.falling + 1 if s.ahead > g.tilt + FALL_AHEAD_DEG and tilt > FALL_FROM_DEG else 0
             if g.falling >= 3 or g.over >= FALL_HOLD_S * 100:
                 self._trip("tilt")
 
@@ -516,7 +516,7 @@ class Body:
                 raise ValueError("I don't feel how I lie, so I can't get up")
             if self.posture() == "standing":
                 return True
-            names = self.book.recovery(self._lying_state(attempt))
+            names = None if attempt == 0 and self.on_his_feet() else self.book.recovery(self._lying_state(attempt))
             if names and attempt == 0 and tilt > UPRIGHT_DEG:  # not from his knees
                 self.notify("fell", tilt=round(tilt, 1), up=[round(x, 2) for x in self.senses.up])
             if not names and tilt <= LYING_DEG:  # sagged against his own joint stops, not lying: straighten up

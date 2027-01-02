@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 
 from teddypi.motion.beat import Beat
+from teddypi.teddyd.senses import FALL_AHEAD_DEG
 
 from .joints import JOINTS
 from .moves import steering
@@ -27,6 +28,11 @@ LOCOMOTION_YAW_DEG = 8.0
 POSE_DRIFT_COUNTS = 25
 UPRIGHT_DEG = 15
 FALL_DEG = 45  # leaning this far, he is gone
+# His reflex (teddyd/body.py, `_check`) goes by where his lean is heading, and lets go of his joints when that is too far past
+# the guard angle. While he bends quickly his sense of balance is up to so many degrees off (1,500 runs of moves that lean,
+# 2027-01-01), so a move may be heading only so far past it.
+SENSED_DEG = 5
+HEADS_DEG = FALL_AHEAD_DEG - SENSED_DEG
 MIN_BATTERY_MV = 10900
 MAX_TEMP_C = 70
 BEGINS_S = 0.125  # so long after `play` he is where he would be if his joints did at once what they are told
@@ -37,8 +43,14 @@ class Moved(RobotError):
     """He does not stand any more as he did when the move was simulated."""
 
 
-def checks(compiled: dict, physics: dict) -> list[dict]:
-    """Every rule with its value and limit. `physics`: a row of World.judged, or World.evaluate."""
+def guard_deg(limits: dict) -> float | None:
+    """Leaning further than this in a move of the lab, his reflex lets go of his joints. None: to or from the floor he tilts."""
+    return None if limits.get("objective") else min(float(FALL_DEG), limits["max_tilt_deg"] + 10)
+
+
+def checks(compiled: dict, physics: dict, guard: float | None = None) -> list[dict]:
+    """Every rule with its value and limit. `physics`: a row of World.judged, or World.evaluate. guard: where his reflex lets
+    go, when it is not where it does in a move of the lab."""
     lim, rows = compiled["move"]["limits"], []
 
     def add(name, ok, value, limit, block=True, why=""):
@@ -69,6 +81,9 @@ def checks(compiled: dict, physics: dict) -> list[dict]:
         return rows
     add("peak torso tilt", tilt[0] <= lim["max_tilt_deg"], tilt[0], lim["max_tilt_deg"],
         why="leaned further than the move allows (raise limits.max_tilt_deg only if intended)")
+    tips, most = physics["leans_to_deg"], (guard or guard_deg(lim)) + HEADS_DEG
+    add("his reflex lets him", tips <= most, tips, most,
+        why="he tips so fast that he takes it for a fall and lets go of his joints; lean less far, or more slowly")
     if not lim["allow_ground_contact"]:
         add("ends upright", tilt[1] <= END_TILT_DEG, tilt[1], END_TILT_DEG)
         add("only feet touch the floor", not physics["ground_contacts"], physics["ground_contacts"], [],
@@ -157,8 +172,7 @@ def run_on_body(robot, compiled: dict, report: dict, cal, beat: Beat | None = No
         if beat:
             time.sleep(beat.after(time.monotonic() + BEGINS_S) - BEGINS_S - time.monotonic())
         t0 = time.time()
-        guard = None if lim.get("objective") else min(45.0, lim["max_tilt_deg"] + 10)  # to or from the floor he tilts
-        job = robot.play(compiled["raw_frames"], hold_s=0.2 if beat else 0.6, guard_tilt_deg=guard,
+        job = robot.play(compiled["raw_frames"], hold_s=0.2 if beat else 0.6, guard_tilt_deg=guard_deg(lim),
                          label=f"lab:{compiled['move']['name']}", trace=True,
                          timeout=compiled["duration_ms"] / 1000 + 30, **balance)
         try:

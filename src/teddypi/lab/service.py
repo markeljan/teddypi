@@ -751,8 +751,8 @@ class Lab:
 
 
 def _empty_physics() -> dict:
-    return {"finite": False, "max_tilt_deg": 0, "end_tilt_deg": 0, "ground_contacts": [], "self_collisions": [],
-            "trajectory": [], "end_joints_deg": {}}
+    return {"finite": False, "max_tilt_deg": 0, "leans_to_deg": 0, "end_tilt_deg": 0, "ground_contacts": [],
+            "self_collisions": [], "trajectory": [], "end_joints_deg": {}}
 
 
 __all__ = ["Lab", "LabError", "MoveError", "RobotError"]

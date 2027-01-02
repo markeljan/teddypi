@@ -379,10 +379,13 @@ def test_when_he_stands_differently_every_dream_has_to_hold_up_again(world, tmp_
     now.harvest()
     assert checked == [3, 1] and not now.mind.elites[fine].doubted
 
-    monkeypatch.setattr("teddypi.lab.physics.SPRINGY", 0.5)  # somebody corrects the carpet of the simulator
-    corrected = Dreamer(lab, world=world, seed=1)
-    corrected.close()
-    assert corrected.mind.elites[fine].doubted
+    for what, value in (("gate.HEADS_DEG", 0), ("physics.SPRINGY", 0.5)):  # his reflex, or the carpet of the simulator
+        monkeypatch.setattr(f"teddypi.lab.{what}", value)
+        corrected = Dreamer(lab, world=world, seed=1)
+        corrected.close()
+        assert corrected.mind.elites[fine].doubted
+        corrected.mind.elites[fine].doubted = False
+        corrected._write()
 
 
 def test_what_counts_is_how_long_how_far_and_that_he_stands(world):

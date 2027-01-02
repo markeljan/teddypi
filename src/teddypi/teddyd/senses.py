@@ -46,6 +46,9 @@ REST_S, SURE_S, CALM_G, CALM_DPS = 0.15, 2.0, 0.02, 1.5
 # his face, and an angle of 8 degrees changes that by only 1 %. So what both have in common is its zero point.
 FLAT_G, FLAT_S, Z0_MAX = 0.15, SURE_S + 0.5, 0.15
 PENDULUM = 7.0  # 1/s = sqrt(g / height of his centre of mass)
+# His reflex takes it for a fall (body.py, lab/gate.py) when his lean is heading so far past what the move allows, and he
+# leans so far already
+FALL_AHEAD_DEG, FALL_FROM_DEG = 6, 12
 # Degrees/s faster than a pendulum that begins to fall by itself: he was pushed. In the simulator (2026-12-24) pushes of 3 to
 # 12 N that threw him over gave 17 to 104, falls out of a pose that does not carry him at most 14; the real one, settling
 # into his stance on his carpet, 11.

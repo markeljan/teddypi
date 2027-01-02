@@ -286,9 +286,13 @@ No brain is needed for these and none can switch them off:
   in: cut off in his first second of turning he fell in 33 of 764 simulated tries, with it in 3, and the next thing begins
   half a second later. Out of a walk he goes straight into the stand, which threw him in none of 567.
 - **Getting up by himself**, after a fall while he had nothing to do: five times in ten minutes at most, and only after a real
-  fall (fast, with a hit, then still within 3 s), also when he leans on something and is not flat on the floor. Not when he slowly sagged down, not in somebody's hands, and not after
-  any `stop`, latched or not, or after joints were switched off by hand, until somebody asks him for a move. If he cannot,
-  he says why (`warn`). `TEDDYPI_SELF_RIGHT=0` turns it off.
+  fall (fast, with a hit, then still within 3 s), also when he leans on something and is not flat on the floor. Not when he
+  slowly sagged down, not in somebody's hands, and not after any `stop`, latched or not, or after joints were switched off by
+  hand, until somebody asks him for a move. If he cannot, he says why (`warn`). `TEDDYPI_SELF_RIGHT=0` turns it off.
+- **After a move of his own that the reflex has ended** (`play`, the lab's moves) a soft fall counts as well. And when he has
+  kept his feet, he does not stay bent over as his joints have sunk, but straightens up by the way, a second after he has come
+  to rest: 36 of 36 times in the simulator, 1.9 to 3.7 s after he let go. Before, he stayed like that until somebody asked him
+  for something, 17 of 17 times (2027-01-01).
 - **A joint that is caught**: more than 15° from where it should have arrived a while ago (three readings in a row), it goes
   limp for 0.2 s and is told again, at most twice in a job. Arms at any time, legs only while he lies. The job's record
   counts it (`params.caught`).

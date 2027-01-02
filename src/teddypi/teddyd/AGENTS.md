@@ -31,7 +31,8 @@ body samples, camera frames and events are in shared memory (docs/CORE.md). Acti
   A stop ends all of them at once.
 - After a fall outside a job he gets up by himself, five times in ten minutes at most (`TEDDYPI_SELF_RIGHT=0` turns this
   off): only after a fast fall with a hit that ends within 3 s, never in somebody's hands, and never after any `stop` or
-  `torque` request until somebody asks for a move (`stay_down`). When he can't, `warn` says why.
+  `torque` request until somebody asks for a move (`stay_down`). When he can't, `warn` says why. Has his reflex let go of his
+  joints in a move, a soft fall counts as well, and when he has kept his feet he straightens up by the way (`_straightens_up`).
 - A failed job always carries its reason in `error`.
 - Everyday moves come from `data/moves` and the owner's library, only with a `verified` digest of exactly this content
   (`movebook.py`), and begin in the stand with bent knees, `ready`. What he made up himself comes through the Motion Lab as

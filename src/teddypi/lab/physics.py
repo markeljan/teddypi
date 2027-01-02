@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from teddypi.motion.body_model import GIVES, TWIST_BOARD
+from teddypi.teddyd.senses import FALL_FROM_DEG, PENDULUM
 
 from .joints import JOINTS
 
@@ -41,6 +42,7 @@ SPRING = 1475.0  # mm/s^2: with this stiffness times 1 / Variant.soft he sinks i
 MIDDLE = 4  # so much stiffer are the first two pads of a sole, beside its middle, than the four at its corners
 TWIST = 0.48  # N m/rad times mm: a foot twists in the pile, and the softer the carpet, the further (`Variant.soft`)
 BOARD_MM = 0.02  # a floor that gives way less than this is a board: springs that stiff blow up in steps of 4 ms
+FELT_S = 0.02  # his reflex needs three samples in a row
 LIMP_FRICTION = 0.5  # N m a servo resists with torque off. Estimate: enough to stand limp in `stand`, which Teddy does
 
 
@@ -488,6 +490,14 @@ class Trace:
         w, x, y, z = np.moveaxis(self.qpos[..., 3:7], -1, 0)
         return np.stack([-(1 - 2 * (x * x + y * y)), -2 * (x * z - w * y), 2 * (y * z + w * x)], -1)
 
+    def leans_to(self) -> np.ndarray:
+        """How far he was about to lean at most (degrees), for so long that his reflex feels it: what teddyd/senses.py calls
+        `ahead`, without the faults of his sensor. 0 when he hardly leans [run]."""
+        v = self.up[..., 1:]
+        to = np.linalg.norm(v + np.gradient(v, self.p.dt, axis=1) / PENDULUM, axis=-1)
+        deg = np.where(self.tilt > FALL_FROM_DEG, np.degrees(np.arcsin(np.minimum(to, 1))), 0)
+        return np.lib.stride_tricks.sliding_window_view(deg, round(FELT_S / self.p.dt) + 1, axis=1).min(-1).max(1)
+
     def presses(self) -> np.ndarray:
         """Is he pressing one part of himself against another? [run, step]"""
         return np.linalg.norm(self["self"][..., 1:], axis=-1) > TOUCH_N
@@ -531,7 +541,7 @@ class Trace:
         moved = self["com"][:, -1, :2] - self["com"][:, 0, :2]
         end = self.end
         return {
-            "finite": self.finite, "max_tilt_deg": tilt.max(1), "end_tilt_deg": tilt[:, -1],
+            "finite": self.finite, "max_tilt_deg": tilt.max(1), "end_tilt_deg": tilt[:, -1], "leans_to_deg": self.leans_to(),
             "ground_contacts": (other > 0).any(1), "end_ground_contacts": other[:, -1] > 0,
             "self_collisions": self.presses().any(1),
             "torque_saturation_s": in_a_row.max(1) * dt, "airborne_s": (~feet.any(-1)).sum(1) * dt,

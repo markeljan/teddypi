@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from teddypi.lab.calibration import Calibration
+from teddypi.lab.joints import JOINTS
 from teddypi.lab.moves import compile_move
 
 
@@ -89,6 +90,34 @@ def test_measures_see_a_fall_and_worlds_differ():
     assert bad["ground_contacts"].any() and bad["max_tilt_deg"].max() > 45  # toes down on both feet: he goes over
 
 
+def test_it_knows_which_bend_his_reflex_takes_for_a_fall():
+    """Bowing by 35 degrees in 0.36 s, a dream of his own, he let go of his joints in every other world (2027-01-01)."""
+    from teddypi.lab.feel import IMU_S, Feeler
+    from teddypi.lab.gate import FALL_DEG, SENSED_DEG
+    from teddypi.lab.physics import SIDS, Program, Variant
+    from teddypi.motion import gait
+    from teddypi.teddyd.senses import FALL_AHEAD_DEG, FALL_FROM_DEG
+
+    pose = gait.stand()
+    begin = {s: pose[JOINTS[s].name] for s in SIDS}
+    bent = {f"{side}_{joint}": deg for side in ("left", "right") for joint, deg in (("ankle_pitch", -4), ("hip_pitch", -76))}
+    world = Variant(stiffness=2.7)
+    model = P.variant(world)
+    start = P.settle(np.radians([begin[s] for s in SIDS]), [world] * 2, [model] * 2)
+    back = {"ms": 600, "pose": {j: pose[j] for j in bent}}
+    bows = [compile_move({"name": "bow", "keyframes": [{"ms": ms, "pose": bent}, back]}, Calibration(), begin)
+            for ms in (360, 1080)]
+    trace = P.run(start, [Program.of(c["frames_deg"], P.dt) for c in bows], [world] * 2, [model] * 2)
+    quick, slow = trace.leans_to()
+    assert slow < trace.tilt[1].max() + 4 < FALL_DEG < FALL_DEG + FALL_AHEAD_DEG < quick
+    for i, true in enumerate((quick, slow)):
+        he, says = Feeler(P._up(trace.starts[i], model)), []
+        for k in np.round(np.arange(0, trace.state.shape[1] * P.dt - P.dt, IMU_S) / P.dt).astype(int):
+            he.read(trace["acc"][i, k].astype(float), trace["gyro"][i, k].astype(float))
+            says.append(he.ahead if he.tilt > FALL_FROM_DEG else 0)
+        assert max(map(min, zip(says, says[1:], says[2:]))) == pytest.approx(true, abs=SENSED_DEG)
+
+
 def test_his_weight_further_in_front():
     """All of him together, not only the torso, and nothing else changes. He faces -y."""
     import mujoco as mj
@@ -107,7 +136,6 @@ def test_on_a_carpet_he_sinks_in_and_tips_further_when_his_weight_moves():
     """On his carpet the balance sensor turned three times as far as the joints when he straightened up (2026-12-22)."""
     import mujoco as mj
 
-    from teddypi.lab.joints import JOINTS
     from teddypi.lab.physics import SIDS, Variant
     from teddypi.motion import gait
     from teddypi.motion.body_model import PAD

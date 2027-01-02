@@ -250,6 +250,31 @@ def test_asked_to_stand_he_gets_up_from_the_floor(start):
 
 
 @needs_model
+def test_when_his_reflex_lets_go_while_he_bows_he_straightens_up_by_himself():
+    """A bow of his own was so quick that he took it for a fall. He let go of his joints, kept his feet and stayed bent over
+    until somebody asked him for something (2027-01-01)."""
+    from teddypi.lab.calibration import Calibration
+    from teddypi.lab.moves import compile_move, standing
+
+    bent = {f"{side}_{joint}": deg for side in ("left", "right") for joint, deg in (("ankle_pitch", -4), ("hip_pitch", -76))}
+    bow = compile_move({"name": "bow", "keyframes": [{"ms": 360, "pose": bent}]}, Calibration(), standing())["raw_frames"]
+    with simulated("--world", "soft=0.9") as (_, c), bus.subscribe("fell", "recovered", "warn") as told:
+        how = lambda: c.state(fresh=True)["posture"]  # noqa: E731
+        until(lambda: how() == "standing")
+        for stopped in (False, True):
+            assert c.play(bow, guard_tilt_deg=25)["params"]["guard"] == "tilt"
+            if stopped:
+                c.stop()
+            until(lambda: how() == "leaning")
+            if stopped:  # then never
+                time.sleep(2.5)
+                assert how() == "leaning"
+            else:
+                until(lambda: how() == "standing" and c.state()["tilt_deg"] < 5, 10)
+        assert told.get(0.1) is None
+
+
+@needs_model
 def test_on_his_knees_his_arms_are_free_and_his_legs_rest():
     """He kneels, talks with his hands without getting up, and gets up before he does something with his legs. Whoever
     shoves him over there sees him get up by himself."""

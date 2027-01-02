@@ -197,6 +197,7 @@ class Teddyd:
         self.tipped_t = -1e9  # when he last fell out of his stance by himself
         self.stay_down = False  # after a stop, or motors switched off by hand: he gets up only when asked for a move
         self.broken_off = False  # his last move did not come to its end, and nobody has made him let go since
+        self.let_go = False  # in his last move his reflex let go of his joints, and how he has come down is not settled yet
         self.told_t: float | None = None  # when somebody said stop, the first time since that move began
         self.hold_s = 0.0  # the last job asked to hold its pose this long
         now = time.monotonic()
@@ -494,6 +495,7 @@ class Teddyd:
                 self.hold_s, self.current, self.ended = job.hold_s, None, job
                 self.last_end = time.monotonic()
                 self.torque_maybe_on, self.broken_off = True, state != "done"
+                self.let_go = body.abort_reason == "tilt" and job.skill != "stand"  # nor for ever again
                 on_his_feet = state == "done" or body.abort_reason in ("cables", "in_the_way")
                 self.unsettled = on_his_feet and job.skill != "stand" and (job.everyday or job.move != job.skill)
                 if job.in_stance and (body.report.recoveries or body.abort_reason == "tilt"):
@@ -946,13 +948,18 @@ class Teddyd:
 
     def _fallen(self, now: float, busy: bool) -> None:
         """A fall outside a job: he hit the floor and lies still, or leans on something. Hands that pick him up keep him
-        moving. He gets up by himself, five times in ten minutes at most, and never after a stop: then he waits until
-        somebody asks for a move."""
+        moving. When his reflex has let go of his joints in a move, a soft fall is one, too. He gets up by himself, five
+        times in ten minutes at most, and never after a stop: then he waits until somebody asks for a move."""
         s = self.body.senses
-        if (busy or self.touch.held or self.body.asleep or (s.tilt or 0) < UPRIGHT_DEG or s.still_for() < PROPPED_S
-                or not self._hit_the_floor() or s.still_since - self.upright_t > REST_AFTER_FALL_S
-                or self.body.on_his_feet()):
+        if busy or self.touch.held or self.body.asleep or s.still_for() < PROPPED_S:
             return
+        let_go = self.let_go and s.still_since - self.last_end < REST_AFTER_FALL_S
+        hit = self._hit_the_floor() and s.still_since - self.upright_t <= REST_AFTER_FALL_S
+        if (s.tilt or 0) < UPRIGHT_DEG or not (let_go or hit) or self.body.on_his_feet():
+            if let_go and not reserved():
+                self._straightens_up()
+            return
+        self.let_go = False
         if self.latest and self.latest.skill == "stand" and self.upright_t - self.last_end < TIPPED_S:
             self._tipped()
         self._body_says("fell", tilt=round(s.tilt), up=[round(x, 2) for x in s.up])
@@ -966,6 +973,18 @@ class Teddyd:
                 self.submit("get_up", everyday=True, label=REFLEX, since=generation)
             except ValueError as e:  # a stop or another job came first
                 log.info("not getting up: %s", e)
+
+    def _straightens_up(self) -> None:
+        """His reflex has let go of his joints in the middle of a move, and he has kept his feet. He does not stay bent over
+        like that, but goes into the stand, by the way (2027-01-01: 13 s, until somebody asked for something)."""
+        self.let_go = False
+        with self.command_lock:
+            may, generation = SELF_RIGHT and not self.stay_down and not self.stop_latched, self.generation
+        if may and not self.body.book.came_to_rest():
+            try:
+                self.submit("stand", everyday=True, since=generation, aside=True)
+            except ValueError as e:  # a stop or another job came first, or a servo does not answer
+                log.info("not into the stand: %s", e)
 
     def _where(self, now: float) -> None:
         """Standing still after steps or a turn, he looks at the carpet and puts right where he thinks he is. And when

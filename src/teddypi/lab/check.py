@@ -113,13 +113,15 @@ def _starts(n: int, seed: int) -> list[dict[int, float]]:
 
 def everyday(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: int = 0, draw=sample) -> dict:
     """Share of worlds in which the move passes the gate, what stopped the others, and how far it carries him."""
+    from teddypi.teddyd.body import EVERYDAY_TILT
+
     moves = parts(path)
     compiled = [joined(moves, cal, q) for q in _starts(n, seed)]
     if all(c["errors"] for c in compiled):
         raise MoveError(f"{path.stem}: " + "; ".join(compiled[0]["errors"][:3]))
     rows = world.judged(world.run(compiled, draw(n, seed), seed=seed))
     verdicts = [{"passed": False, "blocked_by": ["too fast or too far from where he stood"]} if c["errors"]
-                else gate.verdict(gate.checks(c, r)) for c, r in zip(compiled, rows)]
+                else gate.verdict(gate.checks(c, r, EVERYDAY_TILT)) for c, r in zip(compiled, rows)]
     steps = STEPS if "sequence" in read_file(path) else 1
     return _result(path, rows, verdicts, travels=steps if compiled[0]["move"]["limits"]["locomotion"] else 0)
 
@@ -140,12 +142,13 @@ def _stood(n: int, seed: int) -> np.ndarray:
 def _watched(world: World, make, cal: Calibration, worlds: list[Variant], seed: int, limits: dict):
     """What `make` gives, steered in every world by what he feels there."""
     from teddypi.motion import gait
+    from teddypi.teddyd.body import EVERYDAY_TILT
 
     p, models = world.physics, [world.physics.variant(w) for w in worlds]
     starts = p.settle(_stood(len(worlds), seed), worlds, models)
     trace = p.steer(starts, [controller(make(), cal) for _ in worlds], worlds, models, gait.FRAME_S, seed=seed)
     rows = world.judged(trace)
-    return trace, rows, [gate.verdict(gate.checks({"errors": [], "move": {"limits": limits}}, r)) for r in rows]
+    return trace, rows, [gate.verdict(gate.checks({"errors": [], "move": {"limits": limits}}, r, EVERYDAY_TILT)) for r in rows]
 
 
 def handled(world: World, path: Path, cal: Calibration, n: int = WORLDS, seed: int = 0, draw=sample) -> dict:

@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from conftest import FakeSenses, turned, until
+from conftest import FakeSenses, frames, turned, until
 
 from teddypi import config
 from teddypi.core import bus
@@ -941,6 +941,15 @@ def test_he_gets_up_after_a_fall_nobody_asked_about(library, monkeypatch, zero):
     until(lambda: not teddy.c.state()["busy"], 5)
     assert teddy.c.job()["state"] == "done" and 620 in teddy.arm()
     assert teddy.c.state()["newest_job"] == asked  # nobody has asked him for that: an errand that he is on goes on
+
+
+def test_when_his_reflex_has_let_go_a_soft_fall_is_one_too(library, monkeypatch):
+    teddy = library
+    teddy.c.play(frames(700, ms=2000), wait=False, guard_tilt_deg=30)
+    with bus.subscribe("fell") as told:
+        knock_over(teddy, monkeypatch, hit=1.0, seconds=0.6)
+        until(lambda: 620 in teddy.arm(), 6)
+        assert teddy.d.current.label == "reflex" and told.get(1).data["tilt"] > 80
 
 
 @pytest.mark.parametrize("why", ["stopped", "stopped on the floor", "latched", "posed by hand", "laid down", "picked up",

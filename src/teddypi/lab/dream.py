@@ -652,10 +652,10 @@ class Dreamer:
         self._ear.close()
 
     def _doubt(self) -> None:
-        """His dreams count on the pose he stands in, on what he takes himself for and on the simulator. When that is not
-        what it was, each of them gets the full check again (harvest)."""
+        """His dreams count on the pose he stands in, on what he takes himself for, on the simulator and on how far his fall
+        reflex lets him lean. When that is not what it was, each of them gets the full check again (harvest)."""
         now = {"stand": self.mind.stand.round(1).tolist(), "believes": {k: round(v, 1) for k, v in self.belief.told.items()},
-               "simulator": self.simulator}
+               "simulator": self.simulator, "heads_deg": gate.HEADS_DEG}
         if now == self.counts_on:
             return
         self.counts_on = now

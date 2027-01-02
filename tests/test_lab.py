@@ -299,8 +299,8 @@ def test_symmetric_relative_and_mirror():
 
 # ---- gate --------------------------------------------------------------------------------------------------------
 
-PHYS_OK = {"finite": True, "max_tilt_deg": 3, "end_tilt_deg": 1, "ground_contacts": [], "self_collisions": [],
-           "feet_on_ground_at_end": 2, "torque_saturation_s": 0.0, "saturated_joint": None,
+PHYS_OK = {"finite": True, "max_tilt_deg": 3, "leans_to_deg": 0, "end_tilt_deg": 1, "ground_contacts": [],
+           "self_collisions": [], "feet_on_ground_at_end": 2, "torque_saturation_s": 0.0, "saturated_joint": None,
            "end_tracking_error_deg": 0.5, "airborne_s": 0, "displacement_m": 0.0, "yaw_deg": 0.0,
            "min_support_margin_mm": 40, "keyframe_lag_deg": 3, "end_ground_contacts": False, "end_speed_m_s": 0.0}
 
@@ -308,10 +308,12 @@ PHYS_OK = {"finite": True, "max_tilt_deg": 3, "end_tilt_deg": 1, "ground_contact
 def test_gate_checks():
     c = compile_move(ARM_UP, Calibration(), HOME)
     assert gate.verdict(gate.checks(c, PHYS_OK))["passed"]
-    for bad in ({"max_tilt_deg": 30}, {"ground_contacts": ["torso_col"]}, {"self_collisions": ["torso x l_elbow"]},
-                {"torque_saturation_s": 1.0}, {"displacement_m": 0.2}, {"finite": False}):
+    for bad in ({"max_tilt_deg": 30}, {"leans_to_deg": 40}, {"ground_contacts": ["torso_col"]},
+                {"self_collisions": ["torso x l_elbow"]}, {"torque_saturation_s": 1.0}, {"displacement_m": 0.2},
+                {"finite": False}):
         v = gate.verdict(gate.checks(c, PHYS_OK | bad))
         assert not v["passed"], bad
+    assert gate.verdict(gate.checks(c, PHYS_OK | {"leans_to_deg": 40}, guard=40))["passed"]  # an everyday move may
     v = gate.verdict(gate.checks(c, PHYS_OK | {"min_support_margin_mm": -3}))
     assert v["passed"] and "support margin" in v["warnings"]
 
