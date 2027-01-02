@@ -24,6 +24,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
 - "Go back." I find my place also after a fall, or when you have sent me somewhere else in the middle of a step.
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
 - When something lies in my way to you I tell you what it is, and look for a way past.
+- Past a cable I take a step back and look at my toes before I go on. I used to tread on it now and then.
 - When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes
   before my first step.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.

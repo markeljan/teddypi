@@ -715,6 +715,24 @@ class Cables(Things):
         return partial(self.ahead, over=True)
 
 
+@pytest.mark.parametrize("ahead, slants", [(0.4, -25), (0.5, 25), (1.0, -25), (1.0, 25), (1.3, -25), (1.3, 25)])
+def test_carried_on_by_his_turn_he_does_not_tread_on_it_either(monkeypatch, ahead, slants):
+    """A quick turn takes him some cm further. What he walks round may lie nearer to his toes then than he can see."""
+    body = Nods(steps=1.0)
+    act = body.act
+
+    def carried(move, count, *a, **k):
+        job = act(move, count, *a, **k)
+        if move.startswith("quick"):
+            body.x, body.y = around.spot_from((body.x, body.y, body.turned), (0.04, 0.0))
+        return job
+
+    body.act = carried
+    room = Cables(monkeypatch, body, (ahead, slants))
+    got = go_to(body, 1.8, 0.0, ahead=room.ahead)
+    assert not room.on and (got.there or "I don't get past it" in got.why), (got, body.did)
+
+
 @pytest.mark.parametrize("neck, cable_m", [(Nods, 9.0), (Body, CABLE)])  # without his cables, and with them
 @pytest.mark.parametrize("cables", [[(0.25, 0)], [(0.45, 20)], [(0.9, -20)], [(1.2, 0)], [(0.5, 0), (0.9, 10)], [(0.5, 0), (0.6, 0)]])
 def test_told_to_step_over_a_cable_he_does(monkeypatch, cables, neck, cable_m):
@@ -1183,6 +1201,21 @@ def test_what_lies_right_before_his_toes_he_does_not_forget():
     got = come(body, lambda jpeg: SimpleNamespace(people=[{"x": 0.9 if looks else 0.5, "distance_m": 2.0}]), ahead=cable)
     assert not got.there and got.why == "a black cable is right in front of me" and looks == [0.0]  # he remembers it
     assert [move for move, _ in body.did] == [AHEAD, "quick_right"]
+
+
+@pytest.mark.parametrize("crosses", np.arange(0.5, 1.3, 0.05))
+def test_what_his_next_look_leaves_out_at_its_beginning_is_there_still(crosses):
+    """His looks begin 18 cm before his toes, and nobody reads them to the cm."""
+    body = Body(cable_m=CABLE)
+    who = Somebody(body, 2.4, 0.0)
+    feet = sees_their_feet(who)
+
+    def cable(turning, seen, to, passing):
+        free, left = feet(turning, seen), 100 * (crosses - body.x - way.TOES)
+        return Free(left, CORD, feet=free.feet) if left > way.BLIND_CM + 4 else free
+
+    got = come(body, who, ahead=cable)
+    assert got.why == "a black cable is right in front of me" and body.x + way.TOES < crosses - 0.04, (got, body.x)
 
 
 def test_he_may_walk_as_soon_as_he_has_his_picture():

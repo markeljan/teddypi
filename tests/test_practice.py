@@ -239,12 +239,20 @@ def test_who_does_not_get_back_to_his_place_walks_no_further(lab, monkeypatch):
 
 def test_asked_for_something_else_on_a_walk_he_does_not_go_back_first(lab, monkeypatch):
     Walks(lab, monkeypatch, free=80)
-    act = lab.robot.act
+    act, sent, heard = lab.robot.act, Practice._sent, threading.Event()
+
+    def hears(practice: Practice, ev) -> None:
+        sent(practice, ev)
+        if ev.data["by"] == "somebody":
+            heard.set()
 
     def asked(name: str, *a, **k) -> dict:
         if "walk" in name:
             bus.publish("errand", {"by": "somebody"})
+            assert heard.wait(5)  # he hears of it in the middle of the walk, however busy the computer is
         return act(name, *a, **k)
+
+    monkeypatch.setattr(Practice, "_sent", hears)
 
     lab.robot.act = asked
     _, over = lab.practise()

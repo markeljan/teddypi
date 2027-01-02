@@ -23,7 +23,9 @@ backwards in one go and in a curve, so that he stands on it in the end and looks
 took him longer than the way itself, and each turn carried him off by a hand's breadth.
 
 Something stands in his way, and the spot or the person is behind it: he stops some way before it, looks for a strip of floor
-that leads past it (`way.past`), and goes on from the end of that. Not while he is on his cables, they would catch on it.
+that leads past it (`way.past`), and goes on from the end of that. Before he goes on he takes a step back and looks at his
+toes, because what he has turned beside may lie nearer to them than he can see. Not while he is on his cables, they would
+catch on it.
 
 "Then just step over it" is an `ahead` that was asked with over=True (motion/way.py): a cable that lies flat does not end his
 way then, where there is room for his feet behind it. He takes his usual steps for that, which a cable throws the least, and
@@ -91,6 +93,7 @@ THICK_CM, PAST_CM = 20, 30  # so much further than where it begins lies what he 
 PASSES, LEG_CM = 3, 100  # so many times in a row he walks along it, so far at most each time, then he gives up
 FAST_SPARE_CM = 20  # ... when he walks fast: that takes him a third further or less far than he means to
 UNREAD_CM = 16  # so far he goes before somebody has read his picture of the floor: nothing in it is nearer than BLIND_CM
+BLURS_CM = 5  # so far off a look may be: what lies hardly further than BLIND_CM the next one may leave out
 STOPS_CM, BACKS_CM = 3, 1  # so far he still goes when he stops in the middle of a step, ahead and back
 AGAIN_CM = 30  # with so little left of the floor he has seen he stands and looks, unless he knows what is there
 LEAST_CM = 100 * ABOUT_M  # for less than that he does not begin to walk
@@ -482,18 +485,18 @@ class Floor:
         self.wrong: Exception | None = None  # why he does not see the floor
         off, warned = towards(self.stands, to)[1], False
         known = free if free and (_at_his_toes(free) or abs(off - free.off) <= OFF_DEG) else None
-        backs = 0
+        rounding, backs = bool(turning.past), 0  # turned beside what he walks round he may have it right at his toes now
+        if rounds and rounding and not known:
+            with suppress(BodyError):
+                off = self._back(NEAR_BLIND_CM)
         while not known and (lies := _hidden(self.stands, off)):  # from a step further back he sees whether it is still there
             try:
                 if (backs := backs + 1) > TRIES_BACK or (far := NEAR_BLIND_CM + STOPS_CM - lies.cm) > _behind(self.stands):
                     raise BodyError("I can't go back")
-                _walk(turning, BACK, far)
-                self.stands = _now(turning.body).place
-                off = towards(self.stands, to)[1]
+                off = self._back(far)
             except BodyError:
                 known = lies
         if not known or not known.what and known.cm - max([0.0, *(ends for _, ends, _ in known.over)]) < AGAIN_CM:
-            rounding = rounds and bool(turning.past)  # that may lie right at his toes now that he has turned back
             first = not known and (rounding or _first_his_toes(self.stands, off))
             toes = Look(partial(ahead, near=True), turning, to) if first else None
             self.look = Look(ahead, turning, to)
@@ -508,6 +511,12 @@ class Floor:
         self._knows(replace(known, at=self.stands))
         if warned:  # he has seen an edge there. One look may miss it, so two have to say that there is none
             self._take()
+
+    def _back(self, cm: float) -> float:
+        """So far back. Says how many degrees to his left the spot is from there."""
+        _walk(self.turning, BACK, cm)
+        self.stands = _now(self.turning.body).place
+        return towards(self.stands, self.to)[1]
 
     def walk(self, walks: dict[str, str]) -> float:
         """As far as he may. Says how many cm that was, as his legs tell."""
@@ -615,7 +624,7 @@ class Floor:
         if free.cm == math.inf:  # nobody sees how far it is
             free = replace(free, cm=MOST * self.turning.per_count[self.move] + SPARE_CM)
         gone = self._gone(free.at)[0]
-        if self.free.what and (cm := self.free.cm - gone) < BLIND_CM:  # there still, too near for his eyes
+        if self.free.what and (cm := self.free.cm - gone) < min(free.cm, BLIND_CM + BLURS_CM):  # there still, near his toes
             free = replace(free, cm=cm, what=self.free.what, somebody=self.free.somebody, drop=self.free.drop)
         crosses, self.missed = self._over(gone), 0
         free = replace(free, over=(*(one for one in crosses if one[0] < BLIND_CM), *free.over))

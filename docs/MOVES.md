@@ -1164,11 +1164,15 @@ He turns there, walks until he is 30 cm past the thing, and goes on from there a
 only when he stands right before it he first backs away from. When something is in his way again, he looks to the same side
 first, and goes on there if he can. After three times along something that does not end he gives up: "a sofa is in my way, and I
 don't get past it".
-Beside such a thing he keeps as much room as the strips have that he chose from, 14 cm to each side and not 12, and when he has
-turned back to where he goes he looks right before his toes first (`near`, below). Until the evening of 1 January he did
-neither: with two cables on the floor he walked along one, turned, stood with his toes 10 cm before it, where his usual look
-shows nothing, and walked over it. In the room of the tests, with 400 cables of 1.8 m at random and turns that carry him off a
-little, he walked over 23 before and over 2 since, and gets there 5 s later. The two lay nearer to his toes than he can see.
+Beside such a thing he keeps as much room as the strips have that he chose from, 14 cm to each side and not 12. Turned back to
+where he goes he may have it right at his toes, nearer than any look reaches (10 cm, `near`, below), so he first takes a step
+back, two to four counts, and looks there before he goes on. He looks there, too, when he turns beside it a second time. And
+what a look showed up to 23 cm before his toes is there still when the next one, which begins at 18, leaves it out. Until the
+evening of 1 January he did none of that: with two cables on the floor he walked along one, turned, and walked over it.
+Measured in the room of the tests, 1,200 times with one cable of 1.8 m or two at random, readings that are 1 to 2 cm and
+degrees off and turns that carry him off a little: before he walked over one in 68 rooms and got there in 827, now in 13 and
+921. What was tried and gained nothing: a wider strip beside the thing (16 cm), a step back before the second turn as well, and
+one only as far as he remembers nothing behind him.
 On his charging cable he goes round nothing, because it would catch on the thing, and "walk twenty steps" goes nowhere but
 ahead.
 
