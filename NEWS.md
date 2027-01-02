@@ -5,8 +5,8 @@ first, in the same commit. He tells only what has come to him in the last week (
 the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
-- "Walk like a zombie." Or like a penguin, a soldier, a model, a burglar, a gorilla, a cowboy, somebody very old, or as if
-  on a tightrope.
+- "Walk like a zombie." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a cowboy,
+  or somebody very old.
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
 - When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes before my
   first step.

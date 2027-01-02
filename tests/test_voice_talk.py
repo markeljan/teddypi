@@ -13,6 +13,7 @@ import wave
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -49,7 +50,8 @@ from teddypi.motion.neck import RANGE, Look
 from teddypi.motion.tunes import tune_to
 from teddypi.voice import eleven, games, lesson, songs, talk
 from teddypi.voice.audio import MIC_CHUNK, NEVER, OUT_RATE, SPEAKER_S, Audio, Speaker
-from teddypi.voice.changes import changes, enough_so_far, further, how_many, on_his_way, round_to, strides, which_ones
+from teddypi.voice.changes import (
+    as_who, changes, enough_so_far, further, how_many, on_his_way, round_to, strides, which_ones)
 from teddypi.voice.eleven import ONCE_MORE, Account, ElevenTalk
 from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
@@ -5658,6 +5660,18 @@ def test_which_steps_they_want(heard, wants):
     assert strides("", heard) == wants
 
 
+@pytest.mark.parametrize("heard, walk", [
+    ("Come here like a zombie", "zombie"), ("Come to me like penguins do", "penguin"), ("Walk to me like an old man", "old"),
+    ("Come here, old friend", ""), ("Sneak up to me", "sneak"), ("come here like a burglar", "sneak"),
+    ("Walk to me as if you were on a catwalk", "model"), ("Don't come here like a zombie", ""), ("Come here like a monkey", ""),
+    ("Come to me as fast as you can", ""), ("Come over here in your zombie walk", "zombie")])
+def test_like_whom_he_is_to_come(heard, walk):
+    moves = Path(__file__).parents[1] / "data" / "moves"
+    his = {m: json.loads((moves / f"{m}.json").read_text())["description"] for m in LIKE}
+    assert as_who(heard, his, heard=True) == (f"walk_{walk}" if walk else "")
+    assert as_who("walk_gorilla", his) == as_who("like a gorilla", his) == "walk_gorilla"
+
+
 @pytest.mark.parametrize("heard, n", [
     ("Two big steps to the left.", 2), ("Can you take a giant step?", 1), ("In two minutes, take three steps.", 3),
     ("March twelve steps on the spot.", 12), ("Take a few steps.", 0), ("Take two steps back, no, three steps.", 0),
@@ -5762,6 +5776,39 @@ def test_he_always_takes_such_steps_when_they_say_so(walks, stretched):
             assert not w.talk._has_made("walk_backward", {"size": 1.4})
             keep(user_dir() / "lab" / "strides" / "walk_backward_140.json", {})  # what he has tried on idle time
             assert w.talk._has_made("walk_backward", {"size": 1.4})
+    asyncio.run(run())
+
+
+def test_he_comes_to_them_like_somebody_else(walks):
+    """He has nine such walks. "Come here like a zombie" was his usual way to them, or five steps ahead like one."""
+    async def run():
+        async with walks() as w:
+            def there(**goes):
+                ways.append(goes.get("walks", {}).get("walk_forward", ""))
+                over.wait(5)
+                return {"there": True, "walked_cm": 40.0, "person": None, "why": None}
+
+            async def comes(line, as_who, move="walk_to_human", **args):
+                n = len(ways)
+                got = await w.go(line, move=move, **args)
+                assert await soon(lambda: len(ways) > n, 5) and ways[n:] == [as_who], (line, got)
+                assert got["doing"] == "walking to your human" and "but" not in got and got.get("in_the_walk", "") == as_who
+                return got
+            async def like_a_monkey(e):
+                no = (await e.calls("act", move="walk_to_human", how="like a monkey"))["result"]
+                assert not no["ok"] and "walk_gorilla" in no["why"]
+                got = (await e.calls("act", move="walk_to_human", how="walk_gorilla"))["result"]
+                assert got["ok"] and await soon(lambda: ways[-1] == "walk_gorilla", 5)
+            ways, over = [], threading.Event()
+            w.talk.body.come = there
+            await comes("Come here like a zombie.", "walk_zombie", how="like a zombie")
+            await comes("Now like a penguin.", "walk_penguin", "walk_penguin", count=5)  # he goes on to them
+            over.set()
+            await comes("Walk to me like an old man.", "walk_old")
+            await comes("Come here.", "")
+            await comes("Walk like a cowboy over to me.", "walk_cowboy", "walk_cowboy")
+            await comes("Come to me like a soldier.", "walk_soldier", then=["walk_soldier"])
+            await ask(w.h, "Come here like a monkey.", like_a_monkey)
     asyncio.run(run())
 
 

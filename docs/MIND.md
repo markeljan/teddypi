@@ -471,6 +471,11 @@ address is what goes on the page, and Google wants the whole of it again after s
   from now on" he had promised and not kept, 4 of 4 times, because he wrote "default" for it. When he sets it for two of
   his walks at once, "undo that" is about both. Now and then he takes the workshop, a daydream or a look at his settings
   for it, and builds what he has. Then the code makes the walk of it that they have asked for (`Talk._such_steps`).
+- **"Come here like a zombie."** He has nine ways to walk like somebody else (docs/MOVES.md), and any of them takes him to
+  somebody, too (`Talk._as_somebody`), whether he calls for the way to them or only for that walk, and "now like a
+  penguin" is the rest of the way. Which of them they mean the code reads from the names and descriptions of his walks
+  (`changes.as_who`). "Like a monkey" is none of these: then he is asked once which of his own comes closest, and that is
+  his gorilla.
 - **"A bit to the left", while he walks.** He had broken off the walk, turned on the spot and forgotten the rest of the
   way. Now he goes on in a curve (op `steer`, docs/CORE.md), and what was to come after his walk still comes. The code
   reads the side, how far and how many steps from their words (`on_his_way` in `voice/changes.py`), whichever tool he

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 
 from teddypi.mind import when
 
@@ -154,6 +155,19 @@ def strides(how: str, heard: str = "") -> dict:
     if size:
         return {} if size < 1 and ONE_STEP.search(heard) else {"size": size}
     return {"tempo": tempo} if tempo and (tempo != quicker("slowly") or THAN_NOW.search(heard)) else {}
+
+
+def as_who(text: str, walks: Mapping[str, str], heard: bool = False) -> str:
+    """Which of his walks (name: what it looks like) "like a zombie" is. "": none of them. heard: in words of theirs only what
+    stands behind "like" is about that. Come here, old friend, is no wish for the walk of somebody old."""
+    if re.search(_NOT, text, re.I) or heard and not (so := re.search(r"\bsneak|\b(?:like|as|on|in)\b.*", text, re.I)):
+        return ""
+    said = {re.sub(r"(?:ing|s)$", "", w) for w in re.findall(r"[a-z]+", (so[0] if heard else text).lower().replace("_", " "))}
+    for name, looks in walks.items():
+        its = {w for w in re.search(r"\b(?:like|as if) ([\w ]+)", looks)[1].split() if len(w) > 2} - {"somebody", "very"}
+        if said & {name.partition("_")[2], *its}:
+            return name
+    return ""
 
 
 def how_many(heard: str) -> int:

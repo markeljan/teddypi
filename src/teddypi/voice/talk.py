@@ -76,6 +76,7 @@ from teddypi.voice.changes import (
     TO_ITS_END,
     WAY,
     angle,
+    as_who,
     changes,
     enough_so_far,
     further,
@@ -647,6 +648,13 @@ TO_ME = re.compile(r"\bturn(?: (?:back|a?round|again|yourself|a (?:little|bit)|n
 # "Now come back to me", from the red ball: he went to his own place, 2 of 2 times (2026-12-29)
 UP_TO_ME = re.compile(r"\b(?:come|walk|go|get|run|step)(?: (?:back|over|again|now|please|right|straight|quickly|slowly))* "
                       r"(?:(?:up |over )?(?:to|towards?) (?:me|us)|(?:over )?here)\b", re.I)
+# ... and "walk like a zombie over to me", for which he took five steps ahead like one
+TO_US = re.compile(r"\b(?:come|walk|go|get|run|step|sneak|creep|tiptoe|march|stride|strut|waddle|stagger|shuffle|stomp)\b"
+                   r"(?:(?: [\w'’]+){0,6}? (?:to|towards?) (?:me|us)|(?: [\w'’]+){0,5}? over here)\b"
+                   r"|\b(?:come|get)(?: \w+){0,2} here\b", re.I)
+LIKENED = re.compile(r"\blike (?:an?|the|some\w+|my|your|our)\b|\bas if\b|\btip-?toes?\b|\bsneak|\bmarch", re.I)
+AS_NOBODY = ("none of your walks is called that. You have {}. If one of them comes close, call `act` again with it as `how`, "
+             "else without any `how`")
 TO_HIS_PLACE = re.compile(r"\b(?:home|place|spot|cables?|charger|where you (?:were|stood|began|started|belong))\b", re.I)
 # "Do five squats and tell me a story meanwhile": the story he put behind the squats, 3 of 6 times (2026-12-25)
 MEANWHILE = re.compile(r"\b(?:meanwhile|at the same time|(?<!\ba )while (?!i\b|we\b))", re.I)
@@ -1410,6 +1418,7 @@ class Talk:
         self.strides: dict[str, str] = {}  # the walk that he takes for "walk_forward" because they wanted other steps
         # with which words they did, what he was doing while he tried them in his head, for which walk, and that in numbers
         self.strided: tuple[str, str, str, dict] = "", "", "", {}
+        self.comes_as, self.asked_who = "", ""  # the walk in which he is to come to them, and where he was asked which one
         self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
         self.back_m = 0.0  # so far that has brought him, when they want him back from there
         self.took_back: tuple[str, set[str]] = "", set()  # with which words they wanted that, and what
@@ -2245,6 +2254,9 @@ class Talk:
                 return {"ok": False, "why": NOT_ASKED}
             if COME not in (move, *then) and UP_TO_ME.search(self.request) and not TO_HIS_PLACE.search(self.request):
                 move, *then = [COME if s == HOME else s for s in (move, *then)]
+            if not (steps := self._as_somebody([move, *then], args)):
+                return {"ok": False, "why": AS_NOBODY.format(", ".join(LIKE))}
+            move, *then = steps
             if move in TURNS and TO_ME.search(self.request) and FACE not in then and (
                     move == BACK or move.partition("_")[2] not in self.request.lower()):
                 move, args["count"] = FACE, 0
@@ -3643,6 +3655,31 @@ class Talk:
             return min(max(1, round(far_m / measured(walk))), MOST) if far_m else 0
         return 0
 
+    def _as_somebody(self, steps: list[str], args: dict) -> list[str]:
+        """"Come here like a zombie" is up to them, and in that walk (`comes_as`), whichever of the two he calls for. "Now like
+        a penguin", while he comes, is about the rest of the way. Nothing when he has no such walk, "like a monkey": which of
+        his own comes closest he has to say himself."""
+        names, took = [*map(move_of, steps)], next((s for s in map(move_of, steps) if s in LIKE), "")
+        part = next((p for p in re.split(PARTS, self.request) if TO_US.search(p)), "")
+        on = self.row[1] == COMING and not (args.get("after") or how_many(self.request))
+        if COME not in names and not (took and (part or on)):
+            return steps
+        how = str(args.get("how") or "") if names[0] == COME else ""
+        his = {m["name"]: m["description"] for m in self.body.moves() if m["name"] in LIKE and m.get("ok")}
+        likened = LIKENED.search(f"{how} {part}")
+        who = took if took and (COME not in names or likened) else as_who(how, his) or as_who(part, his, heard=True)
+        if his and likened and not who and self.asked_who is not self.request:
+            self.asked_who = self.request
+            return []
+        self.comes_as = who
+        if who and names[0] in (COME, took):
+            args["count"] = 0
+            if not quicker(str(args.get("how") or "")):
+                args.pop("how", None)
+        if who == took != "":
+            steps = [COME if s == took else t for s, t in zip(names, steps) if s != took or COME not in names]
+        return steps
+
     def _at_their_stride(self, steps: list[str], how: str, count: int, always: bool) -> tuple[list[str], str]:
         """"Take bigger steps", "wave, and then take three big steps", "walk to me with long strides": that walk with such
         steps, and what is left of `how`. When they want any other pace, or that he walks as always, he forgets the steps that
@@ -3996,7 +4033,9 @@ class Talk:
             goes = {} if self.hurries is None or move == BACK else {"quick": self.hurries}
             if move in IN_STEPS and self.strides:
                 goes["walks"] = {**self.strides}
-            return self._turns(ALL_OF_HIM[move], then, partial(go, **goes))
+            if like := move == COME and self.comes_as:
+                goes["walks"], self.comes_as = {"walk_forward": like}, ""
+            return self._turns(ALL_OF_HIM[move], then, partial(go, **goes), **{"in_the_walk": like} if like else {})
         (doing, was, end, t, _), now, s = self.last_turn, time.monotonic(), self.body.now()
         (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
         if not count and side in doing and (doing != TURNS[move] or self.at_his_best) and now - t < LATELY_S:
