@@ -196,7 +196,7 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
         begins, ends, what = float(one["from_cm"]), float(max(one["from_cm"], one["to_cm"])), one["what"].strip().rstrip(".")
         if begins >= free.cm:
             break
-        if one.get("thick_mm", 0) > THICK_MM:
+        if one["thick_mm"] > THICK_MM:
             thick = what if "thick" in what else "a thick " + re.sub(r"^(?:an?|the) ", "", what)
             return replace(free, cm=begins, what=thick, somebody=False, drop=False)
         free.over += (begins, ends, what),

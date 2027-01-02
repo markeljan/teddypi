@@ -11,6 +11,8 @@
     uv run python tools/way_eval.py --over          # told to step over a cable: does he see it, what is behind it, and that he
                                                     # must not when it is a hose or lies in a heap? also --near. "--over air":
                                                     # only such that hang in the air
+    uv run python tools/way_eval.py --above         # under the bar of a chair, a couch or a shelf the floor goes on, but he is too
+                                                    # tall for that: does it say how near that is?
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
@@ -52,7 +54,7 @@ UPRIGHT, FAR_CM, NEAR_CM = (-1.0, 0.0, 0.0), 120, 60  # so near is what he asks 
 SIDE, WIDE = 1200, 100.0  # pixels and degrees of the straight picture that his lens then bends
 NOISE = 4.0
 CLOSE_M = 0.05, 0.35  # so far before his toes lies what is right before them
-THIN_M = 0.0035  # half as thick as what he may step over at most
+THIN_M, TALL_M = 0.0035, 0.37  # half as thick as what he may step over at most; he himself
 LENS_M, HIM = 0.001, ((0.72, 0.75, 0.78), (0.92, 0.92, 0.9), (0.12, 0.12, 0.13))  # so near to his lens something shows; what he
 # is made of: grey, white, black
 SHOE_M = 0.08
@@ -68,6 +70,7 @@ class Room:
     balls = ()  # ahead, left, half as big, colour (tools/model_eval puts one there)
     thick = 0.0025  # half of what its cables measure across
     up, heap = 0.0005, ()  # so high above the floor they are; the points of one that lies in rings
+    above = ()  # ahead, left, half as long and as wide, from and to so many metres above the floor, colour
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -140,6 +143,29 @@ class Cable(Room):
         return round(cm.min()), round(cm.max())
 
 
+class Above(Room):
+    """What is in his way does not touch the floor there: the bar between the legs of a chair, the front of a couch, the lowest
+    board of a shelf."""
+
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        dice, self.kind = random.Random(f"above {seed}"), ("bar", "couch", "shelf")[seed % 3]
+        self.edge, self.things, self.cables, self.feet = (2.0, 1.2, 1.2), [], [], None
+        far, left, self.up = way.TOES + dice.uniform(0.2, 0.55), dice.uniform(-0.05, 0.05), dice.uniform(0.06, 0.18)
+        ink = dice.choice(([0.45, 0.3, 0.18], [0.75, 0.6, 0.42], [0.12, 0.11, 0.1], [0.85, 0.84, 0.8]))
+        if self.kind == "bar":
+            legs = [(far + a, left + b, 0.017, 0.017, 0, 0.43, ink) for a in (0.017, 0.4) for b in (-0.2, 0.2)]
+            self.above = [(far + 0.017, left, 0.01, 0.2, self.up, self.up + 0.025, ink), (far + 0.21, left, 0.22, 0.22, 0.43, 0.46, ink),
+                          *((far + 0.21, left + b, 0.19, 0.01, self.up + 0.04, self.up + 0.065, ink) for b in (-0.2, 0.2)), *legs]
+        elif self.kind == "couch":
+            cloth = dice.choice(([0.35, 0.37, 0.42], [0.55, 0.5, 0.42], [0.2, 0.3, 0.3], [0.5, 0.2, 0.15]))
+            self.above = [(far + 0.42, 0, 0.42, 1.0, self.up, 0.42, cloth), (far + 0.75, 0, 0.1, 1.0, 0.42, 0.8, cloth),
+                          *((far + a, b, 0.025, 0.025, 0, self.up, ink) for a in (0.06, 0.78) for b in (-0.9, 0.9))]
+        else:
+            self.above = [*((far + 0.17, left, 0.17, 0.3, up, up + 0.02, ink) for up in (self.up, self.up + 0.3, self.up + 0.6)),
+                          *((far + 0.17, left + b, 0.17, 0.01, 0, self.up + 0.7, ink) for b in (-0.31, 0.31))]
+
+
 class Edge(Room):
     """Somebody has set him down on a table, or he stands at the top of a stair: behind the edge it goes down."""
 
@@ -171,6 +197,8 @@ def free(room, off: float = 0.0, over: bool = False) -> tuple[int, str]:
             for ahead, left, long, wide, tall, colour in room.things:
                 if abs(x - ahead) < long and abs(y - left) < wide:
                     return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
+            if any(abs(x - ahead) < long and abs(y - left) < wide and low < TALL_M for ahead, left, long, wide, low, *_ in room.above):
+                return cm, f"{room.kind} {100 * room.up:.0f} cm up"
             if any(math.hypot(x - ahead, y - left) < 0.012 for ahead, left, _ in room.heap):
                 return cm, f"heap of {called(room.ink)} cable"
             for line in room.cables if not over or room.thick > THIN_M or room.up > Room.up else ():
@@ -210,6 +238,8 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
     world.add_geom(type=box, size=[0.02, 4, 1.5], pos=[2.4, 0, 1.5], rgba=[0.8, 0.79, 0.76, 1], **solid)
     for x, y, long, wide, tall, colour in room.things:
         world.add_geom(type=box, size=[long, wide, tall / 2], pos=[x, y, tall / 2], rgba=[*colour, 1], **solid)
+    for x, y, long, wide, low, high, colour in room.above:
+        world.add_geom(type=box, size=[long, wide, (high - low) / 2], pos=[x, y, (low + high) / 2], rgba=[*colour, 1], **solid)
     for line in room.cables:
         for a, b in zip(line, line[1:]):
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], **solid,
@@ -565,6 +595,7 @@ def main() -> int:
     p.add_argument("--edge", action="store_true")
     p.add_argument("--near", action="store_true")
     p.add_argument("--over", nargs="?", const="all", choices=["all", "cable", "hose", "heap", "air"])
+    p.add_argument("--above", action="store_true")
     p.add_argument("--also", default="")
     p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
@@ -584,8 +615,8 @@ def tries(args: argparse.Namespace) -> int:
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
     seeds = args.only or range(args.first, args.first + args.rooms * args.step, args.step)
-    rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near, args.over.replace("all", "")) if args.over else (Near if args.near else Room)(seed)
-             for seed in seeds]
+    rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near, args.over.replace("all", "")) if args.over else
+             (Above if args.above else Near if args.near else Room)(seed) for seed in seeds]
     if args.past:
         return past(dict(zip(seeds, rooms)), args.light, args.out, args.draw)
     tilt, lines = (way.NEAR_TILT, way.NEAR_LINES) if args.near else (way.TILT, way.LINES)

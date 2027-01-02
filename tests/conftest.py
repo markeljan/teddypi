@@ -12,9 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from teddypi.lab.sim import model_path
+from teddypi.lab.sim import ensure_gl, model_path
 from teddypi.motion.gait import stand
 
+ensure_gl()  # MuJoCo chooses its way to draw when the first test loads it
 needs_model = pytest.mark.skipif(importlib.util.find_spec("mujoco") is None or not model_path().is_file(),
                                  reason="MuJoCo or the PAB47 model is not installed")
 
