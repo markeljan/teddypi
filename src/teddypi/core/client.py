@@ -170,7 +170,8 @@ class BodyClient:
         (motion/going.py). What he sees in his way ends the walk before he gets there: the job has failed then, and its
         "error" says what it is. Where he cannot see the floor he walks all the same. Fewer steps he takes at once, but for
         those that would take him to something he remembers: then he looks first, some 4 s, and BodyError says that it is there
-        still. over: somebody insists that he tries to get over it. Only where the floor ends he looks all the same.
+        still. over: somebody insists that he tries to get over it: a cable that lies flat does not end such a walk. Only where
+        the floor ends he looks all the same.
         eyes: on whom they stay while this turns him to them, as far as his neck goes (motion/around.py): {"heading": where
         they are, in the degrees of `now().heading`, or None: nobody is there, and he looks ahead}. With "then_deg" he looks
         straight ahead and so high in the end, with "tilt_deg" so high at them. With "after" only when nobody has wanted him to
@@ -178,11 +179,13 @@ class BodyClient:
         move = usual.of(move)
         ask = partial(self.teddyd.call, "act", move=move, count=count, label=label, hold_s=hold_s, eyes=eyes)
         try:
-            if looks and kept(run_dir() / "floor.json", {}).get("drop" if over else "what"):
+            last = kept(run_dir() / "floor.json", {}) if looks else {}
+            if last.get("drop") or not over and (last.get("what") or last.get("over")):
                 from teddypi.motion import going
 
                 going.mind_the_way(self, move, count, self.room_ahead, over)
-            if looks and count > BLINDLY and (went := self._along(move, lambda down: ask(timeout=5, tilt_deg=down)["job"])):
+            if looks and count > BLINDLY and (went := self._along(
+                    move, lambda down: ask(timeout=5, tilt_deg=down)["job"], over=over)):
                 job, watcher = went
                 if wait:
                     watcher.join(timeout)
@@ -197,14 +200,15 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
-    def _along(self, move: str, begin: Callable[[float], dict], left: int = 0) -> tuple[dict, threading.Thread] | None:
+    def _along(self, move: str, begin: Callable[[float], dict], left: int = 0, over: bool = False
+               ) -> tuple[dict, threading.Thread] | None:
         """He takes these steps and looks where he goes (`going.along`). begin gets how far down his head has to look for that.
         None: they are not of that kind, or his camera is out."""
         from teddypi.motion import going
 
         if not going.by_sight(move) or Eye("head").latest() is None:
             return None
-        return going.along(self, lambda: begin(going.TILT), move, self.room_ahead, left)
+        return going.along(self, lambda: begin(going.TILT), move, self._floor(over), left)
 
     def _looks_now(self, goes: dict, left: int) -> bool:
         """He walks already, and nobody has watched where he goes. Now he does. False: he can't."""
@@ -409,12 +413,14 @@ class BodyClient:
 
         return _plain(face(self, _who, x, quick=quick))
 
-    def come(self, x: float | None = None, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
+    def come(self, x: float | None = None, quick: bool | None = None, walks: dict[str, str] = {}, over: bool = False) -> dict:
         """Up to them, and he stops 70 cm in front of them: up to two minutes. First he looks at the floor before his feet and
-        again on the way, and he walks only as far as it is free. {"there", "walked_cm", "person", "why"}."""
+        again on the way, and he walks only as far as it is free. {"there", "walked_cm", "person", "why"}. over: somebody has
+        told him to step over what is in his way. A cable that lies flat does not end it then, where there is room for his feet
+        behind it. One of 5 mm throws him about one time in seven: then he gets up and comes all the same."""
         from teddypi.motion.going import TURN, come
 
-        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self.room_ahead, quick, walks))
+        return _plain(come(self, _who, x, lambda: self._may_go(TURN), self._floor(over), quick, walks))
 
     def follow(self, over=lambda: False, again=lambda: False) -> dict:
         """Up to them, and after them as soon as they go on, until they have stood still with him for a minute, or it is
@@ -424,33 +430,39 @@ class BodyClient:
 
         return _plain(follow(self, _who, over, again, lambda: self._may_go(TURN), self.room_ahead))
 
-    def go_back(self, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
+    def go_back(self, quick: bool | None = None, walks: dict[str, str] = {}, over: bool = False) -> dict:
         """To where his cables were laid out or somebody set him down, looking the way he did there, as he reckons it. From
-        the other end of the room he looks at the floor before he walks and on the way. Answers like `come`."""
+        the other end of the room he looks at the floor before he walks and on the way. Answers like `come`; over: see there."""
         from teddypi.motion.going import go_back
 
-        return _plain(go_back(self, quick=quick, walks=walks, ahead=self.room_ahead))
+        return _plain(go_back(self, quick=quick, walks=walks, ahead=self._floor(over)))
 
-    def go_to(self, ahead_m: float, left_m: float, quick: bool | None = None, walks: dict[str, str] = {}) -> dict:
+    def go_to(self, ahead_m: float, left_m: float, quick: bool | None = None, walks: dict[str, str] = {},
+              over: bool = False) -> dict:
         """To a spot on the floor: metres ahead of where his cables were laid out or somebody set him down, and to the left of
-        it, as `now().place` counts. Before he walks and on the way he looks at the floor. Answers like `come`."""
+        it, as `now().place` counts. Before he walks and on the way he looks at the floor. Answers like `come`; over: see
+        there."""
         from teddypi.motion.going import go_to
 
-        return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
+        return _plain(go_to(self, ahead_m, left_m, self._floor(over), quick, walks))
+
+    def _floor(self, over: bool) -> Callable:
+        """`room_ahead`, and over: what he may step over does not end it."""
+        return partial(self.room_ahead, over=True) if over else self.room_ahead
 
     def room_ahead(self, turning=None, seen=None, to: tuple[float, float] | None = None, passing: bool = False,
-                   near: bool = False, half: float = 0.0):
+                   near: bool = False, half: float = 0.0, over: bool = False):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
         Without cables he may leave his place, and where he cannot see the floor he walks all the same, some steps at a
-        time. seen, to, passing, near, half: see `way.ahead`; what he does not see in passing, or right before his toes, nobody
-        else tells him (BodyError)."""
+        time. seen, to, passing, near, half, over: see `way.ahead`; what he does not see in passing, or right before his toes,
+        nobody else tells him (BodyError)."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
         on_cables = self.teddyd.state()["tether"]["on"]
         try:
             return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen, to=to, passing=passing,
-                             near=near, half=half or way.HALF)
+                             near=near, half=half or way.HALF, over=over)
         except BodyError as e:
             if passing or near:
                 raise

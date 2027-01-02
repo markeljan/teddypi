@@ -506,6 +506,13 @@ is on it: a thick carpet swallows half of it.
 So his own cables are no danger as long as they run away from his back. He should not walk over one that lies across,
 and when he comes to somebody he looks for that (see Coming).
 
+Told to step over it he does (`over=True`, see Coming). With the walk he has since 31 December, in 192 worlds each, five
+counts over a stiff cable that crosses his way at up to 25 degrees: one that stands out by 3 mm throws him in 8, 4 mm in 19, 5 mm
+in 28, 6 mm in 55, 7 mm in 88 and 8 mm in 115. No other walk does it better. At 5 mm the one like a model falls in 31, like a
+cowboy in 37, his own longer steps in 38, backwards 39, on a tightrope 52, a soldier and a gorilla 59, a burglar 64, a penguin 65,
+somebody old 68 and a zombie in 80. One that lies askew by 40 degrees throws him no more often (26 in ten counts, 43 when it
+lies straight across), but his soles slide along it, and it takes him twice as many steps. Beyond 50 degrees he hardly gets over it.
+
 **It is a seesaw.** With the cable under the back half of his sole he tips forward by 5 to 10 degrees while the other foot
 is in the air, and with one under the front half he tips back. Whatever answers that comes too late, as with a push. In
 the same 188 worlds he fell in 53 as he walks now, and no less often when he put the other foot down at once (64 to 75),
@@ -1105,14 +1112,28 @@ ended the last time (`floor.json` in the run directory). When that is where he i
 first (`way.ahead(near=True)`, -45 degrees: with his head lower his own chest is in the way, docs/CAMERA_HEAD.md), at a strip
 from 8 to 40 cm. He does so too when somebody has set him down since, perhaps on a table, and when he has fallen and got up
 again. That takes him 3 to 4 s, and only then. What lies nearer than 10 cm his own chest hides from him there, too: where he
-knows of something so near, he takes a step back first and sees whether it is still there. An edge that he knows is there
+knows of something so near, he takes a step back first and sees whether it is still there, or two where his steps back are short. An edge that he knows is there
 until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he remembers that
 something lies there, or an edge, and stays when it does still (`going.mind_the_way`; 4 s, with the step back 10). Somebody
-who insists may have him try (`BodyClient.act(over=True)`), but not over an edge. Before, he had given up in front of a
+who insists may have him try (`over=True`, below), but not over an edge. Before, he had given up in front of a
 cable, was told "show me your funny walks" and began with four steps over it. The whole simulated Teddy, called at the edge
 of a table, stopped with his toes 19 cm before it, and called again he did not take a step. In this look a real model read 19
 of 20 drawn tables right, 7 stairs of 7 and 27 cables and things of 27, once it had to say first what he stands on: before
 that it took the table under him for "a round wooden platform" in his way (docs/MODEL_TEST.md).
+
+**"Then just step over it"** (`come`, `go_to`, `go_back` and `act` with `over=True`, since 1 January). His feet come up 14 mm, so
+he cannot step over anything, but he can walk across a thin cable, and about one time in seven it throws him (see A cable
+on the floor). So he never does it by himself, only for somebody who has asked for it in words, and only for that one errand.
+Whoever reads his picture is asked something else then (`way.OVER`): a cable that lies flat and is thinner than a pencil does
+not end the strip, the answer says from where to where it crosses it (`Free.over`), and how far the floor is free behind
+it. He takes his usual steps across, also when he comes like a zombie, and his feet do not stop on it: his toes stand 8 cm
+before it or 22 behind it (at 15 his heels came onto it when he turned round, and that threw him), and for that he comes up to
+20 cm nearer to somebody than otherwise. Whether there is room for that he looks in time. Where there is none he stays before it,
+as ever: "a black cable with a red box behind it is right in front of me". So he does where it runs along his way, more than 45
+degrees askew. Nearer to it than a step he goes on, whatever his newest picture says: in the first rehearsal he changed his mind
+there and stopped with his toes on it. What he has stepped over he remembers, as he remembers what has stopped him, and without
+being told again he does not go back over it: then it is in his way. In 600 rooms with one or two cables
+at random, in the tests' room and with numbers that were 2 cm off, he stopped with a toe on one once.
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing

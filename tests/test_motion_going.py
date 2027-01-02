@@ -5,6 +5,7 @@ import threading
 import time
 from concurrent.futures import Future
 from contextlib import nullcontext
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 
@@ -19,7 +20,7 @@ from teddypi.core.paths import user_dir
 from teddypi.motion import around, going, way
 from teddypi.motion.around import LEVEL_DEG, NEAR_QUICK, View, pixels
 from teddypi.motion.going import (ABOUT_M, AHEAD, BACK, BACKS_CM, CLOSE_CM, EDGE_CM, FAST_SPARE_CM, LEFT, LOW_DEG, MOST, NEAR_M,
-                                  RIGHT, SPARE_CM, SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
+                                  OVER_CM, RIGHT, SPARE_CM, SPOT_CM, STOPS_CM, UNREAD_CM, WAYS, Look, come, go_back, go_to)
 from teddypi.motion.way import TILT, Free
 
 pytest.importorskip("cv2")
@@ -667,6 +668,180 @@ def test_he_comes_round_a_box_to_somebody(monkeypatch):
     assert come(body, who := Somebody(body, 2.2, 0.2), ahead=room.ahead).there and not room.read and room.nearest > 0.11
 
 
+class Cables(Things):
+    """The same room with cables that lie flat across it: so many metres ahead of his place they cross the line that he walks on,
+    so many degrees askew. on: with which steps he trod on one. stood: how often he stopped with a foot on it. who: somebody whose
+    feet are in his pictures."""
+
+    def __init__(self, monkeypatch, body, *cables, things=(), what="a black cable", who=None):
+        super().__init__(monkeypatch, body, *things)
+        self.what, self.who, self.on, self.stood, self.looks = what, who, set(), 0, []
+        self.points = [[(far + k * math.sin(math.radians(slants)), k * math.cos(math.radians(slants)))
+                        for k in np.arange(-0.9, 0.91, 0.01)] for far, slants in cables]
+        goes = body.goes
+
+        def treads(s):
+            walk, got = body.walks, goes(s)
+            if walk and any(-0.05 < x < way.TOES and abs(y) < 0.11 for line in self.points for x, y in self.from_(self.at(), line)):
+                self.on.add(walk.move)
+                self.stood += got is not None
+            return got
+
+        body.goes = treads
+
+    @staticmethod
+    def from_(at, points):
+        c, s = math.cos(math.radians(at[2])), math.sin(math.radians(at[2]))
+        return [((x - at[0]) * c + (y - at[1]) * s, (y - at[1]) * c - (x - at[0]) * s) for x, y in points]
+
+    def free(self, at, off, half, near=False, over=False):
+        """over: as somebody sees it who has been told that he may step over them."""
+        free, begins, lie = super().free(at, off, half, near), way.NEAR_BLIND_CM if near else way.BLIND_CM, []
+        for line in self.points:
+            far = [100 * (x - way.TOES) for x, y in self.from_((*at[:2], at[2] + off), line) if abs(y) < half]
+            if seen := [cm for cm in far if begins <= cm < free.cm]:
+                lie.append((min(seen), max(seen), self.what))
+        free = replace(free, feet=way.towards(at, (self.who.ahead, self.who.left)) if self.who and self.who.far() < 1.8 else None)
+        if over or not lie:
+            return replace(free, over=tuple(lie))
+        return replace(free, cm=min(lie)[0], what=self.what)
+
+    def ahead(self, turning, seen, to=None, passing=False, near=False, half=way.HALF, over=False):
+        self.looks.append("near" if near else "passing" if passing else "usual")
+        return self.free(self.at(), going._clip(way.towards(self.at(), to)[1], way.ASIDE_DEG), half, near, over)
+
+    @property
+    def told(self):
+        return partial(self.ahead, over=True)
+
+
+@pytest.mark.parametrize("neck, cable_m", [(Nods, 9.0), (Body, CABLE)])  # without his cables, and with them
+@pytest.mark.parametrize("cables", [[(0.25, 0)], [(0.45, 20)], [(0.9, -20)], [(1.2, 0)], [(0.5, 0), (0.9, 10)], [(0.5, 0), (0.6, 0)]])
+def test_told_to_step_over_a_cable_he_does(monkeypatch, cables, neck, cable_m):
+    for does, there in ((lambda: go_to(body, 1.7, 0.0, ahead=room.told), 1.7),
+                        (lambda: come(body, who, ahead=room.told), 2.4 - NEAR_M)):
+        body = neck(steps=1.0, cable_m=cable_m)
+        room = Cables(monkeypatch, body, *cables, who=(who := Somebody(body, 2.4, 0.0)))
+        got = does()
+        assert got.there and abs(body.x - there) < 0.09 and abs(body.y) < 0.08, (got, body.x, body.y, body.did)
+        assert room.on == {AHEAD} and not room.stood and not room.read, (room.on, room.stood, body.did)
+        assert room.looks.count("usual") == 1 and not bus.recent("blocked")  # he walks on without stopping before it
+
+
+def test_without_being_told_he_never_steps_over_it(monkeypatch):
+    for neck, cable_m in ((Nods, 9.0), (Body, CABLE)):
+        body = neck(steps=1.0, cable_m=cable_m)
+        room = Cables(monkeypatch, body, (0.5, 0))
+        got = go_to(body, 1.7, 0.0, ahead=room.ahead)
+        assert not room.on and got.there == (neck is Nods), got  # round its end, or not at all
+
+
+def test_he_has_stopped_before_it_and_is_told_then(monkeypatch):
+    """It lies at his toes, where his own chest hides it: he sees it from a step further back."""
+    body = Nods(steps=1.0, cable_m=CABLE)
+    room = Cables(monkeypatch, body, (0.5, 10))
+    got = go_to(body, 1.4, 0.0, ahead=room.ahead)
+    assert got.why == "a black cable is right in front of me" and not room.on
+    room.looks.clear()
+    got = go_to(body, 1.4, 0.0, ahead=room.told)
+    assert got.there and room.on == {AHEAD} and not room.stood and room.looks[:2] == ["near", "usual"]
+    assert [move for move, _ in body.did].count(BACK) == 1
+
+
+def test_other_steps_than_his_usual_ones_end_before_it(monkeypatch):
+    """On a cable a zombie falls three times as often."""
+    strides()
+    body = Nods(steps=1.0)
+    room = Cables(monkeypatch, body, (0.6, 0))
+    got = come(body, Somebody(body, 2.2, 0.0), ahead=room.told, walks=LONG)
+    assert got.there and room.on == {AHEAD} and not room.stood and walks(body)[:2] == [LONG[AHEAD], AHEAD], body.did
+
+
+@pytest.mark.parametrize("things, goes, why", [
+    ([(0.75, 0.0, 0.05, "a red box")], 1.7, "a black cable with a red box behind it is right in front of me"),
+    ([], 0.55, "a black cable is right in front of me")])  # he would stand on it
+def test_where_there_is_no_room_for_his_feet_behind_it_he_stops_before_it(monkeypatch, things, goes, why):
+    body = Nods(steps=1.0, cable_m=CABLE)
+    room = Cables(monkeypatch, body, (0.55, 0), things=things)
+    got = go_to(body, goes, 0.0, ahead=room.told)
+    assert not got.there and got.why == why and not room.on and 0.55 - way.TOES - body.x > SPARE_CM / 100 - 0.02
+
+
+def test_somebody_stands_right_behind_it(monkeypatch):
+    body = Nods(steps=1.0)
+    room = Cables(monkeypatch, body, (0.5, 0))
+    got = come(body, who := Somebody(body, 1.1, 0.0), ahead=room.told)
+    assert got.there and not room.on and who.far() < NEAR_M + 0.1, (who.far(), body.did)
+
+
+@pytest.mark.parametrize("cable", [0.4, 0.5, 0.6, 0.7])
+@pytest.mark.parametrize("beyond", [0.8, 0.9, 1.0])
+def test_he_sees_in_time_that_there_is_room_for_his_feet_behind_it(monkeypatch, cable, beyond):
+    """His first picture ends less than that behind it. In a rehearsal the next one was read when he had stopped before it."""
+    body = Nods(steps=1.0)
+    room = Cables(monkeypatch, body, (cable, 10), who=(who := Somebody(body, cable + beyond, 0.0)))
+    got = come(body, who, ahead=room.told)
+    assert got.there and room.on == {AHEAD} and not room.stood and who.far() > 0.48, (got, who.far(), body.did)
+    assert body.x - cable > 0.14 and len(body.did) == 1, body.did  # his heels go round 12 cm from his middle when he turns
+
+
+@pytest.mark.parametrize("reads", [-4, 4])  # so many cm off somebody reads the second picture
+@pytest.mark.parametrize("somebody", np.arange(1.25, 1.52, 0.03).round(2))
+def test_in_the_middle_of_it_he_does_not_change_his_mind(monkeypatch, somebody, reads):
+    """Whether there is room for him behind it he reads off again on the way, some cm beside the truth. Nearer to it than a step
+    he goes on. In the first rehearsal he stopped with his toes on it, somebody stood 80 cm behind it."""
+    body = Nods(steps=1.0)
+    room, off = Cables(monkeypatch, body, (0.6, 10), who=(who := Somebody(body, somebody, 0.0))), iter((0, reads))
+    sees = room.free
+
+    def free(at, *strip):
+        seen, cm = sees(at, *strip), next(off, 0)
+        return replace(seen, over=tuple((a + cm, b + cm, what) for a, b, what in seen.over))
+
+    room.free = free
+    got = come(body, who, ahead=room.told)
+    assert not room.stood and (got.there or got.why == "a black cable is right in front of me"), (got, body.x, body.did)
+    assert 0.45 < who.far() < 0.95 and (body.x > 0.7 if room.on else body.x < 0.55), (who.far(), body.x, body.did)
+
+
+def test_a_cable_along_his_way_is_none_that_he_steps_over(monkeypatch):
+    body = Nods(steps=1.0, cable_m=CABLE)
+    room = Cables(monkeypatch, body, (0.9, 80))
+    got = go_to(body, 1.7, 0.0, ahead=room.told)
+    assert not got.there and got.why == "a black cable is right in front of me" and not room.on
+
+
+@pytest.mark.parametrize("over", [False, True])
+@pytest.mark.parametrize("somebody, toes", [(2.2, False), (1.45, True)])  # right behind it he stands when they are so near
+def test_back_over_it_he_goes_only_when_he_is_told_again(monkeypatch, somebody, toes, over):
+    body = Nods(steps=1.0)
+    room = Cables(monkeypatch, body, (0.55, 0))
+    assert come(body, Somebody(body, somebody, 0.0), ahead=room.told).there and room.on == {AHEAD}
+    room.on.clear(), room.looks.clear()
+    got = go_back(body, ahead=room.told if over else room.ahead)
+    assert room.on == ({AHEAD} if over else set()) and not room.stood and got.there >= over, (got, body.did)
+    assert (room.looks[0] == "near") == toes and bool(bus.recent("blocked")) != over  # else he looks for a way round it
+
+
+def test_back_from_it_he_steps_until_he_sees_it(monkeypatch):
+    """On a carpet his steps back are half as long as he thinks. One was not enough to see what lay at his toes, so he took it
+    for gone and walked over it."""
+    body = Nods(steps=0.5)
+    room = Cables(monkeypatch, body, (0.55, 0))
+    going.jot(going._last(), {"mono": 0.0, "what": "a black cable", "drop": False, "ends": [0.55, 0.0, 0.0]})
+    body.x = 0.55 - way.TOES - 0.06
+    got = go_to(body, 1.4, 0.0, ahead=room.ahead)
+    assert not room.on and [move for move, _ in body.did][:2] == [BACK, BACK], (got, body.did)
+
+
+def test_what_he_has_stepped_over_is_forgotten_when_he_sees_that_it_is_gone(monkeypatch):
+    body = Nods(steps=1.0)
+    room = Cables(monkeypatch, body, (0.55, 0))
+    assert come(body, Somebody(body, 1.45, 0.0), ahead=room.told).there and len(going._remembers()) == 2
+    room.points.clear()
+    assert go_back(body, ahead=room.ahead).there and "near" in room.looks and len(going._remembers()) == 1
+
+
 def walks(body):
     return [move for move, _ in body.did if move in WAY]
 
@@ -1281,10 +1456,15 @@ def test_from_the_floor_he_gets_up_before_he_looks_where_to_go(posture):
     assert set(looks) == {"standing"}
 
 
-def test_with_long_strides_but_the_last_bit_as_always():
+def strides():
+    """He has found longer steps of his own."""
     for move, long in LONG.items():
         travel = {"forward_m": 3 * WAY[long][0], "left_m": 0.0, "turn_deg": 0.0, "steps": 3}
         keep(user_dir() / "moves" / f"{long}.json", {"gait": move, "verified": {"travel": travel}})
+
+
+def test_with_long_strides_but_the_last_bit_as_always():
+    strides()
     there, back, spot = Body(), Body(0.3, 0.06), Body()
     who = Somebody(there, 2.0, 0.0)
     assert come(there, who, ahead=sees_their_feet(who), walks=LONG).there and walks(there) == [LONG[AHEAD]]

@@ -54,6 +54,7 @@ teddy.steer(count=2)                            # in the middle of a turn: 30 de
 teddy.come(); teddy.go_back()                   # "come here" and "go back to your place"; "why" says what kept him from it
 teddy.follow()                                  # "follow me": after somebody through the room, until they stand still for a minute
 teddy.come(walks={"walk_forward": "walk_forward_140"})  # "walk to me with long strides", which `vary` has made
+teddy.come(over=True)                           # "then just step over it": across a thin cable that lies flat (docs/MOVES.md)
 teddy.go_to(0.3, -0.1)                          # a spot on the floor: metres ahead of his place and left of it, as `now().place`
 teddy.dance(ears)                               # to the music that whoever has the microphone hears (motion/beat.py)
 teddy.keep_stance(); teddy.forget_stance()      # "stand like this", with him as somebody has put him; and back again

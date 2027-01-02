@@ -14,7 +14,7 @@ from conftest import needs_model
 from teddypi.core.client import LIKE, BodyError
 from teddypi.motion import gait, neck, way
 from teddypi.motion.around import View
-from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, HANDS, HIMSELF, LINES, NEAR_BLIND_CM, NEAR_LINES, NEAR_TILT,
+from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, HANDS, HIMSELF, LINES, NEAR_BLIND_CM, NEAR_LINES, NEAR_TILT, OVER,
                                 SET_DOWN, TILT, TOES, Free, ahead, drawn, place, spot, towards)
 from teddypi.teddyd.place import seen_from
 
@@ -214,6 +214,22 @@ def test_he_looks_right_before_his_toes_when_he_has_to():
     assert ahead(him, ask=lambda *_, schema: SAID | {"free_cm": 80, "what": ""}, near=True).cm == NEAR_LINES[-1]
 
 
+@pytest.mark.parametrize("near", [False, True])
+def test_told_to_step_over_cables_he_asks_where_they_lie_and_what_is_behind_them(near):
+    him, asked = Him(), []
+
+    def ask(prompt, jpeg, schema=FREE):
+        asked.append((prompt, schema))
+        return SAID | {"over": [{"what": "a white cord.", "from_cm": 21, "to_cm": 30}, {"what": "a wire", "from_cm": 35, "to_cm": 33}]}
+
+    assert ahead(him, ask=ask, near=near, over=True).over == ((21.0, 30.0, "a white cord"), (35.0, 35.0, "a wire"))
+    assert not ahead(him, ask=lambda *_, schema=FREE: asked.append((_[0], schema)) or SAID, near=near).over
+    (told, with_them), (usual, without) = asked
+    assert told == f"{usual} {OVER}" and without is (FREE_NEAR if near else FREE)  # nothing of it in the usual question
+    assert list(with_them["properties"]) == with_them["required"] == [*["stands_on"] * near, "over", *FREE["required"]]
+    assert f"{(NEAR_LINES if near else LINES)[-1]} when all of it is" in str(with_them)
+
+
 @pytest.mark.parametrize("walk", ["walk_forward", *LIKE])
 def test_with_his_hands_in_front_of_him_he_says_that_they_may_be_his(walk):
     move, him, asked = json.loads(Path(f"data/moves/{walk}.json").read_text()), Him(), []
@@ -308,12 +324,17 @@ def test_without_a_model_he_says_so(monkeypatch):
 
 def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     monkeypatch.syspath_prepend("tools")
-    from way_eval import free
+    from way_eval import Cable, free
 
     room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[])
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
     room.askew = 0.5  # nearer to his right: there the strip reaches it first
     assert free(room) == (39, "edge")
+    for seed, what in (0, "cable"), (3, "hose"):  # a hose he may not step over
+        room = Cable(seed)
+        room.edge, room.things = (2.0, 1.0, 1.0), []
+        assert free(room)[1].endswith(what) and room.crosses()[0] - free(room)[0] in (0, 1)
+        assert free(room, over=True) == ((120, "") if what == "cable" else free(room))
 
 
 @needs_model

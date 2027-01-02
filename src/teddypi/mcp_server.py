@@ -128,14 +128,15 @@ def turn(to: Literal["left", "right", "somebody"], degrees: Annotated[float, Fie
 
 
 @_tool()
-def go(to: Literal["somebody", "my_place"], quick: StrictBool | None = None) -> dict:
+def go(to: Literal["somebody", "my_place"], quick: StrictBool | None = None, over: StrictBool = False) -> dict:
     """somebody ("come here"): he turns to whoever looks at him, looks down at the floor between them, walks up to them no
     further than it is free, looking at it again on the way, and stops 70 cm in front of them. On his cables he goes only as
     far as they reach. my_place ("go back"): to where his cables were laid out, looking the way he did there. Up to two
     minutes; stop ends it. quick: true when somebody is in a hurry, he turns in big twists; false: he turns step by step;
-    without it he goes as he always does. why: what kept him from getting there."""
+    without it he goes as he always does. over: true only when your human has told him to step over the cable in his way; he
+    walks across thin ones that lie flat, and about one time in seven that throws him. why: what kept him from getting there."""
     with _robot():
-        return body.come(quick=quick) if to == "somebody" else body.go_back(quick=quick)
+        return body.come(quick=quick, over=over) if to == "somebody" else body.go_back(quick=quick, over=over)
 
 
 Posture = Literal["stand", "stand_tall", "squat", "rest", "kneel", "sit_down", "lie_down"]

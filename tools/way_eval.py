@@ -8,6 +8,7 @@
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
     uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
     uv run python tools/way_eval.py --near          # right before his toes, as when somebody has set him down; also with --edge
+    uv run python tools/way_eval.py --over          # told to step over a cable: does he see it and what is behind it? also --near
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
@@ -62,6 +63,7 @@ class Room:
 
     on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
     balls = ()  # ahead, left, half as big, colour (tools/model_eval puts one there)
+    thick = 0.0025  # half of what its cables measure across
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -99,6 +101,23 @@ class Near(Room):
         self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))] * (what == "cable")
 
 
+class Cable(Room):
+    """One lies before him in each of them, and he has been told to step over it. Every fourth is a hose: that he must not."""
+
+    def __init__(self, seed: int, near: bool = False) -> None:
+        super().__init__(seed)
+        dice = random.Random(f"cable {seed}")
+        far, askew = way.TOES + dice.uniform(*CLOSE_M if near else (0.2, 0.6)), dice.uniform(-0.6, 0.6)
+        self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))]
+        self.thick = 0.009 if seed % 4 == 3 else Room.thick
+
+    def crosses(self) -> tuple[int, int]:
+        """From so many cm before his toes to so many it lies between the two lines."""
+        xs, ys = zip(*self.cables[0])
+        cm = 100 * (np.interp(np.linspace(-way.HALF, way.HALF, 9), ys, xs) - way.TOES)
+        return round(cm.min()), round(cm.max())
+
+
 class Edge(Room):
     """Somebody has set him down on a table, or he stands at the top of a stair: behind the edge it goes down."""
 
@@ -117,8 +136,9 @@ class Edge(Room):
         self.light = dice.uniform(-0.6, 1.2), dice.uniform(-0.4, 0.4)
 
 
-def free(room, off: float = 0.0) -> tuple[int, str]:
-    """How many cm from the tips of his feet on the strip is free that leads so many degrees to his left, and what ends it."""
+def free(room, off: float = 0.0, over: bool = False) -> tuple[int, str]:
+    """How many cm from the tips of his feet on the strip is free that leads so many degrees to his left, and what ends it.
+    over: he steps over thin cables."""
     c, s = math.cos(math.radians(off)), math.sin(math.radians(off))
     for cm in range(FAR_CM):
         for side in np.linspace(-way.HALF, way.HALF, 9):
@@ -129,10 +149,10 @@ def free(room, off: float = 0.0) -> tuple[int, str]:
             for ahead, left, long, wide, tall, colour in room.things:
                 if abs(x - ahead) < long and abs(y - left) < wide:
                     return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
-            for line in room.cables:
+            for line in room.cables if not over or room.thick > Room.thick else ():
                 for (ax, ay), (bx, by) in zip(line, line[1:]):
                     if min(ay, by) <= y <= max(ay, by) and abs(ax + (bx - ax) * (y - ay) / (by - ay) - x) < 0.008:
-                        return cm, f"{called(room.ink)} cable"
+                        return cm, f"{called(room.ink)} {'hose' if room.thick > Room.thick else 'cable'}"
     return FAR_CM, ""
 
 
@@ -167,8 +187,8 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
         world.add_geom(type=box, size=[long, wide, tall / 2], pos=[x, y, tall / 2], rgba=[*colour, 1], **solid)
     for line in room.cables:
         for a, b in zip(line, line[1:]):
-            world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
-                           rgba=[*room.ink, 1], **solid)
+            world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], **solid,
+                           fromto=[*a, room.thick + 0.0005, *b, room.thick + 0.0005])
     for x, y, big, colour in room.balls:
         world.add_geom(type=mj.mjtGeom.mjGEOM_SPHERE, size=[big, 0, 0], pos=[x, y, big], rgba=[*colour, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
@@ -516,6 +536,7 @@ def main() -> int:
     p.add_argument("--past", action="store_true")
     p.add_argument("--edge", action="store_true")
     p.add_argument("--near", action="store_true")
+    p.add_argument("--over", action="store_true")
     p.add_argument("--also", default="")
     p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
@@ -535,7 +556,8 @@ def tries(args: argparse.Namespace) -> int:
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
     seeds = range(args.first, args.first + args.rooms * args.step, args.step)
-    rooms = [Edge(seed, args.near) if args.edge else (Near if args.near else Room)(seed) for seed in seeds]
+    rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near) if args.over else (Near if args.near else Room)(seed)
+             for seed in seeds]
     if args.past:
         return past(dict(zip(seeds, rooms)), args.light, args.out, args.draw)
     tilt, lines = (way.NEAR_TILT, way.NEAR_LINES) if args.near else (way.TILT, way.LINES)
@@ -544,7 +566,7 @@ def tries(args: argparse.Namespace) -> int:
     def look(he: He) -> tuple[way.Free | str, float]:
         began = time.monotonic()
         try:
-            return way.ahead(he, ask=he.asked, on=he.room.on, near=args.near), time.monotonic() - began
+            return way.ahead(he, ask=he.asked, on=he.room.on, near=args.near, over=args.over), time.monotonic() - began
         except BodyError as e:
             return str(e), 0.0
 
@@ -557,8 +579,9 @@ def tries(args: argparse.Namespace) -> int:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
     off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(neck.GOES * tilt)
+    beside = []  # of each cable that he may step over: so many cm beside it he sees one, None: not at all
     for n, room, he, (got, seconds) in zip(seeds, rooms, them, said):
-        cm, what = free(room)
+        cm, what = free(room, over=args.over)
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             (args.out / f"{n:02}.jpg").write_bytes(he.shown)
@@ -575,7 +598,18 @@ def tries(args: argparse.Namespace) -> int:
             feet.append([a - b for a, b in zip(got.feet, there)])
         print(f"{n:2} {cm:4} cm {what:20} said {got.cm:3.0f} cm {got.what + ', down' * got.drop:30} feet " + " said ".join(
             f"{at[0]:.2f} m {at[1]:+3.0f}" if at else "none" for at in (there, got.feet))
-              + " into it" * wrong + " unseen" * hidden)
+              + " into it" * wrong + " unseen" * hidden, end="")
+        if isinstance(room, Cable):
+            first, last = room.crosses()
+            if room.thick == Room.thick and sees <= first and last < min(cm, lines[-1]):
+                beside.append(min((max(abs(a - first), abs(b - last)) for a, b, _ in got.over), default=None))
+            says = ", ".join(f"{name}, {a:.0f} to {b:.0f} cm" for a, b, name in got.over)
+            print(f"; it lies from {first} to {last} cm, said {says or 'nothing'}", end="")
+        print()
+    if beside:
+        named = [cm for cm in beside if cm is not None]
+        print(f"\n{len(named)} of {len(beside)} thin cables named; where they lie is right to {np.median(named or [0]):.0f} cm "
+              f"in half of them, at worst to {max(named, default=0):.0f}")
     if off:
         print(f"\nhalf of the answers are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
               f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}, and {unseen} more he cannot see; one look "

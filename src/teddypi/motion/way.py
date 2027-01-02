@@ -27,6 +27,9 @@ right then tells how he held his eyes, and in simulated walks that put a line on
 place to 2 or 3 cm, to 5 in nine of ten pictures, and to 9 with his longest strides; at 50 cm it is less than half as much, so
 he looks again when he is nearer. In dim light one picture is not enough, so there he has to stop.
 
+Has somebody told him to step over what is in his way, he asks with over=True: then a cable that lies flat does not end the strip,
+and `over` says where it crosses it. For that there is a question of its own, so that it changes nothing about the usual one.
+
     past(turning, "a red box", 38, (1.6, 0.0)).off   # -30.0: so far to his right he gets past the box, 38 cm before his toes
 
 For that he looks at three strips of floor to each side of it, and a model reads the ones while he looks at the others.
@@ -37,6 +40,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 
@@ -69,9 +73,12 @@ from one side of the picture to the other, now and then only as a narrow band. T
 which his lens shows bent."""
 HANDS = """He walks with his hands held out in front of him, so his own arm or hand may reach into the picture from its edge: \
 that is not in his way. Go by the floor beside it and behind it."""
+OVER = """This time he has been told to step over cables. So a cable or a cord that lies flat on the floor and is thinner than a \
+pencil does not end the strip after all: say under "over" where it crosses it, and follow the strip on behind it. One that \
+is thicker, lies in a heap or hangs in the air still ends it."""
 LIFTED_DEG = -50.0  # of his shoulder: with an arm lifted further ahead than that his hand may be in his picture
 READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
-FREE = {
+FREE: dict[str, Any] = {
     "type": "object", "additionalProperties": False,
     "required": ["clear", "what", "free_cm", "somebody", "drop", "feet_x", "feet_y"],
     "properties": {
@@ -91,8 +98,22 @@ GROUND = {"stands_on": {"type": "string", "description": (
     "what he stands on, in two to five words: \"a carpet\", \"the top of a wooden table\". Not his own body at the bottom of the "
     "picture, but what comes right behind it, from one side to the other")}}  # whoever has to say that first does not take the
 # table under him for a thing in his way
-FREE_NEAR = FREE | {"required": [*GROUND, *FREE["required"]], "properties": GROUND | FREE["properties"] | {
-    "free_cm": {"type": "integer", "description": READS.format(NEAR_LINES[-1])}}}
+CABLES = {"over": {
+    "type": "array", "description": "the cables and cords that he steps over before the strip ends, the nearest first. Empty "
+                                    "when there are none",
+    "items": {"type": "object", "additionalProperties": False, "required": ["what", "from_cm", "to_cm"], "properties": {
+        "what": {"type": "string", "description": "in two to five words with the article: \"a black cable\""},
+        "from_cm": {"type": "integer", "description": "where it is nearest to him between the two lines, read off the marks"},
+        "to_cm": {"type": "integer", "description": "and where it is furthest from him between them"}}}}}
+
+
+def _first(more: dict, lines: Sequence[int]) -> dict:
+    """The same answer, but he says this before all else, and sees so far."""
+    return FREE | {"required": [*more, *FREE["required"]], "properties": more | FREE["properties"] | {
+        "free_cm": {"type": "integer", "description": READS.format(lines[-1])}}}
+
+
+FREE_NEAR = _first(GROUND, NEAR_LINES)
 WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he looks down at the floor around him. This is in his \
 way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
@@ -121,17 +142,20 @@ class Free:
     at: tuple[float, float, float] | None = None  # where he stood when he saw that, as `now().place` counts
     off: float = 0.0  # so many degrees to his left the strip leads
     drop: bool = False  # there it goes down: he stands on a table, or at the top of a stair
+    over: tuple[tuple[float, float, str], ...] = ()  # what he steps over before that: from so many cm to so many, and what it is
 
 
 def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HALF,
           ask: Callable[..., dict] | None = None, seen: Callable[[], None] | None = None,
-          on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False, near: bool = False) -> Free:
+          on: str | None = None, to: tuple[float, float] | None = None, passing: bool = False, near: bool = False,
+          over: bool = False) -> Free:
     """The floor in front of him, `half` metres to each side, as he sees it when he looks down. BodyError when he cannot:
     his neck is locked, his camera is gone, it is too dark, no model answers. Ended when somebody wants something else of
     him meanwhile. seen: called as soon as he has his picture and only somebody has to read it, so he may move. None: he
     waits for that with his knees bent, to walk at once. on: what he has to stay on; None: the "walking place" of his
     settings. to: the spot he walks to, metres as `now().place` counts: the strip leads there. passing: he walks, with his
-    head down already, and does not stop for it. near: the strip begins NEAR_BLIND_CM before his toes, and ends after 40."""
+    head down already, and does not stop for it. near: the strip begins NEAR_BLIND_CM before his toes, and ends after 40.
+    over: a cable that lies flat does not end it, he has been told to step over that (`Free.over`)."""
     from teddypi.home import settings
 
     tilt, lines = (NEAR_TILT, NEAR_LINES) if near else (TILT, LINES)
@@ -155,12 +179,16 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
         asks = f"{asks} {HANDS}"
     if near:
         asks, how = f"{asks} {HIMSELF} {SET_DOWN}", {"schema": FREE_NEAR}
+    if over:
+        asks, how = f"{asks} {OVER}", {"schema": _first((GROUND if near else {}) | CABLES, lines)}
     said = (ask or _ask)(asks, _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **how)
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
     return Free(float(min(lines[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
                 place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off,
-                bool(said["what"]) and said.get("drop", False))
+                bool(said["what"]) and said.get("drop", False),
+                tuple((float(one["from_cm"]), float(max(one["from_cm"], one["to_cm"])), one["what"].strip().rstrip("."))
+                      for one in said.get("over", ())))
 
 
 def _leads(view: View, to: tuple[float, float] | None) -> float:

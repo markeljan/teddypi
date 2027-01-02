@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import fcntl
+import inspect
 import json
 import math
 import threading
@@ -172,7 +173,7 @@ def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, tedd
 def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(client, teddy, monkeypatch):
     eye, sees, places = Desk(monkeypatch, None, {}), [way.Free(42.0, "a black cable")], []
 
-    def ahead(turning, seen=None, on=None, to=None, passing=False, near=False, half=way.HALF):
+    def ahead(turning, seen=None, on=None, to=None, passing=False, near=False, half=way.HALF, over=False):
         places.append(on)
         if isinstance(got := sees[0], str):
             raise BodyError(got)
@@ -192,6 +193,25 @@ def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(cli
     sees[0] = way.Free(42.0, "a toy")
     assert client.room_ahead(None).cm == 42 and eye.asked == ["old"] * 2  # but what lies in his way he does not run into
     assert places == [None] * 3 + ["the floor"] * 3  # and his place is no longer all that he may walk on
+
+
+@pytest.mark.parametrize("over", [False, True])
+def test_only_when_he_is_told_so_a_cable_does_not_end_his_way(client, teddy, monkeypatch, over):
+    client.teddyd.call("tether", on=False)
+    asked = []
+    monkeypatch.setattr(way, "ahead", lambda turning, over, **how: asked.append(over) or way.Free(80.0))
+    for name in "come", "go_back", "go_to", "along":
+        def errand(*given, real=inspect.signature(getattr(going, name)), **how):
+            real.bind(*given, **how).arguments["ahead"](None)
+            return None if "begin" in real.parameters else going.Went(True, 0.0)
+
+        monkeypatch.setattr(going, name, errand)
+    EyeWriter("head", 64, 48).write(np.zeros((48, 64, 3), np.uint8))
+    how = {"over": True} if over else {}
+    assert client.come(**how)["there"] and client.go_back(**how)["there"] and client.go_to(0.4, 0.0, **how)["there"]
+    client.act("walk_forward", 20, **how)
+    client.stop()
+    assert asked == [over] * 4
 
 
 def test_an_old_yes_is_enough_to_walk_but_an_old_no_is_worth_a_new_look(client, teddy, monkeypatch):
