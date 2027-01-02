@@ -115,16 +115,22 @@ is not a check. Keep hardware results separately.
   transfers.
 
 ## Curriculum (`~/.local/share/teddypi/brain/curriculum.json`)
-0. Joint map (lying for legs, standing for arms): sign, range, speed, error for all 16 servos.
-1. Weight shift left/right: largest ankle/hip-roll shift held 3 s inside a 30 deg guard.
-2. Single-leg stand: 3 s per leg; knee lift judged on phone frames.
-3. Step in place: 10 steps, drift < 5 cm.
-4. Turn: 90 deg +-10 each way by gyro, no fall in 10.
-5. Walk forward 1 m: phone-measured, lateral drift < 15 cm, 3/3 without falling.
-6. Side step, walk backward.
-7. Get-up reliability: >= 9/10 front and back.
-8. Composite: step over the rug edge; walk to an object found by `phone_find`.
-A rung unlocks when its prerequisites are done; the autonomy scheduler makes the next unmet rung a self goal.
+What he works through when somebody sends him wandering (`SEED_CURRICULUM` in `src/teddypi/brain/store.py`). All of it can be
+done with his everyday tools, near his place, and each rung has numbers that say when it is done:
+1. Every move that his body has never done: `teddypi-lab practise`, ten minutes at a time, until he has tried them all.
+2. Quarter turns, five to each side: 90 degrees give or take 12 by his gyro, no fall.
+3. Five steps ahead and back to his place, five times: within 10 cm and 12 degrees of it.
+4. Hiwonder's own moves: the 73 that hold in his simulator, `tools/try_moves.py --original`.
+5. How much of his own chest stands before his eyes when he looks down.
+6. Better steps: he dreams them up, and the carpet decides.
+7. A dance that he has made up, danced to its end.
+8. A gesture of his own idea, three times without a fall.
+
+A rung unlocks when its prerequisites are done; the autonomy scheduler makes the next unmet rung a self goal. The first four
+are goals from the beginning, because all his goals come before the next rung. Until January 2027 it was another ladder, from
+before he had a library of moves (joint map, weight shift, one leg, walking 1 m before the phone): it needs the learning
+profile, which he is not given while he wanders. Who changes the rungs raises `LADDER`: then every Teddy takes over the new
+ones when he starts, keeps what he has done, and drops the open goals of rungs that are gone.
 
 ## The phone as observer (skill `phone-observer`)
 - Placement Teddy asks for once: on a stand, plugged in, ~1.5 m away at hip height, whole body plus ~1 m of floor in

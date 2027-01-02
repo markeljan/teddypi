@@ -79,6 +79,8 @@ def ensure() -> Path:
         if not (d / name).exists():
             _write_json(d / name, data)
     _ensured.add(str(d))
+    if kept(d / "curriculum.json", {}).get("ladder") != LADDER:
+        _new_ladder()
     return d
 
 
@@ -344,29 +346,56 @@ def memory_snapshot(max_chars: int = 8000) -> str:
 
 # ---- seeds ---------------------------------------------------------------------------------------------------------
 
-SEED_GOALS = [
-    dict(title="Learn my body: a measured body model of all 16 servos", priority=1, needs_body=True, rung="joint_map",
-         why="Every movement skill builds on knowing each joint's sign, range, speed and error.",
-         success="learning/body_model.json has sign, range, speed and error for all 16 servos (body_sweep, lying "
-                 "for legs, standing for arms)",
-         next_step="body_sweep the leg joints lying on my back, then the arms standing"),
-    dict(title="Reliable get_up, front and back, measured", priority=2, needs_body=True, rung="get_up",
-         why="Falls are part of learning; getting up is what makes them cheap.",
-         success=">= 9/10 get_up from front and >= 9/10 from back, upright tilt < 10 deg after, times in the ledger",
-         next_step='trial(skill="get_up", setup="lie_down", objective="recover", trials=5) for the back; the same '
-                   'with setup="lie_down_front" for the front'),
-    dict(title="Walk 1 m straight on the floor", priority=2, needs_body=True, rung="walk_forward",
-         why="Walking is the base of every errand.",
-         success="phone-measured forward >= 1.0 m, lateral drift < 15 cm, 3/3 trials without falling",
-         next_step="place the phone in companion mode and baseline the factory walk with 3 measured trials"),
-    dict(title="Turn 90 degrees left and right within 10 degrees", priority=3, needs_body=True, rung="turn",
-         why="Turning precisely is needed to face targets and navigate.",
-         success="IMU yaw 90 +/- 10 deg left and right, 3/3 trials each without falling",
-         next_step="measure degrees per step of turn_left / turn_right with trial (gyro yaw)"),
+def _rung(rid, title, why, prereq, target, how, needs_body=True) -> dict:
+    return {"id": rid, "title": title, "why": why, "prereq": prereq, "target": target, "how": how, "needs_body": needs_body,
+            "done": False}
+
+
+LADDER = 2  # of these rungs. One more with every change of them: every Teddy takes over the new ones (`_new_ladder`)
+SEED_CURRICULUM: dict = {"ladder": LADDER, "note": "Skill ladder (docs/BODY_LEARNING.md). A rung unlocks when its prereqs "
+                                                   "are done; closing its goal marks it done.", "rungs": [
+    _rung("new_moves", "Try every move that my body has never done",
+          "My simulator says that they hold up. Whether they do only my body can say.", [],
+          "`teddypi-lab practise` ends with \"I have tried them all\", and a note names those that tipped me over",
+          "`uv run teddypi-lab practise --minutes 10` says of each one how it went. Once my joints are below 50 C again: the "
+          "next ten minutes"),
+    _rung("quarter_turns", "Turn a quarter round, to the left and to the right",
+          "Whoever calls me often stands beside or behind me.", [],
+          "five times each way 90 degrees, give or take 12, without a fall, and a note with the degrees and seconds of each",
+          'turn({to: "left", degrees: 90}) and turn({to: "right", degrees: 90}) by turns; turned_deg in the answer says how far'),
+    _rung("there_and_back", "Go five steps ahead and find back to my place", "Every errand ends with the way back.", [],
+          "five times within 10 cm and 12 degrees of my place (away_cm and turned_deg of `tether` in status), without a fall",
+          'look whether the floor ahead is free, move({direction: "forward", steps: 5}), then go({to: "my_place"})'),
+    _rung("hiwonder", "Try the moves that Hiwonder recorded",
+          "They were made on a body like mine, and mine has not done them yet.", ["new_moves"],
+          "each of the 73 that hold in my simulator tried once, and a note names those that tipped me over",
+          "`uv run python tools/try_moves.py --original`: ten minutes, the gentlest first; with names behind it only these"),
+    _rung("own_chest", "Find out how much of my own chest stands before my eyes",
+          "It hides what lies right before my toes, and nobody has measured it on me.", [],
+          "one lesson with the share of the picture that my own body takes up, my head straight ahead and told to look down "
+          "35, 41, 45, 51 and 55 degrees, and how many cm before my toes the floor begins",
+          "look({tilt_deg: -35}) and so on, each with a snapshot; something that lies at my feet says how far away it is"),
+    _rung("better_steps", "Find better steps, and let the carpet decide",
+          "What I find in my simulator counts only when my carpet agrees.", ["there_and_back"],
+          "one comparison is over, and a note says which steps won",
+          'lab_dream({about: "walk", seconds: 600}) looks for them (also turn, side_step, walk_back, walk_fast), and '
+          "`uv run teddypi-lab practise` walks with them and with my usual ones by turns"),
+    _rung("own_dance", "Make up a dance and dance it to its end", "Somebody might like it.", ["new_moves"],
+          "danced once to its end on my body without a fall, and its name is in the inbox",
+          'lab_dream({about: "dance", seconds: 300}), then lab_moves() and lab_run() with the one I like best'),
+    _rung("own_gesture", "Invent a gesture that nobody gave me", "Then something I do is only mine.", ["own_dance"],
+          "three times on my body without a fall, saved with a name and a sentence about it, and its name is in the inbox",
+          "lab_moves() for the directions and limits of my joints, lab_try() until it passes, lab_save(), lab_run()"),
+]}
+
+
+SEED_GOALS: list[dict] = [
+    *({"title": r["title"], "why": r["why"], "success": r["target"], "next_step": r["how"], "needs_body": True,
+       "priority": n, "rung": r["id"]} for r, n in zip(SEED_CURRICULUM["rungs"], (1, 1, 2, 2))),
     dict(title="Know the home: map rooms and objects", priority=4, needs_body=True,
          why="To go places and fetch things I must know where they are.",
          success="teddy recall home gives the rooms, their connections and the main objects with where they are",
-         next_step="look around with the head camera and the phone, note what I see (teddy remember --kind home)"),
+         next_step="look around from my place, note what I see (teddy remember --kind home)"),
     dict(title="Answer faster and never miss a request", priority=3, needs_body=False,
          why="A companion who is slow or has to be told twice is not much of a companion.",
          success="teddy history shows >= 9/10 spoken requests handled exactly once and the first motion after 'wave' < 2 s",
@@ -380,32 +409,23 @@ def _seed_goals() -> list[dict]:
                   **{k: v for k, v in g.items() if k != "title"}) for i, g in enumerate(SEED_GOALS, 1)]
 
 
-def _rung(rid, title, prereq, target, how, needs_body=True):
-    return {"id": rid, "title": title, "prereq": prereq, "target": target, "how": how, "needs_body": needs_body,
-            "done": False}
-
-
-SEED_CURRICULUM = {"note": "Skill ladder (docs/BODY_LEARNING.md). A rung unlocks when its prereqs are done; closing its "
-                           "goal marks it done.", "rungs": [
-    _rung("joint_map", "Joint map", [], "body_model.json: sign, range, speed, error for all 16 servos",
-          "lie_down, body_sweep each leg joint +/-150 counts in 3 s ramps; arms the same while standing; get_up"),
-    _rung("weight_shift", "Weight shift left/right", ["joint_map"],
-          "max ankle/hip-roll shift held 3 s without passing a 30 deg guard, both sides",
-          "trial a hold pose with growing roll offsets; record the largest stable shift"),
-    _rung("single_leg", "Single-leg stand", ["weight_shift"], "hold 3 s on each leg, knee lift judged on phone frames",
-          "shift weight, lift the other knee, hold; guard 30"),
-    _rung("step_in_place", "Step in place", ["weight_shift"], "10 steps with drift < 5 cm (phone), 0 falls in 3 trials",
-          "author a stepping motion from the weight shift; trial and compare"),
-    _rung("turn", "Turn left/right", ["step_in_place"], "90 deg +/- 10 deg each way by IMU yaw, no fall in 10",
-          "measure deg/step of turn skills, tune with gait transforms, compare"),
-    _rung("walk_forward", "Walk forward 1 m", ["step_in_place"],
-          "1 m straight, phone-measured, lateral drift < 15 cm, 3/3 without falling",
-          "phone in companion mode far enough back; trial/compare walk candidates (time_scale, amplitude, offset)"),
-    _rung("side_back", "Side step, then walk backward", ["walk_forward"], "0.3 m sideways and 0.5 m back, 3/3 no fall",
-          "trial left_move/right_move and back motions; tune like walk"),
-    _rung("get_up", "Get-up reliability, front and back", ["joint_map"], ">= 9/10 from each side, upright after",
-          'trial get_up with setup="lie_down" (back) / "lie_down_front" (front), objective "recover"'),
-    _rung("composite", "Composite tasks", ["walk_forward", "turn"],
-          "step over the rug edge; walk to an object found by phone_find, 3/3",
-          "combine skills; use the head camera looking down at the feet"),
-]}
+def _new_ladder() -> None:
+    """The newest ladder takes the place of the one he has. What he has done of it stays done, and goals from rungs that are
+    gone are dropped. Its first rungs are goals at once: else they would wait until all his others are through."""
+    with locked():
+        path = root() / "curriculum.json"
+        old = kept(path, {})
+        if old.get("ladder") == LADDER:  # another of his programs was quicker
+            return
+        done = {r["id"]: {k: v for k, v in r.items() if k.startswith("done")} for r in old.get("rungs", []) if r.get("done")}
+        rungs = [r | done.get(r["id"], {}) for r in SEED_CURRICULUM["rungs"]]
+        _write_json(path, SEED_CURRICULUM | {"rungs": rungs})
+        now, data = round(time.time()), _load()
+        for g in data["goals"]:
+            if g.get("state") in OPEN and g.get("rung") and g["rung"] not in {r["id"] for r in rungs}:
+                note = {"t": now, "text": "There is a new ladder, without this rung."}
+                g.update(state="dropped", closed=now, notes=[*(g.get("notes") or []), note][-NOTES_MAX:])
+        _save(data)
+        for g in SEED_GOALS:
+            if "rung" in g and g["rung"] not in done:
+                add_goal(**g, origin="owner")

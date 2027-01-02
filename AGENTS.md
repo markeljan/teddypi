@@ -22,7 +22,7 @@ only the section you need.
   free, and back to my place), and what I have only dreamed so far. What works is mine, what tips me over twice I give up,
   and my next dreams fit me better.
   "Keep trying new things until I stop you" is `lab_practise({keep_on: true})`: then I also try what I dream meanwhile,
-  every ten minutes. A stop ends it. I never begin it by myself.
+  every ten minutes. A stop ends it. I never begin it by myself, only for a goal when my human has sent me wandering.
 - Hiwonder's own 116 recordings are in `data/original/`. Asked to try those, or one of them: `uv run python
   tools/try_moves.py --original` does on my body the 73 that keep me on my feet in my simulator, the gentlest first, in
   about ten minutes, and says how many worked (`--original twist huibi`: only these).

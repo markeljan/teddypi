@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -11,6 +12,8 @@ import pytest
 
 from teddypi.brain import cli, store
 from teddypi.mind.memory import memory
+
+REPO = Path(__file__).parents[1]
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +63,7 @@ def test_ensure_seeds(brain):
     assert all(g["origin"] == "owner" and g["state"] == "active" for g in goals)
     assert goals[0]["needs_body"] and not goals[5]["needs_body"]
     assert json.loads((brain / "goals.json").read_text())["next"] == 7
-    assert store.curriculum()[0]["id"] == "joint_map"
+    assert store.curriculum()[0]["id"] == "new_moves"
 
 
 def test_goals_lifecycle(brain):
@@ -102,10 +105,53 @@ def test_next_goal_order(brain):
 
 
 def test_next_rung_respects_prereqs_and_open_goals(brain):
-    assert store.next_rung(True) is None  # joint_map taken by g1, everything else needs it
-    store.update_goal("g1", state="done")
-    assert store.next_rung(True)["id"] == "weight_shift"
+    assert store.next_rung(True)["id"] == "own_chest"  # the first four are goals already, and the others need them
     assert store.next_rung(False) is None
+    store.add_goal("Look down", rung="own_chest")
+    assert store.next_rung(True) is None
+    store.update_goal("g1", state="done")
+    assert store.next_rung(True)["id"] == "own_dance"
+
+
+def test_a_new_ladder_takes_the_place_of_an_old_one(brain):
+    """His first one was from October and asked for tools that he is not given while he wanders."""
+    brain.mkdir(parents=True)
+    old = [{"id": "joint_map", "done": True}, {"id": "turn", "done": False}, {"id": "hiwonder", "done": True, "done_by": "g2"}]
+    (brain / "curriculum.json").write_text(json.dumps({"note": "Skill ladder", "rungs": old}))
+    row = {"origin": "owner", "state": "active", "notes": []}
+    (brain / "goals.json").write_text(json.dumps({"next": 9, "goals": [
+        row | {"id": "g1", "title": "Learn my body", "rung": "joint_map", "state": "done"},
+        row | {"id": "g4", "title": "Turn 90 degrees", "rung": "turn", "notes": [{"t": 1, "text": "98 degrees"}]},
+        row | {"id": "g5", "title": "Know the home"}]}))
+    goals = {g["id"]: g for g in store.list_goals()}
+    assert [(k, g["state"]) for k, g in goals.items()] == [
+        ("g1", "done"), ("g4", "dropped"), ("g5", "active"), ("g9", "active"), ("g10", "active"), ("g11", "active")]
+    assert [n["text"] for n in goals["g4"]["notes"]] == ["98 degrees", "There is a new ladder, without this rung."]
+    assert [goals[k]["rung"] for k in ("g9", "g10", "g11")] == ["new_moves", "quarter_turns", "there_and_back"]
+    assert store.next_goal(True)["id"] == "g9" and "practise" in goals["g9"]["next_step"]
+    rungs = {r["id"]: r for r in store.curriculum()}
+    assert rungs["hiwonder"]["done_by"] == "g2" and not rungs["new_moves"]["done"] and "turn" not in rungs
+    store.update_goal("g9", state="dropped")  # not wanted: it does not come back with the next start
+    store._ensured.clear()
+    assert len(store.list_goals()) == 6 and store.get_goal("g9")["state"] == "dropped"
+
+
+def test_every_step_of_the_ladder_can_be_done_with_what_he_has(brain):
+    """The names of tools, commands and dreams in it are real ones, and every rung can be reached."""
+    from teddypi import mcp_server
+    from teddypi.lab.dream import EFFECTS
+    from teddypi.lab.steps import KINDS
+
+    done = set()
+    while more := [r for r in store.curriculum() if r["id"] not in done and set(r["prereq"]) <= done]:
+        done |= {r["id"] for r in more}
+    assert len(done) == len(store.curriculum())
+    text = " ".join(r["how"] for r in store.curriculum())
+    tools = set(re.findall(r"(\w+)\(", text))
+    assert {"turn", "go", "move", "look", "lab_dream", "lab_try"} <= tools and all(hasattr(mcp_server, t) for t in tools)
+    about = re.findall(r'about: "(\w+)"', text) + re.search(r"\(also ([\w, ]+)\)", text)[1].split(", ")
+    assert len(about) == 6 and set(about) <= EFFECTS.keys() | KINDS.keys()
+    assert all((REPO / f).exists() for f in re.findall(r"tools/\w+\.py", text))
 
 
 def test_inbox_and_autonomy_state(brain):

@@ -177,7 +177,7 @@ def test_start_session_contract_and_bookkeeping():
     assert tick(a) == "started g1"
     gid, objective, body_ok, budget = h.started[0]
     assert gid == "g1" and body_ok and budget == A.SESSION_TOKENS
-    assert "Learn my body" in objective and "Done when:" in objective and "Next step:" in objective
+    assert "Try every move" in objective and "practise" in objective and "Done when:" in objective and "Next step:" in objective
     assert "swept the left ankle" in objective and "teddy goal" in objective
     assert len(objective) <= A.OBJECTIVE_MAX
     g = store.get_goal("g1")
@@ -325,9 +325,9 @@ def test_curriculum_then_self_review():
     h, c, a = make()
     for i in range(1, 7):
         store.update_goal(f"g{i}", state="dropped" if i != 1 else "done")
-    assert tick(a) == "started g7"  # joint_map done -> next rung becomes a self goal
+    assert tick(a) == "started g7"  # the first is done, so the next rung becomes a goal of his own
     g = store.get_goal("g7")
-    assert g["rung"] == "weight_shift" and g["origin"] == "self" and g["needs_body"] and g["state"] == "active"
+    assert g["rung"] == "quarter_turns" and g["origin"] == "self" and g["needs_body"] and g["state"] == "active"
     asyncio.run(a.end("test"))
     store.update_goal("g7", state="dropped")
     h.state = None  # no body: the evergreen self-review goal

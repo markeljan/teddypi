@@ -93,7 +93,8 @@ background workers report `needs_voice_restart: true` instead of restarting the 
 - Every 15 s while allowed: if nobody spoke and L was idle for 75 s, no body task runs, no session runs, 90 s since
   the last one, autonomy tokens today < 25M and the rate-limit windows are under 70 % / 60 %, start a session.
 - Goal: `store.next_goal(body_ok)`: owner goals first by priority, then active self goals, then proposed self goals;
-  none → the next unmet curriculum rung or a non-body self-review. At most 4 sessions per goal per day.
+  none → the next unmet curriculum rung (docs/BODY_LEARNING.md: what his body has never done, turns, the way back,
+  Hiwonder's moves, a dance of his own) or a non-body self-review. At most 4 sessions per goal per day.
 - body_ok: battery >= 11.0 V (or unknown with the tether on), hottest servo < 70 C, no stop latch, not body-paused.
 - Session: a new thread (`codex_autonomy.md` + snapshot), `thread/goal/set {objective, tokenBudget 400k}`, 15 min wall
   cap. Ends on goal complete/blocked/budget, 60 s without a turn, the cap, or owner speech (within 2 s: goal paused,

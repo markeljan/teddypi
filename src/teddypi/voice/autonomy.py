@@ -143,7 +143,7 @@ def objective(goal: dict, body_ok: bool, why_no_body: str = "") -> str:
     if notes:
         lines.append("Recent notes:")
         lines += [f"- {time.strftime('%m-%d %H:%M', time.localtime(n.get('t', 0)))} {n.get('text', '')}" for n in notes]
-    lines.append("Body: available (trials with guard_tilt_deg; falls are fine, get_up and continue)." if body_ok else
+    lines.append("Body: available (falls are fine, it gets up by itself and goes on)." if body_ok else
                  f"Body: NOT available ({why_no_body or 'gates'}): no motion this session; do the non-body part.")
     lines.append(f"Update the ledger with `teddy goal ...` as you go: `teddy goal note {gid} TEXT` after each result, "
                  f"`teddy goal update {gid} --next-step TEXT`, `teddy goal done {gid} EVIDENCE` only when the criteria are "
@@ -259,7 +259,7 @@ class Autonomy:
             return goal
         rung = store.next_rung(body_ok)
         if rung:
-            gid = store.add_goal(rung["title"], why=f"Next rung of my skill ladder (curriculum: {rung['id']}).",
+            gid = store.add_goal(rung["title"], why=rung.get("why") or f"Next rung of my skill ladder ({rung['id']}).",
                                  origin="self", priority=3, success=rung.get("target", ""),
                                  next_step=rung.get("how", ""), needs_body=rung.get("needs_body", True),
                                  state="active", rung=rung["id"])
