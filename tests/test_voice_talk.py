@@ -67,7 +67,7 @@ from teddypi.voice.talk import (
     NOT_IN_HANDS, NOT_TWICE, NOW_SET, NO_NEED, NUMBERS, OF_SUCH, ONE_WAY, OR_ACROSS, PLAYS_ON, PROMISE, PROMISED,
     PUTS_RIGHT, READY, REST, REST_OF_IT, RISKY, SAID, SAID_IT, SAYING, SAY_IT, SAY_NOW, SEEN_LATER, SEEN_NOW, SEES,
     SENTENCE_S, SET_OR_BUILD, SHOWS_IT, STAYS, STILL_LEARNING, STOPPED, TAKEN_BACK, TAKE_FIRST, TELL, TELL_AND_SEE,
-    THERE, TOOLS, TOO_HIGH, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows,
+    THERE, TOOLS, TOO_HIGH, TOO_THICK, UNDONE, UNSEEN, WAITING, WHICH, WISH, YOU_COUNT, Stroll, Talk, beat, in_goes, in_rows,
     learning, moves_text, sentences, spelled, stems, turned, turned_on, values,
 )
 
@@ -6052,6 +6052,13 @@ def test_a_yes_is_for_a_cable_and_not_for_the_leg_of_a_chair(walks):
             assert ways[-1] == {"over": True}
             assert got["why"].endswith("a black cable with a red box behind it is right in front of you. You have given up for "
                                        "now")
+            await asked("Not over it this time, come round it.")
+            lies.append("a thick black cable")  # he would fall more often than not, and does not offer it
+            assert (await asked("Come here once more."))["why"].endswith("no way past it. You have given up for now")
+            n = len(ways)
+            assert (await asked("Step over it, then."))["why"] == TOO_THICK.format(lies[-1]) and len(ways) == n
+            await ask(w.h, "Okay, one moment.", lambda e: e.speaks("I wait."))
+            assert await asked("No, just do it anyway.") and ways[n:] == [{"over": True}]
     asyncio.run(run())
 
 

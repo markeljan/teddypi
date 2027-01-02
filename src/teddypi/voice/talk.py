@@ -259,6 +259,10 @@ NOT_AGAIN = re.compile(r"\b(?:don['’]?t|not|never) (?:\w+ )?(?:do|try|like) (?
 NAMES_IT = re.compile(r"\b(?:over|onto|across) (?:an?|the|my|your|his|her|their|that|this|those|these) "
                       r"(?!(?:and|then|now|please|too|again|for|to|with|if|when)\b)\w", re.I)
 TOO_HIGH = "your feet do not come up high enough to step over {}. You walk across flat things, like a cable, and nothing else"
+# His look calls one of more than 7 mm "a thick black cable" (motion/way.py), and one of 8 has thrown him 115 times of 192. He
+# does not offer that, and told to he says why, once. Whoever wants it all the same gets it: his look may be wrong (2027-01-02)
+TOO_THICK = ("{} is too thick to walk across: one like it throws you over more often than not, in your simulator. Say so, and "
+             "ask whether they take it out of your way")
 NOT_THAT_WAY = r"\b(?:not|don['’]?t) (?:try|do|go|walk|step|risk|bother)\b"
 NO_TO_IT = re.compile(rf"{NOT_THAT_WAY}|\b(?:no|nope|nah|stop|wait|leave it|never ?mind|forget it|(?:rather|better) not)\b",
                        re.I)
@@ -1538,6 +1542,7 @@ class Talk:
         self.before_it: tuple[int | None, str, str] = None, "", ""
         self.told_over = False  # they know that he can only walk across it, and what may come of it
         self.asks_over = ""  # what they had said last when he spoke of that without doing it
+        self.warned = ""  # what they know to be too thick for him
         self.risks_it = False  # they want it, and he is about to do it
         self.crosses = ""  # with which words. So he does from then on, on his way to them and back
         self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
@@ -1843,7 +1848,7 @@ class Talk:
             feet = ", on your feet" if on_his_feet(s) else ""
             part = "step" if again and again.steps else "number"
             of = f", {part} {at} of {again.n}, and {again.n - at or 'none'} more after it" if at else ""
-            before = before and BEFORE_IT.format(before) + OF_SUCH[bool(FLAT.search(before))]
+            before = before and BEFORE_IT.format(before) + OF_SUCH[bool(FLAT.search(before)) and "thick" not in before]
             self.go(self.tell(AT_IT.format(feet, doing.replace("_", " ") + of, before), answer=False, about="move"))
         words = text if paused else enough_so_far(text)
         if words and words != self.enough_by and self.goes_somewhere:
@@ -2418,6 +2423,9 @@ class Talk:
             if {COME, HOME, *WAYS} & {*map(move_of, (move, *then))}:
                 if over and not self._is_flat():
                     return {"ok": False, "why": TOO_HIGH.format(self.before_it[1] or "that")}
+                if over and "thick" in (what := self.before_it[1]) and what != self.warned:
+                    self.warned, self.asks_over = what, self.request
+                    return {"ok": False, "why": TOO_THICK.format(what)}
                 if move in (COME, HOME, *WAYS) and WAYS.get(move, "forward") == "forward" and (
                         over or self._wants_it_tried(move) and not (
                             move in LIKE and move.partition("_")[2] in self.request.lower())):
@@ -3794,7 +3802,8 @@ class Talk:
             return text
         self.before_it = None, why[:lies.start()].strip(), goal
         text += GIVEN_UP * (over or "in your way" in text)
-        if over or kept(run_dir() / "floor.json", {}).get("drop") or not FLAT.search(self.before_it[1]):
+        if over or kept(run_dir() / "floor.json", {}).get("drop") or not FLAT.search(self.before_it[1]) or (
+                "thick" in self.before_it[1]):
             self.asks_over = ""
             return text
         knew, self.told_over, self.asks_over = self.told_over, True, self.request
@@ -3817,7 +3826,8 @@ class Talk:
         *lines, last = [s for s, _ in itertools.groupby(self.they_said)] or [""]
         since = [*itertools.takewhile(lambda s: s != self.asks_over, reversed(lines))]
         return self.asks_over in lines and len(since) < 3 and not any(map(NO_TO_IT.search, since)) and (
-            move in WAYS or move == (self.before_it[2] or COME)) and all_the_same(last, at_once=not since)
+            move in WAYS or move == (self.before_it[2] or COME)) and all_the_same(
+                last, at_once=not since and "thick" not in self.before_it[1])  # "Yes, I'll take it."
 
     def _on_across(self, move: str, then: list[str]) -> list[str]:
         """He goes on to where he was going, and what lies flat does not stop him any more."""
