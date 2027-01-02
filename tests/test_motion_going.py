@@ -4,6 +4,8 @@ import math
 import threading
 import time
 from concurrent.futures import Future
+from contextlib import nullcontext
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,7 +13,7 @@ import pytest
 from conftest import until
 
 from teddypi.core import bus
-from teddypi.core.client import BodyError
+from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.files import keep
 from teddypi.core.paths import user_dir
 from teddypi.motion import around, going, way
@@ -98,7 +100,7 @@ class Body:
                            "turned_deg": round(self.turned), "further_cm": self.further}, "head": head,
                 "posture": self.posture, "newest_job": self.jobs, "stays_down": False}
 
-    def act(self, move, count, wait=False, hold_s=0.0, looks=True, eyes=None):
+    def act(self, move, count, wait=False, hold_s=0.0, looks=True, eyes=None, over=False):
         turned = self.turned + {"turn_left": 12, "turn_right": -12, "quick_left": 15, "quick_right": -15}.get(move, 0) * count
         ahead, left = (d * count * self.steps + ((d > 0) - (d < 0)) * self._more(move) for d in WAY.get(move, (0, 0)))
         a = math.radians(turned)
@@ -475,18 +477,81 @@ def test_set_down_by_somebody_or_fallen_he_looks_at_his_toes_before_his_first_st
         going._last().unlink()
 
 
-@pytest.mark.parametrize("cm, move, count, goes", [(50.0, AHEAD, 3, True), (30.0, AHEAD, 3, False), (45.0, "walk_fast", 3, False),
-                                                   (30.0, BACK, 3, True), (30.0, "wave_right", 1, True)])
-def test_told_to_walk_over_an_edge_that_he_has_seen_he_looks_once_more(cm, move, count, goes):
+TABLE, CORD = "the edge of the table", "a black cable"
+
+
+@pytest.mark.parametrize("what, cm, move, count, looks", [
+    (TABLE, 50.0, AHEAD, 3, 0), (TABLE, 30.0, AHEAD, 3, 2), (TABLE, 45.0, "walk_fast", 3, 1), (TABLE, 30.0, BACK, 3, 0),
+    (TABLE, 30.0, "wave_right", 1, 0), (CORD, 23.0, AHEAD, 3, 0), (CORD, 22.0, AHEAD, 3, 1), (CORD, 12.0, AHEAD, 1, 2),
+    (CORD, 35.0, "walk_penguin", 5, 1), (CORD, 35.0, "walk_fast", 3, 1), (CORD, 20.0, BACK, 3, 0),
+    (CORD, 27.0, AHEAD, 20, 0), (CORD, 20.0, AHEAD, 20, 2)])  # before so many he looks anyway, and on the way
+def test_told_to_walk_to_something_that_he_remembers_he_looks_first(what, cm, move, count, looks):
+    body, taken = Nods(steps=1.0), []
+    ahead = lies(body, cm, what, what == TABLE, lambda: bool(taken))
+    going._keeps(Free(cm, what, at=(0.0, 0.0, 0.0), drop=what == TABLE))
+    walks = partial(going.mind_the_way, body, move, count, ahead)
+    if looks:
+        with pytest.raises(BodyError, match=f"{what} is right in front of me"):
+            walks()
+        assert len(ahead.looks) == looks
+        taken.append(what)
+    for _ in range(2):  # he has seen that it is gone, and need not look any more
+        walks()
+    assert len(ahead.looks) == 2 * looks and not body.did
+
+
+def test_what_is_right_at_his_toes_he_sees_from_a_step_further_back_and_then_his_head_comes_up():
     body = Nods(steps=1.0)
-    ahead = lies(body, cm, "the edge of the table", drop=True)
-    going._keeps(Free(cm, "the edge of the table", at=(0.0, 0.0, 0.0), drop=True))
-    if goes:
-        return going.mind_the_edge(body, move, count, ahead)
-    with pytest.raises(BodyError, match="the edge of the table is right in front of me"):
-        going.mind_the_edge(body, move, count, ahead)
-    assert ahead.looks[-1] == "usual"
-    going.mind_the_edge(body, move, count, lies(body, cm, "", gone=lambda: True))  # it was none
+    cord = lies(body, 8.0, CORD)
+    going._keeps(Free(8.0, CORD, at=(0.0, 0.0, 0.0)))
+
+    def ahead(turning, **how):
+        turning.looks(0.0, TILT)
+        return cord(turning, None, near=how.get("near", False))
+
+    with pytest.raises(BodyError, match="a black cable is right in front of me"):
+        going.mind_the_way(body, AHEAD, 2, ahead)
+    assert body.did == [(BACK, 1)] and body.after == (LEVEL_DEG, True)
+
+
+def test_when_they_insist_he_walks_over_a_cable_but_not_over_an_edge():
+    for what in CORD, TABLE:
+        body = Nods(steps=1.0)
+        ahead = lies(body, 20.0, what, what == TABLE)
+        going._keeps(Free(20.0, what, at=(0.0, 0.0, 0.0), drop=what == TABLE))
+        with pytest.raises(BodyError) if what == TABLE else nullcontext():
+            going.mind_the_way(body, AHEAD, 3, ahead, over=True)
+        assert bool(ahead.looks) == (what == TABLE)
+
+
+def test_while_he_looks_whether_it_is_there_still_a_newer_wish_wins():
+    body = Nods(steps=1.0)
+    going._keeps(Free(20.0, CORD, at=(0.0, 0.0, 0.0)))
+    gone = lies(body, 20.0, CORD, gone=lambda: body.tell("wave", 9) or True)
+    with pytest.raises(BodyError, match="something else to do"):
+        going.mind_the_way(body, AHEAD, 3, gone)
+
+
+def test_where_he_cannot_look_he_takes_the_steps_but_not_to_an_edge():
+    def blind(*a, **k):
+        raise BodyError("the camera in my head gives no picture")
+
+    for what in CORD, TABLE:
+        going._keeps(Free(20.0, what, at=(0.0, 0.0, 0.0), drop=what == TABLE))
+        with pytest.raises(BodyError, match="no picture") if what == TABLE else nullcontext():
+            going.mind_the_way(Nods(steps=1.0), AHEAD, 3, blind)
+
+
+def test_only_what_he_remembers_makes_him_look_before_a_few_steps(monkeypatch):
+    client, asked = BodyClient(), []
+    monkeypatch.setattr(client.teddyd, "call", lambda op, **how: {"job": {"id": 1}})
+    monkeypatch.setattr(going, "mind_the_way", lambda body, move, count, ahead, over: asked.append((move, count, over)))
+    client.act(AHEAD, 3)
+    for what, drop in (("", False), (CORD, False), (TABLE, True)):
+        going._keeps(Free(20.0, what, at=(0.0, 0.0, 0.0), drop=drop))
+        for how in ({}, {"over": True}, {"looks": False}):
+            client.act(AHEAD, 3, **how)
+    assert asked == [(AHEAD, 3, False), (AHEAD, 3, False), (AHEAD, 3, True)]
 
 
 def test_told_how_many_steps_to_take_he_keeps_away_from_an_edge_too():

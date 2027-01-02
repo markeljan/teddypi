@@ -1106,11 +1106,13 @@ first (`way.ahead(near=True)`, -45 degrees: with his head lower his own chest is
 from 8 to 40 cm. He does so too when somebody has set him down since, perhaps on a table, and when he has fallen and got up
 again. That takes him 3 to 4 s, and only then. What lies nearer than 10 cm his own chest hides from him there, too: where he
 knows of something so near, he takes a step back first and sees whether it is still there. An edge that he knows is there
-until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he knows an edge
-that way, and stays when there is no room (`going.mind_the_edge`). The whole simulated Teddy, called at the edge of a table,
-stopped with his toes 19 cm before it, and called again he did not take a step. In this look a real model read 19 of 20 drawn
-tables right, 7 stairs of 7 and 27 cables and things of 27, once it had to say first what he stands on: before that it took the
-table under him for "a round wooden platform" in his way (docs/MODEL_TEST.md).
+until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he remembers that
+something lies there, or an edge, and stays when it does still (`going.mind_the_way`; 4 s, with the step back 10). Somebody
+who insists may have him try (`BodyClient.act(over=True)`), but not over an edge. Before, he had given up in front of a
+cable, was told "show me your funny walks" and began with four steps over it. The whole simulated Teddy, called at the edge
+of a table, stopped with his toes 19 cm before it, and called again he did not take a step. In this look a real model read 19
+of 20 drawn tables right, 7 stairs of 7 and 27 cables and things of 27, once it had to say first what he stands on: before
+that it took the table under him for "a round wooden platform" in his way (docs/MODEL_TEST.md).
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing

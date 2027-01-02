@@ -326,7 +326,7 @@ class Turning:
         asked, on = time.monotonic(), {"eyes": eyes | {"after": self._wish}} if eyes else {}
         if enough is None:
             self.still_mine()
-            job = self.body.act(move, count, wait=True, hold_s=hold_s, **on)
+            job = self.body.act(move, count, wait=True, hold_s=hold_s, over=True, **on)  # what lies there it knows itself
         else:
             job = self._until(enough, move, count, hold_s, on)
         self._job, ended = job["id"], time.monotonic()

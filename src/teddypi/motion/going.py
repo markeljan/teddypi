@@ -48,7 +48,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from teddypi.core import bus
-from teddypi.core.client import BodyClient, BodyError
+from teddypi.core.client import BLINDLY, BodyClient, BodyError
 from teddypi.core.feed import BodyState
 from teddypi.core.files import jot, kept
 from teddypi.core.paths import run_dir
@@ -822,21 +822,37 @@ def _ends(last: dict, at: tuple, off: float = 0.0) -> float:
     return 100 * (far * math.cos(aside) - TOES) if math.cos(aside) > 0 and far * abs(math.sin(aside)) < 2 * HALF else math.inf
 
 
-def mind_the_edge(body: BodyClient, move: str, count: int, ahead: Callable[..., Free]) -> None:
-    """Somebody has told him to take so many steps ahead, and there he has seen the edge of a table or a stair. He looks once
-    more. BodyError: it is there, and too near."""
-    path, place = usual.file(move), _now(body).place
-    if path is None or kept(path, {}).get("gait") not in (AHEAD, *FAST.values()):
+def mind_the_way(body: BodyClient, move: str, count: int, ahead: Callable[..., Free], over: bool = False) -> None:
+    """Somebody has told him to take so many steps ahead, and he remembers that something lies there, or that the floor ends
+    there. He looks once more. BodyError: it is there still, or he has been asked for something else by now. Before more steps
+    than he takes blindly only what lies too near for his look on the way counts. over: only where the floor ends."""
+    path, place, last = usual.file(move), _now(body).place, kept(_last(), {})
+    edge = last.get("drop", False)
+    if path is None or kept(path, {}).get("gait") not in (AHEAD, *FAST.values()) or not edge and (over or _elsewhere(last)):
         return
-    goes = count * 100 * measured(move) + further(body, AHEAD)
-    if (last := kept(_last(), {})).get("drop") and _ends(last, place) < goes + EDGE_CM:
-        floor = Floor(Turning(body), ahead, spot_from(place, (AFAR_M, 0.0)))
-        if floor.look:
+    looks = count > BLINDLY and by_sight(move) and not edge
+    goes = BLIND_CM if looks else count * 100 * measured(move) + further(body, AHEAD)
+    if _ends(last, place) >= goes + (EDGE_CM if edge else SPARE_CM):
+        return
+    turning = Turning(body)
+    try:
+        turning.takes_over()  # what he was doing for somebody until now is over
+        floor = Floor(turning, ahead, spot_from(place, (AFAR_M, 0.0)))
+        if floor.look and not floor.free.what:
             floor._take()
-        if floor.wrong:
-            raise floor.wrong
-        if floor.free.drop and floor._floor(floor.stands) < goes:
-            raise BodyError(f"{floor.free.what} is right in front of me")
+        turning.still_mine()
+    except Ended as e:
+        raise BodyError(str(e)) from e
+    except BodyError:
+        if edge:
+            raise
+        return  # he can't look, and takes them all the same
+    finally:
+        turning.let_go()
+    if floor.wrong and edge:
+        raise floor.wrong
+    if floor.free.what and floor._floor(floor.stands) < goes:
+        raise BodyError(f"{floor.free.what} is right in front of me")
 
 
 def spare(free: Free) -> int:

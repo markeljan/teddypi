@@ -131,7 +131,7 @@ class Body:
         bus.publish("looked", {"ok": not why, "pan": self.pan, "tilt": self.high, "why": why, "wish": self.wish})
         return self.goal | {"wish": self.wish}
 
-    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None):
+    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None, over=False):
         job = self._does(move, count, eyes)
         if not wait:  # somebody asks on the way whether that is enough
             self.did_last = job
@@ -628,9 +628,9 @@ def test_thrown_over_he_may_have_got_there_the_other_way_round(monkeypatch):
 
 def test_a_turn_that_ends_early_for_the_next_errand_says_nothing_about_the_floor():
     class Called(Body):
-        def act(self, move, count, wait, hold_s):
+        def act(self, move, count, **how):
             bus.publish("errand", {"by": "somebody else"})
-            return super().act(move, 1, wait, hold_s)
+            return super().act(move, 1, **how)
 
     for _ in range(around.FAILS):
         assert turn_by(Called(20.0), 180) == (20.0, "I was given something else to do")
@@ -796,7 +796,7 @@ class Late(Turned):
     def now(self):
         return SimpleNamespace(**vars(super().now()) | {"job": self.turns[0] if self.turns else 0})
 
-    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None):
+    def act(self, move, count, hold_s, wait=False, looks=True, eyes=None, over=False):
         if wait:
             return super().act(move, count, hold_s, wait, looks, eyes)
         self.turns = self.jobs + 1, move, count, eyes

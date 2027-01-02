@@ -40,6 +40,7 @@ for ev in bus.subscribe("felt", "moved"):     # ev.topic, ev.data, ev.t, ev.src
 teddy = BodyClient()
 teddy.act("wave")                              # also moves he made up; those are simulated first
 teddy.act("walk_forward", 20)                  # he looks where he goes, and stops before a cable: failed, "error" says why
+teddy.act("walk_forward", 3, over=True)        # so few he takes blindly, but for what he remembers lies there. over: even so
 teddy.tool_schemas("openai")                   # act, stop, look, see, feel, daydream, practise; or "gemini", "anthropic"
 teddy.call_tool("act", {"move": "bow"})        # {"ok": true, "takes_about_s": 3.4, ...} or {"ok": false, "why": "..."}
 teddy.moves()                                  # each with "ok" or "why" not, and how it goes: {"went": {"done": 9, "fell": 1}}

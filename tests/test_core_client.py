@@ -16,7 +16,7 @@ from conftest import until
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
 from teddypi.core.feed import BodyFeed, Eye, EyeWriter
-from teddypi.core.paths import robot_lock
+from teddypi.core.paths import robot_lock, run_dir
 from teddypi.home import desk
 from teddypi.lab.calibration import Calibration
 from teddypi.lab.moves import file_digest, full_pose, move_digest, read_file, standing
@@ -653,6 +653,10 @@ def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client
         assert (end["result"], end["guard"]) == ("failed", "in_the_way")
         assert end["error"] == "I stopped in front of a black cable." and not teddy.body.lying()
     until(lambda: head.goal["tilt"] == 10)  # and up again
+    for count in 20, 3:  # it lies there still, and he remembers it
+        with pytest.raises(BodyError, match="a black cable is right in front of me"):
+            walks(count)
+    (run_dir() / "floor.json").unlink()
     done = walks(20, wait=True)
     assert done["state"] == "failed" and "a black cable" in done["error"] and done["count"] < 20
     looks.clear()
@@ -665,6 +669,7 @@ def test_told_to_walk_far_he_looks_where_he_goes_and_stops_before_a_cable(client
     client.unlatch()
     until(lambda: head.goal["tilt"] == 10)
     monkeypatch.setattr(Eye, "latest", lambda self, max_age=2.0: None)  # his camera has dropped off
+    (run_dir() / "floor.json").unlink()
     walks(20)
     until(lambda: teddy.body._guard and teddy.body._guard.steer)
     client.stop()  # his head was still on its way up
@@ -706,6 +711,7 @@ def test_sent_further_in_the_middle_of_a_few_blind_steps_he_begins_to_look(clien
         until(lambda: head.goal["tilt"] == 10 and not head.busy)  # and up again
         for keeps_him, ends in (lambda: head.neck.command.update(pan=30.0), lambda: head.neck.command.update(pan=0.0)), (
                 lambda: monkeypatch.setattr(Eye, "latest", lambda self, max_age=2.0: None), lambda: None):
+            (run_dir() / "floor.json").unlink(missing_ok=True)  # somebody has taken it away
             looks.clear()
             walks()
             keeps_him()
