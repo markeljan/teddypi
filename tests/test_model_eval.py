@@ -21,7 +21,6 @@ from google.genai import types
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
-from teddypi.lab.sim import ensure_gl
 from teddypi.motion.around import look_around
 
 
@@ -51,7 +50,6 @@ def test_a_point_counts_when_it_is_on_the_thing():
 
 @needs_model
 def test_the_ball_before_his_foot_is_where_he_reckons_it():
-    ensure_gl()
     shown = []
     for one in questions.toes(4):
         mask = cv2.imdecode(np.frombuffer(one.truth.pop("mask"), np.uint8), 0)

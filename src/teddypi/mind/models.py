@@ -557,7 +557,26 @@ def _wants(prompt: str, schema: dict | None) -> str:
 
 
 def _got(said: str, schema: dict | None):
-    return json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said)) if schema else said
+    if not schema:
+        return said
+    answer = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", said))
+    if lacks := _lacks(answer, schema):
+        raise Refused(f"its answer leaves out {lacks}")
+    return answer
+
+
+def _lacks(answer, schema: dict) -> str:
+    """What has to be in it and is not. Who was only told in words what the answer has to look like now and then forgets a part
+    of it: 1 of 60 looks at the floor in front of him, 2027-01-01."""
+    if isinstance(answer, list):
+        inner = [(one, schema.get("items", {})) for one in answer]
+    elif isinstance(answer, dict):
+        if forgot := [name for name in schema.get("required", ()) if name not in answer]:
+            return forgot[0]
+        inner = [(answer[name], part) for name, part in schema.get("properties", {}).items() if name in answer]
+    else:
+        return ""
+    return next(filter(None, (_lacks(*one) for one in inner)), "")
 
 
 class Open:

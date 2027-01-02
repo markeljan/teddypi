@@ -236,6 +236,19 @@ sys.stdin.read()  # it stays until it is sent away
     models._Next.waiting[other].left_alone(other)
 
 
+@pytest.mark.parametrize("said, forgot", [
+    ('{"fell": true, "over": []}', ""), ('{"over": []}', "fell"),
+    ('```json\n{"fell": true, "over": [{"what": "a wire", "thick_mm": 4}, {"what": "a cord"}]}\n```', "thick_mm")])
+def test_an_answer_that_leaves_something_out_is_for_the_next_one_to_give(said, forgot):
+    wire = {"type": "object", "required": ["what", "thick_mm"], "properties": {"what": {"type": "string"}, "thick_mm": {"type": "integer"}}}
+    schema = SCHEMA | {"required": ["fell", "over"], "properties": SCHEMA["properties"] | {"over": {"type": "array", "items": wire}}}
+    if not forgot:
+        assert models._got(said, schema) == json.loads(said)
+        return
+    with pytest.raises(models.Refused, match=f"leaves out {forgot}"):  # nobody has to rest for that
+        models._got(said, schema)
+
+
 def test_when_one_is_late_the_next_one_is_asked_too(tools, monkeypatch):
     opus, sol, said, took, who = *models._routes("claude:claude-opus-5-6:low, codex:gpt-6.2-sol:low"), {}, [], set()
     nobody, heard = threading.active_count(), threading.Event()

@@ -220,7 +220,8 @@ def test_told_to_step_over_cables_he_asks_where_they_lie_and_what_is_behind_them
 
     def ask(prompt, jpeg, schema=FREE):
         asked.append((prompt, schema))
-        return SAID | {"over": [{"what": "a white cord.", "from_cm": 21, "to_cm": 30}, {"what": "a wire", "from_cm": 35, "to_cm": 33}]}
+        return SAID | {"over": [{"what": "a white cord.", "from_cm": 21, "to_cm": 30, "thick_mm": 5},
+                                {"what": "a wire", "from_cm": 35, "to_cm": 33, "thick_mm": 2}]}
 
     assert ahead(him, ask=ask, near=near, over=True).over == ((21.0, 30.0, "a white cord"), (35.0, 35.0, "a wire"))
     assert not ahead(him, ask=lambda *_, schema=FREE: asked.append((_[0], schema)) or SAID, near=near).over
@@ -328,9 +329,9 @@ def test_without_a_model_he_says_so(monkeypatch):
 
 def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     monkeypatch.syspath_prepend("tools")
-    from way_eval import Cable, free
+    from way_eval import Above, Cable, free
 
-    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[], heap=())
+    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[], heap=(), above=())
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
     room.askew = 0.5  # nearer to his right: there the strip reaches it first
     assert free(room) == (39, "edge")
@@ -340,6 +341,10 @@ def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
         cm, ends = free(room, over=True)
         assert room.crosses()[0] - free(room)[0] in (0, 1)
         assert (cm, ends) == (120, "") if what == "cable" else what in ends and cm < 60
+    for seed, what in enumerate(("bar", "couch", "shelf")):  # he is too tall to walk below it
+        room = Above(seed)
+        cm, ends = free(room)
+        assert what in ends and cm == math.ceil(100 * (room.above[0][0] - room.above[0][2] - way.TOES))
 
 
 @needs_model
