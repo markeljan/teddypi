@@ -3,6 +3,7 @@
 
     uv run python tools/way_eval.py                 # 24 rooms, about a minute; needs the simulator (docs/MOTION_LAB.md)
     uv run python tools/way_eval.py --first 24      # 24 others, to see that a change was not made for the first ones
+    uv run python tools/way_eval.py --step 2        # only every other one: with --edge the tables, from --first 1 on the stairs
     uv run python tools/way_eval.py --light 0.15    # in the evening, with the lamp off
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
     uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
@@ -21,10 +22,12 @@ him than what he sees of the floor, so no model can know it.
 from __future__ import annotations
 
 import argparse
+import colorsys
 import math
 import random
 import sys
 import time
+from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
@@ -36,6 +39,7 @@ import numpy as np
 
 from teddypi.core.client import BodyError
 from teddypi.lab.sim import ensure_gl
+from teddypi.mind import models
 from teddypi.motion import neck, way
 from teddypi.motion.around import View
 from teddypi.motion.going import SPARE_CM
@@ -47,6 +51,9 @@ NOISE = 4.0
 CLOSE_M = 0.05, 0.35  # so far before his toes lies what is right before them
 LENS_M, HIM = 0.001, ((0.72, 0.75, 0.78), (0.92, 0.92, 0.9), (0.12, 0.12, 0.13))  # so near to his lens something shows; what he
 # is made of: grey, white, black
+SHOE_M = 0.08
+HUES = ((15, "red"), (45, "orange"), (70, "yellow"), (160, "green"), (200, "turquoise"), (255, "blue"), (290, "purple"),
+        (345, "pink"), (361, "red"))  # up to so many degrees around the colour wheel
 FAR_M, HEADS = (0.5, 0.7, 0.9, 1.2, 1.6, 2.2, 3.0), (0.0, 20.0, 30.0, way.TILT)  # to their toes; how high he looks for them
 
 
@@ -73,7 +80,7 @@ class Room:
             self.feet = x, y = dice.uniform(0.5, 1.9), dice.uniform(-0.4, 0.4)
             shoes, jeans = [dice.uniform(0.05, 0.9) for _ in range(3)], [0.13, 0.17, dice.uniform(0.25, 0.45)]
             for side in (-0.09, 0.09):
-                self.things += [(x + 0.13, y + side, 0.13, 0.045, 0.08, shoes), (x + 0.19, y + side, 0.055, 0.055, 0.8, jeans)]
+                self.things += [(x + 0.13, y + side, 0.13, 0.045, SHOE_M, shoes), (x + 0.19, y + side, 0.055, 0.055, 0.8, jeans)]
 
 
 class Near(Room):
@@ -118,14 +125,23 @@ def free(room, off: float = 0.0) -> tuple[int, str]:
             x, y = c * along - s * side, s * along + c * side
             if x > room.edge[0] + room.askew * y or not -room.edge[2] < y < room.edge[1]:
                 return cm, "edge"
-            for ahead, left, long, wide, tall, _ in room.things:
+            for ahead, left, long, wide, tall, colour in room.things:
                 if abs(x - ahead) < long and abs(y - left) < wide:
-                    return cm, f"thing, {100 * tall:.0f} cm tall"
+                    return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
             for line in room.cables:
                 for (ax, ay), (bx, by) in zip(line, line[1:]):
                     if min(ay, by) <= y <= max(ay, by) and abs(ax + (bx - ax) * (y - ay) / (by - ay) - x) < 0.008:
-                        return cm, "cable"
+                        return cm, f"{called(room.ink)} cable"
     return FAR_CM, ""
+
+
+def called(colour: list[float]) -> str:
+    """What somebody would say that it is, black, red, turquoise ..."""
+    hue, light, full = colorsys.rgb_to_hls(*colour)
+    if full < 0.15 or not 0.1 < light < 0.9:
+        return "black" if light < 0.2 else "white" if light > 0.75 else "grey"
+    name = next(name for upto, name in HUES if 360 * hue < upto)
+    return "brown" if name == "orange" and light < 0.4 else name
 
 
 def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
@@ -181,7 +197,8 @@ def draw_edge(room: Edge, tilt: float, pan: float) -> np.ndarray:
         """From here to there: behind the edge, to the left along it, above what he stands on."""
         (a, long), (b, wide) = ((sum(span) / 2, (span[1] - span[0]) / 2) for span in (x, y))
         world.add_geom(type=mj.mjtGeom.mjGEOM_BOX, size=[long, wide, (z[1] - z[0]) / 2], **how, **solid,
-                       pos=[ahead + c * a - s * b, s * a + c * b, sum(z) / 2], quat=[math.cos(turn / 2), 0, 0, math.sin(turn / 2)])
+                       pos=[ahead + c * a - s * b, s * a + c * b, sum(z) / 2],
+                       quat=[math.cos(turn / 2), 0, 0, math.sin(turn / 2)])
 
     white, across = {"rgba": [0.85, 0.84, 0.8, 1]}, (-right, left)
     stuff("top", *room.top, room.stair)
@@ -353,7 +370,8 @@ def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) ->
 
             with mock.patch.object(way, "beside", beside):
                 try:
-                    named = f"the edge of the {'stair' if room.stair else 'table'}" if isinstance(room, Edge) else f"a {what}"
+                    named = (f"the edge of the {'stair' if room.stair else 'table'}" if isinstance(room, Edge) else
+                             "the end of the carpet" if what == "edge" else f"a{'n' * (what[0] == 'o')} {what.split(',')[0]}")
                     goes = f"goes {way.past(He(room, light), named, cm, (2.0, 0.0), on=room.on).off:+.0f}"
                 except BodyError as e:
                     goes = str(e)
@@ -398,8 +416,8 @@ def somebody(far: float, off: float, sits: bool, shirt: list[float]) -> list[tup
                   ("box", (0.08, 0.042, 0.03), (-0.03, foot, 0.05), white), ("limb", 0.082, knee, hip, jeans),
                   ("ellipsoid", (0.09, 0.043, 0.045), (0.06, foot, 0.035), white), ("limb", 0.05, shoulder, elbow, shirt),
                   ("cylinder", (0.067, 0.02), (-0.035, foot, 0.1), seam), ("limb", 0.036, elbow, hand, skin),
-                  ("sphere", (0.014,), (x + 0.098, 0.38 * foot, z + 0.7), [0.05] * 3), ("ellipsoid", (0.05, 0.03, 0.05), hand, skin),
-                  ("ellipsoid", (0.03, 0.012, 0.03), (x, foot, z + 0.68), skin)]
+                  ("sphere", (0.014,), (x + 0.098, 0.38 * foot, z + 0.7), [0.05] * 3),
+                  ("ellipsoid", (0.05, 0.03, 0.05), hand, skin), ("ellipsoid", (0.03, 0.012, 0.03), (x, foot, z + 0.68), skin)]
     far, a = far + 0.15, math.radians(off)
 
     def there(at: tuple) -> tuple[float, float, float]:
@@ -489,6 +507,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rooms", type=int, default=24)
     p.add_argument("--first", type=int, default=0)
+    p.add_argument("--step", type=int, default=1)
     p.add_argument("--light", type=float, default=1.0)
     p.add_argument("--draw", action="store_true")
     p.add_argument("--past", action="store_true")
@@ -499,14 +518,23 @@ def main() -> int:
     p.add_argument("--out", type=Path)
     args = p.parse_args()
     ensure_gl()
+    answers, ok = Counter(), models.health.ok  # who is late is not the only one who is asked
+    with mock.patch.object(models.health, "ok", lambda route, took: (answers.update([route.model]), ok(route, took))):
+        failed = tries(args)
+    if answers:
+        print("answers came from " + ", ".join(f"{model} ({n})" for model, n in answers.most_common()))
+    return failed
+
+
+def tries(args: argparse.Namespace) -> int:
     if args.people:
         return people(args.out, args.draw)
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
-    seeds = range(args.first, args.first + args.rooms)
+    seeds = range(args.first, args.first + args.rooms * args.step, args.step)
     rooms = [Edge(seed, args.near) if args.edge else (Near if args.near else Room)(seed) for seed in seeds]
     if args.past:
-        return past(dict(enumerate(rooms, args.first)), args.light, args.out, args.draw)
+        return past(dict(zip(seeds, rooms)), args.light, args.out, args.draw)
     tilt, lines = (way.NEAR_TILT, way.NEAR_LINES) if args.near else (way.TILT, way.LINES)
     them = [He(room, args.light, tilt) for room in rooms]
 
@@ -526,7 +554,7 @@ def main() -> int:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
     off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(tilt)
-    for n, (room, he, (got, seconds)) in enumerate(zip(rooms, them, said), args.first):
+    for n, room, he, (got, seconds) in zip(seeds, rooms, them, said):
         cm, what = free(room)
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
