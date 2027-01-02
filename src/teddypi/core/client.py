@@ -21,10 +21,12 @@ Every guard stays in teddyd: a move this client asks for can still be refused, s
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import http.client
 import json
 import socket
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -33,14 +35,12 @@ from typing import TYPE_CHECKING
 
 from teddypi.core import bus
 from teddypi.core.feed import BodyFeed, BodyState, Eye
-from teddypi.core.files import kept
-from teddypi.core.paths import run_dir
+from teddypi.core.files import kept, stamp
+from teddypi.core.paths import run_dir, user_dir
 from teddypi.motion import usual
 from teddypi.teddyd.client import TeddydClient, TeddydError
 
 if TYPE_CHECKING:
-    from threading import Thread
-
     from teddypi.motion.beat import Ears
 
 BodyError = TeddydError
@@ -150,7 +150,8 @@ class BodyClient:
         self.teddyd = TeddydClient(sock)
         self.lab = LabClient()
         self.feed = BodyFeed()
-        self._moves: tuple[float, list[dict]] = (-1e9, [])
+        self._moves: tuple[float, tuple, list[dict]] = (-1e9, (), [])  # when he was asked, `_which` then, his answer
+        self._asking = threading.Lock()
         self._asides: list[str] = []  # gestures for while he talks
         self._about: dict[str, str] = {}  # what he can dream about; empty while the lab is not running
 
@@ -194,7 +195,7 @@ class BodyClient:
             raise BodyError(f"{move} would not work from here: {got['simulation']['verdict']}")
         return got["body"]["job"] if wait else {"id": None, "skill": move, "state": "running", "ms": own["ms"]}
 
-    def _along(self, move: str, begin: Callable[[float], dict], left: int = 0) -> tuple[dict, Thread] | None:
+    def _along(self, move: str, begin: Callable[[float], dict], left: int = 0) -> tuple[dict, threading.Thread] | None:
         """He takes these steps and looks where he goes (`going.along`). begin gets how far down his head has to look for that.
         None: they are not of that kind, or his camera is out."""
         from teddypi.motion import going
@@ -311,25 +312,49 @@ class BodyClient:
         "like": only for one that was made out of another because somebody asked for it (`vary`): which one, and the changes.
         "went" says how often his body has done exactly this move ("done") and how often it has thrown him over ("fell");
         without it he has never tried. A name whose place another move has taken says all that about the other one, and
-        "usual" which one it is."""
-        now, (asked, rows) = time.monotonic(), self._moves
+        "usual" which one it is.
+        In an event loop nobody can wait for it, or he hears and says nothing meanwhile: when he has no other moves than
+        before, it gives his last answer there, and asks him again in the background."""
+        now, (asked, which, rows) = time.monotonic(), self._moves
         if now - asked > MOVES_S or bus.recent("skill_saved", "skill_forgotten", "moved", "usual", n=1, max_age_s=now - asked):
-            rows = self.teddyd.call("moves")["moves"]
-            self._asides = [m["name"] for m in rows if m.get("aside") and m["ok"]]
-            rows = [m for m in rows if not m.get("aside")]
-            try:
-                own, known, self._about = self.lab.moves(), {m["name"] for m in rows}, self.lab.dreams()["about"]
-            except BodyError:
-                own, self._about = [], {}
-            rows += [{"name": m["name"], "description": m["description"], "ok": m["ok"], "ms": m["duration_ms"],
-                      "source": "self-made", "tags": m["tags"], **({"like": m["like"]} if m.get("like") else {}),
-                      **({} if m["ok"] else {"why": "it did not hold up in the simulator"}),
-                      **({"went": {"done": t["ok"], "fell": t["failed"]}} if any((t := m["trials"]).values()) else {})}
-                     for m in own if m["name"] not in known]
-            by_name = {m["name"]: m for m in rows}
-            rows = [m if (other := by_name.get(usual.of(m["name"]))) in (m, None)
-                    else other | {"name": m["name"], "usual": other["name"]} for m in rows]
-            self._moves = (now, rows)
+            if not (rows and which == self._which() and _in_a_loop()):
+                return self._ask_moves()
+            if self._asking.acquire(blocking=False):
+                threading.Thread(target=self._ask_again, daemon=True).start()
+        return rows
+
+    @staticmethod
+    def _which() -> tuple:
+        """Changes when he gets a move, forgets one or takes another one as his usual one."""
+        his = {f.name for folder in ("moves", "lab/moves") for f in (user_dir() / folder).glob("*.json")}
+        return his, stamp(user_dir() / "usual.json")
+
+    def _ask_again(self) -> None:
+        try:
+            self._ask_moves()
+        except BodyError:
+            self._moves = (-1e9, (), [])  # whoever asks next hears why
+        finally:
+            self._asking.release()
+
+    def _ask_moves(self) -> list[dict]:
+        now, which = time.monotonic(), self._which()
+        rows = self.teddyd.call("moves")["moves"]
+        self._asides = [m["name"] for m in rows if m.get("aside") and m["ok"]]
+        rows = [m for m in rows if not m.get("aside")]
+        try:
+            own, known, self._about = self.lab.moves(), {m["name"] for m in rows}, self.lab.dreams()["about"]
+        except BodyError:
+            own, self._about = [], {}
+        rows += [{"name": m["name"], "description": m["description"], "ok": m["ok"], "ms": m["duration_ms"],
+                  "source": "self-made", "tags": m["tags"], **({"like": m["like"]} if m.get("like") else {}),
+                  **({} if m["ok"] else {"why": "it did not hold up in the simulator"}),
+                  **({"went": {"done": t["ok"], "fell": t["failed"]}} if any((t := m["trials"]).values()) else {})}
+                 for m in own if m["name"] not in known]
+        by_name, instead = {m["name"]: m for m in rows}, usual.chosen()
+        rows = [m if (other := by_name.get(instead.get(m["name"]))) in (m, None)
+                else other | {"name": m["name"], "usual": other["name"]} for m in rows]
+        self._moves = (now, which, rows)
         return rows
 
     def picture(self, eye: str = "head", max_side: int | None = None) -> bytes | None:
@@ -586,6 +611,14 @@ class BodyClient:
         except desk.HomeError as e:
             raise ValueError(str(e)) from e
         return {"eye": eye, "age_s": float(got.headers["x-age-s"]), "jpeg": got.data}
+
+
+def _in_a_loop() -> bool:
+    """Whoever waits here keeps everything else in this event loop waiting."""
+    try:
+        return bool(asyncio.get_running_loop())
+    except RuntimeError:
+        return False
 
 
 def _against(at: dict, way: str | None) -> str:

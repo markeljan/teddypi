@@ -37,6 +37,7 @@ from teddypi.teddyd.stance import Stance
 
 log = logging.getLogger(__name__)
 SHIPPED = REPO_DATA_DIR / "moves"
+CODE = Path(gait.__file__).parent  # what a walk does stands there, so its check holds only for exactly that
 MAX_COUNT = 5  # steps to the side, or whole moves, in one request
 MOST_STEPS = 40  # of a walk, 2 m and more: what throws him is beginning and stopping, not going on
 MOST_ROUND = 12  # counts of a turn on the spot: half a turn in one piece, by his gyro all the way
@@ -92,7 +93,7 @@ def smooth(x: float) -> float:
     return 0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, x)))
 
 
-@functools.lru_cache(maxsize=256)
+@functools.lru_cache(maxsize=1024)  # he has 300 and dreams up more
 def _read_move(path: Path, _stamp: tuple) -> dict:
     from teddypi.lab.moves import read_file
 
@@ -110,6 +111,7 @@ class MoveBook:
         self.own = (studio.user_dir / "moves", shipped)
         self.by_heart = studio.user_dir / "lab" / "moves"  # the lab's, his own as soon as they have passed the same check
         self.stance = Stance(studio.user_dir / "stance.json")
+        self._listed: tuple[tuple, list[dict]] = ((), [])
 
     def _own(self, name: str) -> Path | None:
         """The file of a move (lab/moves.py says what it can hold)."""
@@ -556,19 +558,25 @@ class MoveBook:
         return recovery(state)
 
     def list(self) -> list[dict]:
-        """Every move with whether he can do it, and if not, why."""
-        out = []
-        everyday = {path.stem for folder in self.own for path in folder.glob("*.json") if read_move(path)}
-        for name in sorted(everyday | {path.stem for path in self.by_heart.glob("*.json") if self._checked(path)}):
-            row = self._row(name)
-            entry = {"name": name, "description": row.get("description") or row.get("move", {}).get("description", ""),
-                     "source": "basic moves" if name in everyday else "self-made", "digest": self.version(name),
-                     "tags": self._tags(name),
-                     **({"like": like} if (like := (row.get("move") or row).get("like")) else {}),
-                     **({"aside": True} if "talk" in self._tags(name) else {})}  # no move to ask for
-            try:
-                entry |= {"ok": True, "ms": sum(m.duration_ms for m in self.resolve(name))}
-            except ValueError as e:
-                entry |= {"ok": False, "why": str(e)}
-            out.append(entry)
-        return out
+        """Every move with whether he can do it, and if not, why. Whoever talks with him waits for it, and to look at 300 of
+        them takes his computer a while: it does so again only when one of them, or the code that they are checked with, has
+        changed. How long `stand` and `rest` take depends on how he stands now."""
+        files = [f for folder in (*self.own, self.by_heart) for f in sorted(folder.glob("*.json"))]
+        now, (then, rows) = (files, stamp(*files, *CODE.glob("*.py"))), self._listed
+        if now != then:
+            everyday = {f.stem for f in files if f.parent in self.own and read_move(f)}
+            names = sorted(everyday | {f.stem for f in files if f.parent == self.by_heart and self._checked(f)})
+            rows = [self._entry(name, "basic moves" if name in everyday else "self-made") for name in names]
+            self._listed = now, rows
+        return [self._entry(row["name"], row["source"]) if row["name"] in ("stand", LOW) else row for row in rows]
+
+    def _entry(self, name: str, source: str) -> dict:
+        row = self._row(name)
+        entry = {"name": name, "description": row.get("description") or row.get("move", {}).get("description", ""),
+                 "source": source, "digest": self.version(name), "tags": self._tags(name),
+                 **({"like": like} if (like := (row.get("move") or row).get("like")) else {}),
+                 **({"aside": True} if "talk" in self._tags(name) else {})}  # no move to ask for
+        try:
+            return entry | {"ok": True, "ms": sum(m.duration_ms for m in self.resolve(name))}
+        except ValueError as e:
+            return entry | {"ok": False, "why": str(e)}

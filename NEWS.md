@@ -5,6 +5,7 @@ first, in the same commit. He tells only what has come to him in the last week (
 the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
+- Right after a move I no longer pause for a moment before I answer your next wish.
 - "Walk like a zombie." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a cowboy,
   or somebody very old.
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.

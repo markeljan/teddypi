@@ -1,11 +1,13 @@
 """The door every brain uses, against the real daemon on the simulated board."""
 
+import asyncio
 import contextlib
 import fcntl
 import json
 import math
 import threading
 import time
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -434,6 +436,46 @@ def test_a_new_move_is_known_as_soon_as_it_was_saved(client, monkeypatch, teddy)
     (teddy.body.studio.user_dir / "moves" / "wiggle.json").write_text(json.dumps(row | {"verified": {"digest": move_digest(row)}}))
     bus.publish("skill_saved", {"move": "wiggle"})
     assert {m["name"]: m["ok"] for m in client.moves()}["wiggle"]
+
+
+def test_his_body_looks_at_a_move_again_only_when_it_has_changed(client, teddy, monkeypatch):
+    """To look at all of them took 0.1 s on a quick computer, whenever somebody asked which ones he has (2027-01-01)."""
+    book, looked = teddy.body.book, []
+    checked = book._checked
+    monkeypatch.setattr(book, "_checked", lambda path: looked.append(path.stem) or checked(path))
+    rows = book.list()
+    assert len(looked) >= len(rows) > 100 and not looked.clear()
+    assert book.list() == rows and set(looked) == {"stand", "rest"}  # how long these take depends on how he stands
+    path = teddy.body.studio.user_dir / "moves" / "arm_up.json"
+    path.write_text(path.read_text().replace("-40", "-50"))
+    assert [m["name"] for m, old in zip(book.list(), rows) if m["ok"] != old["ok"]] == ["arm_up"]
+    path.unlink()
+    assert [m["name"] for m in rows if m not in book.list()] == ["arm_up"]
+
+
+def test_in_an_event_loop_nobody_waits_for_the_list(client, teddy, monkeypatch):
+    """His voice heard and said nothing for 0.15 to 0.35 s at the first wish after each move, on a quick computer, until it
+    had the list (2027-01-01)."""
+    async def ask():
+        t = time.monotonic()
+        return client.moves(), time.monotonic() - t
+
+    monkeypatch.setenv("TEDDYPI_USER_DIR", str(teddy.body.studio.user_dir))
+    before, call = client.moves(), client.teddyd.call
+    monkeypatch.setattr(client.teddyd, "call", lambda op, **kw: time.sleep(0.3 * (op == "moves")) or call(op, **kw))
+    assert client.act("arm_up", wait=True)["state"] == "done"
+    rows, took = asyncio.run(ask())
+    assert rows == before and took < 0.1
+    until(lambda: "went" in next(m for m in asyncio.run(ask())[0] if m["name"] == "arm_up"))
+    verify(teddy.body.studio.user_dir / "moves" / "wiggle.json", ARM_UP | {"name": "wiggle"})
+    bus.publish("skill_saved", {"move": "wiggle"})
+    assert "wiggle" in {m["name"] for m in asyncio.run(ask())[0]}  # a new one somebody may ask for with the next sentence
+    monkeypatch.setattr(client.teddyd, "call", Mock(side_effect=BodyError("teddyd not reachable")))
+    bus.publish("moved", {"move": "wiggle"})
+    assert asyncio.run(ask())[0]
+    until(lambda: not client._moves[2])
+    with pytest.raises(BodyError):  # and whoever asks next hears that his body is gone
+        asyncio.run(ask())
 
 
 def test_he_can_have_a_way_to_step_of_his_own(client, teddy):

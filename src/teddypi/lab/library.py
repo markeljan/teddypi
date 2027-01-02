@@ -13,19 +13,26 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import json
 import threading
 import time
 import uuid
 from pathlib import Path
 
-from teddypi.core.files import add, keep, kept
+from teddypi.core.files import add, keep, kept, stamp
 from teddypi.motion import usual
 from teddypi.motion.library import REPO_DATA_DIR
 
 from .moves import NAME_RE, MoveError, read_file, standing, validate
 
 BASIC = REPO_DATA_DIR / "moves"
+
+
+@functools.lru_cache(maxsize=1024)
+def _own_row(path: Path, _stamp: tuple) -> dict | None:
+    """Read once: whoever talks with him waits for all of them."""
+    return Library._row(row) if (row := kept(path)) else None
 
 
 class Library:
@@ -51,7 +58,7 @@ class Library:
 
     def own(self) -> list[dict]:
         """The moves he or a brain made up."""
-        return [self._row(row) for p in sorted(self.moves_dir.glob("*.json")) if (row := kept(p))]
+        return [dict(row) for p in sorted(self.moves_dir.glob("*.json")) if (row := _own_row(p, stamp(p)))]
 
     def list(self) -> list[dict]:
         """Those, and the basic ones (walks are not moves: they are steered while they run)."""
