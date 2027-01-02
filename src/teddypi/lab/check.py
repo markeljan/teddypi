@@ -62,6 +62,13 @@ def simulator(physics) -> str:
     return hashlib.sha1(b"".join((np.round(v, 5) + 0.0).tobytes() for v in (trace.joints, trace.up, *numbers))).hexdigest()[:10]
 
 
+def holds_for(stand: dict[int, float], belief: Belief, simulator: str) -> dict:
+    """What a check in likely worlds counts on: the pose in which he stands, what he takes himself for, the simulator, and how
+    far his fall reflex lets him lean. As long as that is what it was, he need not check a move again."""
+    return {"stand": [round(stand[s], 1) for s in SIDS], "believes": {k: round(v, 1) for k, v in belief.told.items()},
+            "simulator": simulator, "heads_deg": gate.HEADS_DEG}
+
+
 def from_recording(name: str, studio, travels: bool = False) -> Path:
     """A recording in servo counts (teddyd/studio.py: one that a learning brain saved, or Hiwonder's) as a move file beside
     his own everyday moves: the same keyframes in degrees, from the stand and back into it. travels: a walk or a turn."""

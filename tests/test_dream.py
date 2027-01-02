@@ -368,6 +368,9 @@ def test_when_he_stands_differently_every_dream_has_to_hold_up_again(world, tmp_
     monkeypatch.setattr(now.mind, "shares", shares)
     assert not file(forgotten).exists() and all(e.doubted for e in now.mind.elites.values())
     assert now.harvest(most=9) == [called(*fine)] and [*now.mind.elites] == [fine] and heard.get(0.1) is None  # no news
+    there = Lab(world, root=lab, live=False)  # who is to do it need not try it in other worlds again
+    row = there._elsewhere(compile_move(there.library.get(called(*fine))["move"], there.cal, standing()), None)
+    assert row["ok"] and row["value"] == "61 of 64"
     knees = json.loads(file(fine).read_text())["move"]["keyframes"][-1]["pose"]
     assert knees["left_knee"] == pytest.approx(standing()[3], abs=0.1)  # it ends in the pose he stands in now
     assert file(proven).exists() and not file(shaky).exists() and len([*(lab / "deleted").iterdir()]) == 2

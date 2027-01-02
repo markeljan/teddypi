@@ -73,7 +73,8 @@ Every path to the body is the same: **compile → simulate from the measured pos
    stand, where every move begins), servo-like linear moves per frame, then a 1 s settle. Records tilt, support margin,
    ground and self contacts, torque saturation, joint speed, final tracking, travel and a 30 Hz trajectory. With `balance`
    the ankle answers his simulated balance sensor 20 times a second, as on the robot. A move that
-   passes is played again in 12 likely worlds (`worlds.py`) and has to pass in 9 of them. When he lies, sits or kneels and
+   passes is played again in 12 likely worlds (`worlds.py`) and has to pass in 9 of them, unless it is known to hold up
+   from his stand (`Library.holds`). When he lies, sits or kneels and
    the move is to run on his feet, he gets up first, as for his everyday moves; one with `allow_ground_contact` begins
    where he is. He waits for the simulator as he is, motors on and ready to begin (teddyd's `stay`). What he is doing he
    leaves for it, and it is tried from the stand while he gets there.

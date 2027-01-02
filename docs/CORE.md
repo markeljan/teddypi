@@ -419,7 +419,9 @@ No brain is needed for these and none can switch them off:
   stand meanwhile, so he begins 1.3 to 1.8 s after he was asked (simulated Teddy, 2026-12-24). What he is doing, or
   practises, he leaves for it like that as well, as for every other move: then it takes 1.4 to 3.7 s, for out of a step he
   goes back slowly. Until 2027-01-01 it was tried from the middle of the step and refused in 8 of 16 tries. Whatever he is
-  asked for while it is still being tried is the newer wish, and wins.
+  asked for while it is still being tried is the newer wish, and wins. The dozen others take three quarters of that time, so
+  what has held up in them from his stand (`holds` in the library: a dream from the beginning, in 64 worlds) he tries in the
+  likeliest one only, until his stand, what he takes himself for or the simulator is another, or his body has failed at it.
 - **Feeler** (`lab/feel.py`): teddyd's own senses, fed with what his balance sensor would say in such a world: in coarse
   steps, a little off and a little late. Whatever steers by it is tried with that.
 - **Something for his hands** (`lab/things.py`): a can before his toes, or a carton that somebody holds out to him and

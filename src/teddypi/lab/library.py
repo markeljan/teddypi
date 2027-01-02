@@ -1,7 +1,8 @@
 """Self-made moves, simulation reports and body trials, as plain JSON under ~/.local/share/teddypi/lab/.
 
     moves/<name>.json    {"move": {...}, "created", "updated", "trials": {"ok": n, "failed": n}, "last_sim"}; with
-                         "verified" his body program plays it like an everyday move (by_heart.py)
+                         "verified" his body program plays it like an everyday move (by_heart.py), and with "holds" he
+                         need not try it in other worlds before he does it
     reports/<id>.json    one gate evaluation: compiled frames, physics, checks, verdict (images beside it)
     trials.jsonl         every body run with its sim-to-real comparison
     poses.json           named start poses besides stand and home (every joint at zero)
@@ -20,7 +21,7 @@ import time
 import uuid
 from pathlib import Path
 
-from teddypi.core.files import add, keep, kept, stamp
+from teddypi.core.files import add, jot, keep, kept, stamp
 from teddypi.motion import usual
 from teddypi.motion.library import REPO_DATA_DIR
 
@@ -95,7 +96,7 @@ class Library:
             now, known = time.strftime("%Y-%m-%dT%H:%M:%S"), old if old and old["move"] == m else {}
             row = {"move": m, "created": old["created"] if old else now, "updated": now,
                    "trials": known.get("trials") or self._tried(m), "last_sim": known.get("last_sim"),
-                   **{k: known[k] for k in ("tested", "verified") if k in known},
+                   **{k: known[k] for k in ("tested", "verified", "holds") if k in known},
                    "history": ((old or {}).get("history", []) + [{"t": now, "note": note[:200]}])[-50:]}
             keep(p, row)
         return {"saved": m["name"], "overwrote": bool(old)}
@@ -152,6 +153,19 @@ class Library:
                 keep(p, {k: v for k, v in row.items() if k != "verified"} | {"tested": tested}
                      | ({"verified": verified} if verified else {}))
 
+    def note_holds(self, move: dict, counts_on: dict, worlds: str) -> None:
+        """From his stand it holds up in so many likely worlds ("61 of 64"). counts_on: `check.holds_for`."""
+        p = self.moves_dir / f"{move['name']}.json"
+        with self._lock:
+            if (row := kept(p)) and row["move"] == move:
+                jot(p, row | {"holds": {"in": worlds, "as": counts_on}})
+
+    def holds(self, move: dict, counts_on: dict) -> str | None:
+        """In how many it does, if that is known and still counts."""
+        row = kept(self.moves_dir / f"{move['name']}.json") or {}
+        known = row.get("holds", {}) if row.get("move") == move else {}
+        return known.get("in") if known.get("as") == counts_on else None
+
     def note_trial(self, move: dict, trial: dict) -> None:
         """How it went on the body. It counts for the saved move if that is exactly this one, and if nothing else ended it."""
         with self._lock:
@@ -160,6 +174,8 @@ class Library:
             if not trial["broken_off"] and (row := kept(p)) and row["move"] == move:
                 t = row.setdefault("trials", {"ok": 0, "failed": 0})
                 t["ok" if trial["ok"] else "failed"] += 1
+                if not trial["ok"]:
+                    row.pop("holds", None)  # so it seemed
                 keep(p, row)
 
     def trials(self, name: str | None = None, limit: int = 20) -> list[dict]:

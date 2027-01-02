@@ -684,6 +684,33 @@ def test_what_he_is_doing_he_leaves_for_a_move_of_his_own(tmp_path, world, wait,
 
 
 @needs_model
+def test_what_has_held_up_from_his_stand_he_does_not_try_in_other_worlds_again(tmp_path, world, monkeypatch):
+    """That took most of the time before he began, seconds with a long dance."""
+    from teddypi.lab.service import Lab
+
+    ready = {s: Calibration().to_pulse(s, deg) for s, deg in standing().items()}
+    robot, worlds, run = FakeRobot(dict(ready)), [], world.run
+    lab = Lab(world, robot, Calibration(), root=tmp_path, live=False)
+    monkeypatch.setattr(world, "run", lambda moves, *a, **k: worlds.append(len(moves)) or run(moves, *a, **k))
+    lab.library.save(ARM_UP)
+
+    def tried() -> list[int]:
+        worlds.clear()
+        assert lab.run_move("salute_low")["executed"]
+        return list(worlds)
+
+    assert [tried(), tried()] == [[1, 12], [1]]
+    lab.library.save(ARM_UP | {"description": "the same, a bit otherwise"})
+    assert [tried(), tried()] == [[1, 12], [1]]
+    lab.belief.told["ahead"] += 12  # he has found out something about himself
+    assert [tried(), tried()] == [[1, 12], [1]]
+    lab.library.note_trial(lab.library.get("salute_low")["move"], {"ok": False, "broken_off": False})  # so it seemed
+    assert [tried(), tried()] == [[1, 12], [1]]
+    robot.raw[7] -= 40  # one arm is elsewhere: that is another beginning
+    assert [tried(), tried()] == [[1, 12], [1, 12]]
+
+
+@needs_model
 def test_what_he_practises_takes_over_from_nobody(tmp_path, world):
     from teddypi.lab.service import Lab
 

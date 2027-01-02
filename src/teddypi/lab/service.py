@@ -5,6 +5,7 @@ call these methods, so every path to the body goes through the same simulate, ju
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import math
 import random
@@ -34,7 +35,7 @@ from . import gate
 from .again import recordings, watch
 from .by_heart import ByHeart
 from .calibration import LAB_DIR, Calibration
-from .check import QUARTER, STEPS, walked
+from .check import QUARTER, STEPS, holds_for, simulator, walked
 from .joints import JOINTS, resolve, table
 from .library import Library
 from .moves import MoveError, compile_move, full_pose, mirror_move, read_file, standing, validate
@@ -313,14 +314,29 @@ class Lab:
                 } | {k: p[k] for k in MEASURED}
 
     def _elsewhere(self, compiled: dict, up) -> dict:
-        """The same move where the floor, the servos and the joints are a bit different, as they always are."""
+        """The same move where the floor, the servos and the joints are a bit different, as they always are. That takes three
+        quarters of the time before he does a move, so what has held up from his stand he does not try again, in a dream or
+        here, until something that it counts on is another."""
+        move, stands = compiled["move"], up is None and _off_the_stand(compiled["start_deg"]) <= OTHERWISE_DEG
+        counts_on = holds_for(standing(), self.belief, self._simulator)
+        row = {"check": "holds up in other worlds", "severity": "block", "ok": True, "why": "",
+               "limit": f"{math.ceil(HOLDS_UP * OTHER_WORLDS)} of {OTHER_WORLDS}"}
+        if stands and (known := self.library.holds(move, counts_on)):
+            return row | {"value": known}
         trace = self.world.run([compiled] * OTHER_WORLDS, self.belief.worlds(OTHER_WORLDS, seed=1), [up] * OTHER_WORLDS, seed=1)
         verdicts = [gate.verdict(gate.checks(compiled, r)) for r in self.world.judged(trace)]
         n, why = sum(v["passed"] for v in verdicts), [w for v in verdicts for w in v["blocked_by"]]
-        return {"check": "holds up in other worlds", "ok": n >= HOLDS_UP * OTHER_WORLDS, "value": f"{n} of {OTHER_WORLDS}",
-                "limit": f"{math.ceil(HOLDS_UP * OTHER_WORLDS)} of {OTHER_WORLDS}", "severity": "block",
-                "why": "with another floor, weaker servos or joints a degree off it breaks: " + ", ".join(
-                    f"{w} ({why.count(w)}x)" for w in sorted(set(why), key=why.count, reverse=True)[:3]) if why else ""}
+        row |= {"ok": n >= HOLDS_UP * OTHER_WORLDS, "value": f"{n} of {OTHER_WORLDS}"}
+        if why:
+            row["why"] = "with another floor, weaker servos or joints a degree off it breaks: " + ", ".join(
+                f"{w} ({why.count(w)}x)" for w in sorted(set(why), key=why.count, reverse=True)[:3])
+        if stands and row["ok"]:
+            self.library.note_holds(move, counts_on, row["value"])
+        return row
+
+    @functools.cached_property
+    def _simulator(self) -> str:
+        return simulator(self.world.physics)
 
     @staticmethod
     def brief(report: dict) -> dict:
@@ -491,7 +507,7 @@ class Lab:
         """On his feet, but not in the pose in which moves begin: somebody set him down like that, or his arms are up."""
         if not self.robot.available or self.robot.state(fresh=True)["posture"] != "standing" or not (body := self.body()):
             return False
-        return max(abs(body["held"][i] - deg) for i, deg in standing().items()) > OTHERWISE_DEG
+        return _off_the_stand(body["held"]) > OTHERWISE_DEG
 
     def _gets_ready(self) -> bool:
         """He takes up the stand in which moves begin, and leaves for it what he is doing. False when there was nothing to do,
@@ -789,6 +805,11 @@ class Lab:
     def cal_push_limits(self) -> dict:
         """Copy the lab's calibrated ranges into teddyd's soft limits (a second fence below the lab)."""
         return {"teddyd": self.robot.set_soft_limits(self.cal.teddyd_limits())}
+
+
+def _off_the_stand(pose: dict[int, float]) -> float:
+    """By so many degrees the joint that is farthest from it is off the stand in which moves begin."""
+    return max(abs(pose[s] - deg) for s, deg in standing().items())
 
 
 def _empty_physics() -> dict:

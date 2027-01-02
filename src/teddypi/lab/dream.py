@@ -50,7 +50,7 @@ from teddypi.voice.client import VoiceClient
 
 from . import dance, gate
 from .calibration import Calibration
-from .check import simulator
+from .check import holds_for, simulator
 from .joints import JOINTS
 from .library import Library
 from .moves import MoveError, compile_move, read_file, standing, validate
@@ -652,10 +652,8 @@ class Dreamer:
         self._ear.close()
 
     def _doubt(self) -> None:
-        """His dreams count on the pose he stands in, on what he takes himself for, on the simulator and on how far his fall
-        reflex lets him lean. When that is not what it was, each of them gets the full check again (harvest)."""
-        now = {"stand": self.mind.stand.round(1).tolist(), "believes": {k: round(v, 1) for k, v in self.belief.told.items()},
-               "simulator": self.simulator, "heads_deg": gate.HEADS_DEG}
+        """When what his dreams count on is not what it was, each of them gets the full check again (harvest)."""
+        now = holds_for(dict(zip(SIDS, map(float, self.mind.stand))), self.belief, self.simulator)
         if now == self.counts_on:
             return
         self.counts_on = now
@@ -694,6 +692,8 @@ class Dreamer:
                 log.info("%s is nothing for him: %s", move["name"], e)
                 continue
             self.library.save(move, note=f"dreamed on a faster computer: {_holds_up(r['share'])}; came from {r['from']}")
+            if not self.mind.elites[key].doubted:
+                self.library.note_holds(move, self.counts_on, _of_all(r["share"]))
         self.taken = given["made"]
         self._write()
 
@@ -870,11 +870,13 @@ class Dreamer:
     def _save(self, key: tuple[str, int], e: Elite, share: float, value: float) -> str | None:
         effect, name = EFFECTS[key[0]], called(*key)
         says = does(key, e.idea)
-        if not self._free(name):
+        move = self.mind.move_of(e.idea, name, effect, says[0].upper() + says[1:])
+        new, free = not self.library.has(name), self._free(name)
+        if free:
+            self.library.save(move, note=f"dreamed: {_holds_up(share)}; came from {e.idea.origin or 'nothing'}")
+        self.library.note_holds(move, self.counts_on, _of_all(share))
+        if not free:
             return None
-        new = not self.library.has(name)
-        self.library.save(self.mind.move_of(e.idea, name, effect, says[0].upper() + says[1:]),
-                          note=f"dreamed: {_holds_up(share)}; came from {e.idea.origin or 'nothing'}")
         if new:  # a better way to do what he could do already is no news
             bus.publish("dreamed", {"name": name, "effect": effect.name, "value": round(value, 1), "unit": effect.unit,
                                     "says": says, "holds_up": _of_all(share), "from": e.idea.origin})
