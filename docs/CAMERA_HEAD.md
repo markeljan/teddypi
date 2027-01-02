@@ -21,7 +21,8 @@ maker meant it to, about a tooth: at the maker's middle, 1500 us, he looks at th
 until 2026-12-29, when 0 still meant that. Angles in logs, recordings and notes from before are 16 higher than today's.
 
 The middle of his lens is not the middle of the picture. So he sees from 20 degrees above the middle of his look to 32 below
-it, 43 to the left and 33 to the right. What that shows him, told how he holds his head:
+it, 43 to the left and 33 to the right. What that shows him, by what his neck is told (his head goes nine tenths of that,
+`neck.GOES`: told -45 it points to -40, and that is the angle that `neck.axes` and the tools that draw his pictures want):
 
 | `tilt_deg` | the floor, from his toes on | who uses it |
 |---|---|---|
@@ -29,15 +30,15 @@ it, 43 to the left and 33 to the right. What that shows him, told how he holds h
 | 0 | from 55 cm | looking around and for people (`motion/around.py`, `LEVEL_DEG`); of somebody 1.5 m away up to the belt |
 | -16 | from 30 cm | looking for a thing (`abilities/things.py`), and at the carpet to know where he stands |
 | -32 | from 17 cm to 2.2 m | whether the way is free (`motion/way.py`) |
-| -41 | from 8 cm to 1 m | right before his toes, as near as he can see (`motion/way.py`, `near`) |
-| -45 | from 9 cm to 0.9 m | the same, for whoever asks him to look at his feet |
-| -51, -55 | from 13 and 16 cm to 0.6 m | nobody should: his own chest is before his eyes |
+| -45 | from 8 cm to 0.9 m | right before his toes, as near as he can see (`motion/way.py`, `near`), and for whoever asks him to look at his feet |
+| -51, -55 | from 10 and 12 cm to 0.6 m | nobody should: his own chest is before his eyes |
 
-**His own body is in his pictures** when his head is lower than -41, and to his sides sooner: with his head 50 degrees aside his
-chest and shoulder cover a fifth of what he sees at -32, and nine tenths at -55. That is reckoned with the lab's model of him
+**His own body is in his pictures** when his head is lower than -43, and to his sides sooner: with his head 50 degrees aside his
+chest and shoulder cover an eighth of what he sees at -32, and three quarters at -55. That is reckoned with the lab's model of him
 (`tools/way_eval.py`, `begins`; its drawn pictures have his body in them since 1 January 2027, before that nobody had thought of
-it). If his real lens sits 5 mm further ahead or back than in the model, the best angle is -48 or -38: no picture of the real one
-has been looked at for that yet. He could see the floor right at his toes only if he leaned forward.
+it). If his real lens sits 5 mm further ahead or back than in the model, the best angle is -53 or -42: no picture of the real one
+has been looked at for that yet. He could see the floor right at his toes only if he leaned forward. A ball 11 cm before the middle
+of his soles, where he kicks it, he sees a third of at -45 and nothing at -55.
 
 His own lens and how the camera sits are in `data/camera_calibration.npz`, both measured on him on 2026-12-28 (the maker's
 numbers made every angle 1.28 times too wide). Nobody has to know them: `motion/neck.py`'s `Lens` turns points of the picture

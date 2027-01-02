@@ -44,9 +44,9 @@ from teddypi.motion import neck
 from teddypi.motion.around import Turning, View, _jpeg, _now, arrived, beside, pixels, sight, towards
 from teddypi.teddyd.place import BRIGHT, BRIGHTER, DARK, MOST, seen_from
 
-TILT = -32.0  # of his head, degrees: so he sees the floor from 17 cm before his toes to 2.2 m
-NEAR_TILT, NEAR_BLIND_CM = -41.0, 10  # ... and so as near to them as he can, from 8 cm on. With his head lower his own chest is
-# before his eyes: at -55 it is 16
+TILT = -32.0  # of his head, degrees, as his neck is told: so he sees the floor from 17 cm before his toes to 2.2 m
+NEAR_TILT, NEAR_BLIND_CM = -45.0, 10  # ... and so as near to them as he can, from 8 cm on. With his head lower his own chest is
+# before his eyes: at -55 it is 12
 TOES, HALF, MARK = 0.055, 0.12, 0.025  # metres: the tips of his feet ahead of the middle of his soles; half the strip (his
 # arms are 19 cm apart, and he sways); a mark
 LINES, BLIND_CM = range(20, 90, 10), 18  # cm from the tips of his feet; what lies nearer than that he may not see any more

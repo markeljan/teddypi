@@ -323,8 +323,8 @@ class He:
         pass
 
     def looks(self, pan: float = 0.0, tilt: float = way.TILT) -> View:
-        self.pan, self.tilt = neck.GOES * pan, tilt
-        self.sees = self.light * draw(self.room, tilt, self.pan).astype(np.float32)
+        self.pan, self.tilt = neck.GOES * pan, neck.GOES * tilt  # his head goes a little less far than his neck is told
+        self.sees = self.light * draw(self.room, self.tilt, self.pan).astype(np.float32)
         return self.view()
 
     def straighten(self, tilt: float) -> None:
@@ -549,11 +549,11 @@ def tries(args: argparse.Namespace) -> int:
         said = [("not asked", 0.0)] * len(them)
         for he in them:
             view = he.view()
-            he.shown = cv2.imencode(".jpg", way.drawn(View(way._lit(he, view), 0.0, UPRIGHT, tilt), lines=lines))[1].tobytes()
+            he.shown = cv2.imencode(".jpg", way.drawn(View(way._lit(he, view), 0.0, UPRIGHT, he.tilt), lines=lines))[1].tobytes()
     else:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
-    off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(tilt)
+    off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(neck.GOES * tilt)
     for n, room, he, (got, seconds) in zip(seeds, rooms, them, said):
         cm, what = free(room)
         if args.out:

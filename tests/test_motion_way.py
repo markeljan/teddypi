@@ -46,7 +46,7 @@ def test_the_strip_lies_on_the_floor_in_front_of_his_feet(how):
 
 @pytest.mark.parametrize("lean", [0.0, 4.0, -3.0])
 def test_right_before_his_toes_he_sees_the_strip_from_ten_centimetres_on(lean):
-    view, at = looks(lean, NEAR_TILT)
+    view, at = looks(lean, neck.GOES * NEAR_TILT)
     blue, _, red = np.moveaxis(drawn(view, lines=NEAR_LINES), 2, 0).astype(int)
     x, y = at[red - blue > 120].T
     edge = abs(abs(y) - way.HALF) < 0.005
@@ -306,6 +306,6 @@ def test_he_sees_no_nearer_than_that_past_his_own_chest(monkeypatch):
     monkeypatch.syspath_prepend("tools")
     from way_eval import begins
 
-    sees = {tilt: begins(tilt) for tilt in (TILT, -35.0, NEAR_TILT, -48.0, -55.0)}
-    assert min(sees, key=sees.get) == NEAR_TILT and sees[NEAR_TILT] <= NEAR_BLIND_CM < sees[-48.0] < sees[-55.0]
-    assert sees[TILT] < way.BLIND_CM and begins(TILT, 49.0, 80.0) > 50  # to his side his shoulder is before it
+    sees = {told: begins(neck.GOES * told) for told in (TILT, -40.0, NEAR_TILT, -50.0, -55.0)}
+    assert min(sees, key=sees.get) == NEAR_TILT and sees[NEAR_TILT] <= NEAR_BLIND_CM < sees[-55.0]
+    assert sees[TILT] < way.BLIND_CM and begins(neck.GOES * TILT, 49.0, 80.0) > 40  # to his side his shoulder is before it
