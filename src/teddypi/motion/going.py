@@ -516,6 +516,8 @@ class Floor:
         try:
             if len(turning.past) >= PASSES:
                 raise BodyError(f"{what} is in my way, and I don't get past it")
+            if not turning.past:  # for some 15 s he looks about him and turns aside: whoever waits for him may want to know why
+                bus.publish("blocked", {"what": what})
             if (cm := self.free.cm - self._gone(self.stands)[0]) < CLOSER_CM and came >= LEAST_CM:
                 back = _walk(turning, BACK, min(came, ROUND_CM - cm))
                 cm = self.free.cm - self._gone(_now(turning.body).place)[0]

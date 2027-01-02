@@ -166,6 +166,7 @@ A topic is dot-separated words; subscribing to `felt` also gets `felt.lifted`. D
 | `caught` | teddyd | A joint hung on something and was let go for a moment: `servo`, `joint`, `at`, `goal`, `times` (in this job) |
 | `stopped` | teddyd | `latched` |
 | `errand` | `motion/around.py`, the lab | Somebody sends him to do something for which he looks and thinks in between, or has him practise, and the errand before it is over: `by` |
+| `blocked` | `motion/going.py` | On an errand he stands before something that is in his way and looks to both sides for a way past it, once for each thing: `what` ("a black cable") |
 | `looked` | teddyd | A look has arrived: `ok`, `pan`, `tilt`, `seen` (the camera agrees), `why`, `turn_body_deg`, and `wish`, the number that `BodyClient.look` answered. After a test of how far his head goes (`BodyClient.explore_neck`) also `explored` (left or right), `range_deg` and the `steps`; after his human has freed his neck (`free_neck`) also `freed` (the axes that move again) |
 | `mode` | teddyd | `mode` (active, awake, resting), `idle_s` |
 | `warn` | teddyd, shell | `text` (a sentence he can say: battery, charger, heat, camera, neck, falls, his computer froze, his network was stuck, how his update went), sometimes `kind` and `why`. From a shell script: `python -m teddypi.core.bus warn "a sentence" kind` |

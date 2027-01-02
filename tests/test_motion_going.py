@@ -564,6 +564,7 @@ def test_what_stands_between_him_and_the_spot_he_walks_round(monkeypatch, things
     got = go_to(body, 1.8, 0.0, ahead=room.ahead)
     assert got.there and got.why is None and math.dist((body.x, body.y), (1.8, 0.0)) < 0.09, (got, room.read)
     assert len(room.read) <= 2 * rounds and room.nearest > 0.11, (room.read, room.nearest)  # he is so wide, to each side
+    assert [e.data["what"] for e in bus.recent("blocked")] == [things[0][3]]  # said once, however often he has to turn aside
 
 
 @pytest.mark.parametrize("ahead, left, slants", [(0.4, 0.0, 0), (0.5, -0.15, 20), (0.55, 0.0, 20), (0.45, 0.15, 30)])
