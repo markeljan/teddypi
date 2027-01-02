@@ -9,7 +9,8 @@
     uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
     uv run python tools/way_eval.py --near          # right before his toes, as when somebody has set him down; also with --edge
     uv run python tools/way_eval.py --over          # told to step over a cable: does he see it, what is behind it, and that he
-                                                    # must not when it is a hose or lies in a heap? also --near
+                                                    # must not when it is a hose or lies in a heap? also --near. "--over air":
+                                                    # only such that hang in the air
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
@@ -66,7 +67,7 @@ class Room:
     on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
     balls = ()  # ahead, left, half as big, colour (tools/model_eval puts one there)
     thick = 0.0025  # half of what its cables measure across
-    heap = ()  # the points of one that lies in rings
+    up, heap = 0.0005, ()  # so high above the floor they are; the points of one that lies in rings
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -106,18 +107,20 @@ class Near(Room):
 
 class Cable(Room):
     """One lies before him in each of them, and he has been told to step over it. Every fourth is a hose, and every fourth lies in
-    a heap: over those he must not."""
+    a heap: over those he must not. Nor over one that hangs in the `air`, 2 to 6 cm above the floor."""
 
-    def __init__(self, seed: int, near: bool = False) -> None:
+    def __init__(self, seed: int, near: bool = False, kind: str = "") -> None:
         super().__init__(seed)
         dice = random.Random(f"cable {seed}")
         far, askew = way.TOES + dice.uniform(*CLOSE_M if near else (0.2, 0.6)), dice.uniform(-0.6, 0.6)
         self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))]
-        self.kind = ("cable", "cable", "heap", "hose")[seed % 4]
+        self.kind = kind or ("cable", "cable", "heap", "hose")[seed % 4]
         if self.kind == "heap":
             self.heap = self._heap(dice, far + 0.05, dice.uniform(-0.1, 0.1))
         else:
             self.thick = dice.choice((0.005, 0.007, 0.009) if self.kind == "hose" else (0.0015, 0.002, 0.0025, 0.003))
+        if self.kind == "air":
+            self.up = dice.uniform(0.02, 0.06)
 
     def _heap(self, dice: random.Random, ahead: float, left: float) -> list[tuple[float, float, float]]:
         """The middle of a cable that lies there in a few rings on top of each other: ahead, left, up."""
@@ -170,10 +173,11 @@ def free(room, off: float = 0.0, over: bool = False) -> tuple[int, str]:
                     return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
             if any(math.hypot(x - ahead, y - left) < 0.012 for ahead, left, _ in room.heap):
                 return cm, f"heap of {called(room.ink)} cable"
-            for line in room.cables if not over or room.thick > THIN_M else ():
+            for line in room.cables if not over or room.thick > THIN_M or room.up > Room.up else ():
                 for (ax, ay), (bx, by) in zip(line, line[1:]):
                     if min(ay, by) <= y <= max(ay, by) and abs(ax + (bx - ax) * (y - ay) / (by - ay) - x) < 0.008:
-                        return cm, f"{called(room.ink)} {'hose' if room.thick > THIN_M else 'cable'}"
+                        return cm, (f"{called(room.ink)} {'hose' if room.thick > THIN_M else 'cable'}"
+                                    + f" {100 * room.up:.0f} cm up" * (room.up > Room.up))
     return FAR_CM, ""
 
 
@@ -209,7 +213,7 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
     for line in room.cables:
         for a, b in zip(line, line[1:]):
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], **solid,
-                           fromto=[*a, room.thick + 0.0005, *b, room.thick + 0.0005])
+                           fromto=[*a, room.thick + room.up, *b, room.thick + room.up])
     for a, b in zip(room.heap, room.heap[1:]):
         world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], fromto=[*a, *b], **solid)
     for x, y, big, colour in room.balls:
@@ -560,7 +564,7 @@ def main() -> int:
     p.add_argument("--past", action="store_true")
     p.add_argument("--edge", action="store_true")
     p.add_argument("--near", action="store_true")
-    p.add_argument("--over", action="store_true")
+    p.add_argument("--over", nargs="?", const="all", choices=["all", "cable", "hose", "heap", "air"])
     p.add_argument("--also", default="")
     p.add_argument("--people", action="store_true")
     p.add_argument("--out", type=Path)
@@ -580,7 +584,7 @@ def tries(args: argparse.Namespace) -> int:
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
     seeds = args.only or range(args.first, args.first + args.rooms * args.step, args.step)
-    rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near) if args.over else (Near if args.near else Room)(seed)
+    rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near, args.over.replace("all", "")) if args.over else (Near if args.near else Room)(seed)
              for seed in seeds]
     if args.past:
         return past(dict(zip(seeds, rooms)), args.light, args.out, args.draw)
@@ -590,7 +594,7 @@ def tries(args: argparse.Namespace) -> int:
     def look(he: He) -> tuple[way.Free | str, float]:
         began = time.monotonic()
         try:
-            return way.ahead(he, ask=he.asked, on=he.room.on, near=args.near, over=args.over), time.monotonic() - began
+            return way.ahead(he, ask=he.asked, on=he.room.on, near=args.near, over=bool(args.over)), time.monotonic() - began
         except BodyError as e:
             return str(e), 0.0
 
@@ -605,7 +609,7 @@ def tries(args: argparse.Namespace) -> int:
     off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(neck.GOES * tilt)
     cables = []  # of each that he sees: so many mm thick it is, so thick it is to him, so many cm beside it. None: he sees none
     for n, room, he, (got, seconds) in zip(seeds, rooms, them, said):
-        cm, what = free(room, over=args.over)
+        cm, what = free(room, over=bool(args.over))
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             (args.out / f"{n:02}.jpg").write_bytes(he.shown)

@@ -334,8 +334,8 @@ def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
     room.askew = 0.5  # nearer to his right: there the strip reaches it first
     assert free(room) == (39, "edge")
-    for seed, what in (0, "cable"), (2, "heap"), (3, "hose"):  # neither over a hose nor over a heap he may step
-        room = Cable(seed)
+    for seed, what, kind in (0, "cable", ""), (2, "heap", ""), (3, "hose", ""), (0, " up", "air"):  # he may step over the first
+        room = Cable(seed, kind=kind)
         room.edge, room.things = (2.0, 1.0, 1.0), []
         cm, ends = free(room, over=True)
         assert room.crosses()[0] - free(room)[0] in (0, 1)
