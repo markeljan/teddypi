@@ -220,23 +220,38 @@ IN_MY_WAY, LOOKS_PAST_S = "I see {} in my way. Let me find a way past.", 8
 # and when he had given up he was still "looking for a way round it" (2027-01-02)
 BEFORE_IT = (" On the way you have seen {} on the floor in front of you. You do not step over such things, so you have "
              "stopped to find a way round.")
-# He walks across it, and over a stiff cable he falls one time in seven (docs/MOVES.md). He says so once, and then they decide
-OR_ACROSS = ("You can walk across what lies flat, such as a cable, and one time in seven that throws you over. Say so, and ask "
-             "whether they take it out of your way or want you to try it all the same")
+# He walks across it, and in the simulator a stiff cable has thrown him one time in seven (docs/MOVES.md). He says so once, and
+# then they decide
+OR_ACROSS = ("You can walk across what lies flat, such as a cable. In your simulator that has thrown you over one time in "
+             "seven. Say so, and ask whether they take it out of your way or want you to try it all the same")
+ASK_ACROSS = f"<senses>{OR_ACROSS}.</senses>"
 GIVEN_UP = ". You have given up for now"
 LIES_THERE = re.compile(r"\bis (?:in my way|right in front of me)\b")  # what his body says of it
+# A yes had counted for whatever lay there: five steps straight at the leg of a chair, without a look (2027-01-02)
+FLAT = re.compile(r"^(?!.*\b(?:bundle|coil\w*|pile|roll|reel|stack|tangle\w*|ball|heap|spool|bunch)\b).*"
+                  r"\b(?:cable|cord|wire|lead|rope|string|ribbon|strap|(?:sheet|piece)s? of paper)s?\b"
+                  r"(?=\W*$|[,.;!?]| (?:on|across|lying|from|running|along|near|by|at|in|of|and|with|that|which|there|here"
+                  r"|now|please|again|for|to|before|behind)\b)", re.I)
 # "Then just step over it.": five steps straight at the cable, and only then that his legs cannot do that
 OVER_IT = re.compile(
     r"\b(?:step|climb|jump|hop|stride|walk|go|march)(?:ping|ing|s)?(?: \w+)? (?:over|onto|across) (?:it|them|that|those|this"
     r"|these|(?:an?|the|my|your|his|her|their) (?!(?:\w+ )?(?:carpet|rug|floor|room|kitchen|hall\w*|garden|table|desk|street"
     r"|bridge|line)\b)\w+)\b(?! (?:way|side|direction)\b)", re.I)
+NAMES_IT = re.compile(r"\b(?:over|onto|across) (?:an?|the|my|your|his|her|their|that|this|those|these) "
+                      r"(?!(?:and|then|now|please|too|again|for|to|with|if|when)\b)\w", re.I)
 NOT_OVER = f"your feet do not come up high enough to step over anything. {OR_ACROSS}"
+TOO_HIGH = "your feet do not come up high enough to step over {}. You walk across flat things, like a cable, and nothing else"
+TAKEN_AWAY = re.compile(r"\b(?:away|gone|moved|removed|took|taken|free|clear)\b", re.I)
+NOT_THAT_WAY = r"\b(?:not|don['’]?t) (?:try|do|go|walk|step|risk|bother)\b"
+NO_TO_IT = re.compile(rf"{NOT_THAT_WAY}|\b(?:no|nope|nah|stop|wait|leave it|never ?mind|forget it|(?:rather|better) not)\b",
+                       re.I)
 ALL_THE_SAME = re.compile(
-    r"^(?!.*\b(?:away|gone|moved|removed|took|taken|free|clear|a?round|past|beside|side|left|right|(?:not|don't) (?:try|do|go"
-    r"|walk|step|risk|bother))\b).*"
+    rf"^(?!.*(?:{TAKEN_AWAY.pattern}|{NOT_THAT_WAY}|\b(?:a?round|past|beside|side|left|right)\b)).*"
     r"\b(?:try|any ?way|all the same|regardless|even so|nevertheless|do it|go (?:on|ahead)|come on|risk|dare|yes|yeah|sure"
     r"|ok(?:ay)?|of course)\b", re.I)
 ACROSS = 5  # steps, and then his heels are behind it as well
+BEHIND_YOU = ("you have come across {}, and it lies behind you now. You go backwards and do not see it, so it throws you over "
+              "more easily than on the way here. Say so, in a few words")
 ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"} | dict.fromkeys(QUICK_TURNS, "turn")
 ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
 LEADS = {*WAYS, *TURNS} - {BACK}  # the next way: one of these
@@ -540,6 +555,10 @@ A_THING = re.compile(r"\bwhere(?:['’]s| is| are| did i (?:put|leave))\b(?! (?:
 # red ball he looked all around, 12 s, where `find_thing` takes 4 and knows how far away it is, 4 of 12 times (2026-12-29)
 HAS_THAT = ("for that you have taught yourself `{}`: call `ability` with that name now. Only if it is not what they want, call "
             "`{}` once more")
+# "Walk like a zombie and moan." "I'm building the moan. One moment.", and not a step, 1 of 2 times (2027-01-02)
+HAS_BOTH = ("you can do both already: call `act` with `{}` now, and with it `ability` with the name `sound` for what they are "
+            "to hear. Only if that is not what they want, call `{}` once more")
+IS_HEARD = re.compile(r"\b(?:aloud|loudspeaker)\b", re.I)
 # "Can you turn any quicker than that?" "No. That is my limit." And "You walk too slowly" got a question back, or he set his
 # fast walk in the place of the other one. But he can look for a better way (2026-12-29)
 TOO_SLOW = re.compile(r"\b(?:too|so) slow(?:ly)?\b|(?<!can )(?<!could )(?<!would )(?<!should )\byou(?:['’]re| are| walk| turn"
@@ -1490,8 +1509,10 @@ class Talk:
         self.coming = "", ""  # with which words he was sent to them last, and in which walk he comes
         # on which way something has lain before him, what, and where he was going
         self.before_it: tuple[int | None, str, str] = None, "", ""
-        self.said_over = ""  # what they had said last when he told them that he can only walk across it
+        self.told_over = False  # they know that he can only walk across it
+        self.asks_over = ""  # what they had said last when he asked whether he is to try that
         self.risks_it = False  # they want it all the same, and he is about to try it
+        self.crossed = ""  # what lies behind him since then
         self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
         self.back_m = 0.0  # so far that has brought him, when they want him back from there
         self.took_back: tuple[str, set[str]] = "", set()  # with which words they wanted that, and what
@@ -1981,6 +2002,8 @@ class Talk:
             await asyncio.sleep(0.05)
         if self.saying is text:
             self._was_said()
+            if "?" in text and OVER_IT.search(self.request) and not self.called and self._is_flat():
+                self._asks_to_try()
             if self.to_count and not (self.called or RATHER_NOT.search(text)) and (
                     noted := await asyncio.to_thread(memory_tools.then_too, self.request)):
                 self.called, self.clock_t = True, NEVER
@@ -2009,6 +2032,8 @@ class Talk:
                     await self._next()
                 elif told := self._leaves_it(text):
                     self.promised = told
+                    if told is ASK_ACROSS:
+                        self._asks_to_try()
                     await self.tell(told.replace("{}", text))
 
     def _is_to_come(self, text: str) -> bool:
@@ -2053,6 +2078,8 @@ class Talk:
             self.request)
         if (again or TEACHES.search(self.request)) and self._may_learn() or self._frees_arms(text) is not None:
             return LET_THEM
+        if OVER_IT.search(self.request) and (wish or orders) and not (self.called or self.told_over) and self._is_flat():
+            return ASK_ACROSS  # "I do not step over cables. I would fall.", and no more
         # "The royal wave." "The royal wave. Noted.", and it was called "shown 1" (2027-01-01)
         if time.monotonic() - self.nameless_t < NAMES_S and not (self.called or text.rstrip().endswith("?")) and (
                 NAME_IT.search(self.request) or stems(text) & stems(self.request)):
@@ -2218,8 +2245,8 @@ class Talk:
                         self.acts or self.holds or args.get("keep") or args.get("film") or self.sent_back is self.request) and (
                         args.get("eye") or "head") == "head":
                     result, self.sent_back = TAKE_FIRST, self.request
-                elif self.sent_back is not self.request and (own := self._has_that(name, args)):
-                    result = {"ok": False, "why": HAS_THAT.format(own, name)}
+                elif self.sent_back is not self.request and (why := self._has_that(name, args)):
+                    result = {"ok": False, "why": why}
                     self.sent_back, self.will_see = self.request, False
                 elif name in ("think", "build") and self.sent_back is not self.request and not args.get("about_it") and (
                         steps := self._wants_better()) and not AN_IDEA.search(self.request):
@@ -2360,17 +2387,19 @@ class Talk:
                 return NOT_IN_HANDS
             if {COME, *WAYS} & {*map(move_of, (move, *then))}:
                 over = OVER_IT.search(f"{args.get('how') or ''}. {self.request}")
-                if over and not self.said_over:
-                    self.said_over = self.request
+                if over and not self._is_flat():
+                    return {"ok": False, "why": TOO_HIGH.format(self.before_it[1] or "that")}
+                if over and not self.told_over:
+                    self._asks_to_try()
                     return {"ok": False, "why": NOT_OVER}
                 if WAYS.get(move, "forward") == "forward" and move in (COME, *WAYS) and (
-                        over or self.said_over in [*self.they_said][-4:-1] and ALL_THE_SAME.search(self.request) and not (
+                        over or self._wants_it_tried() and not (
                             move in LIKE and move.partition("_")[2] in self.request.lower())):
                     goal = COME if move == COME else self.before_it[2]  # and then on to them
                     self.comes_as = self.comes_as or self.coming[1] if goal == COME else ""
                     move, then = "walk_forward", [goal] * bool(goal) + [s for s in then if s != goal]
                     args.update(how="", count=ACROSS)
-                    self.risks_it = True
+                    self.risks_it, self.asks_over = True, ""
             if self._seeks_after_a_count() and (move in (COME, FACE, LOOK_AT) or move in TURNS and not ASKS_TO_TURN.search(
                     self.request)):
                 move, then, args["count"] = COME, [s for s in then if s != COME], 0  # he had turned half round, and stood there
@@ -2398,8 +2427,8 @@ class Talk:
             if not self._walks_fast() and not quicker(self.request) and "size" in strides("", self.request):
                 move, *then = [re.sub("^walk_fast", "walk_forward", s) for s in (move, *then)]  # "three big steps"
             args["count"], then = self._as_many(move, int(args.get("count") or 0), then)
-            if move in A_FEW and not args["count"] and not ONLY_ONE.search(self.request):
-                args["count"] = A_FEW[move]
+            if not args["count"] and not ONLY_ONE.search(self.request):
+                args["count"] = A_FEW.get(move) or self._some_steps(move)
             args["count"], then, backs = self._back_each_time(move, args["count"], then)
             how, as_ever, always = str(args.get("how") or ""), False, args.get("always")
             if move in TURNS and not args["count"] and 0 < (deg := angle(how)[0]) <= 360:
@@ -2869,13 +2898,18 @@ class Talk:
 
     def _has_that(self, name: str, args: dict) -> str:
         """What he has taught himself for it, when he is about to build it, or to look all around for something."""
+        what, its = str(args.get("what")), HAS_THAT.format("{}", name)
         if name == "see" and args.get("eye") == "around" and not args.get("keep") and "around" not in self.request.lower():
             if "find_thing" in self.taught and A_THING.search(self.request):
-                return "find_thing"
+                return its.format("find_thing")
         elif name != "build" or args.get("about_it"):
             return ""
+        elif "sound" in self.taught and IS_HEARD.search(what) and not any(
+                p.search(self.request) for p in (ON_A_SIGN, LASTS, TO_BUILD)):
+            shows = next((m["name"] for m in self.body.moves() if "_" in m["name"] and m["name"] in what), "")
+            return HAS_BOTH.format(shows, name) if shows and shows != self.row[1] else its.format("sound")
         asks = re.split(r"(?<=[.!?])\s+", self.request)
-        return next((own for own, a in self.taught.items() if name == "build" and "_" in own and own in str(args.get("what"))
+        return next((its.format(own) for own, a in self.taught.items() if name == "build" and "_" in own and own in what
                      or any(alike(words, ask) >= 0.6 for words in re.findall(r'"([^"]+)"', a["says"]) for ask in asks)), "")
 
     async def _build(self, what: str = "", about_it: str = "", **_more: str) -> dict:
@@ -3694,6 +3728,7 @@ class Talk:
             over, self.risks_it = self.risks_it and move in WAYS, False
             got = self._across(name, count) if over else self.body.call_tool(
                 "act", {"move": name, **({"count": -(-count // (1 + (move == MARCH)))} if count else {})})
+            self.crossed = (self.before_it[1] or "what lay there") if over and got["ok"] else self.crossed
             if got["ok"] and (why := self._gives_up(got.get("job"), s and s.goals)):
                 got = {"ok": False, "why": why}
             elif LIES_THERE.search(got.get("why", "")):
@@ -3721,14 +3756,36 @@ class Talk:
                                you_count=self.aloud and (COUNTS if again else "" if then else COUNTS_NOT))
         return got
 
-    def _by_what(self, why: str) -> str:
-        """What has kept him from it. When something lies there, they decide what he does about it, but not at the edge of a
-        table."""
-        text = to_him(why)
-        if not LIES_THERE.search(why) or kept(run_dir() / "floor.json", {}).get("drop"):
+    def _by_what(self, why: str, goal: str = "") -> str:
+        """What has kept him from it, on his way there. When something flat lies before him they decide what he does about it,
+        but not at the edge of a table."""
+        text, lies = to_him(why), LIES_THERE.search(why)
+        if not lies:
             return text
-        self.said_over = self.request
-        return f"{text}{GIVEN_UP * ('in your way' in text)}. {OR_ACROSS}"
+        self.before_it = None, why[:lies.start()].strip(), goal
+        text += GIVEN_UP * ("in your way" in text)
+        if kept(run_dir() / "floor.json", {}).get("drop") or not FLAT.search(self.before_it[1]):
+            self.asks_over = ""
+            return text
+        self._asks_to_try()
+        return f"{text}. {OR_ACROSS}"
+
+    def _asks_to_try(self) -> None:
+        """He tells them that he can only walk across it, and asks whether he is to try that."""
+        self.told_over, self.asks_over = True, self.request
+
+    def _is_flat(self) -> bool:
+        """Can he walk across what they want him to step over? It is what has stopped him last, or what they call it."""
+        before = self.before_it[1]
+        return bool(FLAT.search(before) or FLAT.search(self.request)) or not (before or NAMES_IT.search(self.request))
+
+    def _wants_it_tried(self) -> bool:
+        """He has asked whether he is to walk across it, and they say yes, at once or a little later. A no ends that, and so
+        does whatever lies there next. "No." "Okay, come here again." was a yes (2027-01-02)."""
+        *lines, last = [s for s, _ in itertools.groupby(self.they_said)] or [""]
+        since = [*itertools.takewhile(lambda s: s != self.asks_over, reversed(lines))]
+        return self.asks_over in lines and len(since) < 3 and bool(ALL_THE_SAME.search(last)) and not any(
+            map(NO_TO_IT.search, since))
 
     def _across(self, walk: str, count: int) -> dict:
         """He tries to get over what lies before him. Only where the floor ends he looks all the same."""
@@ -3848,6 +3905,15 @@ class Talk:
         if n and not walks[0]:
             return n, then
         return count, [f"{its} {n}" if n and i == walks[0] else s for i, s in enumerate(steps)][1:]
+
+    def _some_steps(self, move: str) -> int:
+        """Nobody says how many steps ahead or back: as many as were left of this walk, or three. "Walk normally.", said to a
+        zombie on its way, was a single step, and there he stood, 3 of 4 times (2027-01-02)."""
+        if WAYS.get(move) not in ("forward", "back") or not WALKING.search(self.request):
+            return 0
+        again = self.repeats
+        on = again and self.row[1] == again.move and WAYS.get(again.move) == WAYS[move]
+        return max(SHOWS_STEPS, again.n - again.done if on else 0)
 
     def _each_by_itself(self, steps: list[str], walks: set[str]) -> list[tuple[int, str]]:
         """"A step to the left, and then two big ones ahead" is one walk after the other, each with its own part of what they
@@ -4259,7 +4325,12 @@ class Talk:
             if like := move == COME and self.comes_as:
                 goes["walks"], self.comes_as = {"walk_forward": like}, ""
             self.coming = (self.request, like or "") if move == COME else self.coming
-            return self._turns(ALL_OF_HIM[move], then, partial(go, **goes), **{"in_the_walk": like} if like else {})
+            more = {"in_the_walk": like} if like else {}
+            if move == HOME and self.crossed:
+                behind, self.crossed = self.crossed, ""
+                if not any(map(TAKEN_AWAY.search, self.they_said)):
+                    more["but"] = BEHIND_YOU.format(behind)
+            return self._turns(ALL_OF_HIM[move], then, partial(go, **goes), **more)
         (doing, was, end, t, _), now, s = self.last_turn, time.monotonic(), self.body.now()
         (pace, _, side), at, came = move.partition("_"), s.heading if s else 0.0, 0.0
         if not count and side in doing and (doing != TURNS[move] or self.at_his_best) and now - t < LATELY_S:
@@ -4321,7 +4392,7 @@ class Talk:
             text = "You stand in front of your human now." + self._quickly_there(COME, **goes)
             return True, text if got["walked_cm"] else "Your human is right in front of you already, so you have not walked."
         return False, (f"You have walked {got['walked_cm']:.0f} cm to your human and are not there yet" if got["walked_cm"] else
-                       "You have not walked to your human") + f": {self._by_what(got['why'])}"
+                       "You have not walked to your human") + f": {self._by_what(got['why'], COME)}"
 
     def _quickly_there(self, goal: str, quick: bool = False, walks: dict = {}) -> str:
         """With longer steps than his usual ones he was quicker on the way there, too, and with shorter ones he was not."""
@@ -4338,7 +4409,7 @@ class Talk:
                 text += " From here you can walk again as far as your cable goes."
             return True, text
         return False, (f"You {f'have walked {went} cm and ' if went else ''}are not back at your place: "
-                       f"{self._by_what(got['why'])}")
+                       f"{self._by_what(got['why'], HOME)}")
 
     def _to_what(self, steps: list[str]) -> list[str]:
         """"Dance": to what plays in the room when he hears its beat, or when they speak of it, and to the song that he plays

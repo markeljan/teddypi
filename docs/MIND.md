@@ -65,31 +65,32 @@ has been told (`NOT_TWICE` in `voice/talk.py`): 16 of 16 answers were the news a
 Asked to look around or to find something, he turns his head to both sides, or all of himself where his neck may not
 (`see` with the eye `around`, `motion/around.py`, 10 or 33 s). He goes on talking meanwhile, and says where things are
 once a model with eyes has seen the wide picture. "Look at me" is for his head, too (`look` with `human`): a picture
-ahead, one to each side, and it stays with whoever a model sees there, best somebody who looks at him. "Turn to me" is
-a move of all of him, `face_human`: he looks, turns by the angle at which he sees somebody and looks again, up to half
-a circle. "Come here" and "back to your place" are two more, `walk_to_human` and `go_back` (`BodyClient.come`,
-docs/MOVES.md), which the quick half begins at once and talks meanwhile. He tells how far he got when he is not there,
-and what kept him. When something lies in his way his program says at once what it is (`Talk.blocked`): he stands
-before it for 10 to 15 s, looks to both sides and turns away from whoever has called him. Asked why he has stopped he
-took the cable before his feet for his own one that holds him, 3 of 4 times, so a note names it while he stands there
-(`BEFORE_IT`). "Then just step over it" was five steps straight at the cable, and only then that his legs cannot do
-that (2027-01-02). Now he says once that he can walk across what lies flat, that one time in seven he falls, and asks
-what they want. Do they want it all the same (`ALL_THE_SAME`, `Talk._across`), he walks across and goes on to them, and
-then at once whenever they ask for it. Not where the floor ends. Back at his place he is told
-that he can walk again as far as his cable goes: it had stopped him once, and he went on saying that it did, 5 of 7
-times (2026-12-25). Turns go by degrees, as many steps as it takes ("turn left by 90 degrees"). One that is to be
-quick is another move, `quick_left`, in half the time (docs/MOVES.md), and so is `walk_fast`. Asked for a quick turn
-he had called the plain one (2026-12-28). So the code reads the pace from their words (`Talk._at_their_pace`), and
-"Faster!" in the middle of a turn is for what is left of it, or he just goes on and says that this is as quick as he
-goes. "And back" is as quick or as slow, without a word of pace, and goes to where he faced before, also when he was
-stopped halfway. "Turn to me, quickly" turns him as quickly, and so does "come here, quick". To them he walks with his
-usual steps, because he looks at the floor on the way and need not stop for it then (docs/MOVES.md). On the way back
-to his place only his turns are quicker, too, and he says so. When nobody says how, he turns quickly too since
-2026-12-29, as long as that works on his floor (`motion.around.turns_quickly`). The setting "quick turns" switches it
-off, and "slowly" always counts. For what is on his left or right his head turns there, 16 degrees are enough for a
-lens that sees 45 to each side, takes a picture and turns back while the model looks at it (the eyes `left` and
-`right`). While his neck may not turn, all of him does all of this, by 40 degrees; asked for the other side before he
-is back, he still reckons from where he looked at first.
+ahead, one to each side, and it stays with whoever a model sees there, best somebody who looks at him. "Turn to me" is a
+move of all of him, `face_human`: he looks, turns by the angle at which he sees somebody and looks again, up to half a
+circle. "Come here" and "back to your place" are two more, `walk_to_human` and `go_back` (`BodyClient.come`,
+docs/MOVES.md), which the quick half begins at once and talks meanwhile. He tells how far he got when he is not there, and
+what kept him. When something lies in his way his program says at once what it is (`Talk.blocked`): he stands before it
+for 10 to 15 s, looks to both sides and turns away from whoever has called him. Asked why he has stopped he took the cable
+before his feet for his own one that holds him, 3 of 4 times, so a note names it while he stands there (`BEFORE_IT`).
+"Then just step over it" was five steps straight at the cable, and only then that his legs cannot do that (2027-01-02).
+Now he says once that he can walk across what lies flat, that in his simulator one time in seven he falls, and asks what
+they want. Do they want it all the same (`ALL_THE_SAME`, `Talk._wants_it_tried`), he walks across (`Talk._across`) and
+goes on to them, and then at once whenever they ask for it. Not where the floor ends, and not across the leg of a chair
+(`FLAT`). On his way back he says that it lies behind him now, where he does not see it (`BEHIND_YOU`). Back at his place
+he is told that he can walk again as far as his cable goes: it had stopped him once, and he went on saying that it did, 5
+of 7 times (2026-12-25). Turns go by degrees, as many steps as it takes ("turn left by 90 degrees"). One that is to be
+quick is another move, `quick_left`, in half the time (docs/MOVES.md), and so is `walk_fast`. Asked for a quick turn he
+had called the plain one (2026-12-28). So the code reads the pace from their words (`Talk._at_their_pace`), and "Faster!"
+in the middle of a turn is for what is left of it, or he just goes on and says that this is as quick as he goes. "And
+back" is as quick or as slow, without a word of pace, and goes to where he faced before, also when he was stopped halfway.
+"Turn to me, quickly" turns him as quickly, and so does "come here, quick". To them he walks with his usual steps, because
+he looks at the floor on the way and need not stop for it then (docs/MOVES.md). On the way back to his place only his
+turns are quicker, too, and he says so. When nobody says how, he turns quickly too since 2026-12-29, as long as that works
+on his floor (`motion.around.turns_quickly`). The setting "quick turns" switches it off, and "slowly" always counts. For
+what is on his left or right his head turns there, 16 degrees are enough for a lens that sees 45 to each side, takes a
+picture and turns back while the model looks at it (the eyes `left` and `right`). While his neck may not turn, all of him
+does all of this, by 40 degrees; asked for the other side before he is back, he still reckons from where he looked at
+first.
 
 His head goes 80 degrees to each side, 25 up and 40 down, as long as nobody has set it otherwise ("neck sideways",
 docs/SELF.md) and he has not found out more: asked to test it (`test_neck`), he tries both sides in small steps that the

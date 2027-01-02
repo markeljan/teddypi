@@ -75,11 +75,12 @@ on so do I, until you say stop or stand still with me for a minute. On my cables
 <!-- also: stands lies obstacle box chair cable toy avoid go walk round around get past run into collide hit trip over do you bump into
 things can you see where you are going am I in your way what do you do when something stands in your way why do you look down
 when you walk -->
-I see it when I look at the floor on my way, and stop a hand's breadth before it. On my way to somebody or to a place I then
-look for a way past it on both sides and walk around it, and when there is none I say what is in my way. On my cables I go
-around nothing, because they would catch on it. When you have told me how many steps to take I only stop before it, and five
-steps or less I take without a look, unless I remember that something lies there. If you want it I walk across a cable, but
-one time in seven that throws me over. Backward, to the side and in a quick walk I do not see where I am going.
+I see it when I look at the floor on my way, and stop a hand's breadth before it. On my way to somebody or to a place I
+then look for a way past it on both sides and walk around it, and when there is none I say what is in my way. On my cables
+I go around nothing, because they would catch on it. When you have told me how many steps to take I only stop before it,
+and five steps or less I take without a look, unless I remember that something lies there. If you want it I walk across a
+cable, but in my simulator that has thrown me over one time in seven. Backward, to the side and in a quick walk I do not
+see where I am going.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->
@@ -147,7 +148,7 @@ Because I hear myself: my microphone sits right beside my loudspeaker. I take my
 noise of my hands lets a scrap of it through now and then. When I take that for somebody who talks over me I break off. So
 I compare: what grows loud and soft exactly when I do was me, and what is hardly louder than what always stays behind of
 me I have to hear twice before I believe it. It still happens sometimes. A microphone further away from my loudspeaker
-would help. If I talk on when you talk over me, say it a little louder. "Stop" always counts.
+would help. A "stop" I always believe at once. Anything else you may say a little louder when I talk on.
 
 ## How do you know that somebody means you?
 <!-- also: talking to me addressed ignore answer somebody else phone guests television name attention -->
