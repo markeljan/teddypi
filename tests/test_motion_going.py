@@ -412,11 +412,11 @@ def test_he_walks_only_where_he_has_seen_free_floor():
 
 def lies(body, cm, what, drop=False, gone=lambda: False):
     """So far before where his toes are now something lies, or his table ends. His usual look begins 18 cm before his toes, and
-    the one before that shows him what is nearer. Beyond an edge he sees the floor below, which is free."""
+    the one before that 10: what is nearer his own chest hides. Beyond an edge he sees the floor below, which is free."""
     def ahead(turning, seen, to=None, passing=False, near=False):
         left = cm - 100 * body.x
         ahead.looks.append("near" if near else "passing" if passing else "usual")
-        if gone() or not (0 <= left < 40 if near else way.BLIND_CM <= left < 80):
+        if gone() or not (way.NEAR_BLIND_CM <= left < 40 if near else way.BLIND_CM <= left < 80):
             return Free(40.0 if near else 80.0)
         return Free(left, what, drop=drop)
 
@@ -440,10 +440,33 @@ def test_called_again_he_remembers_what_he_has_stopped_before(monkeypatch, what,
         assert goes().there  # he has looked
 
 
+@pytest.mark.parametrize("taken, free_behind", [(False, True), (True, True), (False, False)])
+def test_what_he_has_stopped_before_he_sees_from_a_step_further_back(monkeypatch, taken, free_behind):
+    """It lies 8 cm before his toes, and his own chest hides it."""
+    body, back = Nods(steps=1.0, cable_m=CABLE), []
+    goes = body.act
+
+    def act(move, *how, **more):
+        if move == BACK:
+            back.append(body.x)
+            if not free_behind:
+                raise BodyError("my cables are behind me")
+        return goes(move, *how, **more)
+    monkeypatch.setattr(body, "act", act)
+    here = Free(8.0, "a black cable", at=(0.0, 0.0, 0.0))
+    going._keeps(here)
+    ahead = lies(body, 8.0, "a black cable", gone=lambda: taken)
+    got = go_to(body, 0.6, 0.0, ahead=ahead)
+    assert back == [0.0] and got.there == taken and (taken or got.why == "a black cable is right in front of me")
+    assert ahead.looks[:2] == (["near", "usual"] if free_behind else []) and (taken or -0.09 < body.x <= 0)
+    if free_behind and not taken:  # from there he sees it, and need not go back any more
+        assert not go_to(body, 0.6, 0.0, ahead=ahead).there and len(back) == 1
+
+
 def test_set_down_by_somebody_or_fallen_he_looks_at_his_toes_before_his_first_step():
     for since, near in ((None, False), ("felt.set_down", True), ("recovered", True)):
         body = Nods(steps=1.0)
-        ahead = lies(body, 9.0, "the edge of the table", drop=True, gone=lambda: not near)  # noqa: B023
+        ahead = lies(body, 12.0, "the edge of the table", drop=True, gone=lambda: not near)  # noqa: B023
         assert since or go_to(body, 0.3, 0.0, ahead=ahead).there
         if since:
             bus.publish(since, {"text": "here I am"})

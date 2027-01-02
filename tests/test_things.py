@@ -9,6 +9,7 @@ import time
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -18,7 +19,7 @@ from teddypi.abilities import AbilityError, things
 from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.motion import around, going, neck, way
-from teddypi.motion.around import View, pixels
+from teddypi.motion.around import View, arrived, pixels
 
 spec = importlib.util.spec_from_file_location("playroom", Path(__file__).parents[1] / "tools/model_eval/playroom.py")
 playroom = sys.modules["playroom"] = importlib.util.module_from_spec(spec)
@@ -26,6 +27,9 @@ spec.loader.exec_module(playroom)
 
 
 HIGH = 0.035  # so high above the floor is the middle of a thing
+HIDES = {False: (74, 73, 72, 71, 68, 65, 59, 48, 30, 25, 20, 18), True: (57, 56, 56, 54, 53, 52, 52, 55, 40, 37, 36, 34)}
+# so many degrees below the horizon his own chest, shoulders and arms begin, 0, 10 ... 110 degrees to his side, when his head points
+# straight ahead and when it is turned to that side (reckoned with the lab's model of him as he stands)
 
 
 class Eyes:
@@ -65,16 +69,20 @@ class He(playroom.He):
         for t in self.room.things:
             if f"is this: {t.name}?" in prompt:
                 far, off = self.room.far(t, at)
-                ahead, left, eye = way.seen_from(view.up, view.pan, view.tilt, None)
-                dx, dy = far * math.cos(math.radians(off)) - ahead, far * math.sin(math.radians(off)) - left
-                u, v, seen = pixels(view, np.degrees(np.arctan2(dy, dx)), np.degrees(np.arctan2(HIGH - eye, math.hypot(dx, dy))))
-                if seen:
-                    out |= {"found": True, "called": t.name, "x": round(u / 0.64), "y": round(v / 0.48)}
-                    near = far - t.half
-                    fu, fv, there = way.spot(view, [near * math.cos(math.radians(off))], [near * math.sin(math.radians(off))])
-                    if there[0]:
-                        out |= {"floor_x": round(fu[0] / 0.64), "floor_y": round(fv[0] / 0.48)}
+                if (at := self._sees(view, far, off, HIGH)) is not None:
+                    out |= {"found": True, "called": t.name, "x": at[0], "y": at[1]}
+                    if (at := self._sees(view, far - t.half, off, 0.0)) is not None:
+                        out |= {"floor_x": at[0], "floor_y": at[1]}
         return out
+
+    def _sees(self, view, far, off, high):
+        """Where in the picture, in thousandths, he sees what is there, so high above the floor. None: nowhere."""
+        ahead, left, eye = way.seen_from(view.up, view.pan, view.tilt, None)
+        dx, dy = far * math.cos(math.radians(off)) - ahead, far * math.sin(math.radians(off)) - left
+        aside, up = np.degrees(np.arctan2(dy, dx)), np.degrees(np.arctan2(high - eye, math.hypot(dx, dy)))
+        u, v, seen = pixels(view, aside, up)
+        free = -up < np.interp(abs(aside), range(0, 111, 10), HIDES[abs(view.pan) > 30])
+        return (round(u / 0.64), round(v / 0.48)) if seen and free else None
 
     def draws(self, view, half=0.0, off=0.0, lines=way.LINES):
         """Whoever asks right after that for what is in this picture means the strip that leads so far to his left."""
@@ -146,12 +154,31 @@ def test_what_is_beside_or_behind_him_he_finds_by_turning(he, x, y):
     assert any(m.startswith("turn_") for m, _ in him.did)
 
 
-@pytest.mark.parametrize("cm", [12, 20, 30])
+@pytest.mark.parametrize("cm", [15, 20, 30])  # nearer than 13 his own chest hides it
 @pytest.mark.parametrize("off", range(-120, 181, 60))
 def test_what_lies_right_at_his_feet_he_finds_too(he, monkeypatch, cm, off):
     _neck(monkeypatch, 80)
     him = he(("the red ball", cm / 100 * math.cos(math.radians(off)), cm / 100 * math.sin(math.radians(off)), 0.033))
     assert things.find_thing("the red ball")["how_far"] in {f"about {5 * round(cm / 5 + k)} cm" for k in (-1, 0, 1)}
+
+
+def test_his_head_does_not_come_up_in_the_middle_of_the_next_search(he, monkeypatch):
+    """It looks at what he has found for 20 s. Asked for something else meanwhile he may be looking down again just then."""
+    him = he(("the red ball", 0.16, 0.0, 0.033), ("the plant", 0.3, 0.6, 0.045))
+    timers, more, thinks = [], [], him.points
+    monkeypatch.setattr(things.threading, "Timer", lambda s, does, args=(): timers.append((does, args)) or SimpleNamespace(start=int))
+    assert things.find_thing("the red ball")["found"] and him.head["tilt"] < things.LEVEL
+    looked = him.wish
+
+    def asks(prompt, jpeg):
+        if timers and (before := him.wish) > looked and arrived(him.head["tilt"], things.LOW):  # down again, for the plant
+            does, args = timers.pop()
+            does(*args)
+            more.append(him.wish - before)
+        return thinks(prompt, jpeg)
+    monkeypatch.setattr(things, "_ask", asks)
+    assert things.find_thing("the plant")["found"] == "the plant"
+    assert more == [0] and len(timers) == 1  # the second one's own
 
 
 def test_he_does_not_look_elsewhere_while_a_model_still_thinks(he, monkeypatch):

@@ -36,7 +36,7 @@ from concurrent.futures import Future, wait
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Thread, get_ident
+from threading import Thread, get_native_id
 
 import numpy as np
 
@@ -131,8 +131,9 @@ class Ended(Exception):
 
 
 def sender() -> str:
-    """Who sends him on an errand, for the event `errand`: this thread of this program."""
-    return f"{os.getpid()}-{get_ident()}"
+    """Who sends him on an errand, for the event `errand`: this thread of this program. (`get_ident` is that of a thread before it
+    as soon as that one has ended.)"""
+    return f"{os.getpid()}-{get_native_id()}"
 
 
 class NoNeed(Exception):
@@ -239,12 +240,13 @@ class Turning:
         does = bus.recent("moving", n=1, max_age_s=FORTY_S)
         return gait.startswith(TOLD) and bool(does) and does[0].data.get("gait") == gait
 
-    def another(self) -> bool:
-        """Somebody has sent him on another errand since."""
+    def another(self, over: float | None = None) -> bool:
+        """Somebody has sent him on another errand since. over: this one has ended at that time, so the next one may come from
+        the same thread."""
         if self._sent is None:
             return False
-        newest = bus.recent("errand", n=1, max_age_s=time.monotonic() - self._sent)
-        return bool(newest) and newest[0].data["by"] != self._me
+        newest = bus.recent("errand", n=1, max_age_s=time.monotonic() - (over or self._sent))
+        return bool(newest) and (over is not None or newest[0].data["by"] != self._me)
 
     def anew(self) -> None:
         """He goes on from here with something new: ahead is where he faces now, and what somebody has had him do or look at
@@ -572,14 +574,14 @@ class Turning:
             with suppress(BodyError):
                 self.glance(**goes)
 
-    def let_go(self) -> None:
+    def let_go(self, over: float | None = None) -> None:
         """Somebody wants something else of him. His head, which looks at the floor only for this, comes up when that is over,
-        unless they want it higher or lower themselves. To one side is neither."""
+        unless they want it higher or lower themselves. To one side is neither. over: when it was over, some time ago."""
         low = min(self.tilt, self._aimed)  # has it only begun to go down his daemon would let it go on some time
         if self._wish is not None and low < self.level - THERE_DEG:
             with suppress(BodyError):
                 head = self.body.teddyd.state()["head"]
-                aside = head["goal_deg"]["tilt"] == round(self._aimed, 1) and not self.another()
+                aside = head["goal_deg"]["tilt"] == round(self._aimed, 1) and not self.another(over)
                 self.body.look(tilt=self.level, after=head["wish"] if aside else self._wish)
 
     def _goes(self, pan: float, tilt: float | None) -> dict[str, float]:

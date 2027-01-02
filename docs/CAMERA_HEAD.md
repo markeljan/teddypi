@@ -30,7 +30,7 @@ it, 43 to the left and 33 to the right. What that shows him, by what his neck is
 | 0 | from 55 cm | looking around and for people (`motion/around.py`, `LEVEL_DEG`); of somebody 1.5 m away up to the belt |
 | -16 | from 30 cm | looking for a thing (`abilities/things.py`), and at the carpet to know where he stands |
 | -32 | from 17 cm to 2.2 m | whether the way is free (`motion/way.py`) |
-| -45 | from 8 cm to 0.9 m | right before his toes, as near as he can see (`motion/way.py`, `near`), and for whoever asks him to look at his feet |
+| -45 | from 8 cm to 0.9 m | right before his toes, as near as he can see (`motion/way.py`, `near`), for a thing that lies there (`abilities/things.py`, `LOW`, and the ball before he kicks it), and for whoever asks him to look at his feet |
 | -51, -55 | from 10 and 12 cm to 0.6 m | nobody should: his own chest is before his eyes |
 
 **His own body is in his pictures** when his head is lower than -43, and to his sides sooner: with his head 50 degrees aside his

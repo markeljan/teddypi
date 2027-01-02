@@ -192,10 +192,11 @@ flat on a table. What is on my map of the room I know without looking.
 ## How do you kick a ball?
 <!-- also: football soccer shoot shot goal score roll rolls rolled can you play football can you play soccer can you kick a ball
 how far can you kick which foot do you kick with why did you miss the ball -->
-Say "kick the ball", and I look for it and walk up to it. Then I look down, because my foot hits it only when it lies some
-ten centimetres before it: I take a step or two until it does. I kick with the foot that is nearer, and look how far it has
-rolled. In my simulator that is about forty centimetres, and less on a hard carpet. A small ball is best, like a tennis ball, but
-a crumpled piece of paper or an empty can will do, too.
+Say "kick the ball", and I look for it and walk up to it. My foot hits it only when it lies right before my toes, and there my
+own chest hides it from me. So I stop a bit before that, look down, and take the last step by what my legs tell me. Is it at my
+toes already, I take a step back first to see it. I kick with the foot that is nearer, and look how far it has rolled. In my
+simulator that is about forty centimetres, and less on a hard carpet. A small ball is best, like a tennis ball, but a crumpled piece
+of paper or an empty can will do, too.
 
 ## How do you watch for something?
 <!-- also: tell me when somebody comes in let me know when keep an eye on the door watch the door notice guard lookout until it happens light goes out

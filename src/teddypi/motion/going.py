@@ -55,7 +55,7 @@ from teddypi.core.paths import run_dir
 from teddypi.motion import usual
 from teddypi.motion.around import (THERE_DEG, TICK_S, UNKNOWN_M, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
                                    measured, remember, spot_from, towards)
-from teddypi.motion.way import ASIDE_DEG, BLIND_CM, HALF, TILT, TOES, Free, past
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, HALF, NEAR_BLIND_CM, TILT, TOES, Free, past
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
@@ -462,20 +462,25 @@ class Floor:
         self.missed, self.lost, self.told = 0, 0, 0.0  # looks in a row that showed nothing, no feet; when he told his legs
         self.step = math.inf, (math.inf, math.inf)  # when and where he had come a step further
         self.wrong: Exception | None = None  # why he does not see the floor
-        off = towards(self.stands, to)[1]
-        known = free is not None and (_at_his_toes(free) or abs(off - free.off) <= OFF_DEG)
-        if not known or not free.what and free.cm < AGAIN_CM:
+        off, warned = towards(self.stands, to)[1], False
+        known = free if free and (_at_his_toes(free) or abs(off - free.off) <= OFF_DEG) else None
+        if not known and (lies := _hidden(self.stands, off)):
+            try:  # from a step further back he sees whether it is still there
+                _walk(turning, BACK, NEAR_BLIND_CM + STOPS_CM - lies.cm)
+                self.stands = _now(turning.body).place
+                off = towards(self.stands, to)[1]
+            except BodyError:  # he can't go back
+                known = lies
+        if not known or not known.what and known.cm < AGAIN_CM:
             toes = Look(partial(ahead, near=True), turning, to) if not known and _first_his_toes(self.stands, off) else None
             self.look = Look(ahead, turning, to)
             self.stands = self.look.at
             begins = 0 if rounds and turning.past else UNREAD_CM  # beside what he walks round he does not walk before he sees
-            free = Free(max(begins + SPARE_CM, free.cm if known else 0.0), off=_clip(off, ASIDE_DEG))
+            known = Free(max(begins + SPARE_CM, known.cm if known else 0.0), off=_clip(off, ASIDE_DEG))
             with suppress(BodyError):  # he can't make it out: then he begins as ever
-                free = toes.free() if toes else free
-            warned = toes is not None and not free.what and kept(_last(), {}).get("drop", False)
-        else:
-            warned = False
-        self.free, self.began = replace(free, at=self.stands), self.stands[:2]
+                known = toes.free() if toes else known
+            warned = toes is not None and not known.what and kept(_last(), {}).get("drop", False)
+        self.free, self.began = replace(known, at=self.stands), self.stands[:2]
         if warned:  # he has seen an edge there. One look may miss it, so two have to say that there is none
             self._take()
 
@@ -783,8 +788,20 @@ def _first_his_toes(at: tuple, off: float) -> bool:
     stopped before the last time lies there, or somebody has set him down since, perhaps on a table, or he has fallen and got
     up again, perhaps over something that is still there."""
     last = kept(_last(), {})
-    return (bool(bus.recent("felt.set_down", "recovered", n=1, max_age_s=time.monotonic() - last.get("mono", 0.0)))
-            or _ends(last, at, off) < (UNREAD_CM + EDGE_CM if last.get("drop") else BLIND_CM + STOPS_CM))
+    return _elsewhere(last) or _ends(last, at, off) < (UNREAD_CM + EDGE_CM if last.get("drop") else BLIND_CM + STOPS_CM)
+
+
+def _hidden(at: tuple, off: float) -> Free | None:
+    """What he stopped before the last time, when it lies so near on that way now that his own chest hides it."""
+    last = kept(_last(), {})
+    if -STOPS_CM < (cm := _ends(last, at, off)) < NEAR_BLIND_CM and not _elsewhere(last):
+        return Free(cm, last["what"], off=off, drop=last["drop"])
+    return None
+
+
+def _elsewhere(last: dict) -> bool:
+    """He was set down or has fallen since, and does not know any more where that lies."""
+    return bool(bus.recent("felt.set_down", "recovered", n=1, max_age_s=time.monotonic() - last.get("mono", 0.0)))
 
 
 def _ends(last: dict, at: tuple, off: float = 0.0) -> float:

@@ -28,7 +28,10 @@ from teddypi.motion.around import (
     LEVEL_DEG, THERE_DEG, Ended, NoNeed, Turning, View, _jpeg, _now, arrived, beside, sight, spot_from, towards)
 
 LEVEL = -16.0  # of his head: like that he sees the floor from 35 cm on, and what stands on a low table
-LOW, HIGH = -51.0, 30.0  # and so far down and up he looks at a thing
+LOW, HIGH = -45.0, 30.0  # and so far down and up he looks at a thing. Lower than that his own chest is before his eyes
+STRAIGHT_DEG = 25.0  # further to a side than that his own shoulder hides what he would see when he looks down
+BACK_CM = 8  # what lies right at his toes he sees when he has stepped back so far,
+CLOSE_DEG = 62.0  # and what lies close beside his feet when he has turned so far
 SEES_DEG, ON_DEG = 73.0, 68.0  # so wide is what he sees at once, and the next look is at most so far to the side of the last one
 NEW_DEG = 25.0  # less than this to the side of it he sees too little that is new
 ABOUT_DEG = 10.0  # so near to where it should look his head need not move for it
@@ -162,7 +165,7 @@ def looking(stays: bool = False) -> Generator[Eyes]:
             raise AbilityError(str(e)) from e
         raise
     if not stays:
-        up = threading.Timer(LOOKS_S, eyes.let_go)
+        up = threading.Timer(LOOKS_S, eyes.let_go, [time.monotonic()])
         up.daemon = True
         up.start()
 
@@ -171,6 +174,7 @@ def _looks(eyes: Eyes, soon: Callable[[View], bool] | None = None) -> Iterator[V
     """All that he can see from here, picture by picture: ahead, with his head to both sides, and then his feet turn him on to
     the side where his head points already. From there on he looks straight ahead: to the side and back his head takes longer
     than they do. On his cables he turns only as far as his head needs, and where they hold him the other way for the rest.
+    Close beside his feet his own shoulder hides from his head what lies there: on his way round he stops there and looks down.
     None: he is about to turn with his feet, so what was in the pictures so far should be known first. soon: see
     `Turning.glance`."""
     yield (view := eyes._seen())
@@ -218,6 +222,10 @@ def _looks(eyes: Eyes, soon: Callable[[View], bool] | None = None) -> Iterator[V
             feet.pop(0)
             continue
         try:
+            if abs(eyes.heading) < BESIDE_DEG and abs(goal) > CLOSE_DEG + NEW_DEG:
+                eyes.turn_on(side * CLOSE_DEG)
+                yield eyes.ahead(LOW)
+                yield None
             eyes.turn_on(goal)
             by_head = eyes.cables
         except BodyError:  # his cables, or no room: perhaps it goes for half of that, and else the other way
@@ -226,12 +234,18 @@ def _looks(eyes: Eyes, soon: Callable[[View], bool] | None = None) -> Iterator[V
                 eyes.to((eyes.heading + goal) / 2)
             except BodyError:
                 feet.pop(0)
+    if (other := round(eyes.heading / 360) * 360) and abs(eyes.heading) < abs(other) - CLOSE_DEG:
+        yield None
+        with suppress(BodyError):
+            eyes.turn_on(other - math.copysign(CLOSE_DEG, other))
+            yield eyes.ahead(LOW)
 
 
-def seek(eyes: Eyes, what: str) -> Seen | None:
-    """Where it is, or None when he can't see it from here. Wherever he looks he also looks down: it may lie right at his feet.
+def seek(eyes: Eyes, what: str, close: bool = False) -> Seen | None:
+    """Where it is, or None when he can't see it from here. Wherever he stands he also looks down: it may lie before his feet.
     While a model looks at that picture his head comes up again. Then he waits a moment for what they say: to look elsewhere,
-    and back, takes him longer. As soon as one of them has found it his head need not go on."""
+    and back, takes him longer. As soon as one of them has found it his head need not go on. close: where he does not see it
+    ahead of him it most likely lies right at his toes, and his chest hides it. So he takes a step back and looks down again."""
     pool, asked, level = ThreadPoolExecutor(3), [], eyes.level
     eyes.level, early = LEVEL, None  # until he has found it
 
@@ -274,19 +288,28 @@ def seek(eyes: Eyes, what: str) -> Seen | None:
             if got := known(0 if view else None):
                 return got
             if view and arrived(view.tilt, LEVEL):
-                with suppress(BodyError, NoNeed):  # his neck may not go down
-                    asks(nods(LOW))
-                    nods(LEVEL)
+                if straight := abs(view.pan) < STRAIGHT_DEG:
+                    with suppress(BodyError, NoNeed):  # his neck may not go down
+                        asks(nods(LOW))
+                        if not close:
+                            nods(LEVEL)
                 if got := known(SOON_S):
                     return got
+                if straight and close:
+                    close = False
+                    with suppress(BodyError):  # his cables are behind him
+                        going._walk(eyes, going.BACK, BACK_CM)
+                        asks(eyes.ahead(LOW))
+                    if got := known(None):
+                        return got
     finally:
         eyes.level = level
         pool.shutdown(wait=False, cancel_futures=True)
     return None
 
 
-def _find(eyes: Eyes, what: str) -> Seen:
-    if (seen := seek(eyes, what)) is None:
+def _find(eyes: Eyes, what: str, close: bool = False) -> Seen:
+    if (seen := seek(eyes, what, close)) is None:
         threading.Thread(target=_back, args=(eyes,), daemon=True).start()
         raise AbilityError(f"I looked everywhere I can from here, and I don't see {what}")
     _show(seen)

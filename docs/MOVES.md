@@ -708,9 +708,9 @@ that were searched for with a ball that rolls: they pass in 60 and 61 of the che
 18 degrees in the middle, not 22.
 
 **Kicking a ball** (1 January, in the simulator only). "Kick the ball" is the ability `kick_ball` (`abilities/kicking.py`): he
-looks for it, walks up to it, looks down, takes a step or two where it does not lie right, kicks it with the foot that is
-nearer to it, and looks how far it has rolled. A ball with the size, weight and bounce of a tennis ball, 4.5 cm beside his
-middle, in 24 worlds for each place:
+looks for it, walks up to it, looks down, takes the last step by what his legs tell him, kicks it with the foot that is nearer
+to it, and looks how far it has rolled. A ball with the size, weight and bounce of a tennis ball, 4.5 cm beside his middle, in 24
+worlds for each place:
 
 | cm before the middle of his soles | 7 to 9 | 10 | 11 | 12, 13 | 14 | 15 |
 |---|---|---|---|---|---|---|
@@ -725,7 +725,15 @@ middle, in 24 worlds for each place:
   what a search ended with.
 - **He stopped too late.** 64 short walks to a spot, 5 to 16 cm away, all ended 2 to 3 cm behind it, so in half of his tries his
   toes pushed the ball away before he could kick it. Now every walk to a spot stops 3 cm sooner (`going.STOPS_CM`) and ends
-  within 2 cm of it, from 5 to 50 cm. When he comes from further away he stops another 4 cm before that and looks down first.
+  within 2 cm of it, from 5 to 50 cm. When he comes from further away he stops another 7 cm before that and looks down first.
+- **His own chest is before the ball.** Until that evening none of the drawn rooms had his body in its pictures. With it "kick the
+  ball" was hopeless: he looked down as far as his neck goes, where half of the picture is his chest, and a ball that lies right
+  for his foot is behind it. So he stepped to and fro for two minutes and gave up. Now he looks down by 45 degrees (docs/CAMERA_HEAD.md)
+  from 18 cm away, where he sees all of the ball, and walks the last 7 cm. Of what he has before his foot then he sees a third
+  to four fifths, the far side, so it looks up to 2 cm further away than it is: he takes the middle between that and what his
+  legs say. Does he see nothing of it, he knows that it is there.
+- **A ball right at his toes** he sees after a step back, and that is the first thing he tries when he sees none ahead. He takes
+  one, too, when he sees no ball after a kick: it may have missed it.
 - **A quick turn carries him**, and his legs know that to 2 cm. With the ball right beside his foot he has to reckon with it, or
   he stands on the ball. It was up to 12 cm for a quarter turn then, and is 4 since the same afternoon (`Twists.choose`).
 - His toes end 6 cm before the middle of his soles, so a ball nearer than 9 he may push away on his last step. He aims for 11.
@@ -733,8 +741,9 @@ middle, in 24 worlds for each place:
   and on a carpet as hard as his 6 more. 26 kicks, each time with the first one, and no fall. His foot swings 18 to 33 s after
   he was asked when the ball lies before him, after 41 to 44 when it lies beside him and after 58 to 77 when it lies behind
   him. Since he finds things sooner (1 January, 5 pm) it is 36 to 45 s beside him and 44 to 58 behind him, and the ball lay
-  twice as far away: 8 more kicks, each with the first try. On the hard carpet it rolls 20 to 30 cm. Still to be seen on his
-  real body: all of it.
+  twice as far away: 8 more kicks, each with the first try. On the hard carpet it rolls 20 to 30 cm. All that was without his own
+  body in his pictures. With it 19 more, 7 of them on the hard carpet, again no fall and each with the first try: after 3 to
+  32 s when the ball lies before him, 50 to 70 beside and behind him. Still to be seen on his real body: all of it.
 
 **Where the hands go.** On 24 December the desk camera saw only half of what some gestures meant: the hands stopped 2 to
 5 cm short of hip, chest and chin. Now they are there, and in the poses with a hand on the hip too. A hand stops 4 to 12
@@ -1088,14 +1097,16 @@ as the floor below it, and stairs with one even carpet, where only the walls bes
 edge instead of 8 (`going.EDGE_CM`), because every walk takes him some cm further than his legs feel. And he looks for no way round
 it: each further strip of floor that somebody reads for that is one more chance to miss the edge.
 
-**What lies right before his toes** is not in his usual picture, which begins 18 cm away. So he used to stop before a cable, and
-called once more he took his first 16 cm unseen, as always, and walked over it. Since 1 January he keeps where the strip ended the
-last time (`floor.json` in the run directory). When that is where he is to walk now, he looks right before his toes first
-(`way.ahead(near=True)`, -45 degrees: with his head lower his own chest is in the way, docs/CAMERA_HEAD.md), at a strip from 8 to
-40 cm. He does so too when somebody has set him down since, perhaps on a table, and when he has fallen and got up again. That takes
-him 3 to 4 s, and only then. An edge that he knows is there until two looks say that it is not. Told a few steps, for which he does
-not look otherwise, he looks when he knows an edge that way, and stays when there is no room (`going.mind_the_edge`). The whole
-simulated Teddy, called at the edge of a table, stopped with his toes 19 cm before it, and called again he did not take a step.
+**What lies right before his toes** is not in his usual picture, which begins 18 cm away. So he used to stop before a cable,
+and called once more he took his first 16 cm unseen, as always, and walked over it. Since 1 January he keeps where the strip
+ended the last time (`floor.json` in the run directory). When that is where he is to walk now, he looks right before his toes
+first (`way.ahead(near=True)`, -45 degrees: with his head lower his own chest is in the way, docs/CAMERA_HEAD.md), at a strip
+from 8 to 40 cm. He does so too when somebody has set him down since, perhaps on a table, and when he has fallen and got up
+again. That takes him 3 to 4 s, and only then. What lies nearer than 10 cm his own chest hides from him there, too: where he
+knows of something so near, he takes a step back first and sees whether it is still there. An edge that he knows is there
+until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he knows an edge
+that way, and stays when there is no room (`going.mind_the_edge`). The whole simulated Teddy, called at the edge of a table,
+stopped with his toes 19 cm before it, and called again he did not take a step.
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing
