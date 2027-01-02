@@ -128,6 +128,30 @@ def test_lying_down_or_getting_up_takes_him_nowhere_and_then_he_goes_on():
     assert near(him.legs.at, 0.12, 0.0, 0.015)
 
 
+@pytest.mark.parametrize("seconds", [2.0 + 0.16 * n for n in range(9)])
+def test_cut_off_in_the_middle_of_a_step_he_does_not_take_one_foot_for_the_other(seconds):
+    him = Walker(heading=0.0)
+    him.rounds(0.4)
+    him.walk(seconds)
+    him.moving = False  # a newer wish: for a moment nothing plays
+    him.rounds(ROUND_S)
+    start, him.moving = him.legs.at, True
+    him.rounds(2.67)  # two steps with each foot
+    assert near(him.legs.at.since(start), 0.16, 0.0, 0.02), him.legs.at.since(start)
+
+
+def test_turned_round_in_a_fall_he_goes_on_from_the_way_he_faces_now():
+    him = Walker(heading=0.0)
+    him.rounds(0.4)
+    him.legs.rising = lambda: True
+    him.heading = 135.0
+    him.rounds(1.0)
+    him.legs.rising = lambda: False
+    start = him.legs.at  # the next move begins as soon as he is up, before his joints have been read once more
+    him.walk(2.67)
+    assert near(him.legs.at.since(start), 0.16, 0.0, 0.02), him.legs.at.since(start)
+
+
 def test_when_a_joint_is_silent_he_says_that_he_does_not_know():
     him = Walker()
     him.rounds(0.4)

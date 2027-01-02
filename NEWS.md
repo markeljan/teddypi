@@ -6,6 +6,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
 - Right after a move I no longer pause for a moment before I answer your next wish.
+- "Go back." I find my place also after a fall, or when you have sent me somewhere else in the middle of a step.
 - "Walk like a zombie." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a cowboy,
   or somebody very old.
 - "Show me all your funny walks." Or say "from now on walk like a penguin": I do, until you say "walk normally".

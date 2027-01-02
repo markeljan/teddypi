@@ -22,6 +22,7 @@ log = logging.getLogger("teddypi.teddyd")
 SERVOS = (2, 3, 4, 5, 10, 11, 12, 13)
 PARTS = ("hip_roll", "hip_pitch", "knee", "ankle_pitch")
 OTHER_MM = 1.0  # the other foot carries him as soon as it is lower by so much
+EVEN_MM = 5.0  # with both on the floor one may seem higher by so much, as far as his joints and his balance are off
 TWIST, BOTH_MM = 50.0, 8.0  # turning by more degrees a second he twists on both, unless one is higher by so much
 LONGEST_S = 0.5  # after a longer gap between two readings of a joint nobody knows what his leg did meanwhile
 OVER = math.cos(math.radians(45))  # leaning further than this no foot carries him
@@ -76,6 +77,8 @@ class Legs:
         if not was:  # the first round: nothing has been missed
             return
         attitude = s.attitude_at(began)
+        if attitude is not None:  # also where his feet do not count: a fall and the way up from it often turn him round
+            self.at = self.at._replace(turned=attitude[1])
         if attitude is None or any(p is None or began - t > LONGEST_S for t, p in was.values()):
             self._feet, self.lost_t = None, began
             return
@@ -87,7 +90,7 @@ class Legs:
                               p + (now[1] - p) * (began - t) / (now[0] - t) for i, (t, p) in was.items()})
         both = feet(angle, up, heading)
         higher = both[0][2] - both[1][2]
-        if self._feet is None or not s.moving:
+        if not s.moving and abs(higher) < EVEN_MM:  # else a newer wish has cut him off in the middle of a step
             self._level = higher
         if (higher - self._level) * (1, -1)[self._on] > OTHER_MM:
             self._on = 1 - self._on

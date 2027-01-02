@@ -199,7 +199,10 @@ the middle of a quick turn, he was 4 degrees off once he was up again, 19 at wor
 2027-01-01). Before that he counted how far his front had turned, which says nothing while he lies, and was off by 90
 (median of 15 falls), 155 at worst. How far his steps take him his legs tell (`teddyd/legs.py`): the foot that carries
 him stays where it is, so his joints and his balance say how the rest of him moves over it. When a servo was silent for
-half a second meanwhile, his usual step counts, as it was measured in the simulator.
+half a second meanwhile, his usual step counts, as it was measured in the simulator. The foot that carries him is the lower
+one, reckoned from how they were when he last stood on both. Until 1 January 2027 that could be the middle of a step where a
+newer wish had cut him off. Then he counted the wrong foot for the whole next walk, 10 cm of 50 once. And a walk that began
+right after a get-up counted in the direction he had faced before his fall (both together: 3 of 651 simulated walks).
 In 24 simulated worlds, with his joints and his balance 2 degrees off, that was off by (2026-12-28)
 
 | | his usual step | his legs |
