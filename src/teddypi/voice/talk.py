@@ -213,6 +213,8 @@ ROUND = {TURNS[move]: move for move in TURNS if move != BACK}
 TURN_DEG, LOOK_DEG, STEP_DEG = 45, 40, 15  # if nobody says how far; to look aside; of one step
 ROUND_IT = 4  # steps to one side of where he was going, and from there on
 ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
+# On his way to them he stands before it for 10 to 15 s, looks to both sides and turns away from whoever has called him
+IN_MY_WAY, LOOKS_PAST_S = "I see {} in my way. Let me find a way past.", 8
 ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"} | dict.fromkeys(QUICK_TURNS, "turn")
 ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
 LEADS = {*WAYS, *TURNS} - {BACK}  # the next way: one of these
@@ -286,6 +288,7 @@ SET_OR_BUILD = ("If they want something otherwise, do it now: `settings` once mo
                 "can do it. Else tell them the one that they mean, in one short sentence.")
 # "Which model are you?" "Claude, an Opus model": so the first of his settings says that has a model in it (2026-12-29)
 HOW_HE_WORKS = re.compile(r"\b(?:why|explain|how (?:do|does|did|come|are)|what (?:are|do|else|happens|makes)"
+                          r"|missing|what can(?:not|['’]?t| you not)|you can(?:not|['’]?t| not)"
                           r"|(?:which|what) (?:\w+ )?(?:models?|ai|llm|brain|mind))\b", re.I)
 IN_HIS_WORDS = "Answer what they have asked from that, in a sentence or two of your own."
 WHICH = ("Nothing has changed yet. Call `settings` again with the exact name of the one they mean. If it is none of these, "
@@ -3076,6 +3079,16 @@ class Talk:
         await self.hub.pause()
         if self.request is words:  # else they may have said it
             await self.say(asks)
+
+    def blocked(self, what: str) -> None:
+        """Something lies in his way. Whoever waits for him hears what it is, and not only 15 s later that he is not there."""
+        if self.goes_somewhere:
+            self.later(self._tells_why_he_waits(what, time.monotonic()))
+
+    async def _tells_why_he_waits(self, what: str, since: float) -> None:
+        await self.hub.pause()
+        if self.goes_somewhere and time.monotonic() - since < LOOKS_PAST_S:
+            await self.say(IN_MY_WAY.format(what))
 
     def _sees(self, args: dict, question: str, keep: bool, then: list[str]) -> dict:
         """He looks, from where he is now."""

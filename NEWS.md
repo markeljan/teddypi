@@ -10,6 +10,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
   or somebody very old.
 - "Show me all your funny walks." Or say "from now on walk like a penguin": I do, until you say "walk normally".
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
+- When something lies in my way to you I tell you what it is, and look for a way past.
 - When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes before my
   first step.
 - "Let's play rock, paper, scissors." I look at your hand for it. I also know Simon says, hide and seek, red light and

@@ -85,9 +85,9 @@ def _again_and_again(piece: np.ndarray, seconds: float) -> np.ndarray:
 
 @ability
 def sound(of: str = "", seconds: float = 0) -> str:
-    """Play any sound aloud: an animal, the weather, a machine, an instrument, a crowd. of: what is to be heard, in a few exact
-    words, like "a lion roaring close by". seconds: 600 for what is to go on, like rain, or the sea while they read, else only
-    if they say how long. To end one: `stop`."""
+    """Play any sound aloud: an animal, a moaning zombie, the weather, a machine, an instrument, a crowd. of: what is to be
+    heard, in a few exact words, like "a lion roaring close by". seconds: 600 for what is to go on, like rain, or the sea
+    while they read, else only if they say how long. To end one: `stop`."""
     if not (of := " ".join(of.split())):
         raise AbilityError("they have to say which sound")
     if not 0 <= seconds <= LONGEST_S:

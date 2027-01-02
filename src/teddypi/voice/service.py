@@ -1105,7 +1105,7 @@ class Hub:
         self.senses = True
         loop = self._loop = asyncio.get_running_loop()
         bus.subscribe("felt", "moving", "moved", "stopped", "fell", "recovered", "dreamed", "dreaming", "practised",
-                      "practising", "learned", "warn", "home", "seen", "built", "did", "broke", "skill_saved",
+                      "practising", "learned", "warn", "home", "seen", "built", "did", "broke", "skill_saved", "blocked",
                       on_event=lambda ev: loop.call_soon_threadsafe(self.on_event, ev))
 
     def on_event(self, ev: bus.Event) -> None:
@@ -1117,7 +1117,9 @@ class Hub:
             self.play_along(ev)
             if self.live.talk:
                 self.live.talk.body_says(ev)
-        if ev.topic in ("moving", "stopped"):
+        if ev.topic == "blocked" and self.live.talk:
+            self.live.talk.blocked(str(ev.data.get("what") or "something"))
+        if ev.topic in ("moving", "stopped", "blocked"):
             return
         if ev.topic == "skill_saved" or ev.topic == "dreamed" and ev.data.get("effect") == "dance":
             self.new_dance.set()

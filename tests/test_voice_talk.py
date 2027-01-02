@@ -5928,6 +5928,29 @@ def test_all_his_funny_walks_and_back_each_time(walks):
     asyncio.run(run())
 
 
+def test_he_says_what_lies_in_his_way(walks):
+    """He stood before a cable for 10 to 15 s, looked to both sides and turned away from whoever had called him, without a word
+    (2027-01-02)."""
+    async def run():
+        async with walks() as w:
+            past, aloud = threading.Event(), w.h.eleven.read_out
+
+            def comes(**goes):
+                bus.publish("blocked", {"what": "a black cable"})
+                past.wait(5)
+                return {"there": True, "walked_cm": 40.0, "person": None, "why": None}
+            w.talk.body.come = comes
+            await w.go("Come here.", move="walk_to_human")
+            assert await soon(lambda: aloud == ["I see a black cable in my way. Let me find a way past."])
+            assert await soon(lambda: "said aloud: I see a black cable" in str(w.h.eleven.got))  # should they ask him about it
+            past.set()
+            assert await soon(lambda: not w.talk.row[1])
+            bus.publish("blocked", {"what": "a chair"})  # on his way to where somebody has sent him from his page
+            await asyncio.sleep(0.5)
+            assert len(aloud) == 1
+    asyncio.run(run())
+
+
 def test_he_goes_to_them_with_such_steps_and_back_no_further(walks, stretched):
     """What went wrong in ten talks with his real voice (2026-12-29)."""
     async def run():
