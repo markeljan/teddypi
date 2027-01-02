@@ -6,25 +6,26 @@ the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
 - When my joints let go in the middle of a move of my own and I stay on my feet, I straighten up again by myself.
-- "Walk three steps." When I remember that something lies there, I look first and tell you whether it is there still.
-- "Go wander." I have a new list for my time alone: moves I have never done, turns, the way back, a dance of my own.
-- "Practise." I now try out my funny walks as well: three steps from my place, and back.
-- Right after a move I no longer pause for a moment before I answer your next wish.
-- "Go back." I find my place also after a fall, or when you have sent me somewhere else in the middle of a step.
 - "Walk like a zombie and moan." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a
   cowboy, or somebody very old.
-- "Show me all your funny walks." Or say "from now on walk like a penguin": I do, until you say "walk normally".
-- I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
-- When something lies in my way to you I tell you what it is, and look for a way past. You may have me step over a cable,
-  but I may fall.
-- When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes before my
-  first step.
 - "Let's play rock, paper, scissors." I look at your hand for it. I also know Simon says, hide and seek, red light and
   green light, and I spy.
 - You can teach me a move: say "I'll show you a move", move my arms, and let go. I do it after you and keep it under the
   name you give it, or forget it again.
 - "Show me all your waves", and then tell me which of them you like best: "use the second one from now on".
+- "Show me all your funny walks." Or say "from now on walk like a penguin": I do, until you say "walk normally".
 - I can kick a ball that lies on the floor, or an empty can: say "kick the ball".
+- "Then just step over it." When a thin cable lies in my way I walk across it, to you and back. Now and then I trip
+  over it.
+- "Walk three steps." When I remember that something lies there, I look first and tell you whether it is there still.
+- "Go wander." I have a new list for my time alone: moves I have never done, turns, the way back, a dance of my own.
+- "Practise." I now try out my funny walks as well: three steps from my place, and back.
+- Right after a move I no longer pause for a moment before I answer your next wish.
+- "Go back." I find my place also after a fall, or when you have sent me somewhere else in the middle of a step.
+- I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
+- When something lies in my way to you I tell you what it is, and look for a way past.
+- When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes
+  before my first step.
 - "Where is the red ball?" I find it sooner, also behind my back, and I tell you while I still turn my head to it.
 - "Undo what you have changed today" takes back all of it, and I tell you what it was.
 - "Lie down. No, come here." I no longer lie down first: I get up at once and come.
