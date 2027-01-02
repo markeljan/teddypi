@@ -3,8 +3,9 @@
 import re
 import time
 import unicodedata
-from contextlib import suppress
-from threading import Thread
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
+from threading import Lock, Thread
 
 from teddypi.abilities import AbilityError, ability, folder, say, stopped
 from teddypi.core.client import BodyClient, BodyError
@@ -23,6 +24,7 @@ LAST = "last.json"  # the move that he has been shown last, and whether it has n
 SEEN = "you have just done it after them, and they have seen it"
 TURN_S = 4.0  # so long at most his arms wait until he has said that it is his turn
 _told: list[str] | None = None  # what they call it, when they say so while he is still at it
+_one = Lock()  # he learns one at a time
 
 
 @ability
@@ -46,13 +48,19 @@ def learn_move(name: str = "", again: bool = False) -> dict:
     global _told
     told = _told = its if again else []
     try:
-        him.takes_over()
-        way = felt(him, stopped, lambda: _says(BEGIN))
-        _says(MINE, TURN_S)
-        sides = {joint.split("_")[0] for joint in way.joints}
-        move = does(him, shown(way, called, says + ("arms" if len(sides) > 1 else f"{min(sides)} arm")))
-        him.body.lab.save(move, f"shown by hand, {way.t[-1]:.1f} s")
-        keep(folder() / LAST, {"name": called, "t": int(time.time()), "nameless": nameless})
+        with _after_the_last(him):
+            way = felt(him, stopped, lambda: _says(BEGIN))
+            him.still_mine()  # "No, wrong. Let me start over.", just now: then it is not his turn
+            _says(MINE, TURN_S)
+            sides = {joint.split("_")[0] for joint in way.joints}
+            move = does(him, shown(way, called, says + ("arms" if len(sides) > 1 else f"{min(sides)} arm")))
+            if _told is not told:
+                raise Ended("I was given something else to do")  # and he does not keep what was wrong
+            if again:  # the other one waits in the folder `deleted`, should it have been the better one
+                with suppress(BodyError):
+                    him.body.lab.forget(last)
+            him.body.lab.save(move, f"shown by hand, {way.t[-1]:.1f} s")
+            keep(folder() / LAST, {"name": called, "t": int(time.time()), "nameless": nameless})
     except (BodyError, Ended) as e:
         raise AbilityError(str(e)) from e
     finally:
@@ -109,6 +117,18 @@ def forget_move(move: str = "") -> str:
     if name == last:
         (folder() / LAST).unlink(missing_ok=True)
     return f"{name} is gone."
+
+
+@contextmanager
+def _after_the_last(him: Turning) -> Iterator[None]:
+    """"No, wrong.", and he was just trying that one in his head: he does it, and then his arms are loose for the next one. Else
+    his motors came on in their hands."""
+    him.takes_over()
+    with _one:
+        if stopped():
+            raise Ended("I was told to stop")
+        him.takes_over()
+        yield
 
 
 def _says(text: str, wait_s: float = 0.0) -> None:

@@ -44,6 +44,7 @@ from teddypi.mind import accounts, models, pictures, when
 from teddypi.mind.memory import memory
 from teddypi.mind.models import Route
 from teddypi.motion import gait, usual
+from teddypi.motion.around import measured
 from teddypi.motion.beat import Beat, Ears
 from teddypi.motion.grip import TOLD
 from teddypi.motion.neck import RANGE, Look
@@ -3496,7 +3497,8 @@ def test_when_he_only_says_that_he_goes_left_he_does(monkeypatch):
             talk.they_said.append(heard)
             talk.called, talk.n_said = calls, 0
             talk.says(says)
-            await asyncio.sleep(0.05)
+            for _ in range(10):  # the computer may stand still for a moment in between
+                await asyncio.sleep(0.01)
             return went and went[0]
         for heard, move in (("A bit to the left, please.", "turn_left"), ("No, to the right!", "turn_right"),
                             ("Teddy, straight on now.", "walk_forward"), ("Ten more steps.", "walk_forward"),
@@ -4398,6 +4400,56 @@ def test_they_begin_a_lesson_anew(house, monkeypatch):
             await soon(lambda: str(h.eleven.got).count(f"You just said aloud: {teaching.ASKS}") == 2)
             await ask(h, "It's the windmill.", lambda e: e.speaks("The windmill. I like it.", 0.3))
             await soon(lambda: [m for m in h.eleven.got if m.get("text") == lesson.KEEPS_NAME])
+    asyncio.run(run())
+
+
+def test_another_move_is_not_the_same_once_more(house, monkeypatch):
+    """ "Let me show you another one." That was learned in the place of the good one before it, 2 of 3 times. "That's the royal
+    wave.", while they showed it, was lost, 1 of 2 times, and "Up like this, and down." was a name (2027-01-02)."""
+    asked = []
+
+    def do(name, given, **_):
+        asked.append((name, given))
+        return {"ok": True, "still": name == "learn_move"}
+    monkeypatch.setattr(talk, "abilities", SimpleNamespace(do=do, AbilityError=abilities.AbilityError, known=abilities.known))
+
+    async def run():
+        async with house() as h:
+            await ask(h, "Teddy, hello.", lambda e: e.speaks("Hello.", 0.3))
+            his = h.hub.live.talk
+            his.taught = {fn.__name__: {"name": fn.__name__, "says": inspect.cleandoc(fn.__doc__)}
+                          for fn in (teaching.learn_move, teaching.name_move)}
+
+            def over(name):
+                asked.clear()
+                his.did(bus.Event("did", {"ability": "learn_move", "ok": True, "s": 0.0, "says": {"learned": name}},
+                                  mono=time.monotonic()))
+            await ask(h, "I want to teach you something.", lambda e: e.speaks("I am listening.", 0.3))
+            await soon(lambda: [m for m in h.eleven.got if m.get("text") == lesson.LET_THEM])
+            await ask(h, "With my hands.", lambda e: e.calls("ability", name="learn_move"))
+            await his.say(teaching.BEGIN)
+            await asyncio.sleep(1)
+
+            async def makes_one_up(e):
+                got = await e.calls("ability", name="name_move", given="name=arms up and down")
+                assert got["result"]["now"] == lesson.STILL_IN_IT
+            await ask(h, "Up like this, and down.", makes_one_up)
+            await ask(h, "And up again. That's the royal wave.", lambda e: e.speaks("Up again.", 0.3))
+            await soon(lambda: len(asked) > 1)
+            assert asked == [("learn_move", {}), ("name_move", {"name": "royal wave"})]
+
+            over("royal_wave")
+            await ask(h, "Now let me teach you another one.", lambda e: e.calls(
+                "ability", name="learn_move", given="again=true"))
+            assert asked == [("learn_move", {})]
+            over("shown_1")
+            await ask(h, "Good. I'll show you one more.", lambda e: e.speaks("I'm listening.", 0.3))
+            await soon(lambda: len([m for m in h.eleven.got if m.get("text") == lesson.LET_THEM]) == 2)
+            await ask(h, "No, wrong. Let me start over.", lambda e: e.calls("ability", name="learn_move", given="again=true"))
+            assert asked == [("learn_move", {})]  # he has not begun with the new one, and the one before it was good
+            over("shown_2")
+            await ask(h, "I have to correct that one.", lambda e: e.calls("ability", name="learn_move", given="again=true"))
+            assert asked == [("learn_move", {"again": "true"})]
     asyncio.run(run())
 
 
@@ -5812,12 +5864,67 @@ def test_he_comes_to_them_like_somebody_else(walks):
             w.talk.body.come = there
             await comes("Come here like a zombie.", "walk_zombie", how="like a zombie")
             await comes("Now like a penguin.", "walk_penguin", "walk_penguin", count=5)  # he goes on to them
+            await comes("And now like a soldier.", "walk_soldier", "walk_soldier", count=5, after=True)
             over.set()
             await comes("Walk to me like an old man.", "walk_old")
             await comes("Come here.", "")
             await comes("Walk like a cowboy over to me.", "walk_cowboy", "walk_cowboy")
             await comes("Come to me like a soldier.", "walk_soldier", then=["walk_soldier"])
             await ask(w.h, "Come here like a monkey.", like_a_monkey)
+    asyncio.run(run())
+
+
+def test_from_now_on_like_somebody_else(walks):
+    """He set his usual penguin to the penguin, or a "walking place", said "From now on, penguin it is.", and walked as before,
+    2 of 2 times. "Walk normally." was to stand still, 1 of 2 times (2027-01-02)."""
+    async def run():
+        async with walks() as w:
+            await w.go("Walk a bit.", "walk_forward", count=2)
+            for line, walk, tool, args in (
+                    ("From now on walk like a penguin.", "walk_penguin", "settings", {
+                        "about": "usual walk_penguin", "to": "walk_penguin"}),
+                    ("Always walk like a zombie.", "walk_zombie", "settings", {"about": "walking place", "to": "zombie"}),
+                    ("Walk like a soldier from now on.", "walk_soldier", "act", {"move": "walk_soldier", "count": 5})):
+                got = await w.go(line, "walk_forward", tool=tool, **args)
+                assert got["usual walk_forward"] == walk == usual.of("walk_forward") and "you_show_it" in got, line
+            got = await w.go("Be louder, and always walk like a penguin.", tool="settings", about="loudness", to="80")
+            assert "usual walk_forward" not in got and usual.of("walk_forward") == "walk_soldier"
+            got = await w.go("Walk normally again.", "walk_forward", move="stand")
+            assert got["usual walk_forward"] == "walk_forward" == usual.of("walk_forward")
+            await w.go("Now walk properly.", "walk_forward", move="stand")
+            await w.go("Stand as usual.", "stand", move="stand")
+
+            async def in_the_middle(e):
+                w.talk.row = (77, "walk_zombie", [])
+                return (await e.calls("act", move="walk_penguin", count=5, after=True))["result"]
+            assert (await ask(w.h, "And like a penguin?", in_the_middle))["doing"] == "walk_zombie"
+            assert (await ask(w.h, "Now like a penguin!", in_the_middle))["doing"] == "walk_penguin"
+    asyncio.run(run())
+
+
+def test_all_his_funny_walks_and_back_each_time(walks):
+    """Thirty steps ahead in one row, almost two metres, and he had not looked at the floor once (2027-01-02)."""
+    async def run():
+        async with walks() as w:
+            await w.go("Walk a bit.", "walk_forward", count=2)
+            rows = []
+            real = w.talk._begin
+            w.talk._begin = lambda move, count, then: rows.append((move, count)) or real(move, count, then)
+            got = await w.go("Show me all your funny walks.", move="walk_penguin", count=5, then=[
+                "walk_zombie 3", "walk_gorilla"])
+            assert got["in_all"] == "nine" and got["between_them"] == talk.WALKS_BACK
+            assert got["then"][:2] == ["walk_zombie 4", "walk_gorilla 4"] and len(got["then"]) == 8
+            assert await soon(lambda: len(rows) == 17, 20) and {m for m, _ in rows[::2]} == {*LIKE}
+            at = [0.0]
+            for move, count in rows:
+                at.append(at[-1] + count * measured(move) * (-1 if move == "walk_backward" else 1))
+            assert max(at) < 0.35 and min(at) > -0.1
+            assert await soon(lambda: not w.talk.row[1], 20)
+            await w.go("I like the third one. Walk like that from now on.", "walk_gorilla", tool="settings",
+                       about="usual walk_forward", to="walk_soldier")
+            assert usual.of("walk_forward") == "walk_gorilla"
+            got = await w.go("Walk like a zombie, and then like a penguin.", move="walk_zombie", then=["walk_penguin"])
+            assert got["then"] == ["walk_penguin 5"] and "between_them" not in got
     asyncio.run(run())
 
 

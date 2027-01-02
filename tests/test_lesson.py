@@ -2,7 +2,7 @@
 
 import pytest
 
-from teddypi.voice.lesson import as_read, starts_over
+from teddypi.voice.lesson import ANOTHER, TEACHES, as_read, its_name, starts_over
 
 
 @pytest.mark.parametrize("heard", [
@@ -44,3 +44,36 @@ def test_that_is_part_of_the_move_or_about_something_else(heard):
     ("windmill", "It's the windmill.", "Is there any tea left?", "windmill")])
 def test_its_name_as_the_better_ears_have_it(name, heard, read, its):
     assert as_read(name, heard, read) == its
+
+
+@pytest.mark.parametrize("heard, name", [
+    ("That's the royal wave.", "royal wave"), ("Up, down, and up again. That's the royal wave.", "royal wave"),
+    ("This one is the helicopter.", "helicopter"), ("Call it the duck wave, please.", "duck wave"), ("Its name is Bob.", "Bob"),
+    ("And that's called the queen's wave, by the way.", "queen's wave"),
+    ("You can call that one the snow angel.", "snow angel"),
+    ("That one is the wave with both hands.", "wave with both hands"), ("This is my secret handshake.", "secret handshake")])
+def test_what_they_call_it(heard, name):
+    assert its_name(heard) == name
+
+
+@pytest.mark.parametrize("heard", [
+    "That's the hard part.", "That's the way.", "This one is the last one.", "That's the right arm.", "Call it a day.",
+    "You can call it whatever you like.", "Is that the royal wave?", "Don't call it the royal wave.", "That's the best wave.",
+    "Up like this, and down.", "That's how it is called.", "Call me later.", "It's not the royal wave.", "What is it called?",
+    "That's the most beautiful wave.", "This is my move.", "I'll call it something later.", "That's it.", "That's the wave."])
+def test_that_is_no_name(heard):
+    assert not its_name(heard)
+
+
+@pytest.mark.parametrize("heard", [
+    "Let me show you another one.", "Now let me teach you another one.", "I'll show you one more.", "Here's another one.",
+    "I have another one for you.", "I want to show you something new.", "Now I'd like to show you a different wave."])
+def test_it_is_another_move(heard):
+    assert ANOTHER.search(heard)
+
+
+@pytest.mark.parametrize("heard", [
+    "Let me show you one more time.", "No, wrong. Let me start over.", "Let me show you again.", "Show me another one.",
+    "Do another one.", "I won't show you another one.", "That last one was wrong. Let me show you again."])
+def test_it_is_the_same_once_more_or_none(heard):
+    assert not (ANOTHER.search(heard) or TEACHES.search(heard))

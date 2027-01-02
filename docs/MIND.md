@@ -477,7 +477,11 @@ address is what goes on the page, and Google wants the whole of it again after s
   somebody, too (`Talk._as_somebody`), whether he calls for the way to them or only for that walk, and "now like a
   penguin" is the rest of the way. Which of them they mean the code reads from the names and descriptions of his walks
   (`changes.as_who`). "Like a monkey" is none of these: then he is asked once which of his own comes closest, and that is
-  his gorilla.
+  his gorilla. "From now on walk like a penguin" he had set for his usual penguin, or for a "walking place", 2 of 2 times,
+  and walked as ever, so the code makes the setting of it (`Talk._always_as`). At "walk normally" he stood still, 1 of 2
+  times, and "now like a penguin!" came only when the zombie was over, 2 of 4 times (2027-01-02). "Show me all your funny
+  walks" were thirty steps ahead, almost two metres, and for so few at a time he does not look at the floor first. So from
+  three of them on he takes four steps of each, and walks back after it (`Talk._back_each_time`).
 - **"A bit to the left", while he walks.** He had broken off the walk, turned on the spot and forgotten the rest of the
   way. Now he goes on in a curve (op `steer`, docs/CORE.md), and what was to come after his walk still comes. The code
   reads the side, how far and how many steps from their words (`on_his_way` in `voice/changes.py`), whichever tool he
@@ -608,13 +612,19 @@ address is what goes on the page, and Google wants the whole of it again after s
   and nobody noticed any more where his arms went; the third time he did nothing, and his arms would have done after them
   what was wrong. Now his program begins the lesson anew by itself, at the first of these words (`lesson.starts_over`,
   `Talk._from_the_top`). "Up, and up again" is none of them: so people talk while they show it. When they say only after
-  it that it was wrong, the next one takes its place.
+  it that it was wrong, the next one takes its place. "Let me show you another one" was learned in the place of the one
+  before it, which had been a good one, 2 of 3 times (2027-01-02). So the last one makes room only for somebody who begins
+  anew or corrects it (`CORRECTS`), and never after they have spoken of another one (`ANOTHER`); it then waits in the
+  folder `deleted` beside his moves. He learns one at a time: a second lesson begins when he is through with the first, or
+  his motors came on in their hands.
 - **"This one is the helicopter."** was one more lesson for him, 1 of 3 times, or the name went to the move of the lesson
   before. What they call it goes to the move that they are showing him, or have shown him last, and the way the second
   pair of ears has it: "the royal wave" was the "royal way" to his own, 5 of 5 times (`lesson.as_read`). Has it no name
   yet, his program asks "What do you call that?" His voice had not asked, 1 of 15 times, or had said "My turn." once more
   instead, 3 of 12 times. "A new wave" is what the move is to be, and no name. One that he makes up himself he has to keep
-  (`KEEPS_NAME`).
+  (`KEEPS_NAME`). "Up and down, and up again. That's the royal wave.", said while they show it: "Up. Down.", and the name
+  was lost, 1 of 2 times (2027-01-02). So his program notes it, one second after their last word, unless his voice has
+  done it (`lesson.its_name`). "That's the hard part." is no name.
 - **"Let me look."** Asked about the weather he said "A moment. I am looking at tomorrow", and nobody was looking, 2 of 27
   times (2026-12-25). When his answer ends with such a promise, he has used no tool and nothing else is under way, he is
   told so half a second later and does it (`Talk._leaves_it`). It is the same when he only announces a move that they have

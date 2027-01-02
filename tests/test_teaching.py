@@ -2,6 +2,7 @@
 test_motion_taught.py."""
 
 import time
+from threading import Event, Thread
 
 import numpy as np
 import pytest
@@ -50,7 +51,8 @@ def he(monkeypatch, tmp_path):
 
     body = He()
     monkeypatch.setattr(teaching, "BodyClient", lambda: body)
-    monkeypatch.setattr(teaching, "Turning", lambda b: type("Him", (), {"body": b, "takes_over": lambda self: None})())
+    monkeypatch.setattr(teaching, "Turning", lambda b: type("Him", (), {
+        "body": b, "takes_over": lambda self: None, "still_mine": lambda self: None})())
     monkeypatch.setattr(teaching, "felt", felt)
     monkeypatch.setattr(teaching, "does", lambda him, move: body.did.append(move["name"]) or move)
     monkeypatch.setattr(teaching, "_says", lambda text, wait_s=0.0: body.said.append(text))
@@ -105,8 +107,35 @@ def test_what_was_wrong_makes_room_for_what_they_show_him_then(he):
     assert teaching.learn_move(again=True) == learned("royal_wave")
     assert teaching.learn_move("queen's wave", again=True) == learned("queen_s_wave")
     assert names(he) == ["helicopter", "queen_s_wave"] and {*he.said} <= {*eleven.ALWAYS}
+    was = [p.name for p in (user_dir() / "lab" / "deleted").iterdir()]  # whatever had to make room is not lost
+    assert sum(name.startswith("shown_1-") for name in was) and sum(name.startswith("royal_wave-") for name in was)
     teaching.forget_move()
     assert teaching.learn_move(again=True) == learned("shown_1", but=teaching.ASKS)  # nothing to take the place of
+
+
+def test_what_he_was_just_about_to_do_is_wrong(he, monkeypatch):
+    """ "No, wrong. Let me start over.", and he was trying it in his head: he did that as well, kept it, and his motors came on
+    while they moved his arms (2027-01-02)."""
+    thinks, may = Event(), Event()
+    does = teaching.does
+    monkeypatch.setattr(teaching, "does", lambda him, move: thinks.set() or may.wait(5) and does(him, move))
+    got = []
+
+    def lesson(name):
+        try:
+            got.append(teaching.learn_move(name))
+        except AbilityError as e:
+            got.append(str(e))
+    (first := Thread(target=lesson, args=("duck wave",))).start()
+    assert thinks.wait(5)
+    (second := Thread(target=lesson, args=("royal wave",))).start()
+    time.sleep(0.3)
+    assert he.said == [teaching.BEGIN, teaching.MINE]  # their arms would be in his way
+    may.set()
+    first.join(5)
+    second.join(5)
+    assert got == ["I was given something else to do", learned("royal_wave")]
+    assert names(he) == ["royal_wave"] and he.said == [teaching.BEGIN, teaching.MINE] * 2
 
 
 def test_he_learns_it_by_heart(he):

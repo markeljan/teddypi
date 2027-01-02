@@ -8,6 +8,7 @@ the lines with words in quotation marks: those somebody can say to him at once.
 - Right after a move I no longer pause for a moment before I answer your next wish.
 - "Walk like a zombie." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a cowboy,
   or somebody very old.
+- "Show me all your funny walks." Or say "from now on walk like a penguin": I do, until you say "walk normally".
 - I have dreamed up 67 new moves: I circle three times with my hips, squat on one leg, or stand on it for 15 seconds.
 - When I have stopped before a cable or an edge I remember it. Called again, or set down somewhere, I look at my toes before my
   first step.
