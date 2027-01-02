@@ -51,6 +51,7 @@ UPRIGHT, FAR_CM, NEAR_CM = (-1.0, 0.0, 0.0), 120, 60  # so near is what he asks 
 SIDE, WIDE = 1200, 100.0  # pixels and degrees of the straight picture that his lens then bends
 NOISE = 4.0
 CLOSE_M = 0.05, 0.35  # so far before his toes lies what is right before them
+THIN_M = 0.0035  # half as thick as what he may step over at most
 LENS_M, HIM = 0.001, ((0.72, 0.75, 0.78), (0.92, 0.92, 0.9), (0.12, 0.12, 0.13))  # so near to his lens something shows; what he
 # is made of: grey, white, black
 SHOE_M = 0.08
@@ -113,10 +114,10 @@ class Cable(Room):
         far, askew = way.TOES + dice.uniform(*CLOSE_M if near else (0.2, 0.6)), dice.uniform(-0.6, 0.6)
         self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))]
         self.kind = ("cable", "cable", "heap", "hose")[seed % 4]
-        if self.kind == "hose":
-            self.thick = dice.choice((0.005, 0.007, 0.009))
         if self.kind == "heap":
             self.heap = self._heap(dice, far + 0.05, dice.uniform(-0.1, 0.1))
+        else:
+            self.thick = dice.choice((0.005, 0.007, 0.009) if self.kind == "hose" else (0.0015, 0.002, 0.0025, 0.003))
 
     def _heap(self, dice: random.Random, ahead: float, left: float) -> list[tuple[float, float, float]]:
         """The middle of a cable that lies there in a few rings on top of each other: ahead, left, up."""
@@ -169,10 +170,10 @@ def free(room, off: float = 0.0, over: bool = False) -> tuple[int, str]:
                     return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
             if any(math.hypot(x - ahead, y - left) < 0.012 for ahead, left, _ in room.heap):
                 return cm, f"heap of {called(room.ink)} cable"
-            for line in room.cables if not over or room.thick > Room.thick else ():
+            for line in room.cables if not over or room.thick > THIN_M else ():
                 for (ax, ay), (bx, by) in zip(line, line[1:]):
                     if min(ay, by) <= y <= max(ay, by) and abs(ax + (bx - ax) * (y - ay) / (by - ay) - x) < 0.008:
-                        return cm, f"{called(room.ink)} {'hose' if room.thick > Room.thick else 'cable'}"
+                        return cm, f"{called(room.ink)} {'hose' if room.thick > THIN_M else 'cable'}"
     return FAR_CM, ""
 
 
@@ -358,7 +359,7 @@ class He:
     """Stands there and looks down (a stand-in for around.Turning)."""
 
     def __init__(self, room: Room, light: float, tilt: float = way.TILT) -> None:
-        self.room, self.light, self.dice, self.shown = room, light, np.random.default_rng(0), b""
+        self.room, self.light, self.dice, self.shown, self.said = room, light, np.random.default_rng(0), b"", {}
         self.looks(0.0, tilt)  # already
 
     body = SimpleNamespace(now=lambda: SimpleNamespace(place=(0.0, 0.0, 0.0)))
@@ -382,8 +383,8 @@ class He:
     _seen = view
 
     def asked(self, prompt: str, jpeg: bytes, schema: dict = way.FREE) -> dict:
-        self.shown = jpeg
-        return way._ask(prompt, jpeg, schema=schema)
+        self.shown, self.said = jpeg, way._ask(prompt, jpeg, schema=schema)
+        return self.said
 
 
 def past(rooms: dict[int, Room], light: float, out: Path | None, draws: bool) -> int:
@@ -555,6 +556,7 @@ def main() -> int:
     p.add_argument("--step", type=int, default=1)
     p.add_argument("--light", type=float, default=1.0)
     p.add_argument("--draw", action="store_true")
+    p.add_argument("--only", type=int, nargs="+", help="these rooms and no others")
     p.add_argument("--past", action="store_true")
     p.add_argument("--edge", action="store_true")
     p.add_argument("--near", action="store_true")
@@ -577,7 +579,7 @@ def tries(args: argparse.Namespace) -> int:
         return people(args.out, args.draw)
     if args.also:  # before what comes last in the question
         way.ASK, way.WAYS = way.ASK + " " + args.also, way.WAYS.replace(" Answer for each", f" {args.also} Answer for each")
-    seeds = range(args.first, args.first + args.rooms * args.step, args.step)
+    seeds = args.only or range(args.first, args.first + args.rooms * args.step, args.step)
     rooms = [Edge(seed, args.near) if args.edge else Cable(seed, args.near) if args.over else (Near if args.near else Room)(seed)
              for seed in seeds]
     if args.past:
@@ -601,7 +603,7 @@ def tries(args: argparse.Namespace) -> int:
         with ThreadPoolExecutor(2) as pool:  # more do not run at once (mind/models.py)
             said = list(pool.map(look, them))
     off, feet, into, unseen, took, drops, sees = [], [], 0, 0, [], 0, begins(neck.GOES * tilt)
-    beside = []  # of each cable that he may step over: so many cm beside it he sees one, None: not at all
+    cables = []  # of each that he sees: so many mm thick it is, so thick it is to him, so many cm beside it. None: he sees none
     for n, room, he, (got, seconds) in zip(seeds, rooms, them, said):
         cm, what = free(room, over=args.over)
         if args.out:
@@ -622,16 +624,20 @@ def tries(args: argparse.Namespace) -> int:
             f"{at[0]:.2f} m {at[1]:+3.0f}" if at else "none" for at in (there, got.feet))
               + " into it" * wrong + " unseen" * hidden, end="")
         if isinstance(room, Cable):
-            first, last = room.crosses()
-            if room.thick == Room.thick and sees <= first and last < min(cm, lines[-1]):
-                beside.append(min((max(abs(a - first), abs(b - last)) for a, b, _ in got.over), default=None))
-            says = ", ".join(f"{name}, {a:.0f} to {b:.0f} cm" for a, b, name in got.over)
-            print(f"; it lies from {first} to {last} cm, said {says or 'nothing'}", end="")
+            (first, last), mm, over = room.crosses(), round(2000 * room.thick), he.said.get("over", ())
+            if sees <= first and (last < min(cm, lines[-1]) or what.endswith("hose")):
+                near = [(max(abs(one["from_cm"] - first), abs(one["to_cm"] - last)), one["thick_mm"]) for one in over]
+                cables.append((mm, *min(near, default=(None, None))[::-1]))
+            says = ", ".join(f"{one['what']}, {one['from_cm']} to {one['to_cm']} cm, {one['thick_mm']} mm" for one in over)
+            print(f"; it lies from {first} to {last} cm and is {mm} mm thick, said {says or 'nothing'}", end="")
         print()
-    if beside:
-        named = [cm for cm in beside if cm is not None]
-        print(f"\n{len(named)} of {len(beside)} thin cables named; where they lie is right to {np.median(named or [0]):.0f} cm "
+    if cables:
+        thin = [cm for mm, _, cm in cables if mm <= way.THICK_MM]
+        named = [cm for cm in thin if cm is not None]
+        print(f"\n{len(named)} of {len(thin)} thin cables named; where they lie is right to {np.median(named or [0]):.0f} cm "
               f"in half of them, at worst to {max(named, default=0):.0f}")
+        print("how many mm thick, and how thick it is to him: "
+              + ", ".join(f"{mm} {said or '-'}" for mm, said, _ in sorted(cables, key=lambda it: (it[0], it[1] or 0))))
     if off:
         print(f"\nhalf of the answers are off by less than {np.median(np.abs(off)):.0f} cm, nine of ten by less than "
               f"{np.percentile(np.abs(off), 90):.0f}; into it {into} of {len(off)}, and {unseen} more he cannot see; one look "

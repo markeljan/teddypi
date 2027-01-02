@@ -28,7 +28,8 @@ place to 2 or 3 cm, to 5 in nine of ten pictures, and to 9 with his longest stri
 he looks again when he is nearer. In dim light one picture is not enough, so there he has to stop.
 
 Has somebody told him to step over what is in his way, he asks with over=True: then a cable that lies flat does not end the strip,
-and `over` says where it crosses it. For that there is a question of its own, so that it changes nothing about the usual one.
+and `over` says where it crosses it. One that is thicker than THICK_MM ends it all the same: the marks are his ruler. For that
+there is a question of its own, so that it changes nothing about the usual one.
 
     past(turning, "a red box", 38, (1.6, 0.0)).off   # -30.0: so far to his right he gets past the box, 38 cm before his toes
 
@@ -38,6 +39,7 @@ For that he looks at three strips of floor to each side of it, and a model reads
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -73,9 +75,10 @@ from one side of the picture to the other, now and then only as a narrow band. T
 which his lens shows bent."""
 HANDS = """He walks with his hands held out in front of him, so his own arm or hand may reach into the picture from its edge: \
 that is not in his way. Go by the floor beside it and behind it."""
-OVER = """This time he has been told to step over cables. So a cable or a cord that lies flat on the floor and is thinner than a \
-pencil does not end the strip after all: say under "over" where it crosses it, and follow the strip on behind it. One that \
-is thicker, lies in a heap or hangs in the air still ends it."""
+OVER = """This time he has been told to step over cables. So a cable or a cord that lies flat on the floor does not end the \
+strip after all: say under "over" where it crosses it and how thick it is, and follow the strip on behind it. One that lies in a \
+heap or hangs in the air still ends it."""
+THICK_MM = 7  # what is thicker ends it as well: a cable of 8 throws him in 115 worlds of 192 (docs/MOVES.md)
 LIFTED_DEG = -50.0  # of his shoulder: with an arm lifted further ahead than that his hand may be in his picture
 READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
 FREE: dict[str, Any] = {
@@ -101,10 +104,12 @@ GROUND = {"stands_on": {"type": "string", "description": (
 CABLES = {"over": {
     "type": "array", "description": "the cables and cords that he steps over before the strip ends, the nearest first. Empty "
                                     "when there are none",
-    "items": {"type": "object", "additionalProperties": False, "required": ["what", "from_cm", "to_cm"], "properties": {
+    "items": {"type": "object", "additionalProperties": False, "required": ["what", "from_cm", "to_cm", "thick_mm"], "properties": {
         "what": {"type": "string", "description": "in two to five words with the article: \"a black cable\""},
         "from_cm": {"type": "integer", "description": "where it is nearest to him between the two lines, read off the marks"},
-        "to_cm": {"type": "integer", "description": "and where it is furthest from him between them"}}}}}
+        "to_cm": {"type": "integer", "description": "and where it is furthest from him between them"},
+        "thick_mm": {"type": "integer", "description": f"how thick it is. Each mark beside the strip is {1000 * MARK:.0f} mm "
+                                                       "long on the floor: compare it with the nearest one"}}}}}
 
 
 def _first(more: dict, lines: Sequence[int]) -> dict:
@@ -184,11 +189,18 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     said = (ask or _ask)(asks, _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **how)
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")
-    return Free(float(min(lines[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
+    free = Free(float(min(lines[-1], max(0, said["free_cm"]))), said["what"].strip().rstrip("."), said["somebody"],
                 place(view, said["feet_x"] / 1000, said["feet_y"] / 1000) if said["feet_x"] >= 0 else None, view.place, off,
-                bool(said["what"]) and said.get("drop", False),
-                tuple((float(one["from_cm"]), float(max(one["from_cm"], one["to_cm"])), one["what"].strip().rstrip("."))
-                      for one in said.get("over", ())))
+                bool(said["what"]) and said.get("drop", False))
+    for one in sorted(said.get("over", ()), key=lambda one: one["from_cm"]):
+        begins, ends, what = float(one["from_cm"]), float(max(one["from_cm"], one["to_cm"])), one["what"].strip().rstrip(".")
+        if begins >= free.cm:
+            break
+        if one.get("thick_mm", 0) > THICK_MM:
+            thick = what if "thick" in what else "a thick " + re.sub(r"^(?:an?|the) ", "", what)
+            return replace(free, cm=begins, what=thick, somebody=False, drop=False)
+        free.over += (begins, ends, what),
+    return free
 
 
 def _leads(view: View, to: tuple[float, float] | None) -> float:
