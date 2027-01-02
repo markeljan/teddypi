@@ -415,7 +415,8 @@ class He(BodyClient):
     def _state(self) -> dict:
         return {"posture": "standing", "tilt_deg": 1.0, "busy": bool(self.walks), "stop_latched": False, "battery_mv": 12000,
                 "heading_deg": round(self.at[2], 1), "camera": "ok", "torque_on": False,
-                "head": {"locked": {}, "goal_deg": dict(self.goal), "wish": self.wish,
+                "head": {"locked": {}, "goal_deg": dict(self.goal), "head_deg": dict(self.goal), "wish": self.wish,
+                         "head_revision": self.wish, "head_settled_at": self.moved_t,
                          "range_deg": {axis: [*ends] for axis, ends in neck.RANGE.items()}},
                 "tether": self.leash.public() if self.leash else
                 {"on": False, "turned_deg": round(self.at[2] - self.room.start[2], 1)}}
