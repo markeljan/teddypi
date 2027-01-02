@@ -16,7 +16,8 @@ sees nothing, however low his head: his own chest is before his eyes then. To hi
 `past`, up to 25 to 55 cm from his toes. All that is reckoned with the lab's model of him (tools/way_eval.py, `begins`).
 
 Somebody may set him down on a table. There, and at the top of a stair, the strip ends at the edge (`drop`). He may miss it
-where it looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm.
+where it looks the same below, as a stair with one even carpet does, and always when it is nearer to his toes than 18 cm, with
+`near` than 8.
 
 For something else than walking the strip can be wider: `ahead(turning, "lie down on his front", half=0.36)`. Beside his
 toes he sees only 22 cm to his right and 32 to his left, further away more, and never what is behind him.
@@ -61,8 +62,14 @@ of floor that he needs for that. The marks beside it say how many cm it is from 
 picture. Follow the strip from its lower end up: how far does it show nothing but {place}, flat and free? It ends at the \
 first thing that lies or stands in it or reaches into it, however flat, a cable too, where {place} ends, and where it goes \
 down, at the edge of a table or a step of a stair, also when it looks just the same below."""
-HIMSELF = """Along the lower edge of a picture he may see his own chest or shoulder. That is not in his way: begin where the \
-floor begins."""
+HIMSELF = """At the bottom of a picture he may see himself, his own chest or shoulder: smooth, of one color, sometimes a third \
+of the picture and right across the strip. That is not in his way: begin where the floor begins behind it."""
+SET_DOWN = """Somebody may have set him down on a table. Then he has to stay on its top: it comes right behind his own body, \
+from one side of the picture to the other, now and then only as a narrow band. The strip begins on it and ends at its edge, \
+which his lens shows bent."""
+HANDS = """He walks with his hands held out in front of him, so his own arm or hand may reach into the picture from its edge: \
+that is not in his way. Go by the floor beside it and behind it."""
+LIFTED_DEG = -50.0  # of his shoulder: with an arm lifted further ahead than that his hand may be in his picture
 READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
 FREE = {
     "type": "object", "additionalProperties": False,
@@ -80,8 +87,12 @@ FREE = {
                                                      "feet are in the picture"},
         "feet_y": {"type": "integer", "description": "the same from the upper edge, in thousandths of the picture's height"}}}
 
-NEAR = {"free_cm": {"type": "integer", "description": READS.format(NEAR_LINES[-1])}}
-FREE_NEAR = FREE | {"properties": FREE["properties"] | NEAR}
+GROUND = {"stands_on": {"type": "string", "description": (
+    "what he stands on, in two to five words: \"a carpet\", \"the top of a wooden table\". Not his own body at the bottom of the "
+    "picture, but what comes right behind it, from one side to the other")}}  # whoever has to say that first does not take the
+# table under him for a thing in his way
+FREE_NEAR = FREE | {"required": [*GROUND, *FREE["required"]], "properties": GROUND | FREE["properties"] | {
+    "free_cm": {"type": "integer", "description": READS.format(NEAR_LINES[-1])}}}
 WAYS = """The {many} pictures show what Teddy, a robot 37 cm tall, sees when he looks down at the floor around him. This is in his \
 way: {what}. He wants to walk past it and has to stay on {place}. The two yellow lines were drawn over each picture afterwards. \
 Between them is a strip of floor that he could walk on. The marks on the lines say how many cm of the strip it is from the tips \
@@ -140,8 +151,10 @@ def ahead(turning: Turning, wants: str = "walk straight ahead", half: float = HA
     if seen:
         seen()
     asks, how = ASK.format(wants=wants, place=on or settings.place()), {}
+    if any((view.joints or {}).get(f"{side}_shoulder_pitch", 0.0) < LIFTED_DEG for side in ("left", "right")):
+        asks = f"{asks} {HANDS}"
     if near:
-        asks, how = f"{asks} {HIMSELF}", {"schema": FREE_NEAR}
+        asks, how = f"{asks} {HIMSELF} {SET_DOWN}", {"schema": FREE_NEAR}
     said = (ask or _ask)(asks, _jpeg(replace(view, bgr=drawn(view, half, off, lines))), **how)
     if not said["clear"]:
         raise BodyError("I can't make out the floor in front of me")

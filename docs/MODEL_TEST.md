@@ -72,6 +72,33 @@ there is, because so much he keeps away from everything. Half of the answers too
   questions for a way past something at an edge, and then to all 24. One of these ways would have led him over the edge: a table of
   light wood above a floor of the same wood, which both models missed.
 
+**With himself in the picture** they were asked again that evening. Nobody had thought of it before: his chest and his shoulders, as
+the lab's model has them, hide a part of what he sees when he looks right before his toes (`--near`) or for a way past something
+(`--past`), and sneaking he has his hands in front of him. Nearly all answers are those of `claude-opus-5-6` low, the others those of
+`gpt-6.2-sol`. Right is up to 4 cm off, in what he can see at all:
+
+| | before | as he is asked now |
+|---|---|---|
+| a way past something, if there is one | 1 of 6 rooms | 10 of 10 |
+| right before his toes: where a table ends | 4 of 11 | 19 of 20 |
+| where a stair goes down | 10 of 10 | 7 of 7 |
+| cables, things, the end of the carpet | none overlooked in 22 | 27 of 27 (21 with the last wording but one) |
+| his way while he sneaks | 14 of 18 | 17 of 18 |
+
+- He took his own shoulder for what was in his way, and called 37 of 40 strips 0 cm free. One sentence cured that: that he may see
+  himself at the bottom of a picture. Two rooms were wrong even then, because the tool had told him that "a thing, 29 cm tall" was in
+  his way. Told "a yellow box", as he is in truth, he looks for a yellow box.
+- On a table he said "0 cm, a round wooden platform": his lens bends the edge, so he took the table under him for a thing on the
+  floor. Now he is told that somebody may have set him down on one, and the first thing he has to answer is what he stands on
+  (`way.GROUND`). That it is not his own chest had to be said as well, or it was that in 3 of 27 pictures.
+- Sneaking he stopped for his own hand in 4 of 18 pictures, all with a strip that leads aside: "a black object". Now his question says
+  so when he holds an arm up in front of him (`way.HANDS`), and he stops for it no more. What he overlooked then was a cable 12 cm
+  before his toes, half behind his hand: nearer than that look reaches.
+- An edge nearer than 8 cm he does not see: in three such pictures of five he called all 40 cm free.
+- In his usual look nothing of himself shows when his arms hang. He read 11 of 12 tables right there. The twelfth ended 17 cm before
+  his toes, where that picture begins, and he called 77 cm free.
+- None of this has been tried with a picture of the real Teddy yet.
+
 **How far away somebody is** the same model (`claude-sonnet-5-6` low) guesses like this, in metres (31 December, a drawn person of
 1.7 m, `tools/way_eval.py --people`). It saw them in each of the 52 pictures that show anything of them, to the degree where they are,
 also when that was only trousers and shoes. The distance is to their toes; somebody who sits has their body half a metre behind them.

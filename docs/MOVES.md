@@ -481,6 +481,8 @@ What it took:
   worlds. By 35 they have some to spare.
 - With a hand on his hip as in `hands_on_hips` it rubbed there in one world of three, because his torso sways as he walks. Now his
   elbows are 8 degrees further out.
+- Who sneaks sees his own hands in the picture of his way, and the model that reads it took one for a thing in his way in 4 of 18
+  drawn rooms. So its question says that it may be his own whenever he holds an arm up in front of him (`way.HANDS`): then in none.
 
 ## A cable on the floor
 
@@ -1106,7 +1108,9 @@ again. That takes him 3 to 4 s, and only then. What lies nearer than 10 cm his o
 knows of something so near, he takes a step back first and sees whether it is still there. An edge that he knows is there
 until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he knows an edge
 that way, and stays when there is no room (`going.mind_the_edge`). The whole simulated Teddy, called at the edge of a table,
-stopped with his toes 19 cm before it, and called again he did not take a step.
+stopped with his toes 19 cm before it, and called again he did not take a step. In this look a real model read 19 of 20 drawn
+tables right, 7 stairs of 7 and 27 cables and things of 27, once it had to say first what he stands on: before that it took the
+table under him for "a round wooden platform" in his way (docs/MODEL_TEST.md).
 
 **He does not stop for the next look** since 31 December (`going.Floor`). A model takes some 4 s to read such a picture,
 and what throws him is beginning and stopping. So he walks on as soon as he has the first picture: 15 cm, because nothing
@@ -1145,7 +1149,9 @@ simulated Teddy went past a bottle to a spot 1.6 m away in 57 s, a third of it f
 somebody 1.9 m away in 69 s, on a carpet as hard as the real one, and the same way back to his place, without a fall. The
 real model reads those strips as well as the one ahead (31 December, `tools/way_eval.py --past`, 39 drawn rooms with boxes,
 cables and edges in his way): half of 222 were off by less than 1 cm, nine of ten by less than 5, and it called none free
-that was not. (Since 1 January Opus reads them, and called none free in 178 that was not.) At first he asked about the
+that was not. (Since 1 January Opus reads them, and called none free in 178 that was not. His own shoulder hides the near end of
+these strips, which those drawn rooms did not show: with it in the picture he has to be told that it may be his, or he takes it for
+the thing and finds no way at all. Now he found one in 10 rooms of 10, docs/MODEL_TEST.md.) At first he asked about the
 narrowest ways past it on both sides, and then about the wider ones. In 21 of 24 rooms he needed both answers, one after the
 other, and stood there for some 15 s. Now each side is a question of its own, both are asked at the same time, and after 8 s
 he knows. Where his picture cuts off a line of the strip, the marks and their numbers stand inside: without them the model

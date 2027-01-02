@@ -1,7 +1,9 @@
 """He looks at the floor in front of him before he walks (motion/way.py)."""
 
+import json
 import math
 from dataclasses import replace
+from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 
@@ -9,11 +11,11 @@ import numpy as np
 import pytest
 from conftest import needs_model
 
-from teddypi.core.client import BodyError
-from teddypi.motion import neck, way
+from teddypi.core.client import LIKE, BodyError
+from teddypi.motion import gait, neck, way
 from teddypi.motion.around import View
-from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, HIMSELF, LINES, NEAR_BLIND_CM, NEAR_LINES, NEAR_TILT, TILT, TOES,
-                                Free, ahead, drawn, place, spot, towards)
+from teddypi.motion.way import (ASIDE_DEG, FREE, FREE_NEAR, HANDS, HIMSELF, LINES, NEAR_BLIND_CM, NEAR_LINES, NEAR_TILT,
+                                SET_DOWN, TILT, TOES, Free, ahead, drawn, place, spot, towards)
 from teddypi.teddyd.place import seen_from
 
 cv2 = pytest.importorskip("cv2")
@@ -200,7 +202,8 @@ def test_he_looks_right_before_his_toes_when_he_has_to():
 
     def ask(prompt, jpeg, schema):
         asked.append((schema, cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)))
-        assert prompt.endswith(HIMSELF)  # a part of him may be in that picture
+        assert prompt.endswith(f"{HIMSELF} {SET_DOWN}")  # a part of him may be in that picture, and a table under him
+        assert next(iter(schema["properties"])) == "stands_on"
         return SAID | {"free_cm": 15}
 
     him._seen = lambda: looks(tilt=him.tilt)[0]
@@ -209,6 +212,18 @@ def test_he_looks_right_before_his_toes_when_he_has_to():
     assert np.abs(picture.astype(int) - drawn(him._seen(), lines=NEAR_LINES)).mean() < 3
     assert schema is FREE_NEAR and "40 when all of it is" in str(schema) and "80 when" not in str(schema)
     assert ahead(him, ask=lambda *_, schema: SAID | {"free_cm": 80, "what": ""}, near=True).cm == NEAR_LINES[-1]
+
+
+@pytest.mark.parametrize("walk", ["walk_forward", *LIKE])
+def test_with_his_hands_in_front_of_him_he_says_that_they_may_be_his(walk):
+    move, him, asked = json.loads(Path(f"data/moves/{walk}.json").read_text()), Him(), []
+    for swing in -1, 0, 1:  # one arm ahead, the other one back
+        arms = gait.stand() | move.get("arms", {})
+        for side, to in ("left", swing), ("right", -swing):
+            arms[f"{side}_shoulder_pitch"] += to * move["numbers"].get("arms", 0.0) if "arms" in move else 0.0
+        him.passing = lambda tilt, arms=arms: replace(him._seen(), tilt=tilt, joints=arms)
+        ahead(him, ask=lambda prompt, _: asked.append(prompt) or SAID, passing=True)
+    assert [HANDS in prompt for prompt in asked] == [walk in ("walk_sneak", "walk_zombie")] * 3
 
 
 def test_the_strip_leads_to_where_he_wants_to_go():
