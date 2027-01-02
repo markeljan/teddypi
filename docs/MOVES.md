@@ -454,7 +454,7 @@ holds in 63 of 64 worlds, takes him 6.3 cm a count and tips by 17 degrees at mos
 | `walk_penguin` | waddling, short quick steps, the wings held out | 60 | 6.2 cm | 21° |
 | `walk_soldier` | upright, lifting his feet, the arms swinging by 35 degrees | 62 | 7.1 cm | 19° |
 | `walk_model` | hands on his hips, which swing to the side | 61 | 5.7 cm | 18° |
-| `walk_sneak` | slowly, on bent knees, bent forward, both hands in front | 58 | 6.1 cm | 18° |
+| `walk_sneak` | slowly, on bent knees, bent forward, both hands in front | 60 | 6.1 cm | 18° |
 | `walk_old` | bent over a stick, in short slow steps | 60 | 4.5 cm | 23° |
 | `walk_gorilla` | bent, swaying, the arms hanging and swinging | 62 | 6.0 cm | 24° |
 | `walk_cowboy` | legs apart, hands at the holsters | 60 | 6.7 cm | 14° |
@@ -483,6 +483,8 @@ What it took:
   elbows are 8 degrees further out.
 - Who sneaks sees his own hands in the picture of his way, and the model that reads it took one for a thing in his way in 4 of 18
   drawn rooms. So its question says that it may be his own whenever he holds an arm up in front of him (`way.HANDS`): then in none.
+  He also holds them 10 degrees further apart since 1 January, 10:50 pm. With his head 20 degrees aside they hide 1 % of his way
+  and not 28, and he holds in 60 worlds and not 58 (in 192 others 8 falls, 6 before).
 
 ## A cable on the floor
 

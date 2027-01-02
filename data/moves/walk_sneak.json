@@ -28,25 +28,25 @@
  "arms": {
   "left_shoulder_pitch": -75.0,
   "right_shoulder_pitch": -75.0,
-  "left_shoulder_roll": 22.0,
-  "right_shoulder_roll": -22.0,
-  "left_elbow": -58.0,
-  "right_elbow": 58.0
+  "left_shoulder_roll": 32.0,
+  "right_shoulder_roll": -32.0,
+  "left_elbow": -50.0,
+  "right_elbow": 50.0
  },
  "description": "Sneak ahead like a burglar, slowly, on bent knees, both hands in front.",
  "verified": {
-  "digest": "279fc9072c58d58fc4f7",
+  "digest": "956bdce89ee61ea758fb",
   "worlds": 64,
-  "passed": 58,
-  "tilt_deg": 18.5,
+  "passed": 60,
+  "tilt_deg": 18.4,
   "travel": {
    "steps": 3,
-   "forward_m": 0.184,
-   "left_m": 0.0,
-   "turn_deg": -1.06
+   "forward_m": 0.183,
+   "left_m": -0.002,
+   "turn_deg": 1.105
   },
   "seconds": 8.1,
-  "t": "2027-01-01",
+  "t": "2027-01-02",
   "simulator": "7a761289ff"
  }
 }
