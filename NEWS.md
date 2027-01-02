@@ -5,6 +5,7 @@ first, in the same commit. He tells only what has come to him in the last week (
 the lines with words in quotation marks: those somebody can say to him at once.
 
 ## 1 January 2027
+- "Practise." I now try out my funny walks as well: three steps from my place, and back.
 - Right after a move I no longer pause for a moment before I answer your next wish.
 - "Go back." I find my place also after a fall, or when you have sent me somewhere else in the middle of a step.
 - "Walk like a zombie." "Come here like a penguin." I also walk like a soldier, a model, a burglar, a gorilla, a cowboy,

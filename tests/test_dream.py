@@ -818,9 +818,10 @@ def _hand_up(cm: int, deg: int) -> dict:
 
 def _answers(client: LabClient) -> bool:
     try:
-        return bool(client.moves())
+        client.moves()
     except BodyError:
         return False
+    return True
 
 
 def test_brains_use_the_running_lab(lab):

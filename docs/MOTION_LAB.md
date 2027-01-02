@@ -256,7 +256,9 @@ STOP (header button or Esc) latches teddyd's stop; only the owner clears it (Unl
   Then the everyday moves that are new to his body in just the version he has (`teddyd/record.py` counts them), so that
   nobody has to try out for him what an update brings: steps and turns to both sides, which have to take him at least
   half as far as in the simulator, by his gyro and by the carpet he sees, then what is done on both his feet, on one,
-  and on his knees, the surest first. Walks and lying down wait for somebody who asks for them, because they need room.
+  and on his knees, the surest first, and the walks ahead (the fast one, like a zombie, a penguin ...): three counts from
+  his place, once he has seen that the floor is free as far as that, and back to it. What the floor is too short for he
+  names in the end. Lying down waits for somebody who asks for it, because he does not see what is around him.
   Last comes what he has only dreamed, the gentle things first and what tipped him over before at the end. A move has
   worked when he still stands a second after it; what tips him over twice, or does not hold up any more in the worlds he
   has come to know, he gives up. Every try teaches the twin, so the next dreams fit his body and his floor better. Ask

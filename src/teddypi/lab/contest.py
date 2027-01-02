@@ -23,6 +23,7 @@ from teddypi.core.paths import user_dir
 from teddypi.motion import gait, usual
 from teddypi.motion.around import NEXT_S, falls
 from teddypi.motion.going import further, spare, standing_at
+from teddypi.motion.way import Free
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 from .check import STEPS
@@ -62,9 +63,11 @@ class Contest:
         it here and now."""
         n, pair = len(self.legs), len(self.kind.moves) > 1
         if not pair or n % 2 == 0:
-            self._home()
+            home(self.body)
         if not self.free:
-            self._looks_ahead()
+            walks = [usual.of("walk_forward")] if self.about == "walk_back" else self.names[True] + self.names[False]
+            fits(self.body, self.body.room_ahead(), walks)
+            self.free = True
         if self.about == "walk_back":  # behind him are his cables, so he goes ahead first
             self._walk(usual.of("walk_forward"))
         new, side = ORDER[n], n % len(self.kind.moves)
@@ -92,22 +95,6 @@ class Contest:
     @staticmethod
     def _count(name: str) -> int:
         return STEPS * (2 if read_file(usual.file(name))["gait"].startswith("quick") else 1)
-
-    def _home(self) -> None:
-        looks_down(self.body)
-        back = self.body.go_back()
-        if not back["there"]:
-            raise BodyError(back["why"] or "I could not get back to my place")
-
-    def _looks_ahead(self) -> None:
-        walks = [usual.of("walk_forward")] if self.about == "walk_back" else self.names[True] + self.names[False]
-        travels = [read_file(usual.file(name))["verified"]["travel"]["forward_m"] for name in walks]
-        there = self.body.room_ahead()
-        needs = spare(there) + further(self.body, "walk_forward") + 100 * max(travels)
-        if there.cm < needs:
-            raise BodyError(f"I need {needs:.0f} cm in front of me for that, and {there.cm:.0f} are free"
-                            + (f", then there is {there.what}" if there.what else ""))
-        self.free = True
 
     def _keep(self, row: dict | None) -> None:
         others = {k: v for k, v in kept(_file(), {}).items() if k != self.about}
@@ -150,6 +137,27 @@ class Contest:
             why = max(BETTER, key=lambda k: did[not self.won][k] - did[self.won][k])
             out += f" The {'new' if self.won else 'old'} one {(TURNS_BETTER if turns else BETTER)[why]}."
         return out + (" From now on I do it the new way." if self.won else " So I keep the old one.")
+
+
+def home(body: BodyClient) -> None:
+    """Back to his place, if he is not there."""
+    looks_down(body)
+    back = body.go_back()
+    if not back["there"]:
+        raise BodyError(back["why"] or "I could not get back to my place")
+
+
+def fits(body: BodyClient, there: Free, walks: list[str]) -> None:
+    """For the longest of these walks he has enough free floor in front of him, as he has seen it. Else BodyError."""
+    needs = spare(there) + further(body, "walk_forward") + 100 * max(travel(name)["forward_m"] for name in walks)
+    if there.cm < needs:
+        raise BodyError(f"I need {needs:.0f} cm in front of me for that, and {there.cm:.0f} are free"
+                        + (f", then there is {there.what}" if there.what else ""))
+
+
+def travel(name: str) -> dict:
+    """How far STEPS of them take him, as it was checked in the simulator."""
+    return read_file(usual.file(name))["verified"]["travel"]
 
 
 def looks_down(body: BodyClient) -> None:

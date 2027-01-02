@@ -10,7 +10,8 @@ dreams start from what he has learned.
 
 Before all of that comes a better way to walk or to turn, when he has found one (steps.py): it meets his usual one on the
 carpet (contest.py), four times each. Then come the everyday moves that his body has never done in the version he has now,
-so nobody has to try out for him what an update brings (`never_done`).
+so nobody has to try out for him what an update brings (`never_done`). The ways to walk are the last of these: from his place,
+where he has seen that the floor in front of him is free, and back to it.
 
 A round ends when the time is up, at a stop, when somebody picks him up or asks him for something else, when his battery
 is low and after three falls. When he gets warm he rests in between.
@@ -41,9 +42,11 @@ from teddypi.core.files import kept
 from teddypi.motion import usual
 from teddypi.motion.around import falls, sender
 from teddypi.motion.going import standing_at
+from teddypi.motion.way import Free
 from teddypi.teddyd.client import TeddydClient, TeddydError
 
-from .contest import Contest, looks_down, way_between
+from .check import STEPS as WALKS
+from .contest import Contest, fits, home, looks_down, way_between
 from .dream import EFFECTS, voice_busy, what_for
 from .gate import UPRIGHT_DEG, Moved
 from .library import Library
@@ -63,7 +66,7 @@ LEARNS_S = 6.0  # the twin may need so long after a move to learn from it
 FIRST = "first"  # the kind of an everyday move that his body has never done
 BOTH_WAYS = [kind.moves for kind in KINDS.values() if len(kind.moves) == 2]  # these steps bring him back to where he was
 IN_PLACE = {"step_in_place", "brace"}
-STEPS, ENOUGH = 2, 0.5  # so many he tries, and they have to take him so far, as a share of what the simulator says
+STEPS, ENOUGH = 2, 0.5  # so many he tries (WALKS ahead), and they have to take him so far, as a share of what the simulator says
 
 
 overlay.when_changed("lab.practice:MINUTES", lambda: None)  # each round reads it anew
@@ -71,9 +74,9 @@ overlay.when_changed("lab.practice:MINUTES", lambda: None)  # each round reads i
 
 def never_done(moves: list[dict]) -> list[str]:
     """What he was made with and has not done yet in exactly the version he has (teddyd/record.py), out of all that his body
-    says it can do. First steps and turns to both sides, then what is done on both his feet, on one, and on his knees, each
-    time the surest first. What has thrown him once comes last and gets one more try. Walks wait until somebody wants him to
-    go somewhere, and lying down until somebody has made room for it: he does not see what is around him."""
+    says it can do. First steps and turns to both sides, then what is done on both his feet, on one, on his knees, and at
+    last the walks ahead, each time the surest first. What has thrown him once comes last and gets one more try. Walking back
+    he does on every way home, and lying down waits until somebody has made room for it: he does not see what is around him."""
     can = {m["name"]: m.get("went") or {"done": 0, "fell": 0} for m in moves
            if m["ok"] and m.get("source") == "basic moves" and not m.get("aside") and usual.of(m["name"]) == m["name"]}
     new = {name for name, went in can.items() if not went["done"] and went["fell"] < TIPS_OVER}
@@ -83,6 +86,8 @@ def never_done(moves: list[dict]) -> list[str]:
         row = read_file(usual.file(name))
         if name in IN_PLACE:
             late = 1
+        elif goes_ahead(row):
+            late = 4
         elif (move := row.get("move")) and objective_of(move) != "recover" and ends(move) != "lying":
             late = 3 if ends(move) != "standing" else 1 + bool(move.get("balance"))
         else:
@@ -90,6 +95,11 @@ def never_done(moves: list[dict]) -> list[str]:
         sure = row["verified"]
         rows.append((can[name]["fell"], late, sure["worlds"] - sure["passed"] + sure["tilt_deg"] / 100, name))
     return [name for *_, name in sorted(rows)]
+
+
+def goes_ahead(row: dict) -> bool:
+    """Is that a walk, which takes him away from his place?"""
+    return "gait" in row and row["verified"]["travel"]["forward_m"] > 0.1
 
 
 def offer(moves: list[dict]) -> str:
@@ -153,6 +163,8 @@ class Practice(threading.Thread):
         self.worked = self.tried = self.falls = 0
         self.fell = self.breaks = 0  # in this round
         self.left, self.more = "", 0  # what he could not try here and now, and why. So many he has not come to
+        self.floor: Free | None = None  # in front of his place, once he has looked at it
+        self.no_way = ""  # why he does not walk in this round
         self.before = 0, 0  # how many had worked and how many he had tried when it began
         s = self._state()
         self.told_to_stop, self.away = False, s["tether"]["away_cm"]
@@ -212,6 +224,7 @@ class Practice(threading.Thread):
     def _round(self) -> str:
         """Everything on the list, one after the other. Returns why it is over."""
         self.fell, self.breaks, self.left, self.more, went = 0, 0, "", 0, {}
+        self.floor, self.no_way = None, ""
         self.before = self.worked, self.tried
         bus.publish("practising", {"state": "begins", "moves": len(self.todo)})
         n = 1
@@ -219,11 +232,12 @@ class Practice(threading.Thread):
             for n, (name, kind) in enumerate(self.todo, 1):
                 if not went.get(kind, True):
                     continue  # the one in the middle did not work, so the farthest will not
-                if against := self.against() or self._rest() or name in KINDS and self._meets(name):
+                # walk_fast is a move and a kind of steps
+                if against := self.against() or self._rest() or name == kind and self._meets(name):
                     break
                 if kind == FIRST:
                     self._does(name, n)
-                elif name not in KINDS:
+                elif name != kind:
                     went[kind] = self._try(name, n)
             else:
                 return self.left or "I have tried them all"
@@ -381,17 +395,20 @@ class Practice(threading.Thread):
         when it throws him, and keeps the record."""
         row = read_file(usual.file(name))
         steps, was, way = "gait" in row and name not in IN_PLACE, None, None
+        count = WALKS if (ahead := goes_ahead(row)) else STEPS if "gait" in row else 1
         with closing(bus.subscribe("compared")) as twin, closing(BodyClient()) if steps else nullcontext() as body:
-            if steps:
-                with suppress(BodyError):  # a locked neck stays where it is
-                    looks_down(body)
-                was = standing_at(body)
             try:
-                job = self.lab.robot.act(name, STEPS if "gait" in row else 1, label="practice")
+                if ahead:
+                    self._may_walk(body, name)
+                if steps:
+                    with suppress(BodyError):  # a locked neck stays where it is
+                        looks_down(body)
+                    was = standing_at(body)
+                job = self.lab.robot.act(name, count, label="practice")
             except BodyError as e:
                 if not steps:
                     raise
-                # his cables do not let him go there, but all the rest he can do
+                # his cables or the floor do not let him go there, but all the rest he can do
                 self.left, self.more = f"I could not try {name.replace('_', ' ')} here and now: {e}", self.more + 1
                 return
             fell = falls(job)
@@ -400,20 +417,35 @@ class Practice(threading.Thread):
             if was and (now := standing_at(body)):
                 way = way_between(was, now)
             self._learned(twin, job["id"])
-        why = "it tipped me over" if fell else falls_short(row, job, way) if steps else None
-        self._tells(name, row.get("description") or row["move"].get("description", ""), n, fell, why, first=True)
+            why = "it tipped me over" if fell else falls_short(row, job, way, count) if steps else None
+            self._tells(name, row.get("description") or row["move"].get("description", ""), n, fell, why, first=True)
+            if ahead and not (self.told_to_stop or self.wanted.is_set() or self._state()["busy"]):
+                with suppress(BodyError):  # the next walk says so
+                    home(body)
+
+    def _may_walk(self, body: BodyClient, name: str) -> None:
+        """From his place, and only as far as he has seen that nothing is in his way. BodyError: not here and now."""
+        if not self.no_way:
+            try:
+                home(body)
+                self.floor = self.floor or body.room_ahead()
+            except BodyError as e:
+                self.no_way = str(e)
+        if self.no_way:
+            raise BodyError(self.no_way)
+        fits(body, self.floor, [name])
 
 
-def falls_short(row: dict, job: dict, way: list[float] | None) -> str | None:
+def falls_short(row: dict, job: dict, way: list[float] | None, count: int) -> str | None:
     """Why these steps have not worked although he kept his feet: they took him less than half as far as in the simulator. A
     turn his gyro has measured, a way only the carpet that he sees (cm ahead, cm to the left, degrees): when both his feet
     slide his legs do not feel it."""
     travel = row["verified"]["travel"]
-    turn, left = (travel[k] * STEPS / travel["steps"] for k in ("turn_deg", "left_m"))
+    turn, ahead, left = (travel[k] * count / travel["steps"] for k in ("turn_deg", "forward_m", "left_m"))
     if abs(turn) > 10:
         return None if (got := job["yaw_deg"]) / turn >= ENOUGH else (
             f"it turned me {abs(got):.0f} degrees{' the other way' if got * turn < 0 else ''} instead of {abs(turn):.0f}")
-    if way is None or abs(left) < 0.03 or (got := way[1]) / (100 * left) >= ENOUGH:
+    far, got, where = (ahead, way and way[0], "ahead") if goes_ahead(row) else (left, way and way[1], "to the side")
+    if way is None or abs(far) < 0.03 or got / (100 * far) >= ENOUGH:
         return None
-    got = max(0.0, got if left > 0 else -got)
-    return f"it took me {got:.0f} centimetres to the side instead of {abs(100 * left):.0f}"
+    return f"it took me {max(0.0, got if far > 0 else -got):.0f} centimetres {where} instead of {abs(100 * far):.0f}"

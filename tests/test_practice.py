@@ -13,13 +13,14 @@ from teddypi.brain import live_dir, store
 from teddypi.core import bus
 from teddypi.core.client import BodyError
 from teddypi.core.files import keep
-from teddypi.lab import practice, service
+from teddypi.lab import contest, practice, service
 from teddypi.lab.gate import Moved
 from teddypi.lab.library import Library
 from teddypi.lab.moves import MoveError
 from teddypi.lab.practice import Practice, plan
 from teddypi.mind.loop import describe
 from teddypi.motion.around import sender
+from teddypi.motion.way import Free
 
 STANDS = {"busy": False, "job": None, "held": False, "stop_latched": False, "lying": False, "tilt_deg": 2.0,
           "battery_mv": 11_800, "hottest": [6, "left elbow", 40], "tether": {"away_cm": 12}}
@@ -118,9 +119,9 @@ def test_first_what_his_body_has_never_done_the_surest_first(lab):
         {"name": "crouch_4cm", "ok": True, "source": "self-made"}]
     lab.dreamt("crouch_4cm")
     names = [name for name, kind in plan(lab) if kind == practice.FIRST]
-    # to both sides, so that he comes back. A walk, lying down and what he holds wait for somebody who wants them
+    # to both sides, so that he comes back. Lying down and what he holds wait for somebody who wants them
     assert names[:2] == ["step_left", "step_right"] and set(names[2:4]) == {"step_in_place", "wave_right"}
-    assert names[4:] == ["kick_left", "kneel", "bow"] and plan(lab)[-1] == ("crouch_4cm", "crouch")
+    assert names[4:] == ["kick_left", "kneel", "walk_fast", "bow"] and plan(lab)[-1] == ("crouch_4cm", "crouch")
 
 
 def test_after_an_update_he_offers_to_try_them():
@@ -168,7 +169,8 @@ def test_what_his_cables_forbid_he_leaves_out(lab, monkeypatch):
 @pytest.mark.parametrize("move, seen, turned, why", [
     ("step_left", (0, 9, 0), 0, None), ("step_left", (0, 2, 9), 0, "it took me 2 centimetres to the side instead of 1[12]"),
     ("step_right", (1, -8, 0), 0, None), ("step_right", (0, 3, 0), 0, "it took me 0 centimetres to the side instead of 1[12]"),
-    ("step_left", None, 0, None), ("turn_left", None, 27, None),
+    ("step_left", None, 0, None), ("turn_left", None, 27, None), ("walk_penguin", (14, 1, 4), 4, None),
+    ("walk_penguin", (6, 1, 4), 4, "it took me 6 centimetres ahead instead of (18|19)"),
     ("turn_left", None, 8, "it turned me 8 degrees instead of (29|30)"),
     ("turn_right", None, 12, "it turned me 12 degrees the other way instead of (29|30)")])
 def test_steps_have_to_take_him_somewhere(lab, monkeypatch, move, seen, turned, why):
@@ -177,12 +179,76 @@ def test_steps_have_to_take_him_somewhere(lab, monkeypatch, move, seen, turned, 
     monkeypatch.setattr(practice, "BodyClient", lambda: SimpleNamespace(close=lambda: None))
     monkeypatch.setattr(practice, "looks_down", lambda body: None)
     monkeypatch.setattr(practice, "standing_at", lambda body: next(at))
+    monkeypatch.setattr(practice, "home", lambda body: None)
     lab.ends[move], told = [{"yaw_deg": turned}], bus.subscribe("practised")
     round_ = Practice(lab, 1)
+    round_._may_walk = lambda *a: None
     round_._does(move, 1)
     said = told.get(1).data["why"]
-    assert lab.did == [f"{move} 2"] and round_.worked == int(why is None)
+    assert lab.did == [f"{move} {3 if 'walk' in move else 2}"] and round_.worked == int(why is None)
     assert said is None if why is None else re.fullmatch(why, said), said
+
+
+class Walks:
+    """His body when he walks from his place and back. free: cm of floor in front of it. there: whether he gets back."""
+
+    def __init__(self, lab, monkeypatch, free: float, there: bool = True) -> None:
+        self.lab, self.free, self.there = lab, free, there
+        self.teddyd = SimpleNamespace(state=lambda: {"tether": {"further_cm": {"ahead": 6.0}}})
+        monkeypatch.setattr(practice, "BodyClient", lambda: self)
+        monkeypatch.setattr(practice, "standing_at", lambda body: None)
+        monkeypatch.setattr(contest, "looks_down", lambda body: None)
+        monkeypatch.setattr(practice, "looks_down", lambda body: None)
+        lab.can = [{"name": n, "ok": True, "source": "basic moves"} for n in ("walk_penguin", "walk_fast", "walk_zombie", "shrug")]
+
+    def go_back(self) -> dict:
+        self.lab.did.append("back")
+        return {"there": self.there, "why": None if self.there else "a chair is in my way"}
+
+    def room_ahead(self) -> Free:
+        self.lab.did.append("looks")
+        return Free(self.free, "a cable")
+
+    def close(self) -> None:
+        pass
+
+
+def test_he_walks_from_his_place_and_back(lab, monkeypatch):
+    Walks(lab, monkeypatch, free=80)
+    rows, over = lab.practise()
+    first, *walks = [r["name"] for r in rows]
+    assert first == "shrug" and set(walks) == {"walk_penguin", "walk_fast", "walk_zombie"} and over["worked"] == 4
+    a, b, c = (f"{name} 3" for name in walks)  # he looks at the floor once
+    assert lab.did == ["shrug", "back", "looks", a, "back", "back", b, "back", "back", c, "back"]
+
+
+def test_walks_for_which_the_floor_is_too_short_he_leaves_out(lab, monkeypatch):
+    Walks(lab, monkeypatch, free=40)
+    rows, over = lab.practise()
+    assert {r["name"] for r in rows} == {"shrug", "walk_penguin", "walk_zombie"} and over["left"] == 1
+    assert over["why"] == ("I could not try walk fast here and now: I need 54 cm in front of me for that, and 40 are free, then "
+                           "there is a cable")
+
+
+def test_who_does_not_get_back_to_his_place_walks_no_further(lab, monkeypatch):
+    Walks(lab, monkeypatch, free=80, there=False)
+    rows, over = lab.practise()
+    assert lab.did == ["shrug", "back"] and [r["name"] for r in rows] == ["shrug"]
+    assert over["left"] == 3 and over["why"].endswith("here and now: a chair is in my way")
+
+
+def test_asked_for_something_else_on_a_walk_he_does_not_go_back_first(lab, monkeypatch):
+    Walks(lab, monkeypatch, free=80)
+    act = lab.robot.act
+
+    def asked(name: str, *a, **k) -> dict:
+        if "walk" in name:
+            bus.publish("errand", {"by": "somebody"})
+        return act(name, *a, **k)
+
+    lab.robot.act = asked
+    _, over = lab.practise()
+    assert lab.did[-2] == "looks" and lab.did[-1].startswith("walk_") and over["why"] == "I am asked for something else"
 
 
 @pytest.fixture
