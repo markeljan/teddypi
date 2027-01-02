@@ -390,14 +390,16 @@ address is what goes on the page, and Google wants the whole of it again after s
   to wait, because a plan is used up or a sign-in is over, he says that and why, and offers to begin the sign-in. While
   nobody talks to him he says it to whoever is still near, and tells it again at the next talk (`Hub.about_himself`). When
   he has only said no to something they wish for, the code tells him once to build it, if a program could do it
-  (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Of 24 wishes he then began 18
-  himself and handed 3 to his deep half. Flying and hot coffee stayed a no. "Get up quicker after a fall" he only looked
-  up among his settings, and that none of them does it was the end of it, 3 of 4 times. Now the answer to such a look
-  names both next calls, when it was a wish and no question (`SET_OR_BUILD`, `A_QUESTION`): built 4 of 4 times. "Map this
-  room and remember it" begins a map and not only a look around, 3 of 3 times. What he has built he takes out again and
-  puts back in, by its name, and `build` also runs any other branch of his ("run the branch with the new walk", "go back
-  to main"): 14 of 14 times (2026-12-28, his voice without his body). Asked which there are, he names the newest and what
-  is new in them (`workshop.branches`).
+  (`NOT_NO`), and also when he has answered an order with "Shall I try that?" (`OFFERED`). Only after an order
+  (`tells_him_to`): greeted after three days off he told of his new walks, "I can walk like a zombie now", took that for
+  an offer of his which they had asked for, and walked off, 2 of 3 times (2027-01-01). Of 1,210 such first exchanges 342
+  would have sent him off, now none. Of 24 wishes he then began 18 himself and handed 3 to his deep half. Flying and hot
+  coffee stayed a no. "Get up quicker after a fall" he only looked up among his settings, and that none of them does it
+  was the end of it, 3 of 4 times. Now the answer to such a look names both next calls, when it was a wish and no question
+  (`SET_OR_BUILD`, `A_QUESTION`): built 4 of 4 times. "Map this room and remember it" begins a map and not only a look
+  around, 3 of 3 times. What he has built he takes out again and puts back in, by its name, and `build` also runs any
+  other branch of his ("run the branch with the new walk", "go back to main"): 14 of 14 times (2026-12-28, his voice
+  without his body). Asked which there are, he names the newest and what is new in them (`workshop.branches`).
 - **What he has taught himself** stands in his prompt with what it takes, and he does it with `ability`, or like a move of
   his: "whistle, and then bow". What comes of it within 0.3 s is the answer to his call. Of anything longer the event
   `did` tells him, and then he goes on with the rest, but his feet and his eyes need not wait for it. A "stop" ends it,

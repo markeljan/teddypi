@@ -3935,6 +3935,13 @@ def test_he_does_not_only_say_that_he_looks(house):
                  "I can try, if you hold me.", "I can find it, walk to it and kick it. I'd need you to put one down for me.",
                  "A little. I can find a ball on the floor and kick it. If you put a ball down, I will go and try."):
         assert not talk.offer(text), text  # they would have to do something first
+    for text in ("Bow in one go.", "Teddy, go to the ball.", "Okay, then look for my keys.", "I want you to go to the door.",
+                 "The ball is there. Go and get it.", "Let's go for a walk.", "Hello Teddy, walk to the door.",
+                 "Be a chicken."):
+        assert talk.tells_him_to(text), text
+    for text in ("Hi Teddy!", "Hey Teddy, I'm back.", "Look who's back!", "Wake up, Teddy!", "Come on, Teddy!", "Take care.",
+                 "Happy New Year, Teddy!", "Let me look at you.", "We walked all day.", "Don't go there.", "My turn.", "No."):
+        assert not talk.tells_him_to(text), text
     for text in ("Put it between my hands.", "My hands are up. Put it between them.", "What is it? My hands are ready."):
         assert READY.search(text), text
     for text in ("No. A hot pan would hurt my hands.", "My hands do not close.", "It would go through my hands."):
@@ -4214,6 +4221,8 @@ def test_what_he_cannot_do_yet_he_builds(house, monkeypatch):
             noes = len(told("you cannot do that"))
             for words, says in (("How deep do you bow?", "Thirty degrees. Shall I make it more?"),
                                 ("Where is Oslo?", "In Norway. I can look up the way there."),
+                                ("Happy New Year, Teddy!", "And to you. I can find things behind my back now, and walk like "
+                                 "a zombie. I can't promise that it is steady."),
                                 ("How fast can you walk?", "Slowly. The faster walk is not yet something I do."),
                                 ("Can you do the dishes?", "No. My hands do not close.")):
                 await ask(h, words, lambda e, says=says: e.speaks(says, 0.4))

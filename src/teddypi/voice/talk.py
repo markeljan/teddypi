@@ -33,7 +33,7 @@ import numpy as np
 
 from teddypi import abilities, workshop
 from teddypi.companion import sight
-from teddypi.companion.attention import NAME_FIRST, STOP_ANY, commands
+from teddypi.companion.attention import NAME_FIRST, SO, STOP_ANY, commands
 from teddypi.companion.sight import MODEST
 from teddypi.core import bus, overlay, settings
 from teddypi.core.client import BLINDLY, LIKE, LOOKS, WAYS, BodyClient, BodyError
@@ -66,6 +66,7 @@ from teddypi.voice.audio import LOUDEST, MIC_RATE, NEVER, NORMAL, SOFTEST
 from teddypi.voice.changes import (
     ANGLE,
     AS_EVER,
+    BIGGER,
     COMPARED,
     FURTHER,
     LONGER,
@@ -73,6 +74,7 @@ from teddypi.voice.changes import (
     PACES,
     PARTS,
     QUICK,
+    SMALLER,
     TO_ITS_END,
     WAY,
     angle,
@@ -448,8 +450,8 @@ TO_SEEK = re.compile(r"(?<!n['’]t )(?<!not )(?<!never )\b(?:find|look for|sear
                      r"(?=\W*$|[.,!?;]| (?:and|then|when|after|once|if|while|as|now|again|please|in|behind|every\w*)\b)", re.I)
 # "Who can stand on one leg longer?" "I can try, but not for long.", and that was all, 2 of 3 times (2027-01-01)
 TRIES = re.compile(r"\bi(?: can| could|['’]ll| will) (?:only )?try\b", re.I)
-UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b|\bsay (?:so|the word)\b",
-                        re.I)  # "Tell me, and I'll look."
+UNTIL_THEN = re.compile(r"\b(?:tell|give|show) me\b|\b(?:if|when|once|as soon as) you\b|\bsay (?:so|the word)\b"
+                        r"|\blater\b", re.I)  # "Tell me, and I'll look."
 WILL_BUILD = re.compile(r"\bi(?:['’]ll| will|(?:['’]m| am) going to) (?:build|work on|teach myself|put that in)\b", re.I)
 AM_BUILDING = re.compile(r"\bi(?:['’]m| am) (?:now )?building (?:it|that|this|one)\b", re.I)  # and nothing was in work
 # "Can you whistle?" was a plain no, 10 of 14 times, although a program can (2026-12-28). So he is told once
@@ -479,6 +481,17 @@ OFFERS = re.compile(r"\b(?:(?:shall|should) i|(?:do you want|would you like) me 
                     r"i(?:['’]ll| will)) (?:(?:just|quickly) )?(?:try|build|change|work on|teach myself|make|set|test"
                     r"|(?P<goes>go (?:and|over|to|there|closer|look)|walk|find|search|map|point"
                     r"|look(?! (?:after|at you|forward|into|up|(?:it|that|this) up)\b)))\b", re.I)
+# ... but "Hi Teddy!" "Hello. I can walk like a zombie now." He was told that they had asked for it, and walked off, 2 of 3
+# times after days off (2027-01-01). So he is told that only when it was an order
+AN_ORDER = re.compile(
+    rf"{SO}(?:(?:quickly|also|again|first|next|let['’]?s|let us|i (?:want|need) you to|i['’]d like you to"
+    r"|you (?:should|must|have to))\W+)*(?:come(?! on\b)|look(?= (?!who)\w)|take(?! (?:care|it easy|your time)\b)|let(?! me\b)"
+    r"|be(?= (?:an?|like|my|our|the)\b)|walk|go|run|step|move|turn|spin|check|find|search|seek|map|learn|remember|point|follow"
+    r"|bring|get|fetch|grab|pick|put|give|hold|drop|carry|push|pull|kick|throw|catch|hit|punch|wave|bow|dance|nod|shake|clap"
+    r"|jump|hop|sit|stand|lie|kneel|squat|stretch|lift|raise|lower|bend|lean|balance|play|sing|hum|whistle|count|say|speak|talk"
+    r"|write|draw|record|film|photograph|make|build|change|set|try|use|keep|do|act|pretend|practi[sc]e|repeat|start|begin"
+    r"|switch|teach|test|open|close|touch|press|hide|help|guide|lead|chase|surprise|entertain|amuse|add|remove|delete|undo"
+    r"|reset|update|fix|repair|mend|clean|improve|rename|call|greet|hug|tickle)\b", re.I)
 # "Can you see in the dark?" "I could look, if you turned the lights off." So he was told to do it now, and waved (2026-12-29)
 THEY_FIRST = re.compile(r"\b(?:if|when|once|after|as soon as|unless) you\b(?!(?: would|['’]d)? (?:like|want|wish|prefer|ask"
                         r"|say (?:so|the word)|tell me to|(?:do not|don['’]t) mind)\b)|\bneed you to\b", re.I)
@@ -907,6 +920,11 @@ def offer(text: str) -> re.Match | None:
     """What he could do now, if they said so, and not what they would have to do something for first: "I can find a ball and
     kick it. If you put one down, I will." (2027-01-01)."""
     return None if THEY_FIRST.search(text) else OFFERS.search(text)
+
+
+def tells_him_to(text: str) -> bool:
+    """Have they told him to do something, whatever it is? A greeting is no order, nor is "Look who's back!"."""
+    return any(AN_ORDER.match(NAME_FIRST.sub("", part)) for part in (text, *re.split(PARTS, text)))
 
 
 def clock() -> str:
@@ -1995,7 +2013,8 @@ class Talk:
                 left := memory_tools.day_off(self.request)):
             return left.join(STILL_SET)
         offers = offer(text)
-        if offers and offers["goes"] and not self.called and (orders or SOUGHT.search(self.request)):
+        asked = orders and tells_him_to(self.request)
+        if offers and offers["goes"] and not self.called and (asked or SOUGHT.search(self.request)):
             return OFFERED
         if (wish or orders) and "stop" not in self.used and IS_QUIET.search(last) and self._plays():
             return PLAYS_ON
@@ -2006,13 +2025,13 @@ class Talk:
         if CANNOT.search(text) and self._such_steps(text):
             return HE_CAN.format(THAT_WALK)
         contest = CONTEST.search(self.request) and not (text.rstrip().endswith("?") or RATHER_NOT.search(text))
-        if (TRIES.search(text) or WOULD_FALL.search(text) or contest) and (wish or orders) and not (
+        if ((TRIES.search(text) or WOULD_FALL.search(text)) and (wish or asked) or contest and (wish or orders)) and not (
                 self.called or THEY_FIRST.search(text)) and self._named() or self._only_says(text):
             return HE_CAN.format("the move that they have named")
         if (TOO_SLOW.search(self.request) or CANNOT.search(text)) and (steps := self._wants_better()):
             dream = self.hub.dream  # is he looking for just that already?
             return "" if steps == dream.about and time.monotonic() < dream.until else IN_YOUR_HEAD.format(steps)
-        if not (wish or orders and ("settings" in self.used or offers)) or IN_WORK.search(text):
+        if not (wish or orders and "settings" in self.used or asked and offers) or IN_WORK.search(text):
             return ""
         if CANNOT.search(text):
             return "" if BY_NATURE.search(text) else NOT_NO
@@ -3714,6 +3733,9 @@ class Talk:
         `act` is to do instead. his: his own words. When those are not about steps he is at something else that they want."""
         asks = about_steps(self.request)
         size = strides("", asks).get("size")
+        if asks != self.request and not (
+                self.walked[0] and re.search(rf"\b(?:{BIGGER}|{SMALLER})", asks, re.I)):  # "Happy New Year!"
+            return {}
         if not (size and (STEPS_OF_HIS.search(his) or "walk" in his.lower())) or any(
                 no.search(asks) for no in (LOOK_FOR, AN_IDEA, NOT_TAKEN)) or A_QUESTION.search(asks) and not WISH.search(asks):
             return {}
