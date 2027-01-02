@@ -1141,6 +1141,11 @@ He turns there, walks until he is 30 cm past the thing, and goes on from there a
 only when he stands right before it he first backs away from. When something is in his way again, he looks to the same side
 first, and goes on there if he can. After three times along something that does not end he gives up: "a sofa is in my way, and I
 don't get past it".
+Beside such a thing he keeps as much room as the strips have that he chose from, 14 cm to each side and not 12, and when he has
+turned back to where he goes he looks right before his toes first (`near`, below). Until the evening of 1 January he did
+neither: with two cables on the floor he walked along one, turned, stood with his toes 10 cm before it, where his usual look
+shows nothing, and walked over it. In the room of the tests, with 400 cables of 1.8 m at random and turns that carry him off a
+little, he walked over 23 before and over 2 since, and gets there 5 s later. The two lay nearer to his toes than he can see.
 On his charging cable he goes round nothing, because it would catch on the thing, and "walk twenty steps" goes nowhere but
 ahead.
 

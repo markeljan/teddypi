@@ -527,17 +527,20 @@ class Things:
     def at(self):
         return self.body.x, self.body.y, self.body.turned
 
-    def free(self, at, off, half, **more):
-        a = math.radians(at[2] + off)
-        for cm in range(way.BLIND_CM, 81):
-            far = way.TOES + cm / 100
-            for x, y, r, what in self.things:
-                if math.hypot(at[0] + far * math.cos(a) - x, at[1] + far * math.sin(a) - y) < r + half:
-                    return Free(cm, what, at=at, off=off, **more)
-        return Free(80, at=at, off=off, **more)
+    def free(self, at, off, half, near=False, **more):
+        """A strip so wide to each side. What lies before its beginning he does not see."""
+        begins, cm = (way.NEAR_BLIND_CM, 40.0) if near else (way.BLIND_CM, 80.0)
+        a, ends = math.radians(at[2] + off), [(cm, "")]
+        for x, y, r, what in self.things:
+            x, y = x - at[0], y - at[1]
+            along, aside = x * math.cos(a) + y * math.sin(a), max(0.0, abs(y * math.cos(a) - x * math.sin(a)) - half)
+            reach = math.sqrt(max(0.0, r * r - aside * aside))
+            if reach and 100 * (along + reach - way.TOES) > begins:
+                ends.append((max(begins, 100 * (along - reach - way.TOES)), what))
+        return Free(*min(ends), at=at, off=off, **more)
 
-    def ahead(self, turning, seen, to=None, passing=False, near=False):
-        return self.free(self.at(), going._clip(way.towards(self.at(), to)[1], way.ASIDE_DEG), way.HALF)
+    def ahead(self, turning, seen, to=None, passing=False, near=False, half=way.HALF):
+        return self.free(self.at(), going._clip(way.towards(self.at(), to)[1], way.ASIDE_DEG), half, near)
 
     def reads(self, strips, what, on):
         self.read.append([(view.pan, off) for view, off in strips])
@@ -561,6 +564,17 @@ def test_what_stands_between_him_and_the_spot_he_walks_round(monkeypatch, things
     got = go_to(body, 1.8, 0.0, ahead=room.ahead)
     assert got.there and got.why is None and math.dist((body.x, body.y), (1.8, 0.0)) < 0.09, (got, room.read)
     assert len(room.read) <= 2 * rounds and room.nearest > 0.11, (room.read, room.nearest)  # he is so wide, to each side
+
+
+@pytest.mark.parametrize("ahead, left, slants", [(0.4, 0.0, 0), (0.5, -0.15, 20), (0.55, 0.0, 20), (0.45, 0.15, 30)])
+def test_he_does_not_walk_over_the_cable_that_he_goes_round(monkeypatch, ahead, left, slants):
+    """Turned back at the end of his way along it he has it right before his toes, where his usual look shows nothing."""
+    c, s = math.cos(math.radians(slants)), math.sin(math.radians(slants))
+    body = Nods(steps=1.0)
+    cable = [(ahead + k * s, left + k * c, 0.005, "a black cable") for k in np.arange(-0.9, 0.91, 0.02)]
+    room = Things(monkeypatch, body, *cable)
+    got = go_to(body, 1.8, 0.0, ahead=room.ahead)
+    assert room.nearest > 0.11 and (got.there or "a black cable is in my way" in got.why), (got, room.nearest)
 
 
 @pytest.mark.parametrize("things, neck, why", [

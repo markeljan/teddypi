@@ -412,18 +412,18 @@ class BodyClient:
         return _plain(go_to(self, ahead_m, left_m, self.room_ahead, quick, walks))
 
     def room_ahead(self, turning=None, seen=None, to: tuple[float, float] | None = None, passing: bool = False,
-                   near: bool = False):
+                   near: bool = False, half: float = 0.0):
         """The free floor in front of him (motion/way.py). Only where he cannot see it himself the desk camera is asked.
         Without cables he may leave his place, and where he cannot see the floor he walks all the same, some steps at a
-        time. seen, to, passing, near: see `way.ahead`; what he does not see in passing, or right before his toes, nobody else
-        tells him (BodyError)."""
+        time. seen, to, passing, near, half: see `way.ahead`; what he does not see in passing, or right before his toes, nobody
+        else tells him (BodyError)."""
         from teddypi.motion import way
         from teddypi.motion.around import Turning
 
         on_cables = self.teddyd.state()["tether"]["on"]
         try:
             return way.ahead(turning or Turning(self), on=None if on_cables else "the floor", seen=seen, to=to, passing=passing,
-                             near=near)
+                             near=near, half=half or way.HALF)
         except BodyError as e:
             if passing or near:
                 raise

@@ -170,7 +170,7 @@ def test_on_his_cables_he_walks_only_where_somebody_sees_free_floor(client, tedd
 def test_he_looks_at_the_floor_himself_and_asks_the_desk_only_when_he_cannot(client, teddy, monkeypatch):
     eye, sees, places = Desk(monkeypatch, None, {}), [way.Free(42.0, "a black cable")], []
 
-    def ahead(turning, seen=None, on=None, to=None, passing=False, near=False):
+    def ahead(turning, seen=None, on=None, to=None, passing=False, near=False, half=way.HALF):
         places.append(on)
         if isinstance(got := sees[0], str):
             raise BodyError(got)

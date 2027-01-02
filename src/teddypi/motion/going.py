@@ -55,7 +55,7 @@ from teddypi.core.paths import run_dir
 from teddypi.motion import usual
 from teddypi.motion.around import (THERE_DEG, TICK_S, UNKNOWN_M, Ended, Turning, _jpeg, _now, bearing, beside, falls, find,
                                    measured, remember, spot_from, towards)
-from teddypi.motion.way import ASIDE_DEG, BLIND_CM, HALF, NEAR_BLIND_CM, TILT, TOES, Free, past
+from teddypi.motion.way import ASIDE_DEG, BLIND_CM, HALF, MORE, NEAR_BLIND_CM, TILT, TOES, Free, past
 from teddypi.teddyd.place import HIGH_DEG, LOW_DEG
 
 NEAR_M = 0.7  # in front of somebody: they can shake his hand, and he does not step on their feet
@@ -472,10 +472,12 @@ class Floor:
             except BodyError:  # he can't go back
                 known = lies
         if not known or not known.what and known.cm < AGAIN_CM:
-            toes = Look(partial(ahead, near=True), turning, to) if not known and _first_his_toes(self.stands, off) else None
+            rounding = rounds and bool(turning.past)  # that may lie right at his toes now that he has turned back
+            first = not known and (rounding or _first_his_toes(self.stands, off))
+            toes = Look(partial(ahead, near=True), turning, to) if first else None
             self.look = Look(ahead, turning, to)
             self.stands = self.look.at
-            begins = 0 if rounds and turning.past else UNREAD_CM  # beside what he walks round he does not walk before he sees
+            begins = 0 if rounding else UNREAD_CM  # there he does not walk before he sees
             known = Free(max(begins + SPARE_CM, known.cm if known else 0.0), off=_clip(off, ASIDE_DEG))
             with suppress(BodyError):  # he can't make it out: then he begins as ever
                 known = toes.free() if toes else known
@@ -525,7 +527,7 @@ class Floor:
         aside = free.off - towards(free.at, self.to)[1]
         far = min(free.cm - SPARE_CM if free.what else LEG_CM,
                   (cm + 100 * TOES + PAST_CM) / max(0.1, math.cos(math.radians(aside))))
-        leg = Floor(turning, self.ahead, spot_from(free.at, (far / 100, free.off)))
+        leg = Floor(turning, partial(self.ahead, half=HALF + MORE), spot_from(free.at, (far / 100, free.off)))  # as wide as that
         went = leg.walk(walks)
         self.rounded, self.stands, side = True, leg.stands, 1 if aside > 0 else -1
         turning.past.append(side if went >= LEAST_CM else -side)  # no way after all: then on the other one
