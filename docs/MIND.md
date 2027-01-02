@@ -76,10 +76,12 @@ before his feet for his own one that holds him, 3 of 4 times, so a note names it
 Now he walks across what lies flat as soon as they say so (`Talk._to_cross`, `come(over=True)` in docs/MOVES.md), on to
 where he was going, and says once that in his simulator one time in seven this has thrown him over (`ACROSS_IT`). So he
 does from then on, on his way to them and back, until they want him to go round it. When nobody has said so and he has
-given up, he tells them that he can, and asks (`OR_ACROSS`, `Talk._wants_it_tried`). Not where the floor ends, and not
-across the leg of a chair (`FLAT`). Back at his place he is told that he can walk again as far as his cable goes: it had
-stopped him once, and he went on saying that it did, 5 of 7 times (2026-12-25). Turns go by degrees, as many steps as it
-takes ("turn left by 90 degrees"). One that is to be quick is another move, `quick_left`, in half the time
+given up, he tells them that he can, and asks (`OR_ACROSS`, `Talk._wants_it_tried`). "Okay" is a yes only right after
+that, and not when they send him somewhere else with it: "Okay, no, leave it. Go back." would have led him across it, to
+them (`all_the_same`). Nor does "I have to step over it every morning" send him off (`OTHERS_STEP`). Not where the floor
+ends, and not across the leg of a chair (`FLAT`). Back at his place he is told that he can walk again as far as his cable
+goes: it had stopped him once, and he went on saying that it did, 5 of 7 times (2026-12-25). Turns go by degrees, as many
+steps as it takes ("turn left by 90 degrees"). One that is to be quick is another move, `quick_left`, in half the time
 (docs/MOVES.md), and so is `walk_fast`. Asked for a quick turn he had called the plain one (2026-12-28). So the code reads
 the pace from their words (`Talk._at_their_pace`), and "Faster!" in the middle of a turn is for what is left of it, or he
 just goes on and says that this is as quick as he goes. "And back" is as quick or as slow, without a word of pace, and
@@ -436,7 +438,8 @@ address is what goes on the page, and Google wants the whole of it again after s
   and a door bell, 10 of 10 each. Eight of his gestures that mime something noisy have a sound of their own
   (`sounds.GESTURES`), made once and played along. "Walk like a zombie and moan": he said "Moaning included", and it came
   9 and 11 s later, when he stood again. What is only to be heard begins at once now beside such a walk, a dance or a
-  gesture, but after a walk or a turn that leads somewhere (`Talk._only_plays`, 2027-01-02).
+  gesture, but after a walk or a turn that leads somewhere (`Talk._only_plays`, 2027-01-02). Beside such a walk it is no
+  longer than the walk when nobody has said how long: he had taken 20 s, 4 of 4 times, and stood there moaning.
 - **How he works.** Asked how or why he does something, `settings` answers from docs/HOW_I_WORK.md (`mind/myself.py`), in
   10 to 70 ms and with the settings that belong to it. The questions that it knows stand in the tool: 16 of 16 answers
   were right, the first sound after 0.55 s. What visitors ask he does not look up, he makes it up: he was "about a year"

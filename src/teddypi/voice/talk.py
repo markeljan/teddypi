@@ -218,13 +218,15 @@ ALL_OF_HIM = {FACE: FACING, COME: COMING, HOME: GOING} | TURNS
 IN_MY_WAY, LOOKS_PAST_S = "I see {} in my way. Let me find a way past.", 8
 # "My body stops itself where the cable ends.", about the one that lay before his feet: to him it was his own, 3 of 4 times,
 # and when he had given up he was still "looking for a way round it" (2027-01-02)
-BEFORE_IT = " On the way you have seen {} on the floor in front of you, and you have stopped to find a way round."
+BEFORE_IT = " On the way you have seen {} on the floor in front of you. You stand before it and look for a way round."
 OF_SUCH = {True: " When they tell you to step over it, do: you can walk across it.",
            False: " You cannot step over such things."}
-# He walks across it, and in the simulator a stiff cable has thrown him one time in seven (docs/MOVES.md). He says so once
-ONE_IN_SEVEN = "In your simulator that has thrown you over one time in seven. Say so"
+# He walks across it, and in the simulator a stiff cable has thrown him one time in seven (docs/MOVES.md). He says so once: of
+# "in your simulator that has thrown you over" he had made "I have fallen over one before" (2027-01-02)
+ONE_IN_SEVEN = "It may throw you over: one time in seven it does, in your simulator. Say so"
 OR_ACROSS = (f"You can walk across what lies flat, such as a cable. {ONE_IN_SEVEN}, and ask whether they take it out of your "
              "way or want you to try it all the same")
+ASK_AGAIN = "Ask whether they take it out of your way or want you to walk across it"  # the rest they know
 ACROSS_IT = f"your feet do not come up high enough to step over it, so you walk across it. {ONE_IN_SEVEN}, in a few words"
 # "I do not step over cables. I would fall.", and no more (2027-01-02)
 DO_CROSS = ("<senses>You can walk across what lies flat, such as a cable, and they want you to: call `act` with `{}` now."
@@ -237,23 +239,35 @@ FLAT = re.compile(r"^(?!.*\b(?:bundle|coil\w*|pile|roll|reel|stack|tangle\w*|bal
                   r"(?=\W*$|[,.;!?]| (?:on|across|lying|from|running|along|near|by|at|in|of|and|with|that|which|there|here"
                   r"|now|please|again|for|to|before|behind)\b)", re.I)
 # "Then just step over it.": five steps straight at the cable, and only then that his legs cannot do that
+# "Can you get over it?" was none, and he looked for a way round it once more, three times in a row (2027-01-02)
 OVER_IT = re.compile(
-    r"\b(?:step|climb|jump|hop|stride|walk|go|march)(?:ping|ing|s)?(?: \w+)? (?:over|onto|across) (?:it|them|that|those|this"
-    r"|these|(?:an?|the|my|your|his|her|their) (?!(?:\w+ )?(?:carpet|rug|floor|room|kitchen|hall\w*|garden|table|desk|street"
-    r"|bridge|line)\b)\w+)\b(?! (?:way|side|direction)\b)", re.I)
+    r"\b(?:step(?:ping)?|climb(?:ing)?|jump(?:ing)?|hop(?:ping)?|strid(?:e|ing)|walk(?:ing)?|go(?:ing)?|march(?:ing)?"
+    r"|run(?:ning)?|get(?:ting)?|com(?:e|ing))(?: \w+| to \w+)? (?:over|onto|across) (?:(?:it|them)\b"
+    r"|(?:that|those|this|these)(?=\W*$|[,.;!?])"
+    r"|(?:an?|the|my|your|his|her|their|that|those|this|these) (?!(?:\w+ )?(?:carpet|rug|floor|room|kitchen|hall\w*|garden"
+    r"|table|desk|street|road|bridge|line|way|side|direction|afternoon|evening|morning|night|week\w*|time)\b)\w+)"
+    r"|\bcross(?:ing)? (?:(?:it|them)\b(?! (?:off|out)\b)|(?:that|this)(?=\W*$|[,.;!?]))"
+    r"|\b(?:cross(?:ing)?|ignor(?:e|ing)) (?:the|my|your|that|those|this|these) (?:\w+ )?(?:cable|cord|wire|rope|string|ribbon"
+    r"|strap)s?\b", re.I)
+# "I have to step over it every morning.", and he would have set off himself, ten steps, 10 of 12 such times (2027-01-02)
+OTHERS_STEP = re.compile(r"\b(?:i(?! (?:said|say|mean[ts]?)\b)|we|they|he|she|people|(?:every|some|any|no)(?:one|body)"
+                         r"|ha[ds] to|used to|(?:watch|let|help) (?:me|us|him|her|them))\b(?:(?!\byou\b)[^,.;:!?])*$", re.I)
 NOT_ACROSS = re.compile(r"(?<!\bwhy )\b(?:not|never|without|instead of|rather than|don['’]?t)\b(?! (?:worry|be|mind|stop"
-                        r"|hesitate|wait|think)\b)[^.!?;,]*\b(?:over|onto|across)\b", re.I)
+                        r"|hesitate|wait|think)\b)[^.!?;,]*\b(?:over|onto|across|cross(?:ing)?)\b", re.I)
 AROUND_IT = re.compile(r"\b(?:a?round|past) (?:it|them|that|those|this|these|the|my|your)\b", re.I)
+NOT_AGAIN = re.compile(r"\b(?:don['’]?t|not|never) (?:\w+ )?(?:do|try|like) (?:it|that|this)\b|\bnot again\b", re.I)
 NAMES_IT = re.compile(r"\b(?:over|onto|across) (?:an?|the|my|your|his|her|their|that|this|those|these) "
                       r"(?!(?:and|then|now|please|too|again|for|to|with|if|when)\b)\w", re.I)
 TOO_HIGH = "your feet do not come up high enough to step over {}. You walk across flat things, like a cable, and nothing else"
 NOT_THAT_WAY = r"\b(?:not|don['’]?t) (?:try|do|go|walk|step|risk|bother)\b"
 NO_TO_IT = re.compile(rf"{NOT_THAT_WAY}|\b(?:no|nope|nah|stop|wait|leave it|never ?mind|forget it|(?:rather|better) not)\b",
                        re.I)
-ALL_THE_SAME = re.compile(
-    rf"^(?!.*(?:{NOT_THAT_WAY}|\b(?:away|gone|moved|removed|took|taken|free|clear|a?round|past|beside|side|left|right)\b)).*"
-    r"\b(?:try|any ?way|all the same|regardless|even so|nevertheless|do it|go (?:on|ahead)|come on|risk|dare|yes|yeah|sure"
-    r"|ok(?:ay)?|of course)\b", re.I)
+OTHERWISE = re.compile(  # neither is this a yes, whatever else they say with it
+    rf"{NOT_THAT_WAY}|\b(?:away|gone|moved|removed|took|taken|free|clear|a?round|past|beside|side|left|(?<!all )right|stop|wait"
+    r"|leave it|never ?mind|forget it|(?:rather|better) not)\b", re.I)
+RISK_IT = re.compile(
+    r"\b(?:try|any ?way|all the same|regardless|even so|nevertheless|do it|go (?:on|ahead)|come on|risk|dare)\b", re.I)
+A_YES = re.compile(r"\b(?:yes|yeah|yep|sure|ok(?:ay)?|al(?:l )?right|of course)\b", re.I)
 ACROSS, SPARE_CM = 10, 12  # so many steps when he does not know how far away it is, and so many cm more than it takes
 ALSO_CALLED = {FACE: "turn", BACK: "turn", COME: "walk come", HOME: "walk"} | dict.fromkeys(QUICK_TURNS, "turn")
 ASTRAY = {*ALL_OF_HIM.values(), *WAYS}  # when one of these goes wrong, he is not where the next way was to begin
@@ -580,6 +594,9 @@ PROMISED = ("<senses>You have said \"{}\", but you have used no tool for it, so 
 # "Walk like a zombie and moan.": he had said "Moaning included.", and it came when he stood again, 2 of 2 times (2027-01-02)
 PLAYS_ALOUD = re.compile(r"\b(?:play|click)s? (?:\w+ ){0,3}aloud\b", re.I)  # so it says in what he has written about it
 WAS_HEARD = "That was the sound"  # abilities/sounds.py, of a short one
+# "Walk like a zombie and moan.": nobody had said how long, and he took 20 s, 4 of 4 times, and stood there moaning (2027-01-02)
+NOT_SO_LONG, ALONG_A_WALK_S = re.compile(r"(?:[7-9]|[1-5]\d)(?:\.\d+)?"), 6
+HOW_LONG = re.compile(r"\b(?:seconds?|minutes?|until|till|keep|for (?:ever|good|long|a (?:long )?(?:while|time|bit)))\b", re.I)
 HE_SAYS = re.compile(r"\bhe says himself\b")  # in what he has written about an ability: it tells them what to do
 HE_TELLS_THEM = "End your turn without a word. What they have to know now you tell them by yourself, in a moment."
 # "Go ahead. My arms are yours." he said all the same, 2 to 5 s before they were loose, 6 of 6 times, and with the sign for a
@@ -985,6 +1002,13 @@ def offer(text: str) -> re.Match | None:
     """What he could do now, if they said so, and not what they would have to do something for first: "I can find a ball and
     kick it. If you put one down, I will." (2027-01-01)."""
     return None if THEY_FIRST.search(text) else OFFERS.search(text)
+
+
+def all_the_same(words: str, at_once: bool = True) -> bool:
+    """He has asked whether he is to walk across it. Do they want that? "Okay" alone is a yes only as the answer to that
+    question. "No, just try it." is one, and "Okay, no, leave it." is none: that had sent him across (2027-01-02)."""
+    return not OTHERWISE.search(words) and bool(
+        RISK_IT.search(words) or at_once and A_YES.search(words) and not NO_TO_IT.search(words))
 
 
 def tells_him_to(text: str) -> bool:
@@ -1515,7 +1539,7 @@ class Talk:
         self.told_over = False  # they know that he can only walk across it, and what may come of it
         self.asks_over = ""  # what they had said last when he spoke of that without doing it
         self.risks_it = False  # they want it, and he is about to do it
-        self.crosses = False  # and so he does from then on, on his way to them and back
+        self.crosses = ""  # with which words. So he does from then on, on his way to them and back
         self.walked = "", "", 0  # his last walk, what it is for his body, and how many steps
         self.back_m = 0.0  # so far that has brought him, when they want him back from there
         self.took_back: tuple[str, set[str]] = "", set()  # with which words they wanted that, and what
@@ -2079,7 +2103,8 @@ class Talk:
             self.request)
         if (again or TEACHES.search(self.request)) and self._may_learn() or self._frees_arms(text) is not None:
             return LET_THEM
-        if self._to_cross() and (wish or orders) and not self.called and self._is_flat():
+        if not self.called and self._to_cross() and self._is_flat() and (
+                self.before_it[1] and (wish or orders) or orders and FLAT.search(self.request) and tells_him_to(self.request)):
             return DO_CROSS.format(self.before_it[2] or "walk_forward")
         # "The royal wave." "The royal wave. Noted.", and it was called "shown 1" (2027-01-01)
         if time.monotonic() - self.nameless_t < NAMES_S and not (self.called or text.rstrip().endswith("?")) and (
@@ -2387,12 +2412,14 @@ class Talk:
             if RISKY.search(self.request) and HANDS.keys() & map(move_of, (move, *then)):
                 return NOT_IN_HANDS
             over = self._to_cross()
-            self.crosses = self.crosses and (over or not (NOT_ACROSS.search(self.request) or AROUND_IT.search(self.request)))
+            since = itertools.takewhile(lambda s: s != self.crosses, reversed(self.they_said))
+            if self.crosses and not over and any(re.search(p, s) for s in since for p in (NOT_ACROSS, AROUND_IT, NOT_AGAIN)):
+                self.crosses = ""
             if {COME, HOME, *WAYS} & {*map(move_of, (move, *then))}:
                 if over and not self._is_flat():
                     return {"ok": False, "why": TOO_HIGH.format(self.before_it[1] or "that")}
                 if move in (COME, HOME, *WAYS) and WAYS.get(move, "forward") == "forward" and (
-                        over or self._wants_it_tried() and not (
+                        over or self._wants_it_tried(move) and not (
                             move in LIKE and move.partition("_")[2] in self.request.lower())):
                     move, *then = self._on_across(move, then)
                     args.update(how="", count=0)
@@ -2835,9 +2862,11 @@ class Talk:
         """"From now on walk like a penguin." For his usual penguin he set the penguin, or he looked for a "walking place", said
         "From now on, penguin it is.", and walked as before, 2 of 2 times (2027-01-02). Which of his walks that is."""
         asks = self.request
-        if not (LASTS.search(asks) and WALKING.search(asks)) or ON_A_SIGN.search(asks):
-            return ""
-        return as_who(asks, {m["name"]: m["description"] for m in self.body.moves() if m["name"] in LIKE}, heard=True)
+        return "" if not (LASTS.search(asks) and WALKING.search(asks)) or ON_A_SIGN.search(asks) else self._walks_like()
+
+    def _walks_like(self) -> str:
+        """Which of the walks like somebody else they have named."""
+        return as_who(self.request, {m["name"]: m["description"] for m in self.body.moves() if m["name"] in LIKE}, heard=True)
 
     def _walks_as_ever(self) -> bool:
         """"Walk normally." For that he stood still, 1 of 2 times (2027-01-02)."""
@@ -3094,6 +3123,10 @@ class Talk:
         if isinstance(given, dict) and re.fullmatch(r"[12](?:\.0)?", str(given.get("seconds"))) and self._plays() and not (
                 stems(str(given.get("of"))) & stems(self.request)):
             return self._do("stop", {})
+        if isinstance(given, dict) and NOT_SO_LONG.fullmatch(str(given.get("seconds"))) and not (
+                HOW_LONG.search(self.request)) and self._walks_like() and (
+                PLAYS_ALOUD.search(str(self.taught.get(name, {}).get("says")))):
+            given = given | {"seconds": ALONG_A_WALK_S}
         if name in ("learn_move", "name_move") and not anew:
             name, given = self._in_a_lesson(name, given)
             if not name:
@@ -3764,32 +3797,34 @@ class Talk:
         if over or kept(run_dir() / "floor.json", {}).get("drop") or not FLAT.search(self.before_it[1]):
             self.asks_over = ""
             return text
-        self.told_over, self.asks_over = True, self.request
-        return f"{text}. {OR_ACROSS}"
+        knew, self.told_over, self.asks_over = self.told_over, True, self.request
+        return f"{text}. {ASK_AGAIN if knew else OR_ACROSS}"
 
     def _to_cross(self) -> bool:
-        """They tell him to step over something."""
-        return bool(OVER_IT.search(self.request)) and not NOT_ACROSS.search(self.request)
+        """They tell him to step over something, and do not speak of somebody else who does."""
+        return any((over := OVER_IT.search(s)) and not (OTHERS_STEP.search(s[:over.start()]) or NOT_ACROSS.search(s))
+                   for s in sentences(self.request))
 
     def _is_flat(self) -> bool:
         """Can he walk across what they want him to step over? It is what has stopped him last, or what they call it."""
         before = self.before_it[1]
         return bool(FLAT.search(before) or FLAT.search(self.request)) or not (before or NAMES_IT.search(self.request))
 
-    def _wants_it_tried(self) -> bool:
+    def _wants_it_tried(self, move: str) -> bool:
         """He has asked whether he is to walk across it, and they say yes, at once or a little later. A no ends that, and so
-        does whatever lies there next. "No." "Okay, come here again." was a yes (2027-01-02)."""
+        does whatever lies there next. "No." "Okay, come here again." was a yes (2027-01-02). Nor is it one when they send him
+        somewhere else."""
         *lines, last = [s for s, _ in itertools.groupby(self.they_said)] or [""]
         since = [*itertools.takewhile(lambda s: s != self.asks_over, reversed(lines))]
-        return self.asks_over in lines and len(since) < 3 and bool(ALL_THE_SAME.search(last)) and not any(
-            map(NO_TO_IT.search, since))
+        return self.asks_over in lines and len(since) < 3 and not any(map(NO_TO_IT.search, since)) and (
+            move in WAYS or move == (self.before_it[2] or COME)) and all_the_same(last, at_once=not since)
 
     def _on_across(self, move: str, then: list[str]) -> list[str]:
         """He goes on to where he was going, and what lies flat does not stop him any more."""
-        goal = self.before_it[2] if not (UP_TO_ME.search(self.request) or TO_HIS_PLACE.search(self.request)) else ""
+        goal = "" if move == HOME or UP_TO_ME.search(self.request) or TO_HIS_PLACE.search(self.request) else self.before_it[2]
         goal = goal or move * (move in (COME, HOME))
         self.comes_as = self.comes_as or self.coming[1] * (self.before_it[2] == COME) if goal == COME else ""
-        self.risks_it, self.crosses, self.asks_over = True, True, ""
+        self.risks_it, self.crosses, self.asks_over = True, self.request, ""
         return [goal or "walk_forward", *(s for s in then if s != goal)]
 
     def _steps_across(self) -> int:

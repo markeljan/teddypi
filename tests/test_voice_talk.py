@@ -58,8 +58,9 @@ from teddypi.voice.gemini_live import GeminiTalk
 from teddypi.voice.live import LiveBrain, aloud
 from teddypi.voice.echo import SILENCE
 from teddypi.voice.talk import (
-    ABOUT_TO, ACROSS_IT, AFTER_THAT, AIM, ALL, AND_THEN, ANEW, AS_BEFORE, AS_DEFAULT, AS_IT_PLAYS, AS_THEY_SAY,
-    AT_HIS_BEST, AT_IT, AT_THAT, BEFORE_IT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT, CHANGES_OVER, COUNTS,
+    ABOUT_TO, ACROSS_IT, AFTER_THAT, AIM, ALL, ALONG_A_WALK_S, AND_THEN, ANEW, ASK_AGAIN, AS_BEFORE, AS_DEFAULT,
+    AS_IT_PLAYS, AS_THEY_SAY, AT_HIS_BEST, AT_IT, AT_THAT, BEFORE_IT, BEGUN, BROKEN, BUILDING_IT, BUILDS, CANNOT,
+    CHANGES_OVER, COUNTS,
     COUNTS_NOT, DANCE_ENDS, DANCING, DID, DO_CROSS, ENOUGH, FEET_TOGETHER, FINISH, FOUND_LATER, GO_ON, HANDS, HANDS_DEG,
     HANDS_FULL, HAS_BOTH, HAS_THAT, HEARD, HIS_WAY, HOLDS_IT, IF_SILENT, IF_SO, IN_HIS_WORDS, IS_QUIET, IS_SET,
     JUST_COUNT, KEEP_IT, LEARNING, LISTENING, LONGEST, LOOK_FIRST, MADE_SO, MOST_STRIDE, NOT_HIS_HEAD, NOT_IN_A_DREAM,
@@ -3820,16 +3821,17 @@ def test_he_does_not_say_twice_what_he_is_doing(house, words_first):
     """The first words were on their way when he was told that nobody had heard any."""
     async def run():
         async with house() as h:
-            for asks, rest, heard in (
-                    ("Teddy, shrug", "Shrugging now. I am moving my shoulders.", "Shrugging, then."),
-                    ("Once more, please", "That was the shrug. Rather a low one.", "Shrugging, then."),  # he is still at it
-                    ("Shrug, and what colour do you like?", "Brown, like a bear.", "Shrugging, then. Brown, like a bear.")):
-                async def says(e, rest=rest):
+            for asks, first, rest, heard in (
+                    ("Teddy, shrug", "Shrugging, then.", "Shrugging now. I am moving my shoulders.", ""),
+                    ("Once more, please", "Once more, then.", "That was the shrug. Rather a low one.", ""),  # he is still at it
+                    ("Shrug higher", "Trying again.", "Trying again. Let me see if they reach my ears this time.", ""),
+                    ("Shrug, and what colour do you like?", "Shrugging, then.", "Brown, like a bear.", " Brown, like a bear.")):
+                async def says(e, first=first, rest=rest):
                     await e.calls("act", move="shrug")
                     e.words_first = words_first
-                    await e.speaks(f"Shrugging, then.\n\n{rest}", 2.0)
+                    await e.speaks(f"{first}\n\n{rest}", 2.0)
                 await h.somebody_says(asks, says)
-                await soon(lambda heard=heard: said() and said()[-1] == heard, 5)
+                await soon(lambda heard=first + heard: said() and said()[-1] == heard, 5)
                 await soon(lambda: not h.hub.body_now().busy and not h.hub.live.talk.row[1], 8)
     asyncio.run(run())
 
@@ -6023,7 +6025,7 @@ def test_a_yes_is_for_a_cable_and_not_for_the_leg_of_a_chair(walks):
     (2027-01-02)."""
     async def run():
         async with walks() as w:
-            lies, ways = ["a chair leg"], []
+            lies, ways, home = ["a chair leg"], [], []
 
             def comes(**goes):
                 ways.append(goes)
@@ -6040,7 +6042,12 @@ def test_a_yes_is_for_a_cable_and_not_for_the_leg_of_a_chair(walks):
             lies.append("a black cable")
             assert (await asked("Come to me again, please."))["why"].endswith(f". {OR_ACROSS}")
             await ask(w.h, "No.", lambda e: e.speaks("Then I wait here."))
-            assert (await asked("Okay, come here again."))["why"].endswith(f". {OR_ACROSS}") and not any(ways)
+            assert (await asked("Okay, come here again."))["why"].endswith(f". {ASK_AGAIN}") and not any(ways)
+            w.talk.body.go_back = lambda **goes: home.append(goes) or {"there": True, "walked_cm": 12.0, "person": None,
+                                                                       "why": None}
+            await ask(w.h, "Okay, then go back to your place.", lambda e: e.calls("act", move="go_back"))
+            await asked("Alright, you can come now.")
+            assert home == [{}] and not any(ways)
             got = await asked("Yes, you may try.")  # and there is no room for his feet
             assert ways[-1] == {"over": True}
             assert got["why"].endswith("a black cable with a red box behind it is right in front of you. You have given up for "
@@ -6056,16 +6063,23 @@ def test_told_to_step_over_it_he_does_not_only_say_no(walks):
             ways, w.talk.before_it = [], (None, "a black cable", "walk_to_human")
             w.talk.body.come = lambda **goes: ways.append(goes) or {"there": False, "walked_cm": 9.0, "person": None,
                                                                    "why": "I was told to stop"}
+            told = lambda: [m for m in w.h.eleven.got if m.get("text") == DO_CROSS.format("walk_to_human")]
+            await ask(w.h, "I have to step over it every morning.", lambda e: e.speaks("Then mind your feet.", 0.3))
+            await asyncio.sleep(1.5)
+            assert not told() and not ways
             await ask(w.h, "Then just step over it.", lambda e: e.speaks("I do not step over cables. I would fall."))
-            assert await soon(lambda: any(m.get("text") == DO_CROSS.format("walk_to_human") for m in w.h.eleven.got), 5)
+            assert await soon(told, 5)
             await ask(w.h, "Do it anyway.", lambda e: e.calls("act", move="walk_to_human"))
             await ask(w.h, "Why did you stop now?", lambda e: e.calls("act", move="walk_to_human"))
             assert ways == [{"over": True}] * 2
-            w.talk.crosses = False
+            w.talk.crosses = ""
             await ask(w.h, "What is there?", lambda e: e.speaks("A black cable. Shall I walk across it?", 0.3))
             await asyncio.sleep(1)
             await ask(w.h, "Yes, please.", lambda e: e.calls("act", move="walk_to_human"))
             assert ways[2:] == [{"over": True}]
+            w.talk.crosses = ""
+            await ask(w.h, "Can you get over it?", lambda e: e.calls("act", move="walk_to_human"))
+            assert ways[3:] == [{"over": True}]
     asyncio.run(run())
 
 
@@ -6099,7 +6113,7 @@ def test_what_he_remembers_there_keeps_him_from_walking(walks):
             keep(run_dir() / "floor.json", {"what": there, "drop": False, "ends": [x + far, y, 0]})
             await go("Yes, go ahead.", "walk_forward")
             assert crossed == [9]  # until his feet are well behind it
-            assert OR_ACROSS in (await go("Three more."))["why"]
+            assert (await go("Three more."))["why"] == f"a black cable is right in front of you. {ASK_AGAIN}"
             there = ""
             await go("I have taken it away. Try it now.", "walk_forward")
             there = "the edge of the table"
@@ -6112,9 +6126,15 @@ def test_what_he_remembers_there_keeps_him_from_walking(walks):
     ("Yes, try it.", True), ("I know. Do it anyway.", True), ("Go ahead.", True), ("I don't mind, go on.", True),
     ("Okay.", True), ("Sure, I'll catch you.", True), ("I'll take it away, okay?", False), ("Walk like a zombie.", False),
     ("I have taken it away, try it now.", False), ("Yes, but walk around it.", False), ("No, don't try it.", False),
-    ("Come here.", False), ("Try the left side.", False)])
+    ("Come here.", False), ("Try the left side.", False), ("Okay, no, leave it. Go back.", False), ("No, just try it.", True),
+    ("No, it's okay. Go back to your place.", False), ("All right, do it.", True), ("No, go ahead.", True), ("Alright.", True),
+    ("Okay, wait.", False)])
 def test_when_they_want_it_all_the_same(words, wants):
-    assert bool(talk.ALL_THE_SAME.search(words)) is wants
+    assert talk.all_the_same(words) is wants
+
+
+def test_an_okay_counts_only_right_after_his_question():
+    assert talk.all_the_same("Okay, now try it.", at_once=False) and not talk.all_the_same("Okay, come here.", at_once=False)
 
 
 @pytest.mark.parametrize("words, over", [
@@ -6124,17 +6144,24 @@ def test_when_they_want_it_all_the_same(words, wants):
     ("Don't worry just walk over it.", True), ("Go round it instead of stepping over it.", False),
     ("Can you step over my foot?", True), ("Walk over to me.", False), ("Walk over there.", False),
     ("Walk over that way a bit.", False), ("Step over to the left.", False), ("Walk across the living room.", False),
-    ("Walk across the finish line.", False), ("Go over to the other side.", False)])
+    ("Walk across the finish line.", False), ("Go over to the other side.", False), ("Can you get over it?", True),
+    ("Cross it.", True), ("Don't cross it.", False), ("Cross your arms.", False), ("Come here over the cable.", True),
+    ("Walk to me across the cable.", True), ("Just ignore the cable and come here.", True), ("Ignore it.", False),
+    ("Walk across this room.", False), ("Step over that, please.", True), ("Come over this evening.", False),
+    ("Come to me and step over it.", True), ("I want you to step over it.", True), ("I said step over it!", True),
+    ("I have to step over it every morning.", False), ("Be careful, people step over it.", False),
+    ("Yesterday I had to climb over it.", False), ("The dog has to jump over it.", False), ("Watch me step over it.", False)])
 def test_what_he_is_to_step_over(words, over):
-    assert bool(talk.OVER_IT.search(words) and not talk.NOT_ACROSS.search(words)) is over
+    assert talk.Talk._to_cross(SimpleNamespace(request=words)) is over
 
 
 def test_he_moans_while_he_walks_like_a_zombie(walks, monkeypatch):
     """He had said "Moaning included.", and it came when he stood again. Its end was news in the next answer, 2 of 2 times
     (2027-01-02)."""
-    plays = []
+    plays, lasts = [], 20
     monkeypatch.setattr(talk, "abilities", SimpleNamespace(
-        do=lambda name, given, **_: plays.append((given["of"], talking.row[1])) or {"ok": True, "still": True},
+        do=lambda name, given, **_: plays.append((given["of"], given["seconds"], talking.row[1])) or {
+            "ok": True, "still": True},
         AbilityError=abilities.AbilityError, known=abilities.known))
 
     async def run():
@@ -6149,12 +6176,12 @@ def test_he_moans_while_he_walks_like_a_zombie(walks, monkeypatch):
                 async def calls(e):
                     await e.calls("act", move=move)
                     w.talk.row = (77, doing, [])  # it takes him some seconds
-                    got = (await e.calls("ability", name="sound", given="of=a moan, seconds=6"))["result"]
+                    got = (await e.calls("ability", name="sound", given=f"of=a moan, seconds={lasts}"))["result"]
                     await e.speaks("Arms out.", 0.3)
                     return got
                 return calls
             await ask(w.h, "Walk like a zombie and moan.", both("walk_zombie", "walk_zombie"))
-            assert plays == [("a moan", "walk_zombie")] and w.talk.row == (77, "walk_zombie", [])
+            assert plays == [("a moan", ALONG_A_WALK_S, "walk_zombie")] and w.talk.row == (77, "walk_zombie", [])
             assert await soon(lambda: "Arms out." in said())
             over = {"ability": "sound", "ok": True, "says": "That was the sound: a moan.", "s": 0.0}
             w.talk.did(bus.Event("did", over, mono=time.monotonic()))
@@ -6164,6 +6191,8 @@ def test_he_moans_while_he_walks_like_a_zombie(walks, monkeypatch):
             assert got["then"] == ["sound"] and len(plays) == 1
             got = await ask(w.h, "Take three steps and ring a bell.", both("walk_forward", "walk_forward"))
             assert got["then"] == ["sound"] and len(plays) == 1
+            await ask(w.h, "Walk like a zombie and moan for twenty seconds.", both("walk_zombie", "walk_zombie"))
+            assert int(plays[1][1]) == lasts
             w.talk.row = None, "", []
             for line, what, why in (  # "I'm building the moan. One moment.", and not a step (2027-01-02)
                     ("Walk like a zombie and groan.", "Groan aloud while walk_zombie goes on", HAS_BOTH.format(

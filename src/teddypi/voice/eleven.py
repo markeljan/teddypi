@@ -654,11 +654,12 @@ class ElevenTalk(Talk):
     def _repeats(self, said: str, rest: str, n: int) -> bool:
         """ "Five to the right.", an empty line, and "Five to the right. I am moving now.": 4 of 51 answers (2026-12-29). The
         first words were on their way when he was told that nobody has heard any yet. n: before the rest come so many words."""
-        more = stems(rest)
+        more, (once, twice) = stems(rest), (re.findall(r"[\w'’]+", s.lower()) for s in (said, rest))
         over = self.row[1] and self.used == {"act"} and not self.has_news and OVER_BY_THEN.match(rest)
+        same = len(once) > 1 and twice[:len(once)] == once  # "Trying again.", and "Trying again. I'll see if I can."
         return bool(said and more) and self.called and len(rest.split()) < 2 * LONG and (
-            not TO_SAY.search(self.request) and time.monotonic() - self.called_t < AFTER_CALL_S) and (bool(over) or len(
-            more & (STILL_AT_IT | stems(f"{said} {self.row[1]}"))) >= 0.6 * len(more)) and (
+            not TO_SAY.search(self.request) and time.monotonic() - self.called_t < AFTER_CALL_S) and (
+            bool(over) or same or len(more & (STILL_AT_IT | stems(f"{said} {self.row[1]}"))) >= 0.6 * len(more)) and (
             len(self.words) <= n or self.words[n][1] > time.monotonic())  # else they are hearing it already
 
     def _no_further(self) -> None:
