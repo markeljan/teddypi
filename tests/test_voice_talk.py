@@ -2076,7 +2076,7 @@ def test_he_comes_when_he_is_called_and_goes_back(house, monkeypatch):
                 "ok": False, "why": f"You have not walked to your human: a black cable is right in front of you. {OR_ACROSS}"}
             assert (await asked("Come here.", "walk_to_human", walks(False, 15.4, far, 0.5)))["ok"]
             await soon(lambda: told("You have walked 15 cm to your human and are not there yet: a black cable is right in "
-                                    f"front of you. {OR_ACROSS}."))
+                                    f"front of you. {ASK_AGAIN}."))
 
             await asked("Come here, and then bow.", "walk_to_human", walks(False, 5.0, "I was given something else to do"),
                         then=["bow"])
