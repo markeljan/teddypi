@@ -224,6 +224,10 @@ def test_told_to_step_over_cables_he_asks_where_they_lie_and_what_is_behind_them
 
     assert ahead(him, ask=ask, near=near, over=True).over == ((21.0, 30.0, "a white cord"), (35.0, 35.0, "a wire"))
     assert not ahead(him, ask=lambda *_, schema=FREE: asked.append((_[0], schema)) or SAID, near=near).over
+    for what, called in ("an orange cord", "a thick orange cord"), ("a thick black hose", "a thick black hose"):  # that one throws him
+        over = [{"what": what, "from_cm": 30, "to_cm": 33, "thick_mm": 9}, {"what": "a wire", "from_cm": 22, "to_cm": 24, "thick_mm": 4}]
+        got = ahead(him, ask=lambda *_, schema: SAID | {"over": over}, near=near, over=True)
+        assert (got.cm, got.what, got.over) == (30.0, called, ((22.0, 24.0, "a wire"),))
     (told, with_them), (usual, without) = asked
     assert told == f"{usual} {OVER}" and without is (FREE_NEAR if near else FREE)  # nothing of it in the usual question
     assert list(with_them["properties"]) == with_them["required"] == [*["stands_on"] * near, "over", *FREE["required"]]
