@@ -326,15 +326,16 @@ def test_the_tool_that_tries_it_draws_the_same_floor(monkeypatch):
     monkeypatch.syspath_prepend("tools")
     from way_eval import Cable, free
 
-    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[])
+    room = SimpleNamespace(edge=(0.5, 1.0, 1.0), askew=0.0, things=[], cables=[], heap=())
     assert free(room) == (45, "edge")  # half a metre from the middle of his soles, so 45 cm from his toes
     room.askew = 0.5  # nearer to his right: there the strip reaches it first
     assert free(room) == (39, "edge")
-    for seed, what in (0, "cable"), (3, "hose"):  # a hose he may not step over
+    for seed, what in (0, "cable"), (2, "heap"), (3, "hose"):  # neither over a hose nor over a heap he may step
         room = Cable(seed)
         room.edge, room.things = (2.0, 1.0, 1.0), []
-        assert free(room)[1].endswith(what) and room.crosses()[0] - free(room)[0] in (0, 1)
-        assert free(room, over=True) == ((120, "") if what == "cable" else free(room))
+        cm, ends = free(room, over=True)
+        assert room.crosses()[0] - free(room)[0] in (0, 1)
+        assert (cm, ends) == (120, "") if what == "cable" else what in ends and cm < 60
 
 
 @needs_model

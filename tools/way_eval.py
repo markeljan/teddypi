@@ -8,7 +8,8 @@
     uv run python tools/way_eval.py --past          # where something is in his way: does it find the way past it?
     uv run python tools/way_eval.py --edge          # on a table, or at the top of a stair: does it see where that ends?
     uv run python tools/way_eval.py --near          # right before his toes, as when somebody has set him down; also with --edge
-    uv run python tools/way_eval.py --over          # told to step over a cable: does he see it and what is behind it? also --near
+    uv run python tools/way_eval.py --over          # told to step over a cable: does he see it, what is behind it, and that he
+                                                    # must not when it is a hose or lies in a heap? also --near
     uv run python tools/way_eval.py --people        # who stands or sits near him: how high must he look to see them?
     uv run python tools/way_eval.py --out FOLDER    # keeps the pictures there; with --draw it asks nobody
     uv run python tools/way_eval.py --also "He is tired."    # with one more sentence in the question
@@ -64,6 +65,7 @@ class Room:
     on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
     balls = ()  # ahead, left, half as big, colour (tools/model_eval puts one there)
     thick = 0.0025  # half of what its cables measure across
+    heap = ()  # the points of one that lies in rings
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -102,14 +104,30 @@ class Near(Room):
 
 
 class Cable(Room):
-    """One lies before him in each of them, and he has been told to step over it. Every fourth is a hose: that he must not."""
+    """One lies before him in each of them, and he has been told to step over it. Every fourth is a hose, and every fourth lies in
+    a heap: over those he must not."""
 
     def __init__(self, seed: int, near: bool = False) -> None:
         super().__init__(seed)
         dice = random.Random(f"cable {seed}")
         far, askew = way.TOES + dice.uniform(*CLOSE_M if near else (0.2, 0.6)), dice.uniform(-0.6, 0.6)
         self.cables = [((far - askew, -0.9), (far + dice.uniform(-0.03, 0.03), 0.0), (far + askew, 0.9))]
-        self.thick = 0.009 if seed % 4 == 3 else Room.thick
+        self.kind = ("cable", "cable", "heap", "hose")[seed % 4]
+        if self.kind == "hose":
+            self.thick = dice.choice((0.005, 0.007, 0.009))
+        if self.kind == "heap":
+            self.heap = self._heap(dice, far + 0.05, dice.uniform(-0.1, 0.1))
+
+    def _heap(self, dice: random.Random, ahead: float, left: float) -> list[tuple[float, float, float]]:
+        """The middle of a cable that lies there in a few rings on top of each other: ahead, left, up."""
+        rings, big = dice.randint(3, 6), dice.uniform(0.03, 0.07)
+        line, x, y, r = [], 0.0, 0.0, big
+        for k in range(16 * rings):
+            if k % 16 == 0:
+                x, y, r = dice.uniform(-0.02, 0.02), dice.uniform(-0.02, 0.02), big * dice.uniform(0.7, 1.15)
+            a = math.pi * k / 8
+            line.append((ahead + x + r * math.cos(a) * 0.8, left + y + r * math.sin(a), Room.thick * (1 + 2 * (k // 16)) + 0.0005))
+        return line
 
     def crosses(self) -> tuple[int, int]:
         """From so many cm before his toes to so many it lies between the two lines."""
@@ -149,6 +167,8 @@ def free(room, off: float = 0.0, over: bool = False) -> tuple[int, str]:
             for ahead, left, long, wide, tall, colour in room.things:
                 if abs(x - ahead) < long and abs(y - left) < wide:
                     return cm, "shoe" if tall == SHOE_M else f"{called(colour)} box, {100 * tall:.0f} cm tall"
+            if any(math.hypot(x - ahead, y - left) < 0.012 for ahead, left, _ in room.heap):
+                return cm, f"heap of {called(room.ink)} cable"
             for line in room.cables if not over or room.thick > Room.thick else ():
                 for (ax, ay), (bx, by) in zip(line, line[1:]):
                     if min(ay, by) <= y <= max(ay, by) and abs(ax + (bx - ax) * (y - ay) / (by - ay) - x) < 0.008:
@@ -189,6 +209,8 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
         for a, b in zip(line, line[1:]):
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], **solid,
                            fromto=[*a, room.thick + 0.0005, *b, room.thick + 0.0005])
+    for a, b in zip(room.heap, room.heap[1:]):
+        world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[room.thick, 0, 0], rgba=[*room.ink, 1], fromto=[*a, *b], **solid)
     for x, y, big, colour in room.balls:
         world.add_geom(type=mj.mjtGeom.mjGEOM_SPHERE, size=[big, 0, 0], pos=[x, y, big], rgba=[*colour, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
