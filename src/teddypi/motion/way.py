@@ -80,7 +80,7 @@ HANDS = """He walks with his hands held out in front of him, so his own arm or h
 that is not in his way. Go by the floor beside it and behind it."""
 OVER = """This time he has been told to step over cables. So a cable or a cord that lies flat on the floor does not end the \
 strip after all: say under "over" where it crosses it and how thick it is, and follow the strip on behind it. One that lies in a \
-heap or hangs in the air still ends it."""
+heap still ends it, and so does one that hangs in the air: you know it by its shadow, a second, darker line that runs beside it."""
 THICK_MM = 7  # what is thicker ends it as well: a cable of 8 throws him in 115 worlds of 192 (docs/MOVES.md)
 LIFTED_DEG = -50.0  # of his shoulder: with an arm lifted further ahead than that his hand may be in his picture
 READS = "how far it is free, read off the marks: {} when all of it is, 0 when not even its lower end is"
