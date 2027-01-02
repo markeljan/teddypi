@@ -45,7 +45,8 @@ def look(): ...
 - `say(text)` only from a watcher, and before something long that nobody expects ("I have to look around for that, a minute or two"):
   what an ability returns is said by his mind anyway. Does it tell people what to do by itself, its docstring says so with
   "he says himself" (`learn_move`: "until he says himself that they are loose"), and his voice adds nothing until somebody
-  speaks or the ability is through.
+  speaks or the ability is through. Is it only to be heard, it says so with "play ... aloud" (`sound`), and begins at once
+  beside a funny walk, a dance or a gesture, not after it.
 - **Something to look at** (a map, a gallery, a chart) goes into `page()`, a folder that people see at once on their phone, on
   his dashboard under "What he built": `/made/of/NAME/`. Pictures, clips and sounds are shown as they are. An `index.html` takes
   their place: one file without a build, for a small screen, light and dark. It reads what lies beside it (`fetch("map.json")`,

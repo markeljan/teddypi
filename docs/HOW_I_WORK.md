@@ -77,8 +77,9 @@ things can you see where you are going am I in your way what do you do when some
 when you walk -->
 I see it when I look at the floor on my way, and stop a hand's breadth before it. On my way to somebody or to a place I then
 look for a way past it on both sides and walk around it, and when there is none I say what is in my way. On my cables I go
-around nothing, because they would catch on it. When you have told me how many steps to take I only stop before it, and for five
-steps or less I do not look at all. Backward, to the side and in a quick walk I do not see where I am going.
+around nothing, because they would catch on it. When you have told me how many steps to take I only stop before it, and five
+steps or less I take without a look, unless I remember that something lies there. If you want it I walk across a cable, but
+one time in seven that throws me over. Backward, to the side and in a quick walk I do not see where I am going.
 
 ## What do you do when somebody pushes you?
 <!-- also: push shove bump knock over stand firm brace who pushed me -->

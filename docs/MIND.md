@@ -70,7 +70,12 @@ a move of all of him, `face_human`: he looks, turns by the angle at which he see
 a circle. "Come here" and "back to your place" are two more, `walk_to_human` and `go_back` (`BodyClient.come`,
 docs/MOVES.md), which the quick half begins at once and talks meanwhile. He tells how far he got when he is not there,
 and what kept him. When something lies in his way his program says at once what it is (`Talk.blocked`): he stands
-before it for 10 to 15 s, looks to both sides and turns away from whoever has called him. Back at his place he is told
+before it for 10 to 15 s, looks to both sides and turns away from whoever has called him. Asked why he has stopped he
+took the cable before his feet for his own one that holds him, 3 of 4 times, so a note names it while he stands there
+(`BEFORE_IT`). "Then just step over it" was five steps straight at the cable, and only then that his legs cannot do
+that (2027-01-02). Now he says once that he can walk across what lies flat, that one time in seven he falls, and asks
+what they want. Do they want it all the same (`ALL_THE_SAME`, `Talk._across`), he walks across and goes on to them, and
+then at once whenever they ask for it. Not where the floor ends. Back at his place he is told
 that he can walk again as far as his cable goes: it had stopped him once, and he went on saying that it did, 5 of 7
 times (2026-12-25). Turns go by degrees, as many steps as it takes ("turn left by 90 degrees"). One that is to be
 quick is another move, `quick_left`, in half the time (docs/MOVES.md), and so is `walk_fast`. Asked for a quick turn
@@ -428,7 +433,9 @@ address is what goes on the page, and Google wants the whole of it again after s
   it is not, he is told so (`PLAYS_ON`). Asked for as bare samples the sounds came in stereo and played at half speed:
   another model heard a cow in his rooster. As MP3 they say so themselves, and it heard a rooster, a cat, a dog, a fire
   and a door bell, 10 of 10 each. Eight of his gestures that mime something noisy have a sound of their own
-  (`sounds.GESTURES`), made once and played along.
+  (`sounds.GESTURES`), made once and played along. "Walk like a zombie and moan": he said "Moaning included", and it came
+  9 and 11 s later, when he stood again. What is only to be heard begins at once now beside such a walk, a dance or a
+  gesture, but after a walk or a turn that leads somewhere (`Talk._only_plays`, 2027-01-02).
 - **How he works.** Asked how or why he does something, `settings` answers from docs/HOW_I_WORK.md (`mind/myself.py`), in
   10 to 70 ms and with the settings that belong to it. The questions that it knows stand in the tool: 16 of 16 answers
   were right, the first sound after 0.55 s. What visitors ask he does not look up, he makes it up: he was "about a year"
@@ -483,7 +490,9 @@ address is what goes on the page, and Google wants the whole of it again after s
   and walked as ever, so the code makes the setting of it (`Talk._always_as`). At "walk normally" he stood still, 1 of 2
   times, and "now like a penguin!" came only when the zombie was over, 2 of 4 times (2027-01-02). "Show me all your funny
   walks" were thirty steps ahead, almost two metres, and for so few at a time he does not look at the floor first. So from
-  three of them on he takes four steps of each, and walks back after it (`Talk._back_each_time`).
+  three of them on he takes four steps of each, and walks back after it (`Talk._back_each_time`). "Now like a penguin!" on
+  his way to somebody he had called for as a zombie like a penguin, and came all the way as a zombie, and "walk normally"
+  there was a `stop`: what they say counts now, and he goes on to them (2027-01-02).
 - **"A bit to the left", while he walks.** He had broken off the walk, turned on the spot and forgotten the rest of the
   way. Now he goes on in a curve (op `steer`, docs/CORE.md), and what was to come after his walk still comes. The code
   reads the side, how far and how many steps from their words (`on_his_way` in `voice/changes.py`), whichever tool he

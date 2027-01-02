@@ -99,7 +99,7 @@ class Body:
     def aside(self, move: str) -> float:
         return 2.0
 
-    def act(self, move: str, wait: bool = False) -> dict:
+    def act(self, move: str, count: int = 1, wait: bool = False, over: bool = False) -> dict:
         return {"look": {"why": ""}}
 
     def vary(self, move: str, **how) -> dict:
