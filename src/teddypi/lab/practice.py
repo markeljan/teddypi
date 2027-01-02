@@ -431,7 +431,7 @@ class Practice(threading.Thread):
                 self.floor = self.floor or body.room_ahead()
             except BodyError as e:
                 self.no_way = str(e)
-        if self.no_way:
+        if self.no_way or not self.floor:
             raise BodyError(self.no_way)
         fits(body, self.floor, [name])
 
@@ -445,7 +445,9 @@ def falls_short(row: dict, job: dict, way: list[float] | None, count: int) -> st
     if abs(turn) > 10:
         return None if (got := job["yaw_deg"]) / turn >= ENOUGH else (
             f"it turned me {abs(got):.0f} degrees{' the other way' if got * turn < 0 else ''} instead of {abs(turn):.0f}")
-    far, got, where = (ahead, way and way[0], "ahead") if goes_ahead(row) else (left, way and way[1], "to the side")
-    if way is None or abs(far) < 0.03 or got / (100 * far) >= ENOUGH:
+    if way is None:
+        return None
+    far, got, where = (ahead, way[0], "ahead") if goes_ahead(row) else (left, way[1], "to the side")
+    if abs(far) < 0.03 or got / (100 * far) >= ENOUGH:
         return None
     return f"it took me {max(0.0, got if far > 0 else -got):.0f} centimetres {where} instead of {abs(100 * far):.0f}"

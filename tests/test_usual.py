@@ -93,6 +93,15 @@ def test_his_usual_one_may_get_another_name():
     assert usual.of("wave") == "royal_wave" and usual.of("bow") == "bow"
 
 
+def test_a_move_that_he_forgets_does_not_leave_its_place_to_the_next_one():
+    mine("shown_1")
+    usual.change("wave", "shown_1")
+    usual.change("bow", "wave_both")
+    usual.forgotten("shown_1")
+    mine("shown_1")  # another one, which has got the same name
+    assert usual.chosen() == {"bow": "wave_both"}
+
+
 def test_an_update_does_not_undo_a_choice():
     path = steps("my_walk", "walk_forward", lift=24)
     checked = path.read_text()

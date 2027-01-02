@@ -182,7 +182,7 @@ def test_steps_have_to_take_him_somewhere(lab, monkeypatch, move, seen, turned, 
     monkeypatch.setattr(practice, "home", lambda body: None)
     lab.ends[move], told = [{"yaw_deg": turned}], bus.subscribe("practised")
     round_ = Practice(lab, 1)
-    round_._may_walk = lambda *a: None
+    monkeypatch.setattr(round_, "_may_walk", lambda *a: None)
     round_._does(move, 1)
     said = told.get(1).data["why"]
     assert lab.did == [f"{move} {3 if 'walk' in move else 2}"] and round_.worked == int(why is None)

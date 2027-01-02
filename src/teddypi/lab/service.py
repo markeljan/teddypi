@@ -80,6 +80,7 @@ class Lab:
         self.fit_samples: list[dict] = []
         self._body_lock, self._practice_lock = threading.Lock(), threading.Lock()
         self.practice: Practice | None = None
+        self._wish: object = None  # the newest move that he tries in his head to do it then
         self._danced: list[str] = []  # to music, the last one last
         self.show_dreams = True
         self._ear = bus.subscribe("dream.scene", *TOLD, on_event=self._heard) if live else None
@@ -468,31 +469,35 @@ class Lab:
         """Simulate from the pose he has now, and `run` the report if it passes. He gets up for it first, as for any other
         move, and waits as he is meanwhile, or gets ready when he stands in his stance. A second time when he is not where it
         began (his arms were sinking, or somebody moved him), and when it does not work from there because he stood otherwise
-        than moves begin."""
-        self._take_over()
-        if self._is_down(self.resolve_move(move, name)):
-            up = self.robot.act("get_up", label="lab")
-            if up["state"] != "done":
-                raise RobotError(f"Teddy did not get up ({up.get('error') or up['state']})")
-        for again in (True, False):
-            with ThreadPoolExecutor(1) as helper:
-                ready = helper.submit(self.robot.stay)
+        than moves begin. All that takes seconds: when somebody wants something else of him by then, he leaves it."""
+        self._wish = wish = object()
+        with contextlib.closing(bus.subscribe("errand")) as errands:
+            self._take_over()
+            if self._is_down(self.resolve_move(move, name)):
+                up = self.robot.act("get_up", label="lab")
+                if up["state"] != "done":
+                    raise RobotError(f"Teddy did not get up ({up.get('error') or up['state']})")
+            for again in (True, False):
+                with ThreadPoolExecutor(1) as helper:
+                    ready = helper.submit(self.robot.stay)
+                    try:
+                        ready.result(AT_ONCE_S)
+                        start = "current"
+                    except TimeoutError:  # he bends his knees, which takes a second: time to try it from the stand
+                        start = "stand"
+                    sim = self.simulate(move, name, start=start, render=render)
+                    ready.result()
+                if self._wish is not wish or errands.get(0):
+                    raise RobotError("I am asked for something else by now")
+                if not sim["passed"]:
+                    if again and self._gets_ready():
+                        continue
+                    return self._answer(sim)
                 try:
-                    ready.result(AT_ONCE_S)
-                    start = "current"
-                except TimeoutError:  # he bends his knees, which takes a second: time to try it from the stand
-                    start = "stand"
-                sim = self.simulate(move, name, start=start, render=render)
-                ready.result()
-            if not sim["passed"]:
-                if again and self._gets_ready():
-                    continue
-                return self._answer(sim)
-            try:
-                return self._answer(sim, **run(sim["report_id"]))
-            except gate.Moved:
-                if not again:
-                    raise
+                    return self._answer(sim, **run(sim["report_id"]))
+                except gate.Moved:
+                    if not again:
+                        raise
 
     def can(self) -> list[dict]:
         """Every move he can be asked for by name: name, description, tags, how many steps to ask for (`count`), whether
@@ -616,6 +621,7 @@ class Lab:
     def forget_move(self, name: str) -> dict:
         """One of his own moves is gone. Its file waits in the folder `deleted`, for whoever wants it back."""
         out = self.library.delete(name)
+        usual.forgotten(name)
         self.emit("library", deleted=name)
         bus.publish("skill_forgotten", {"name": name})
         return out

@@ -197,6 +197,12 @@ def renamed(name: str, new: str) -> None:
         keep(_path(), {n: new if m == name else m for n, m in rows.items()})
 
 
+def forgotten(name: str) -> None:
+    """A move of his is gone. Else the next one of that name would stand at once where it has stood."""
+    if name in (rows := kept(_path(), {})).values():
+        keep(_path(), {n: m for n, m in rows.items() if m != name})
+
+
 def _other_side(name: str) -> str:
     """step_right_140 for step_left_140."""
     return re.sub("left|right", lambda side: "right" if side[0] == "left" else "left", name)

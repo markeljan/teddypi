@@ -617,6 +617,31 @@ def test_he_gets_up_before_a_move_he_made_up(tmp_path, world):
 
 
 @needs_model
+def test_while_he_tries_a_move_in_his_head_a_newer_wish_wins(tmp_path, world):
+    """"Dance. No, come here.": he has set off by then, and the dance would end that. Of two moves he does the later one."""
+    from teddypi.lab.service import Lab
+
+    robot = FakeRobot({s: Calibration().to_pulse(s, deg) for s, deg in standing().items()})
+    lab, simulate, meanwhile = Lab(world, robot, Calibration(), root=tmp_path, live=False), Lab.simulate, []
+
+    def thinks(*a, **k):
+        out = simulate(lab, *a, **k)
+        if meanwhile:
+            meanwhile.pop()()
+            time.sleep(0.1)
+        return out
+
+    lab.simulate = thinks
+    lab.library.save(ARM_UP)
+    for wish, done in ((lambda: bus.publish("errand", {"by": "somebody"}), 0), (lambda: lab.run_move("salute_low"), 1)):
+        meanwhile.append(wish)
+        with pytest.raises(RobotError, match="something else"):
+            lab.run_move("salute_low")
+        assert len(robot.played) == done
+    assert lab.run_move("salute_low")["executed"]  # what was wanted before he was asked for it does not count
+
+
+@needs_model
 def test_he_bends_his_knees_before_a_move_he_made_up(tmp_path, world):
     """Between two moves he stands as somebody has shown him (teddyd/stance.py), but his own moves are made for the stand. So
     he is asked to wait, ready, before one is tried from where he is."""
@@ -1122,7 +1147,7 @@ def test_the_live_page_shows_and_does_every_move_by_name(tmp_path, world, monkey
     assert c.post("/api/do", json={"move": "bow"}).json() == {"job": {"state": "done"}} and asked == ["bow"]
     assert c.post("/api/do", json={"move": "salute_low"}).json()["job"] and robot.played and asked == ["bow"]
     assert next(m["done"] for m in c.get("/api/can").json()["moves"] if m["name"] == "salute_low")  # his body has done it
-    assert c.get("/api/practise").json() == {"moves": [], "minutes": 5}  # it is none of his dreams
+    assert c.get("/api/practise").json() == {"moves": ["walk_forward"], "minutes": 5}  # his own one he has done by now
     monkeypatch.setattr(BodyClient, "look_around", lambda self: {"jpeg": b"wide", "shows": "the room", "why": None})
     assert c.get("/desk/pictures/" + c.post("/api/around").json()["photo"]).content == b"wide"
     monkeypatch.setattr(BodyClient, "go_to", lambda self, ahead, left: {"there": (ahead, left) == (0.3, -0.1)})

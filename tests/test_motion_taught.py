@@ -156,6 +156,19 @@ def test_he_feels_them_as_often_as_his_own_moves(teddy, him):
     assert np.median([age for t, age in ages if t > ages[0][0] + 1]) < 0.07  # 0.12 while nobody does: five times a second
 
 
+def test_his_motors_do_not_come_on_in_their_hands(teddy, him, monkeypatch):
+    """"No, wrong. Let me start over.", and they still have his arm up there."""
+    lead(teddy, strokes((0.5, {"right_shoulder_pitch": -60.0}))).join()
+    until(lambda: him.body.now().held)
+    acts = []
+    monkeypatch.setattr(him, "act", lambda move, **how: acts.append(move))
+    taught._loose(him)
+    assert not acts
+    until(lambda: not him.body.now().held)
+    taught._loose(him)
+    assert acts == ["stand"]
+
+
 def test_said_that_it_is_enough_he_does_not_wait_until_they_let_go(teddy, him, monkeypatch):
     monkeypatch.setattr(taught, "LETS_GO_S", 30)
     done = threading.Event()

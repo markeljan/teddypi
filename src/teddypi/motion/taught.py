@@ -90,10 +90,11 @@ def felt(him: Turning, over: Callable[[], bool] = lambda: False, ready: Callable
 
 
 def _loose(him: Turning) -> None:
-    """He stands as he always does, and his motors have let go."""
+    """He stands as he always does, and his motors have let go. Have they let go already and somebody holds his arms ("No,
+    wrong. Let me start over."), it begins from there, or his motors would come on in their hands."""
     read = _reader(him.body)
     stand = np.array([gait.stand()[JOINTS[i].name] for i in ARMS])
-    if not (s := _now(him.body)).limp or np.abs(read(s)[1] - stand).max() > AS_THEY_HANG:
+    if not (s := _now(him.body)).limp or not s.held and np.abs(read(s)[1] - stand).max() > AS_THEY_HANG:
         him.act("stand", hold_s=0.0)
     until = time.monotonic() + LOOSE_S
     while not _now(him.body).limp:
