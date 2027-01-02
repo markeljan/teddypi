@@ -468,7 +468,8 @@ class Walk(going.Floor):
             off = now.left - now.view.heading + now.view.pan
         elif (known := towards(free.at, self.it))[0] < way.TOES + way.BLIND_CM / 100:  # too near for his eyes
             now, off = replace(self.seen, far=known[0]), known[1]
-        elif _same(free.what, self.what):  # only the other model has made it out
+        elif _same(free.what, self.what) and not (how.get("near") and free.cm >= way.NEAR_LINES[-1]):
+            # only the other model has made it out, and not beyond the end of a look at his toes: that says no distance
             now, off = replace(self.seen, far=way.TOES + free.cm / 100), free.off
         else:
             self.misses = True
