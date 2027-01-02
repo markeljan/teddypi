@@ -117,6 +117,8 @@ PLACE = "ahead_cm", "left_cm", "turned_deg"
 SAME = 2  # cm or degrees: the same place, in the whole numbers that his legs tell
 AHEAD, BACK, LEFT, RIGHT = "walk_forward", "walk_backward", "step_left", "step_right"
 WAYS = {AHEAD: "ahead", BACK: "back", LEFT: "left", RIGHT: "right"}  # teddyd/leash.py
+# steps to where he does not look: so many degrees to his left, where that is, and how many cm his soles reach further there
+ASIDE = {BACK: (180.0, "behind", 0.0), LEFT: (90.0, "beside", 5.0), RIGHT: (-90.0, "beside", 5.0)}
 FAST = {AHEAD: "walk_fast"}
 TURN = "turn_left"  # what `may_go` is asked before a turn, to either side
 
@@ -937,12 +939,19 @@ def _ends(last: dict, at: tuple, off: float = 0.0) -> float:
 
 
 def mind_the_way(body: BodyClient, move: str, count: int, ahead: Callable[..., Free], over: bool = False) -> None:
-    """Somebody has told him to take so many steps ahead, and he remembers that something lies there, or that the floor ends
-    there. He looks once more. BodyError: it is there still, or he has been asked for something else by now. Before more steps
-    than he takes blindly only what lies too near for his look on the way counts. over: only where the floor ends."""
+    """Somebody has told him to take so many steps, and he remembers that something lies there, or that the floor ends there.
+    Ahead he looks once more. BodyError: it is there still, or he has been asked for something else by now, or it lies behind
+    or beside him, where he does not look. Before more steps than he takes blindly only what lies too near for his look on the
+    way counts. over: only where the floor ends."""
     path, place, last = usual.file(move), _now(body).place, kept(_last(), {})
-    edge = last.get("drop", False)
-    if path is None or kept(path, {}).get("gait") not in (AHEAD, *FAST.values()) or not edge and (over or _elsewhere(last)):
+    edge, gait = last.get("drop", False), path and kept(path, {}).get("gait")
+    if gait in ASIDE and not _elsewhere(last):
+        off, where, more = ASIDE[gait]
+        goes = count * 100 * measured(move) + further(body, gait) + more
+        for it in _remembers():
+            if (it.get("drop") or not over) and _ends(it, place, off) < goes + (EDGE_CM if it.get("drop") else SPARE_CM):
+                raise BodyError(f"{it['what']} is right {where} me")
+    if gait not in (AHEAD, *FAST.values()) or not edge and (over or _elsewhere(last)):
         return
     looks = count > BLINDLY and by_sight(move) and not edge
     goes = BLIND_CM if looks else count * 100 * measured(move) + further(body, AHEAD)

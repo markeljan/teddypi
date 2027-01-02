@@ -501,6 +501,23 @@ def test_told_to_walk_to_something_that_he_remembers_he_looks_first(what, cm, mo
     assert len(ahead.looks) == 2 * looks and not body.did
 
 
+@pytest.mark.parametrize("what, cm, turned, move, count, where", [
+    (CORD, 24.0, 180, BACK, 5, "behind"), (CORD, 24.0, 180, BACK, 3, None), (CORD, 24.0, 0, BACK, 5, None),
+    (TABLE, 40.0, 180, BACK, 5, "behind"), (TABLE, 50.0, 180, BACK, 5, None), (TABLE, 24.0, 0, BACK, 5, None),
+    (CORD, 20.0, -90, LEFT, 3, "beside"), (CORD, 20.0, 90, LEFT, 3, None), (TABLE, 35.0, 90, RIGHT, 3, "beside")])
+def test_told_to_step_where_he_does_not_look_he_minds_what_he_remembers(what, cm, turned, move, count, where):
+    """Behind his heels lies the cable that he has just walked across, or the edge that he has turned away from."""
+    body = Nods(turned=turned, steps=1.0)
+    for over in False, True:  # they insist: that counts for a cable
+        going._keeps(Free(cm, what, at=(0.0, 0.0, 0.0), drop=what == TABLE))
+        stays = where and not (over and what == CORD)
+        with pytest.raises(BodyError, match=f"{what} is right {where} me") if stays else nullcontext():
+            going.mind_the_way(body, move, count, None, over=over)
+    CLOCK.sleep(1.0)
+    bus.publish("felt.set_down", {})  # and now he stands elsewhere
+    going.mind_the_way(body, move, count, None)
+
+
 def test_what_is_right_at_his_toes_he_sees_from_a_step_further_back_and_then_his_head_comes_up():
     body = Nods(steps=1.0)
     cord = lies(body, 8.0, CORD)

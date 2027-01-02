@@ -1116,7 +1116,9 @@ from 8 to 40 cm. He does so too when somebody has set him down since, perhaps on
 again. That takes him 3 to 4 s, and only then. What lies nearer than 10 cm his own chest hides from him there, too: where he
 knows of something so near, he takes a step back first and sees whether it is still there, or two where his steps back are short. An edge that he knows is there
 until two looks say that it is not. Told a few steps, for which he does not look otherwise, he looks when he remembers that
-something lies there, or an edge, and stays when it does still (`going.mind_the_way`; 4 s, with the step back 10). Somebody
+something lies there, or an edge, and stays when it does still (`going.mind_the_way`; 4 s, with the step back 10). Behind him
+and beside him he does not look: told to step back onto the cable that he has just walked across, or over an edge that he has
+turned away from, he stays and says "a black cable is right behind me". Somebody
 who insists may have him try (`over=True`, below), but not over an edge. Before, he had given up in front of a
 cable, was told "show me your funny walks" and began with four steps over it. The whole simulated Teddy, called at the edge
 of a table, stopped with his toes 19 cm before it, and called again he did not take a step. In this look a real model read 19
