@@ -61,6 +61,7 @@ class Room:
     """x ahead of the middle of his soles, y to his left, metres."""
 
     on, askew = None, 0.0  # what he has to stay on; for each metre to his left the edge ahead of him is so much further away
+    balls = ()  # ahead, left, half as big, colour (tools/model_eval puts one there)
 
     def __init__(self, seed: int) -> None:
         dice, self.him = random.Random(seed), HIM[seed // 4 % 3]
@@ -168,6 +169,8 @@ def draw(room, tilt: float = way.TILT, pan: float = 0.0) -> np.ndarray:
         for a, b in zip(line, line[1:]):
             world.add_geom(type=mj.mjtGeom.mjGEOM_CAPSULE, size=[0.0025, 0, 0], fromto=[*a, 0.003, *b, 0.003],
                            rgba=[*room.ink, 1], **solid)
+    for x, y, big, colour in room.balls:
+        world.add_geom(type=mj.mjtGeom.mjGEOM_SPHERE, size=[big, 0, 0], pos=[x, y, big], rgba=[*colour, 1], **solid)
     world.add_light(pos=[0.4, 0.6, 1.9], dir=[0.2, -0.3, -1], diffuse=[0.35] * 3)
     return his_view(spec, tilt, pan, room.him)
 

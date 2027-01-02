@@ -47,6 +47,10 @@ walks on where a cable lies, goes to the wrong thing, or raises a false alarm.
   about something that is not there.
 - **alike**: what he looks for is somewhere else, and in the picture is another thing of its colour or another one of its kind.
 - **photo**: like *find*, with 15 kinds of things in photographs of real rooms.
+- **toes** (nobody has been asked yet, 1 January 2027): a ball before one of his feet, 10 to 17 cm before the middle of his soles, as he
+  sees it before he kicks. Of one that lies 11 cm away he sees 40 percent, the far side, and whoever points at the middle of what
+  shows has him reckon it 2 cm too far away (at 12 cm 1.6, from 14 cm on half a centimetre at most). Whoever points where the middle
+  of the whole ball must be is right.
 
 **Where the floor ends** they were asked once more on 1 January 2027, with more rooms, and with the edges of tables and the tops of
 stairs, 12 to 60 cm before his toes (`tools/way_eval.py`, and the same with `--edge`). Wrong is whoever calls 8 cm more free than

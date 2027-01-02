@@ -7,8 +7,10 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
+from conftest import needs_model
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools/model_eval"))
 import jobs
@@ -19,6 +21,7 @@ from google.genai import types
 
 from teddypi.core import bus
 from teddypi.core.client import BodyClient, BodyError
+from teddypi.lab.sim import ensure_gl
 from teddypi.motion.around import look_around
 
 
@@ -44,6 +47,19 @@ def test_a_point_counts_when_it_is_on_the_thing():
     assert questions.right("photo", {"absent": True}, {"found": False}).ok == 1
     assert questions.right("native", {"absent": True}, "[]").ok == 1
     assert questions.right("alike", {"absent": True}, there).bad
+
+
+@needs_model
+def test_the_ball_before_his_foot_is_where_he_reckons_it():
+    ensure_gl()
+    shown = []
+    for one in questions.toes(4):
+        mask = cv2.imdecode(np.frombuffer(one.truth.pop("mask"), np.uint8), 0)
+        y, x = (1000 * k.mean() / size for k, size in zip(np.nonzero(mask), mask.shape))
+        mark = questions.right("toes", one.truth, {"found": True, "called": "", "x": x, "y": y, "floor_x": -1, "floor_y": -1}, mask)
+        assert mark.ok and mark.off < (2.5 if one.truth["ahead"] < 0.13 else 1)  # the nearer, the less he sees of its near side
+        shown.append((one.truth["ahead"], (mask > 0).sum()))
+    assert shown[0][0] < 0.115 and shown[0][1] < shown[3][1] / 2
 
 
 @pytest.mark.parametrize("kind, truth, right, wrong", [

@@ -10,7 +10,7 @@ runs this pays: a question to a plan uses it up a little, one to a key costs wha
 dollars). The questions can be drawn on one computer and asked on another: FOLDER has everything. Google's key is on Teddy
 alone: on_him.sh asks its models there, and as long as somebody talks with him it waits.
 
-Sets: floor (floor) · people (look) · find, alike, native, photo (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
+Sets: floor (floor) · people (look) · find, alike, native, photo, toes (point) · watch (decide) · desk (ask) · move (judge) · whom · note · search.
 questions.py says what each of them is. `photo` and `people` are photographs: they need COCO's annotations_trainval2017.zip
 unpacked in DIR. Whole jobs, with tools and an app around the model: jobs.py.
 """
@@ -33,13 +33,12 @@ from teddypi.mind import accounts, models  # noqa: E402
 
 THE_NEXT_S = 3.0  # between two questions to a `claude` that waits for them: he does not look all the time either
 WAIT_S = 90
-# dollars per million tokens read and written, where it is less than what accounts.py counts with
-UNTIL_NEW_YEAR = {"gemini-robotics": (1, 5), "gemini-3.8-flash": (0.75, 3.75), "gemini-3.6-flash": (0.75, 3.75), "gemini-3.5-flash-lite": (0.3, 2.5)}
 _mine = threading.local()  # what the answer that this thread waits for has cost
 
 
 def price(model: str, read: float, wrote: float) -> float:
-    per = next((p for name, p in (*UNTIL_NEW_YEAR.items(), *accounts.USD.items()) if model.startswith(name)), (0, 0))
+    """In dollars, with a key."""
+    per = next((p for name, p in accounts.USD.items() if model.startswith(name)), (0, 0))
     return ((read or 0) * per[0] + (wrote or 0) * per[1]) / 1e6
 
 
@@ -238,7 +237,7 @@ def main() -> None:
     p.add_argument("--coco", type=Path)
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
-    every = "floor,find,alike,native,watch,desk,move,whom,note,search" + (",photo,people" if args.coco or args.what != "draw" else "")
+    every = "floor,find,alike,native,toes,watch,desk,move,whom,note,search" + (",photo,people" if args.coco or args.what != "draw" else "")
     sets = (args.sets or every).split(",")
     if args.what == "draw":
         draw(args.folder, sets, args.coco)

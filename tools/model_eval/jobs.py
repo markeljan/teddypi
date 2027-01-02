@@ -274,12 +274,14 @@ def wish(route: str, name: str) -> dict:
 
 def one(what: str, route: str, name: str) -> None:
     """Prints how it went, as the last line."""
+    from run import price
+
     from teddypi.mind import accounts, agents
 
     spent, spend = {"usd": 0.0, "tokens": {}}, accounts.spend
 
-    def counted(account, model, read, wrote, usd=0.0):  # for what goes over a key; the robotics model costs half until new year
-        spent["usd"] += usd + ((read or 0) * 1.0 + (wrote or 0) * 5.0) / 1e6 * model.startswith("gemini-robotics")
+    def counted(account, model, read, wrote, usd=0.0):  # for what goes over a key
+        spent["usd"] += usd + price(model, read, wrote) * model.startswith("gemini-robotics")
         spend(account, model, read, wrote, usd)
     accounts.spend = counted
     for via, (build, read) in list(agents.AGENTS.items()):

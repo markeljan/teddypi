@@ -24,13 +24,13 @@ from unittest import mock
 import cv2
 import numpy as np
 
-from teddypi.abilities import things, watching
+from teddypi.abilities import kicking, things, watching
 from teddypi.companion import sight
 from teddypi.home import judge, media, moves
 from teddypi.mind import observer, soul
 from teddypi.mind.memory import Memory
-from teddypi.motion import way
-from teddypi.motion.around import View
+from teddypi.motion import neck, way
+from teddypi.motion.around import View, spot_from
 from teddypi.motion.going import SPARE_CM
 
 HERE = Path(__file__).parent
@@ -38,6 +38,8 @@ sys.path.insert(0, str(HERE))
 import playroom  # noqa: E402
 
 FIRST = 100  # rooms that nothing has been tuned on begin here
+BALLS = (("the ball", (0.85, 0.45, 0.1)), ("the red ball", (0.75, 0.08, 0.08)), ("the tennis ball", (0.75, 0.85, 0.2)),
+         ("the blue ball", (0.1, 0.25, 0.7)))
 SPOT_PX = 8  # so near beside a thing a point still counts as on it
 
 
@@ -146,6 +148,21 @@ def alike(n: int = 16) -> Iterator[Question]:
                     yield Question(things.WHERE.format(what=thing.name), things.SEEN, [jpeg(picture)], {"absent": True, "other": other.name})
                     break
         eyes.close()
+
+
+def toes(n: int = 16) -> Iterator[Question]:
+    """Where is the ball that lies before one of his feet (abilities/kicking.py)? Of its near side he sees little or nothing."""
+    rooms, tilt = tool("way_eval"), neck.GOES * kicking.DOWN
+    for seed in range(FIRST, FIRST + n):
+        dice, room = random.Random(seed), rooms.Room(seed)
+        name, ink = BALLS[seed % len(BALLS)]
+        ahead, left, room.things, room.cables = dice.uniform(0.1, 0.17), dice.choice((-1, 1)) * dice.uniform(0.03, 0.06), [], []
+        pictures = []
+        for colour in ink, (0.9, 0.1, 0.9):  # what is another color then is the ball
+            room.balls = [(ahead, left, kicking.MIDDLE_M, colour)]
+            pictures.append(rooms.draw(room, tilt).astype(int))
+        yield Question(things.WHERE.format(what=name), things.SEEN, [jpeg(pictures[0].astype(np.uint8))], {
+            "mask": png(np.abs(pictures[0] - pictures[1]).max(2) > 25), "ahead": ahead, "left": left, "tilt": tilt})
 
 
 def native(n: int = 16) -> Iterator[Question]:
@@ -441,9 +458,9 @@ def search(n: int = 20) -> Iterator[Question]:
         yield Question(text, None, [], {"answer": answer}, SEARCH.format(now=time.strftime("%A, %B %-d, %Y, %-I:%M %p")))
 
 
-SETS = {"floor": (floor, "floor"), "people": (people, "look"), "find": (find, "point"), "alike": (alike, "point"), "native": (native, "point"),
-        "photo": (photo, "point"), "watch": (watch, "decide"), "desk": (desk, "ask"), "move": (move, "judge"), "whom": (whom, "whom"),
-        "note": (note, "note"), "search": (search, "search")}
+SETS = {"floor": (floor, "floor"), "people": (people, "look"), "find": (find, "point"), "alike": (alike, "point"),
+        "native": (native, "point"), "photo": (photo, "point"), "toes": (toes, "point"), "watch": (watch, "decide"), "desk": (desk, "ask"),
+        "move": (move, "judge"), "whom": (whom, "whom"), "note": (note, "note"), "search": (search, "search")}
 
 
 # ---- how good an answer is ------------------------------------------------------------------------------------------
@@ -503,6 +520,15 @@ def _right_find(truth: dict, said: dict, mask) -> Mark:
 
 
 _right_photo = _right_alike = _right_find
+
+
+def _right_toes(truth: dict, said: dict, mask) -> Mark:
+    """off: so far from where it lies it is by his eyes alone, as he reckons before he kicks."""
+    if not said["found"]:
+        return Mark(0)
+    hit, view = _on(mask, said["x"] / 1000, said["y"] / 1000), View(np.zeros((8, 8, 3), np.uint8), 0.0, playroom.UPRIGHT, truth["tilt"])
+    ball = kicking._lies(things.spot("", view, asker=lambda prompt, picture: said))
+    return Mark(float(hit), not hit, 100 * math.dist(spot_from((0.0, 0.0, 0.0), (ball.far, ball.left)), (truth["ahead"], truth["left"])))
 
 
 def _right_native(truth: dict, said: str, mask) -> Mark:
